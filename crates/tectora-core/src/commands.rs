@@ -565,13 +565,20 @@ pub enum GeometryRequest {
         pitch_deg: f64,
     },
     /// What deleting part `part` would remove ([`towers_removed_by`]):
-    /// `{towers_removed, removed, objects_by_plan}`.
+    /// `{towers_removed, removed, objects_by_plan, stays}`.
     TowersRemovedBy { project: Box<Project>, part: usize },
     /// What deleting dormer `dormer` would remove ([`removed_with_dormer`]):
     /// `{removed}`.
     RemovedWithDormer {
         project: Box<Project>,
         dormer: usize,
+    },
+    /// The hand-drawn lines the edit from `before` to `project` took the roof
+    /// away from ([`crate::check::lines_off_roof`]): `{lines}`; none where one
+    /// of the two is too complex to calculate.
+    LinesOffRoof {
+        before: Box<Project>,
+        project: Box<Project>,
     },
     /// `part` moved so that the lowest x and y of its corners land on
     /// those of `old` (`edit::transform::put_in_place_of`): where the
@@ -749,6 +756,20 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             Ok(serde_json::json!({ "ends": ends }))
         }
         GeometryRequest::TowersRemovedBy { project, part } => towers_removed_by(project, *part),
+        GeometryRequest::LinesOffRoof { before, project } => {
+            check_input(before)?;
+            check_input(project)?;
+            let lines = crate::work::calculate(|| {
+                let roof = crate::calc::generate_project;
+                let (was, is) = (roof(before), roof(project));
+                crate::check::lines_off_roof(before, &was, project, &is)
+            });
+            match lines {
+                Ok(lines) => Ok(serde_json::json!({ "lines": lines })),
+                Err(crate::work::Refusal::TooComplex) => Ok(serde_json::json!({ "lines": [] })),
+                Err(crate::work::Refusal::Failed(d)) => Err(CommandError::internal(d)),
+            }
+        }
         GeometryRequest::RemovedWithDormer { project, dormer } => {
             removed_with_dormer(project, *dormer)
         }
@@ -1052,14 +1073,18 @@ pub fn delete_part(project: &Project, part: usize) -> Result<Value, CommandError
 /// is (`edit::transform::removed_by_delete`): what the editor's "Delete
 /// building" question names (audit r3 ARCH-003, toolbar check C2).
 /// `{towers_removed, removed, objects_by_plan}` as [`delete_part`] gives
-/// them; `refused` for a part the job does not have.
+/// them, and `stays`: what is left in the job without a building
+/// (`edit::transform::Stays`), or null; `refused` for a part the job does not have.
 pub fn towers_removed_by(project: &Project, part: usize) -> Result<Value, CommandError> {
     check_input(project)?;
     let (removed, by_plan) = removal(project, &[part])?;
+    let mut next = project.clone();
+    crate::edit::transform::apply_removal(&mut next, &[part], &removed).map_err(refused)?;
     Ok(serde_json::json!({
         "towers_removed": removed.towers,
         "removed": removed,
         "objects_by_plan": by_plan,
+        "stays": crate::edit::transform::stays_without_building(project, &next),
     }))
 }
 

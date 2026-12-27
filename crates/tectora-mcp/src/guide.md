@@ -164,7 +164,8 @@ The tools cover every operation of the Tectora editor:
   part's eaves and no other part's, and says so in `objects_note`),
   `delete_items` (a part goes with the towers standing on it and the
   dormers, chimneys, roof windows and roof openings on its roof; hand-drawn
-  lines and faces stay; the answer's `removed_with_parts` lists what went
+  lines and faces stay, and when the last building goes the answer's
+  `stays_without_building` counts what is left; `removed_with_parts` lists what went
   with it, by the indices before the delete; where the roof could not be
   calculated the objects are judged by the plan as for a move and
   `removed_with_parts_note` says so; every item is checked before anything
@@ -853,6 +854,10 @@ after a building was deleted or moved, `tower_without_building` (`towers`)
 after a wall moved away from a tower. Move or delete them, or tell the user.
 Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
 its own roof; `delete_items` names them in `removed_with_dormers`.
+A hand-drawn line keeps its ends when the pitch, an eave or the outline changes:
+the answer of a write that took the roof away from one lists it in
+`lines_off_roof` (`line`, `value` m off). Its length counts as drawn; set it
+again with `set_manual`. Only that answer says so, `calc` does not.
 A hand-drawn line with a negative typed length (`line_length`) or a face with a
 pitch outside 0-89.9 degrees (`face_pitch`) in an older job is left out and
 listed in `problems`; set it again with `set_manual`.

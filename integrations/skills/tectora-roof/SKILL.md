@@ -80,7 +80,9 @@ app, restart the AI app, and try again.
    in `objects_note`); put back those that belong elsewhere. A dormer
    takes what lies on its own roof (`removed_with_dormers`). What a deleted
    or shortened building leaves is told: `manual_without_building`,
-   `tower_without_building`. `add_shape_part` with `replace_part` and no `at` puts a
+   `tower_without_building`, `lines_off_roof` in the answer (drawn lines the roof moved
+   away from: set them again), and `stays_without_building` in the answer when no
+   building is left. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
    A turret, spire or tower through the roof is one `set_tower` (shaft
    shape and width from the plan, `base_height` and one tier per change of

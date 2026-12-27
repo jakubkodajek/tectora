@@ -5,7 +5,7 @@
 //! The house is the one of `special_roofs.rs`: 10 x 8 m, eaves over the walls
 //! 0 and 2, gables over 1 and 3, 0.5 m of overhang.
 
-use tectora_core::check::{RoofWarning, WarningKind as K, job_warnings};
+use tectora_core::check::{RoofWarning, WarningKind as K, job_warnings, lines_off_roof};
 use tectora_core::commands;
 use tectora_core::edit::check_written;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
@@ -388,4 +388,201 @@ fn what_lies_on_a_dormer_goes_with_it() {
         removed_with_dormers(&level, &[0]).unwrap(),
         Default::default()
     );
+}
+
+/// How far off the roof the hand-drawn line lies after the edit from `was` to
+/// `p`, m; the job itself says nothing of it.
+fn off_roof(was: &Project, p: &Project) -> Option<f64> {
+    let roof = tectora_core::calc::generate_project;
+    let off = lines_off_roof(was, &roof(was), p, &roof(p));
+    assert!(off.len() <= 1 && off.iter().all(|l| l.line == 0), "{off:?}");
+    off.first().map(|l| l.value)
+}
+
+fn tan(deg: f64) -> f64 {
+    deg.to_radians().tan()
+}
+
+/// The house with a valley drawn up its lower slope, from the wall to 3 m in.
+fn with_a_valley() -> Project {
+    let mut p = house();
+    let z = |y: f64| 3.0 + (y + 0.5) * tan(35.0);
+    p.manual_lines
+        .push(line([2.0, 0.0, z(0.0)], [5.0, 3.0, z(3.0)], "K"));
+    p
+}
+
+/// GEO-012: a line that lay on the roof and no longer does after an edit of
+/// its walls is told once, and no figure changes for it.
+#[test]
+fn a_line_the_roof_moved_away_from_is_told() {
+    let was = with_a_valley();
+    let off_roof = |p: &Project| off_roof(&was, p);
+    assert_eq!(off_roof(&was), None);
+    let with = |change: &dyn Fn(&mut RoofPart)| {
+        let mut p = was.clone();
+        change(&mut p.parts[0]);
+        assert_eq!(check_written(Some(&was), &p), Ok(()));
+        p
+    };
+    // The pitch: the farther end counts.
+    let flatter = with(&|b| {
+        for e in [0, 2] {
+            b.edges[e].pitch_deg = 20.0;
+        }
+    });
+    near(off_roof(&flatter).unwrap(), 3.5 * (tan(35.0) - tan(20.0)));
+    assert_eq!(flatter.manual_lines, was.manual_lines);
+    // The eave, either side of 5 cm.
+    let raised = |by: f64| {
+        with(&move |b| {
+            for e in &mut b.edges {
+                e.eave_height += by;
+            }
+        })
+    };
+    assert_eq!(off_roof(&raised(0.05)), None);
+    near(off_roof(&raised(0.06)).unwrap(), 0.06);
+    near(off_roof(&raised(-1.0)).unwrap(), 1.0);
+    // The outline: the wall moved 1 m out, so the slope lies higher.
+    let wider = with(&|b| {
+        for e in [0, 1] {
+            b.edges[e].start.y -= 1.0;
+        }
+    });
+    near(off_roof(&wider).unwrap(), tan(35.0));
+    // Only the end that is still over the roof is looked at.
+    let shorter = with(&|b| {
+        for e in [1, 2] {
+            b.edges[e].start.x = 3.0;
+        }
+    });
+    assert_eq!(off_roof(&shorter), None);
+    // A roof made flat.
+    let level = flat(was.clone());
+    near(off_roof(&level).unwrap(), 3.5 * tan(35.0));
+}
+
+/// Each skip of the notice.
+#[test]
+fn a_line_that_did_not_lie_on_the_roof_is_not_told() {
+    let told = |change: &dyn Fn(&mut Project)| {
+        let mut was = with_a_valley();
+        change(&mut was);
+        let mut p = was.clone();
+        for e in &mut p.parts[0].edges {
+            e.eave_height += 1.0;
+        }
+        off_roof(&was, &p)
+    };
+    near(told(&|_| {}).unwrap(), 1.0);
+    // An auxiliary line counts nothing, a typed length whatever the ends.
+    assert_eq!(told(&|p| p.manual_lines[0].code = "M".into()), None);
+    assert_eq!(told(&|p| p.manual_lines[0].length = Some(4.0)), None);
+    // Drawn over the roof, or in plan alone.
+    assert_eq!(
+        told(&|p| {
+            let l = &mut p.manual_lines[0];
+            (l.a[2], l.b[2]) = (9.0, 9.0);
+        }),
+        None
+    );
+    assert_eq!(
+        told(&|p| {
+            let l = &mut p.manual_lines[0];
+            (l.a[2], l.b[2]) = (0.0, 0.0);
+        }),
+        None
+    );
+    // Beside the roof.
+    assert_eq!(
+        told(&|p| {
+            let l = &mut p.manual_lines[0];
+            (l.a[0], l.b[0]) = (12.0, 15.0);
+        }),
+        None
+    );
+    // One that lies on the raised roof, where another building carries it.
+    let was = with_a_valley();
+    let mut p = was.clone();
+    p.manual_lines[0].label = "renamed".into();
+    p.parts.push(building(30.0, 0.0, 10.0, 8.0, 3.0, 0.5));
+    assert_eq!(off_roof(&was, &p), None);
+    // Drawn anew with the edit.
+    let mut p = was.clone();
+    p.parts[0].edges[0].pitch_deg = 20.0;
+    p.manual_lines[0].b[2] = 4.0;
+    assert_eq!(off_roof(&was, &p), None);
+}
+
+/// A line drawn along any line of a calculated roof lies on it: ridges, hips,
+/// valleys, the feet and tops of dormers and the step between two roofs.
+#[test]
+fn a_line_along_any_line_of_the_roof_lies_on_it() {
+    let mut jobs: Vec<Project> = (tectora_core::examples::EXAMPLES.iter())
+        .map(|e| e.project())
+        .collect();
+    let mut step = house();
+    step.parts.push(building(10.0, 1.0, 5.0, 5.0, 3.6, 0.0));
+    jobs.push(step);
+    let mut looked = 0;
+    for job in jobs {
+        let geos = tectora_core::calc::generate_project(&job);
+        for l in geos.iter().flat_map(|g| &g.lines) {
+            for q in [l.a, l.b] {
+                let off = tectora_core::edit::probe::height_off_roof(&geos, q);
+                assert!(off.is_none_or(|v| v < 0.01), "{}: {q:?} {off:?}", job.name);
+                looked += usize::from(off.is_some());
+            }
+        }
+    }
+    assert!(looked > 100, "{looked}");
+}
+
+/// The editor asks for the same.
+#[test]
+fn the_editor_is_told_of_the_lines() {
+    use tectora_core::commands::{GeometryRequest, item_geometry};
+    let before = Box::new(with_a_valley());
+    let mut project = before.clone();
+    for e in &mut project.parts[0].edges {
+        e.eave_height += 1.0;
+    }
+    let r = item_geometry(&GeometryRequest::LinesOffRoof { before, project }).unwrap();
+    assert_eq!(r["lines"][0]["line"], 0);
+    near(r["lines"][0]["value"].as_f64().unwrap(), 1.0);
+}
+
+/// The last building goes: what is left without one is named; a job of
+/// hand-drawn faces alone says nothing.
+#[test]
+fn deleting_the_last_building_says_what_stays() {
+    use tectora_core::commands::{GeometryRequest, item_geometry};
+    let mut p = with_a_valley();
+    p.manual_faces.push(face(12.0, 0.0, 3.0, 2.0, 20.0));
+    p.towers
+        .push(Tower::pyramid(Point2::new(5.0, 4.0), 2.0, 7.0, 2.0));
+    p.towers
+        .push(Tower::pyramid(Point2::new(13.0, 4.0), 2.0, 7.0, 2.0));
+    let stays = |p: &Project| {
+        let project = Box::new(p.clone());
+        let r = item_geometry(&GeometryRequest::TowersRemovedBy { project, part: 0 });
+        r.unwrap()["stays"].clone()
+    };
+    assert_eq!(
+        stays(&p),
+        serde_json::json!({ "manual_lines": 1, "manual_faces": 1, "towers": 1 })
+    );
+    let mut two = p.clone();
+    two.parts.push(building(30.0, 0.0, 10.0, 8.0, 3.0, 0.5));
+    assert!(stays(&two).is_null());
+    assert!(stays(&house()).is_null());
+    p.parts.clear();
+    assert!(!kinds_alone(&p).contains(&K::ManualWithoutBuilding));
+}
+
+/// The warnings of a job without a building.
+fn kinds_alone(p: &Project) -> Vec<K> {
+    let geos = tectora_core::calc::generate_project(p);
+    job_warnings(p, &geos).iter().map(|w| w.kind).collect()
 }

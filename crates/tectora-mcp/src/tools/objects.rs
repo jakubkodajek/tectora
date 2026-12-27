@@ -356,7 +356,7 @@ pub(crate) fn delete_items_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "delete_items",
-        "description": "Delete parts, dormers, chimneys, roof windows, roof openings, hand-drawn lines or faces, or towers by index (indices as get_project lists them, all before the delete). A part goes with the towers standing on it (their centre in its walls and in no other building's) and with the dormers, chimneys, roof windows and roof openings on its roof (the face they stand on belongs to it; where no calculated face holds one, by the plan: a roof window by its corner, any other object by its centre, within the part's walls plus overhang and no other part's); hand-drawn lines and faces stay. The answer's `removed_with_parts` lists what went with the parts, by their indices before the delete, as the editor's Delete building question names them; where the roof could not be calculated (too complex here, or failed) and the plan decided for an object, `removed_with_parts_note` says so. A dormer goes with the chimneys, roof windows and roof openings that lie wholly on its own roof; `removed_with_dormers` lists them by their indices before the delete. Every item is checked before anything is calculated.",
+        "description": "Delete parts, dormers, chimneys, roof windows, roof openings, hand-drawn lines or faces, or towers by index (indices as get_project lists them, all before the delete). A part goes with the towers standing on it (their centre in its walls and in no other building's) and with the dormers, chimneys, roof windows and roof openings on its roof (the face they stand on belongs to it; where no calculated face holds one, by the plan: a roof window by its corner, any other object by its centre, within the part's walls plus overhang and no other part's); hand-drawn lines and faces stay. The answer's `removed_with_parts` lists what went with the parts, by their indices before the delete, as the editor's Delete building question names them; where the roof could not be calculated (too complex here, or failed) and the plan decided for an object, `removed_with_parts_note` says so. A dormer goes with the chimneys, roof windows and roof openings that lie wholly on its own roof; `removed_with_dormers` lists them by their indices before the delete. When the last building goes and hand-drawn lines, faces or towers stay, `stays_without_building` says how many of each: they still count; tell the user or delete them too. Every item is checked before anything is calculated.",
         "inputSchema": schema(json!({
             "id": id,
             "items": { "type": "array", "items": { "type": "object", "properties": {
@@ -1271,6 +1271,14 @@ impl Server {
             o.insert(
                 "removed_with_dormers".into(),
                 serde_json::to_value(&on_dormers).map_err(|e| e.to_string())?,
+            );
+        }
+        // Of the last building's delete: what is left without one (INP-007).
+        let stays = tectora_core::edit::transform::stays_without_building(&before, &p);
+        if let (Some(stays), Some(o)) = (stays, out.as_object_mut()) {
+            o.insert(
+                "stays_without_building".into(),
+                serde_json::to_value(stays).map_err(|e| e.to_string())?,
             );
         }
         if let (Some(w), Some(o)) = (with, out.as_object_mut()) {

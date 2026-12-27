@@ -345,7 +345,14 @@ in a job without a building, which may be of hand-drawn faces alone; a face told
 building than its own overhang, but within 20 m of one; farther off, or in a job
 without a building, it stands free, `MODEL-019`). A wall made shorter leaves its towers where they are; an outline given
 anew (MCP `set_outline`) deletes those that stood on the old one and stand on no
-building, and names them (`removed_with_outline`).
+building, and names them (`removed_with_outline`). A hand-drawn line that lay on
+the roof and does not after an edit of the walls (a pitch, an eave, the outline, a roof made flat)
+is told by that edit, `line_off_roof` (`GEO-012`): in the editor and in the
+answer of the MCP write (`lines_off_roof`). It is no warning of the job: a line
+may be drawn off the roof on purpose, and the job does not say which it was. When the last building of a
+job is deleted and hand-drawn lines, faces or towers stay, the question of the
+editor and the answer of `delete_items` (`stays_without_building`) say how many
+of each.
 
 A hand-drawn line with a negative typed length (`line_length`) and a face with a
 pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job

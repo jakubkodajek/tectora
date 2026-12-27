@@ -35,6 +35,7 @@ pub(crate) use flat::flat_roof;
 use joins::*;
 use left::left_behind;
 pub(crate) use left::left_behind_by_part;
+pub use left::{LineOffRoof, lines_off_roof};
 use manual::*;
 pub use manual::{FAR, FAR_FACE, ON_GROUND, UNUSUAL_FACE_AREA};
 pub use objects::*;

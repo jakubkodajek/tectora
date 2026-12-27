@@ -97,3 +97,35 @@ test("a dormer set on a flat roof is refused with the reason and the next edit i
   await setField(bar(page, "def.title").getByLabel(cs("edge.eaveHeight")), "3.5");
   await expect.poll(async () => (await loadProject(id)).parts[0].edges[0].eave_height).toBe(3.5);
 });
+
+test("a line drawn on the roof is named when a new pitch takes the roof away from it", async ({ app, page }) => {
+  const id = await createExample("gable", "Čára na střeše");
+  const p = await loadProject(id);
+  p.dormers = [];
+  await bridge("save_project", { id, project: p });
+  // Up the slope from the wall, on the roof of 40 degrees.
+  const { pitch_deg, eave_height, overhang } = p.parts[0].edges[0];
+  const z = (y: number) => eave_height + (y + overhang) * Math.tan((pitch_deg * Math.PI) / 180);
+  p.manual_lines = [{ a: [2, 0, z(0)], b: [5, 3, z(3)], code: "K" }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Čára na střeše");
+  await selectWall(page, 0);
+  await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")), "25");
+  await expect(app.toasts().filter({ hasText: "Střešní čára 1: jeden konec leží" }).first()).toBeVisible();
+  await shot(page, "line-off-roof");
+  await expect.poll(async () => (await loadProject(id)).parts[0].edges[0].pitch_deg).toBe(25);
+});
+
+test("deleting the only building says which hand-drawn faces stay", async ({ app, page }) => {
+  const id = await createExample("gable", "Zůstane plocha");
+  const p = await loadProject(id);
+  p.manual_faces = [{ points: [{ x: 14, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 4 }, { x: 14, y: 4 }], pitch_deg: 20 }];
+  await bridge("save_project", { id, project: p });
+  await openEditor(app, "Zůstane plocha");
+  await selectWall(page, 0);
+  await app.answerConfirm(true);
+  await page.getByRole("button", { name: cs("tool.deletePart") }).first().click();
+  await expect.poll(async () => (await loadProject(id)).parts.length).toBe(0);
+  expect((await app.dialogs()).map((d) => d.message).join("\n")).toContain(cs("editor.stays", { what: cs("editor.staysFaces", { n: 1 }) }));
+  expect((await loadProject(id)).manual_faces).toHaveLength(1);
+});

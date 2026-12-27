@@ -302,6 +302,28 @@ pub struct Removal {
     pub roof_openings: Vec<usize>,
 }
 
+/// What stays in a job whose last building a delete removed, how many of
+/// each: hand-drawn lines and faces, and the towers that stood on no building
+/// (`INP-007`). A job may consist of them alone, so nothing else tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Stays {
+    pub manual_lines: usize,
+    pub manual_faces: usize,
+    pub towers: usize,
+}
+
+/// [`Stays`] of the job `after` a delete from `before`; `None` where a
+/// building is left, there was none, or nothing stays.
+pub fn stays_without_building(before: &Project, after: &Project) -> Option<Stays> {
+    let stays = Stays {
+        manual_lines: after.manual_lines.len(),
+        manual_faces: after.manual_faces.len(),
+        towers: after.towers.len(),
+    };
+    let any = stays.manual_lines + stays.manual_faces + stays.towers > 0;
+    (!before.parts.is_empty() && after.parts.is_empty() && any).then_some(stays)
+}
+
 /// Removes building `part` with the towers standing on it and the objects
 /// on its roof ([`delete_parts`]). Returns the indices the removed towers
 /// had. Calculates the roof (see [`removed_by_delete`]).

@@ -61,7 +61,7 @@
   import { adoptLists } from "./adopt";
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
-  import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects } from "./api";
+  import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects, type Stays } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
   import { wallNotes } from "./wallnotes";
@@ -1173,6 +1173,20 @@
     if (project && prev) jobEdits.own(() => JSON.parse(prev) as Project, project);
     recalc();
     scheduleSave();
+    if (prev) tellLinesOffRoof(prev);
+  }
+
+  /** Says which hand-drawn lines the edit from step `prev` took the roof away from (GEO-012): only the edit knows that they lay on it. */
+  async function tellLinesOffRoof(prev: string) {
+    if (!project?.manual_lines?.length) return;
+    const before = JSON.parse(prev) as Project;
+    const now = plain(project);
+    if (before.flat_roof === now.flat_roof && JSON.stringify(before.parts) === JSON.stringify(now.parts)) return;
+    try {
+      for (const l of await api.linesOffRoof(before, now)) notify({ kind: "warning", code: "line_off_roof", title: t("res.warn.title"), message: t("editor.lineOffRoof", { n: l.line + 1, v: num(l.value) }) });
+    } catch {
+      // A job that cannot be calculated: the calculation of the edit says so.
+    }
   }
 
   /** Goes to undo step `i`; false when it was refused (a core action is out). */
@@ -4692,8 +4706,9 @@
       // r3 ARCH-003); a tower that also stands on another building stays.
       let removing: PartRemoval;
       let byPlan: boolean;
+      let stays: Stays | null;
       try {
-        ({ removed: removing, objects_by_plan: byPlan } = await api.removedByDelete(plain(project), pi));
+        ({ removed: removing, objects_by_plan: byPlan, stays } = await api.removedByDelete(plain(project), pi));
       } catch (e) {
         notifyError(e);
         return;
@@ -4716,7 +4731,7 @@
         // (a Promise is always truthy), so the answer must be awaited.
         const name = partLabel(project.parts[hold.index]?.name, hold.index);
         const asked = named(removing, project);
-        if (!(await confirm(deleteQuestion(name, removing, byPlan, project)))) return;
+        if (!(await confirm(deleteQuestion(name, removing, byPlan, project, stays)))) return;
         if (!project) return;
         // An AI save while the question was open: the building asked about is
         // removed where it is now; one the save changed or removed is not (jobedits.ts).

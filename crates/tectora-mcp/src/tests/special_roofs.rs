@@ -388,3 +388,49 @@ fn the_tools_tell_what_is_odd_on_flat_roofs_towers_and_hand_drawn_items() {
     assert_eq!(one[0]["code"], "flat_roof", "{one:?}");
     assert_eq!(one[0]["edges"], json!([0, 2]));
 }
+
+/// SEQ-03, SEQ-04: the last building goes and what stays is counted in the
+/// answer; with a building left, or nothing left, there is no such word.
+#[test]
+fn deleting_the_last_building_says_what_stays() {
+    let mut s = server();
+    let part = json!({ "items": [{ "kind": "part", "index": 0 }] });
+    let id = house(&mut s);
+    let r = ok(&mut s, &id, "delete_items", part.clone());
+    assert!(r["stays_without_building"].is_null(), "{r}");
+    let id = house(&mut s);
+    let face = json!({ "points": [[14, 0], [18, 0], [18, 4], [14, 4]], "pitch_deg": 20 });
+    ok(&mut s, &id, "set_manual", json!({ "faces": [face] }));
+    let r = ok(&mut s, &id, "delete_items", part);
+    assert_eq!(
+        r["stays_without_building"],
+        json!({ "manual_lines": 0, "manual_faces": 1, "towers": 0 }),
+        "{r}"
+    );
+    assert!(told(&mut s, &id, "manual_without_building").is_empty());
+}
+
+/// GEO-012: the write whose pitch takes the roof away from a line laid on it
+/// says so, and the next one does not again.
+#[test]
+fn a_line_the_pitch_moved_away_from_is_told() {
+    let mut s = server();
+    let id = house(&mut s);
+    let line = json!({ "a": [2, 0], "b": [5, 3], "code": "K" });
+    let r = ok(&mut s, &id, "set_manual", json!({ "lines": [line] }));
+    assert!(r["lines_off_roof"].is_null(), "{r}");
+    let to = |deg: u32| json!({ "part": 0, "changes": [{ "indices": [0, 2], "pitch_deg": deg }] });
+    let r = ok(&mut s, &id, "update_edges", to(20));
+    let off = r["lines_off_roof"].as_array().unwrap();
+    assert_eq!(off.len(), 1, "{r}");
+    assert_eq!(
+        (&off[0]["line"], &off[0]["kind"]),
+        (&json!(0), &json!("line_off_roof"))
+    );
+    assert!(off[0]["message"].as_str().unwrap().starts_with("note: "));
+    let r = ok(&mut s, &id, "update_edges", to(25));
+    assert!(r["lines_off_roof"].is_null(), "{r}");
+    // Back to the pitch it was drawn at, it lies on the roof again.
+    let r = ok(&mut s, &id, "update_edges", to(35));
+    assert!(r["lines_off_roof"].is_null(), "{r}");
+}

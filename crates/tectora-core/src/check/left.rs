@@ -138,3 +138,54 @@ fn manual_alone(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
     };
     Some((at?, w))
 }
+
+/// How far over or under the roof an end of a hand-drawn line may lie and
+/// still lie on it, m: a step of the plan's grid, with the rounding of both to
+/// millimetres.
+const ON_ROOF: f64 = 0.05 + 1e-3;
+
+/// A hand-drawn line an edit of the walls took the roof away from
+/// (`line_off_roof`, `GEO-012`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct LineOffRoof {
+    /// Its index in `project.manual_lines`.
+    pub line: usize,
+    /// How far over or under the roof its farther end lies now, m.
+    pub value: f64,
+}
+
+/// The lines of `after` that count by their ends, stood in `before` as they
+/// stand now, and have an end that lay on the roof of `before` and lies over
+/// or under the one of `after`: their length is still that of the old roof.
+/// An end that is beside every roof now is not told, nor is a line drawn off
+/// the roof from the start. Nothing where no wall changed. `was` and `is` are
+/// the calculated roofs of the two.
+pub fn lines_off_roof(
+    before: &crate::Project,
+    was: &[RoofGeometry],
+    after: &crate::Project,
+    is: &[RoofGeometry],
+) -> Vec<LineOffRoof> {
+    use crate::edit::probe::height_off_roof;
+    if before.parts == after.parts && before.flat_roof == after.flat_roof {
+        return Vec::new();
+    }
+    let faces: usize = was.iter().chain(is).map(|g| g.faces.len()).sum();
+    let mut out = Vec::new();
+    for (line, l) in after.manual_lines.iter().enumerate() {
+        let stood = |o: &crate::model::ManualLine| (o.a, o.b) == (l.a, l.b);
+        if !l.counted() || l.length.is_some() || !before.manual_lines.iter().any(stood) {
+            continue;
+        }
+        crate::work::tick(2 * faces + before.manual_lines.len());
+        let value = [l.a, l.b]
+            .into_iter()
+            .filter(|q| height_off_roof(was, *q).is_some_and(|off| off <= ON_ROOF))
+            .filter_map(|q| height_off_roof(is, q))
+            .fold(0.0, f64::max);
+        if value > ON_ROOF {
+            out.push(LineOffRoof { line, value });
+        }
+    }
+    out
+}

@@ -992,3 +992,19 @@ pub(crate) fn patches_json(patches: &Patches) -> Value {
             .collect::<Vec<_>>()
     )
 }
+
+/// The `lines_off_roof` of a write's answer (`GEO-012`, `INP-007`).
+pub(crate) fn lines_off_roof(off: &[tectora_core::check::LineOffRoof]) -> Value {
+    let one = |l: &tectora_core::check::LineOffRoof| {
+        json!({
+            "kind": "line_off_roof",
+            "line": l.line,
+            "value": l.value,
+            "message": format!(
+                "note: hand-drawn line {} (0-based) lay on the roof, and after this change an end of it lies {:.2} m above or under the roof; its length still counts as drawn. Set its ends again as [x, y] (set_manual) to lay it on the roof",
+                l.line, l.value
+            ),
+        })
+    };
+    off.iter().map(one).collect()
+}
