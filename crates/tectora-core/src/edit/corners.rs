@@ -9,7 +9,7 @@ use super::is_marker;
 use crate::geom::Point2;
 use crate::model::{EdgeDef, MARKER_LEN, MIN_WALL_LENGTH};
 
-/// Corners that are the same point within 1e-6 m.
+/// Corners that are the same point within `tol` m.
 fn at(a: Point2, b: Point2, tol: f64) -> bool {
     (a.x - b.x).abs() < tol && (a.y - b.y).abs() < tol
 }

@@ -14,7 +14,8 @@
       "the_editors_save_after_undo_and_an_edit_is_in_the_file",
       "an edit right after Undo of a deleted direction change is saved with it (BAN-01)"
     ],
-    "status": "decided"
+    "status": "fixed",
+    "closed_by": "INP-007; ed8684ae"
   },
   {
     "id": "BAN-02",
@@ -37,7 +38,8 @@
       "a_merged_write_leaves_no_wall_without_length",
       "is refused by the core with its building and wall named in every language (BAN-02)"
     ],
-    "status": "decided"
+    "status": "fixed",
+    "closed_by": "INP-007, MODEL-021; 292e36c8, ed8684ae, 83ba42f8"
   },
   {
     "id": "BAN-03",
@@ -54,7 +56,8 @@
       "a_direction_change_stored_millimetres_long_gets_no_length",
       "the corner of a direction change deleted takes the direction with it (BAN-03)"
     ],
-    "status": "decided"
+    "status": "fixed",
+    "closed_by": "INP-007; 474b7cac"
   },
   {
     "id": "BAN-04",
@@ -69,7 +72,8 @@
       "deleting_editing_and_adding_buildings_in_one_write_is_no_new_point_wall",
       "a_write_of_legitimate_steps_is_accepted_and_one_more_point_wall_is_not"
     ],
-    "status": "decided"
+    "status": "fixed",
+    "closed_by": "INP-007; ed8684ae"
   },
   {
     "id": "BAN-05",
