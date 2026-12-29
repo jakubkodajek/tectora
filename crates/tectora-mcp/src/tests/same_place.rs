@@ -321,3 +321,75 @@ fn a_dormer_takes_the_objects_on_its_own_roof_along() {
         .unwrap();
     assert!(r.get("carried").is_none());
 }
+
+/// `INP-007`, issue #118: a write whose check fails inside is refused with the
+/// code `internal` and saves nothing, also one merged onto another writer's;
+/// a revert too. What the job held already is not measured again.
+#[test]
+fn a_write_whose_check_fails_is_refused_and_saves_nothing() {
+    use tectora_core::edit::judging::{Fault, while_failing};
+    for fault in [Fault::Shared, Fault::Roof] {
+        let mut s = server();
+        let id = job(&mut s);
+        let before = s.store.load(&id).unwrap();
+        let entries = s.store.activity(&id).len();
+        let window = json!({ "id": id, "kind": "window", "x": 4.5, "y": 1.5, "summary": "window" });
+        let mut placed = before.clone();
+        placed.windows.push(tectora_core::model::RoofWindow {
+            x: 4.2,
+            y: 1.2,
+            width: 0.5,
+            height: 0.5,
+        });
+        while_failing(fault, || {
+            let e = s.commit(Some(&id), Some(&before), &placed, "window");
+            let e = e.unwrap_err();
+            assert!(e.starts_with("internal: "), "{fault:?}: {e}");
+            s.call_tool("add_object", &window).unwrap_err();
+        });
+        assert_eq!(s.store.load(&id).unwrap(), before, "{fault:?}");
+        assert_eq!(s.store.activity(&id).len(), entries, "{fault:?}");
+
+        // Merged onto a version whose chimney another writer moved: the
+        // window is judged against that one.
+        let mut empty = before.clone();
+        empty.chimneys.clear();
+        s.store
+            .save_as(Some(id.clone()), &empty, "user", "No chimney")
+            .unwrap();
+        let mut alone = placed.clone();
+        alone.chimneys.clear();
+        while_failing(fault, || {
+            s.store.save(Some(id.clone()), &before).unwrap();
+            let e = s.save_onto_current(&id, &empty, &alone, "window");
+            let e = e.unwrap_err();
+            assert!(e.contains("internal: "), "{fault:?}: {e}");
+            assert!(e.contains("nothing was saved"), "{fault:?}: {e}");
+        });
+        assert_eq!(s.store.load(&id).unwrap(), before, "{fault:?}");
+
+        // The chimney taken out by the AI, a window put there by the user:
+        // the revert.
+        s.commit(Some(&id), Some(&before), &empty, "No chimney")
+            .unwrap();
+        s.store.save(Some(id.clone()), &alone).unwrap();
+        while_failing(fault, || {
+            let e = s.call_tool(
+                "revert_last_change",
+                &json!({ "id": id, "summary": "back" }),
+            );
+            let e = e.unwrap_err();
+            assert!(e.starts_with("internal: "), "{fault:?}: {e}");
+        });
+        assert_eq!(s.store.load(&id).unwrap(), alone, "{fault:?}");
+
+        // A job that holds the overlap saves another change.
+        s.store.save(Some(id.clone()), &placed).unwrap();
+        let mut noted = placed.clone();
+        noted.notes = "AI".into();
+        while_failing(fault, || {
+            s.commit(Some(&id), Some(&placed), &noted, "note").unwrap();
+        });
+        assert_eq!(s.store.load(&id).unwrap(), noted, "{fault:?}");
+    }
+}

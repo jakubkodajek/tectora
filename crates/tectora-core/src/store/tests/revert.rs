@@ -1,6 +1,7 @@
 //! Reverts and their summaries.
 
 use super::*;
+use crate::edit::judging::{Fault, while_failing};
 use crate::geom::Point2;
 
 /// Design A item 4 (ERR-801): "revert the latest change" names the
@@ -1100,15 +1101,6 @@ fn a_revert_brings_back_a_stored_overlap() {
     }
 }
 
-/// `f` while measuring what two objects share panics.
-fn while_the_check_fails<T>(f: impl FnOnce() -> T) -> T {
-    use crate::check::same_place::FAIL_SHARED;
-    FAIL_SHARED.with(|c| c.set(true));
-    let out = f();
-    FAIL_SHARED.with(|c| c.set(false));
-    out
-}
-
 /// `INP-007`, issue #118: a revert whose check fails is refused, as the save
 /// of such an edit is, and nothing is written; only a job too complex to
 /// calculate skips the check.
@@ -1127,19 +1119,21 @@ fn a_revert_whose_check_fails_is_refused() {
     mine.windows = vec![window_on_the_chimney()];
     store.save_checked(&id, &mine, &gone).unwrap();
     let entries = store.activity(&id).len();
-    while_the_check_fails(|| {
-        for r in [
-            store.revert_last(&id, USER_ACTOR, None),
-            store.revert_to(&id, step, USER_ACTOR, None),
-            store
-                .revert_review(&id, step, USER_ACTOR, None)
-                .map(|r| r.project),
-        ] {
-            let e = r.unwrap_err();
-            assert_eq!((e.code(), e.id()), ("internal", Some(id.as_str())), "{e}");
-            assert!(e.detail().unwrap().contains("the check fails"), "{e}");
-        }
-    });
+    for fault in [Fault::Shared, Fault::Roof] {
+        while_failing(fault, || {
+            for r in [
+                store.revert_last(&id, USER_ACTOR, None),
+                store.revert_to(&id, step, USER_ACTOR, None),
+                store
+                    .revert_review(&id, step, USER_ACTOR, None)
+                    .map(|r| r.project),
+            ] {
+                let e = r.unwrap_err();
+                assert_eq!((e.code(), e.id()), ("internal", Some(id.as_str())), "{e}");
+                assert!(e.detail().unwrap().contains("the check fails"), "{e}");
+            }
+        });
+    }
     assert_eq!(store.load(&id).unwrap(), mine);
     assert_eq!(store.activity(&id).len(), entries);
     // Too complex to calculate: not judged.
@@ -1152,7 +1146,12 @@ fn a_revert_whose_check_fails_is_refused() {
 /// checked: what a state held is not measured again.
 #[test]
 fn a_stored_state_comes_back_though_its_check_would_fail() {
-    for moved in [false, true] {
+    for (moved, fault) in [
+        (false, Fault::Shared),
+        (true, Fault::Shared),
+        (false, Fault::Roof),
+        (true, Fault::Roof),
+    ] {
         let store = temp_store("revert-stored-check-fails");
         let mut p = chimney_job(true);
         p.dormers = vec![crate::edit::dormers::build_dormer(
@@ -1175,7 +1174,7 @@ fn a_stored_state_comes_back_though_its_check_would_fail() {
         store
             .save_as(Some(id.clone()), &now, "claude", "Apart")
             .unwrap();
-        while_the_check_fails(|| {
+        while_failing(fault, || {
             assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
             for want in [&now, &p] {
                 let last = store.activity(&id).last().unwrap().ts_ms;

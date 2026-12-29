@@ -15,7 +15,6 @@ use geo::{Area, BoundingRect, MultiPolygon, Translate};
 use serde::Serialize;
 
 use super::{clip, plan, to_geo};
-use crate::calc::generate_project;
 use crate::edit::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
@@ -71,13 +70,6 @@ struct DormerPlace {
     cut: MultiPolygon<f64>,
     /// With them: what an object on the dormer's own roof lies on.
     roof: MultiPolygon<f64>,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// Working out what two objects share panics on this test thread, as a
-    /// fault of the clipper would (issue #118).
-    pub(crate) static FAIL_SHARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The objects of a job with the places they claim, each worked out when it
@@ -182,8 +174,8 @@ impl<'a> Places<'a> {
 
     /// [`Places::shared`] with a strip up to `eps` m wide let pass.
     pub(crate) fn shared_over(&self, a: ItemRef, b: ItemRef, eps: f64) -> Option<Shared> {
-        #[cfg(test)]
-        assert!(!FAIL_SHARED.with(|f| f.get()), "test: the check fails");
+        #[cfg(any(test, feature = "test-hooks"))]
+        crate::edit::judging::fail_if(crate::edit::judging::Fault::Shared);
         match (a.kind, b.kind) {
             (ItemKind::Dormer, ItemKind::Dormer) => None,
             (ItemKind::Dormer, _) => self.in_dormer(b, a.index, eps),
@@ -277,7 +269,7 @@ impl<'a> Places<'a> {
         only.roof_openings.clear();
         only.manual_lines.clear();
         only.manual_faces.clear();
-        crate::model::guarded(|| generate_project(&only)).unwrap_or_default()
+        crate::edit::judging::roof_or_none(&only)
     }
 
     /// All the roof of dormer `k` with its overhangs, on the walls and nothing

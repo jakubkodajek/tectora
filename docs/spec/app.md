@@ -357,9 +357,11 @@ it names no wall any more and the dormer is calculated as one made there.
 
 A rule is skipped only for a job too complex to calculate (`INP-004`): one that
 finds another calculation still running waits for it to end. A check that fails
-inside refuses the write on every route (the app answers `internal`), a revert
-too: nothing is reverted. What a stored state held is not measured again, so a revert to that
-state passes also then.
+inside, or a roof it needs whose calculation breaks off, refuses the write on
+every route with `internal`: a save of the editor, an MCP write, one merged onto
+another writer's and a revert; nothing is written. What a stored state held is
+not measured again, so such a state saves, comes back by Undo and is reverted to
+also then.
 
 `dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
 above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
@@ -518,6 +520,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_whose_check_fails_is_refused`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_stored_state_comes_back_though_its_check_would_fail`
+- Oracle: `crates/tectora-core/src/edit/judging.rs::a_save_whose_check_fails_is_refused`
+- Oracle: `crates/tectora-core/src/edit/judging.rs::a_stored_state_saves_though_its_check_would_fail`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_write_whose_check_fails_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::corners_and_direction_changes_in_the_same_list_hide_nothing`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_no_material_without_its_name`
@@ -644,7 +649,10 @@ A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
 of one writes over it. Each ends with the operating system's error and logs
 nothing. Only a file that holds no job any more (damaged, or nested too deep to
-open) is written over, and the answer says so (`repaired`).
+open) is written over. The app's checked save (`Store::save_checked`), a logged
+save (`Store::save_as_checked`), and a revert, Revert all and take-back say so
+in their answer (`repaired`); a save that answers with the job's id only
+(`Store::save`, `Store::save_as`, `jobcommands::save_project`) does not.
 
 - Status: enforced
 - Kind: decision

@@ -241,9 +241,7 @@ impl<'a> Side<'a> {
     /// no roof (`DormerBesideBuilding`), else 0.
     fn dormer_beside(&self, index: usize) -> f64 {
         use crate::check::WarningKind;
-        let full = self.full.get_or_init(|| {
-            crate::model::guarded(|| crate::calc::generate_project(self.p)).unwrap_or_default()
-        });
+        let full = (self.full).get_or_init(|| super::judging::roof_or_none(self.p));
         let mut beside = 0.0f64;
         for w in full.iter().flat_map(|g| &g.warnings) {
             if w.dormer != Some(index) {
@@ -794,16 +792,14 @@ pub fn check_objects_write(before: Option<&Project>, after: &Project) -> Result<
     check_objects_from(before, before.as_slice(), after)
 }
 
-/// [`check_objects_write`] with the overlaps judged against `states`.
+/// [`check_objects_write`] with the overlaps judged against `states`. A panic
+/// is the caller's: a check that failed is no answer (`INP-007`).
 pub fn check_objects_from(
     before: Option<&Project>,
     states: &[&Project],
     after: &Project,
 ) -> Result<(), String> {
-    match crate::model::guarded(|| misplaced_from(before, states, after))
-        .ok()
-        .flatten()
-    {
+    match misplaced_from(before, states, after) {
         Some(m) => Err(m.message()),
         None => Ok(()),
     }

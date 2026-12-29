@@ -1573,23 +1573,11 @@ fn check_write_with(
     };
     // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    let mut failed = None;
     let r = crate::edit::check_written_from(w, after, || {
-        let r = crate::work::calculate(|| {
+        crate::edit::judged(crate::work::calculate(|| {
             crate::edit::check_object_from(before, &states, joined.as_ref(), after)
-        });
-        match r {
-            Ok(r) => r.map(|()| true),
-            Err(crate::work::Refusal::TooComplex) => Ok(false),
-            Err(crate::work::Refusal::Failed(d)) => {
-                failed = Some(d);
-                Ok(false)
-            }
-        }
+        }))
     });
-    if let Some(d) = failed {
-        return Err(CommandError::internal(d));
-    }
     r.map(|_| ()).map_err(|e| CommandError {
         code: e.code,
         detail: e.detail,

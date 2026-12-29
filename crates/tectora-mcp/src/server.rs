@@ -318,7 +318,7 @@ impl Server {
         };
         match self.bounded(project, check) {
             Some(Ok(r)) => r,
-            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(d),
+            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(format!("internal: {d}")),
             Some(Err(tectora_core::work::Refusal::TooComplex)) | None => Ok(()),
         }
     }
@@ -707,7 +707,16 @@ impl Server {
             before,
             ..Default::default()
         };
-        let judged = || self.check_objects(before, project).map(|skipped| !skipped);
+        let judged = || {
+            let skipped = self.check_objects(before, project);
+            // Text for the client: its code stands in it already.
+            skipped
+                .map(|skipped| !skipped)
+                .map_err(|detail| tectora_core::edit::EditError {
+                    code: "out_of_range",
+                    detail,
+                })
+        };
         tectora_core::edit::check_written_from(w, project, judged)
             .map(|judged| !judged)
             .map_err(|e| e.detail)
@@ -747,7 +756,8 @@ impl Server {
         }
         match self.bounded(project, check) {
             Some(Ok(r)) => r.map(|()| false),
-            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(d),
+            // The check itself failed: refused with its code (`INP-007`).
+            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(format!("internal: {d}")),
             Some(Err(tectora_core::work::Refusal::TooComplex)) | None => Ok(true),
         }
     }

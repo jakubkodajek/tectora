@@ -737,7 +737,8 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
 /// `revert_out_of_limits_damaged` (the same, while the job file itself
 /// cannot be read, audit 2026-11-23 ARCH-1503), `revert_outside` (a
 /// revert of the whole review while another program saved the job
-/// unlogged, ADR 0007). `objects_overlap` begins with its code already.
+/// unlogged, ADR 0007), `internal` (the check of a revert failed inside;
+/// nothing was reverted, `INP-007`). `objects_overlap` begins with its code already.
 pub(crate) fn coded(e: StoreError) -> String {
     match e {
         StoreError::RevertStale { .. }
@@ -746,6 +747,7 @@ pub(crate) fn coded(e: StoreError) -> String {
         | StoreError::TooMany { .. }
         | StoreError::RevertOutOfLimits { .. }
         | StoreError::RevertOutOfLimitsDamaged { .. }
+        | StoreError::CheckFailed { .. }
         | StoreError::CheckOpen { .. }
         | StoreError::FixRoundsUsed(_)
         | StoreError::CheckFileLimit { .. } => {

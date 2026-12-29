@@ -138,28 +138,20 @@ pub(super) fn refuse_broken(
         earlier,
         restored: None,
     };
-    let mut failed = None;
     let refused = crate::edit::check_written_from(w, target, || {
-        match crate::work::calculate(|| crate::edit::check_reverted_objects(now, earlier, target)) {
-            Ok(r) => r.map(|()| true),
-            Err(crate::work::Refusal::TooComplex) => Ok(false),
-            Err(crate::work::Refusal::Failed(d)) => {
-                failed = Some(d);
-                Ok(false)
-            }
-        }
+        crate::edit::judged(crate::work::calculate(|| {
+            crate::edit::check_reverted_objects(now, earlier, target)
+        }))
     });
-    if let Some(detail) = failed {
-        return Err(StoreError::CheckFailed {
-            id: id.to_string(),
-            detail,
-        });
-    }
     let (id, e) = match refused {
         Ok(_) => return Ok(()),
         Err(e) => (id.to_string(), e),
     };
     Err(match e.code {
+        "internal" => StoreError::CheckFailed {
+            id,
+            detail: e.detail,
+        },
         "out_of_range" if e.detail.starts_with("objects_overlap") => StoreError::ObjectsOverlap {
             id,
             detail: e.detail,
