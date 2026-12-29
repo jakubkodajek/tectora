@@ -76,6 +76,32 @@ describe("steep pitches and odd building sizes (INP-007)", () => {
     expect(inputWarnings(p, null)).toHaveLength(5);
   });
 
+  it("tells each building stored with a direction change once, in every language", () => {
+    // The twin of the core's `notices.rs::a_stored_direction_change_is_told`.
+    const p = rect();
+    p.parts.push({ name: "Garage", edges: [edge(30, 0), edge(40, 0), edge(40, 6), edge(30, 6)] });
+    const store = (part: number, i: number) => {
+      const es = p.parts[part].edges;
+      es.splice(i, 0, { ...es[i], direction_rad: 1 });
+    };
+    expect(inputWarnings(p, null)).toEqual([]);
+    store(1, 2);
+    store(0, 3);
+    store(0, 1);
+    const seen = new Set<string>();
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      const said = inputWarnings(p, null);
+      const text = (n: number) => t("res.warn.direction_change_stored", { n });
+      expect(said, l).toEqual([{ part: "Main", text: text(2) }, { part: "Garage", text: text(3) }]);
+      for (const w of said) expect(w.text, l).not.toMatch(/\{|res\.warn|_/);
+      expect(said[0].text, l).toContain("2");
+      seen.add(said[0].text);
+    }
+    expect(seen.size).toBe(4);
+    i18n.locale = "cs";
+  });
+
   it("says each in the Results in every language, the size without a wall", () => {
     const tiny = rect();
     for (const e of tiny.parts[0].edges) e.start = { x: e.start.x / 100, y: e.start.y / 100 };
