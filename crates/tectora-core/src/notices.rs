@@ -795,6 +795,46 @@ mod tests {
         assert_eq!(stored(&p), 1);
     }
 
+    /// `INP-007` (owner decision 2026-12-29): one notice for each building
+    /// stored with walls that say a direction, at the first of them, also
+    /// where the roof is too complex to calculate; not for a dormer's cheeks.
+    #[test]
+    fn a_stored_direction_change_is_told() {
+        use crate::edit::dormers::{DormerKind, build_dormer, default_params};
+        let said = |p: &Project| {
+            let of = |all: Vec<InputNotice>| {
+                (all.iter())
+                    .filter(|n| n.kind == "direction_change_stored")
+                    .map(|n| (n.part, n.edge))
+                    .collect::<Vec<_>>()
+            };
+            let geos = crate::calc::generate_project(p);
+            let calculated = of(input_notices(p, &geos));
+            assert_eq!(of(unusual_input(p)), calculated, "without a roof");
+            calculated
+        };
+        let mut p = gable_job();
+        let front = default_params(DormerKind::Gable, Point2::new(4.0, 1.0), 0.0, 5.0);
+        p.dormers.push(build_dormer(&front));
+        let mut east = p.parts[0].clone();
+        for e in &mut east.edges {
+            e.start.x += 40.0;
+        }
+        p.parts.push(east);
+        assert_eq!(said(&p), []);
+        let store = |p: &mut Project, part: usize, i: usize| {
+            let es = &mut p.parts[part].edges;
+            let mut wall = es[i].clone();
+            wall.direction_rad = Some(1.0);
+            es.insert(i, wall);
+        };
+        store(&mut p, 1, 2);
+        assert_eq!(said(&p), [(Some(1), Some(2))]);
+        store(&mut p, 0, 3);
+        store(&mut p, 0, 1);
+        assert_eq!(said(&p), [(Some(0), Some(1)), (Some(1), Some(2))]);
+    }
+
     /// 70 % typed as 70 degrees: told on an eave without a break; the steep
     /// lower slope of a mansard is meant.
     #[test]
