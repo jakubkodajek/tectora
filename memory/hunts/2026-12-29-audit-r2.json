@@ -168,7 +168,7 @@
     "title": "With a window without a size stored first, window_past_face is told of the wrong window or missing",
     "severity": "B",
     "source": "math review of c908dc4 (issue #126)",
-    "repro": "target/work/mathrev/jobs/told.tectora",
+    "repro": "a_window_cut_names_its_window_by_its_number_in_the_job",
     "decision": "fix",
     "decision_text": "The warnings already told are compared by the windows' numbers in the cleaned job (INP-007).",
     "package": "split",
@@ -183,7 +183,7 @@
     "title": "A window on a dormer is refused as larger than what is left of the house's face under it, though the job calculates without a warning",
     "severity": "B",
     "source": "math review of c908dc4 (issue #126)",
-    "repro": "target/work/mathrev/jobs/dw0.tectora",
+    "repro": "One building, corners (0, 0), (3, 0), (3, 4), (0, 4) m, eave height 3 m, no overhang; the walls from (0, 0) and (3, 4) are eaves of 40 degrees, the other two gables. One shed dormer without overhang: front from (0.3, 0.3) to (2.7, 0.3), pitch 15 degrees, eave height 4.108 m, its sides gables (90 degrees) with direction_rad 4.71238898038469 at the start and 1.5707963267948966 at the end. Add window 1 at (0.4, 0.4), 1.0 x 1.6 m, which is taken, then window 2 at (1.5, 0.4), 1.0 x 1.6 m: the edit refuses it; a job file with both windows calculates without a warning.",
     "decision": "other_thread",
     "decision_text": "edit::check_windows / oversize_windows (edit/mod.rs) judge a window by the first face under it in plan, the house's. On a gable of 3 x 4 m at 40 degrees with a shed dormer the second window of 1.0 x 1.6 m is refused (1.54 m2 left). crates/tectora-core/src/edit is another thread's area.",
     "package": "split",
@@ -260,5 +260,18 @@
     ],
     "status": "fixed",
     "issue": 133
+  },
+  {
+    "id": "R2-SUSP-UI-01",
+    "title": "The dormer's type list may read pointed after gable was chosen",
+    "severity": "C",
+    "source": "repeated E2E runs on base 5baff68 (before this branch)",
+    "repro": "app/e2e/objects.e2e.ts, test 'place, change every kind and its fields, step, delete with the button and the Delete key': 1 of 12 runs on 5baff68 failed; after gable was chosen the list read pointed and stayed so for the 8 s wait",
+    "decision": "",
+    "decision_text": "Not investigated. Possibly a display bug in app/src/lib/DormerBar.svelte; not caused by the changes of this branch.",
+    "package": "ui",
+    "oracle": [],
+    "status": "open",
+    "class": "suspicion"
   }
 ]
