@@ -3063,9 +3063,9 @@
 
   function place(x: number, y: number, pointer: Point2 | null) {
     if (placing === "dormer") placeDormer(x, y);
-    else if (placing === "chimney") placeChimney(x, y);
-    else if (placing === "window") placeWindow(x, y);
-    else if (placing === "hole") placeHole(x, y);
+    else if (placing === "chimney") placeChimney(x, y, redOnly(null));
+    else if (placing === "window") placeWindow(x, y, redOnly(null));
+    else if (placing === "hole") placeHole(x, y, redOnly(null));
     else if (placing === "line") placeLinePoint(x, y, pointer);
     else if (placing === "face") placeFacePoint(x, y, pointer);
     else if (placing === "tower") placeTower(x, y);
@@ -3721,8 +3721,9 @@
   const newWindow = (x: number, y: number): RoofWindow => ({ x, y, width: 0.78, height: 1.18 });
 
   /** Places a roof opening with its first corner at the click (DACAD: Öffnung). */
-  const placeHole = (x: number, y: number) => pendingEdits.track(placeHoleNow(x, y));
-  async function placeHoleNow(x: number, y: number) {
+  const placeHole = (x: number, y: number, red = false) => pendingEdits.track(placeHoleNow(x, y, red));
+  /** `red`: the plan showed the place red without words, which says why a click there places nothing. */
+  async function placeHoleNow(x: number, y: number, red: boolean) {
     if (!project) return;
     placing = false;
     let hole: Chimney;
@@ -3743,12 +3744,13 @@
         selectOpening({ kind: "hole", index: at });
         placedOn("opening", at);
       },
+      red ? placeRefusal : undefined,
     );
   }
 
   /** Places a chimney with its first corner at the click (DACAD: Schornstein). */
-  const placeChimney = (x: number, y: number) => pendingEdits.track(placeChimneyNow(x, y));
-  async function placeChimneyNow(x: number, y: number) {
+  const placeChimney = (x: number, y: number, red = false) => pendingEdits.track(placeChimneyNow(x, y, red));
+  async function placeChimneyNow(x: number, y: number, red: boolean) {
     if (!project) return;
     placing = false;
     let chimney: Chimney;
@@ -3768,11 +3770,12 @@
         selectOpening({ kind: "chimney", index: at });
         placedOn("chimney", at);
       },
+      red ? placeRefusal : undefined,
     );
   }
 
   /** Places a roof window with its lower left corner at the click (DACAD: Dachfenster). */
-  function placeWindow(x: number, y: number) {
+  function placeWindow(x: number, y: number, red = false) {
     if (!project) return;
     placing = false;
     let at = 0;
@@ -3785,6 +3788,7 @@
         selectOpening({ kind: "window", index: at });
         placedOn("window", at);
       },
+      red ? placeRefusal : undefined,
     );
   }
 
@@ -4102,9 +4106,20 @@
   /**
    * The place under the pointer is refused by the core: the object dragged
    * there (`item`) or the outline of the one a click would place, drawn in
-   * the danger colour with the reason beside it (owner, 2026-12-24).
+   * the danger colour (owner, 2026-12-24). Off the roof or over another
+   * object it is red alone, its reason only for screen readers (`words`
+   * false; owner, 2026-12-29: "it only turns red, people get it").
    */
-  let refusedPlace = $state<{ item: ItemRef | null; outline: Point2[]; text: string } | null>(null);
+  let refusedPlace = $state<{ item: ItemRef | null; outline: Point2[]; text: string; words: boolean } | null>(null);
+  /**
+   * Whether the plan shows `item` (null: the object a click would place) red
+   * without words now: its drop or click, refused for the same reason, then
+   * needs no notice. Read at the drop or click, before the red goes away.
+   */
+  const redOnly = (item: ItemRef | null) =>
+    !!refusedPlace && !refusedPlace.words && (item ? refusedPlace.item?.kind === item.kind && refusedPlace.item.index === item.index : refusedPlace.item === null);
+  /** A refusal for being off the roof or over another object, not for a value (`onRoofEdit`'s `quiet`). */
+  const placeRefusal = (why: OffRoof | BadValueInfo) => !("code" in why);
   /** Asks the core about the object under the pointer while it moves (`object_off_roof`, as the drop does). */
   type Probe = { before: Project; next: Project; item: ItemRef | null; outline: Point2[]; corner?: boolean };
   const askPlace = following(
@@ -4113,12 +4128,12 @@
       if (corner) {
         const wall = await checkWalls(before, next);
         // The rule only: what to do about it is in the notice of the drop, the plan has little room.
-        return wall && { item, outline, text: wallRuleReason(wall).split(";")[0] };
+        return wall && { item, outline, text: wallRuleReason(wall).split(";")[0], words: true };
       }
       const off = objectPlan(before) === objectPlan(next) ? null : await offRoof(before, next);
-      if (off) return { item, outline, text: offRoofShort(off) };
+      if (off) return { item, outline, text: offRoofShort(off), words: false };
       const bad = await badValue(before, next);
-      return bad && { item, outline, text: badValueShort(bad) };
+      return bad && { item, outline, text: badValueShort(bad), words: true };
     },
     (r) => (refusedPlace = r),
   );
@@ -4229,6 +4244,8 @@
     const base: Project = JSON.parse(d.base);
     const it = target.item;
     if (!itemExists(base, it)) return;
+    // Red without words where it was let go: going back says the rest.
+    const red = redOnly(it);
     moveItem(base, it, to.x, to.y);
     const from = dragStart.from;
     if (from) followRoof(base, it, from, { x: from.x + to.x, y: from.y + to.y }, dragStart.result);
@@ -4240,10 +4257,10 @@
       project = base;
       selectItem(it);
       commit();
-      if (it.kind === "dormer") void pendingEdits.track(dormerLanded(was, base, it.index));
+      if (it.kind === "dormer") void pendingEdits.track(dormerLanded(was, base, it.index, red));
       return;
     }
-    return finishItemDrag(d.base, base, it);
+    return finishItemDrag(d.base, base, it, red);
   }
 
   /** The dormers' drops the core judges now (a next drag may begin before the answer). */
@@ -4254,8 +4271,10 @@
    * stood when the core refuses it there (`INP-006`, `INP-007`), whatever was done since.
    * A drop made while the one before is still judged goes back to the last
    * place the core allowed, not to one it was refused in (`lastGood`).
+   * `red`: it was let go where the plan showed it red without words, so a
+   * refusal for its place goes back without a notice.
    */
-  function dormerLanded(was: Project, dropped: Project, index: number): Promise<void> {
+  function dormerLanded(was: Project, dropped: Project, index: number, red = false): Promise<void> {
     const landed = JSON.parse(JSON.stringify(dropped)) as Project;
     const place = landed.dormers[index];
     const before = lastGood(landings, index, was.dormers[index]);
@@ -4269,7 +4288,7 @@
     landings.push(mine);
     return judged.then(async ({ good, off, bad }) => {
       if (off || bad) await takeBackDormer(mine, good);
-      if (off) notifyOffRoof(off);
+      if (off && !red) notifyOffRoof(off);
       else if (bad) notifyBadValue(bad);
     }).finally(() => {
       // Whatever became of it: the autosave waits for the list to empty.
@@ -4308,8 +4327,12 @@
     scheduleSave();
   }
 
-  /** An object dropped: stored when it stays on the roof, otherwise back where the drag began, with the reason (core edit::onroof). */
-  async function finishItemDrag(from: string, moved: Project, it: ItemRef) {
+  /**
+   * An object dropped: stored when it stays on the roof, otherwise back where
+   * the drag began, with the reason (core edit::onroof); without one when it
+   * was let go where the plan showed it red without words (`red`).
+   */
+  async function finishItemDrag(from: string, moved: Project, it: ItemRef, red = false) {
     const drawn = snapshot();
     if (it.kind === "dormer") await carryAlong(JSON.parse(from) as Project, moved, it.index);
     const off = await offRoof(JSON.parse(from) as Project, moved);
@@ -4322,8 +4345,9 @@
       if (off || bad) recalc();
       else commit();
     });
-    if (off) notifyOffRoof(off);
-    else if (bad) notifyBadValue(bad);
+    if (off) {
+      if (!red) notifyOffRoof(off);
+    } else if (bad) notifyBadValue(bad);
   }
 
   /** A part drag ended: the core's move replaces the drawn one, then it is saved; on a refusal the part goes back. */
