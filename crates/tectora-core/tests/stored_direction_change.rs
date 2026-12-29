@@ -172,6 +172,27 @@ fn a_revert_to_a_recorded_state_brings_a_direction_change_back() {
     }
 }
 
+/// The AI deletes the wall, the user edits the same building, the AI's step
+/// is taken back: the state was never recorded, but the building has no more
+/// of them than the version before that step, so the wall is back and the
+/// user's edit stays.
+#[test]
+fn a_revert_after_a_later_edit_brings_a_deleted_direction_change_back() {
+    let dir = scratch("later");
+    let store = Store::new(dir.clone()).unwrap();
+    let id = (store.save_as(None, &marked(), USER_ACTOR, "create")).unwrap();
+    (store.save_as(Some(id.clone()), &house(), "claude", "Deleted")).unwrap();
+    let mut mine = house();
+    mine.parts[0].height = Some(6.0);
+    save_project_checked(&store, &id, &mine, &house(), None).unwrap();
+    store.revert_last(&id, USER_ACTOR, None).unwrap();
+    let got = store.load(&id).unwrap();
+    assert_eq!(got.parts[0].edges, marked().parts[0].edges, "the wall");
+    assert_eq!(got.parts[0].height, Some(6.0), "the user's edit");
+    assert!((area(&got) - marked_area()).abs() < 1e-6);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A revert whose merge gives the building more of them than the job and the
 /// version it goes back to had: two walls without length, the direction of
 /// the one taken away by the AI, that of the other given by another program.
