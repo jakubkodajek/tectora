@@ -268,3 +268,27 @@ fn a_merged_write_brings_in_no_direction_change() {
     assert!(e.contains("direction_change: part 0, edge 1: "), "{e}");
     assert_eq!(s.store.load(&id).unwrap(), stored);
 }
+
+/// The page a person reads to learn what an AI client can do
+/// (`docs/ai-integration.md`) promises neither: it names a direction change
+/// only as a stored one (review ARCH-001, CODE-003).
+#[test]
+fn the_page_on_ai_clients_offers_no_direction_change() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let page = std::fs::read_to_string(root.join("docs/ai-integration.md")).unwrap();
+    assert!(page.contains("`edit_walls`"), "the page lists the tools");
+    let mut offers = Vec::new();
+    for line in page.lines() {
+        for gone in ["insert_direction_change", "direction_deg"] {
+            assert!(!line.contains(gone), "the page names {gone}: {line}");
+        }
+        // Clause by clause: `;`, a table's cell or the end of a sentence.
+        for clause in line.split(['|', ';']).flat_map(|c| c.split(". ")) {
+            let said = clause.to_lowercase();
+            if said.contains("direction change") && !said.contains("stored") {
+                offers.push(clause.trim().to_string());
+            }
+        }
+    }
+    assert_eq!(offers, Vec::<String>::new());
+}
