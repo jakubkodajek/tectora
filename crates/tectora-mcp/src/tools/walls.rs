@@ -3,7 +3,7 @@
 //! the same code the app's dialogs use.
 
 use serde_json::{Value, json};
-use tectora_core::edit::corners::corner_group;
+use tectora_core::edit::corners::{corner_group, delete_corner, is_point};
 use tectora_core::edit::outline::{default_wall, keep_walls};
 use tectora_core::edit::plain_edge;
 use tectora_core::edit::transform::{
@@ -351,6 +351,11 @@ impl Server {
                 }
                 "insert_point" => {
                     let i = edge_index(op, "after", n).map_err(at)?;
+                    if is_point(&part.edges, i) {
+                        return Err(at(format!(
+                            "wall {i} is a direction change without length; put the corner on a wall beside it"
+                        )));
+                    }
                     let mut e = part.edges[i].clone();
                     e.start = xy().map_err(at)?;
                     e.half_hip = None;
@@ -368,7 +373,7 @@ impl Server {
                     if part.edges[i].direction_rad.is_none() && real <= 3 {
                         return Err(at("a part keeps at least 3 walls".into()));
                     }
-                    part.edges.remove(i);
+                    delete_corner(&mut part.edges, i);
                 }
                 "set_length" => {
                     let i = edge_index(op, "index", n).map_err(at)?;

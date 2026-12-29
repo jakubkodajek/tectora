@@ -7,7 +7,7 @@
 
 use super::is_marker;
 use crate::geom::Point2;
-use crate::model::{EdgeDef, MIN_WALL_LENGTH};
+use crate::model::{EdgeDef, MARKER_LEN, MIN_WALL_LENGTH};
 
 /// Corners that are the same point within 1e-6 m.
 fn at(a: Point2, b: Point2, tol: f64) -> bool {
@@ -31,27 +31,33 @@ pub fn without_repeats(pts: &[Point2]) -> Vec<Point2> {
     out
 }
 
-/// Corner `v` and the direction changes (zero-length marker walls) on the
-/// same point next to it, sorted. Empty for a corner that does not exist. O(n).
+/// Whether wall `i` is a direction change the calculation takes as a point:
+/// one stored up to 1 cm long is on the corner after it (`MODEL-021`).
+pub fn is_point(es: &[EdgeDef], i: usize) -> bool {
+    let end = es[(i + 1) % es.len()].start;
+    is_marker(&es[i]) && es[i].start.distance(end) <= MARKER_LEN
+}
+
+/// Corner `v` and the direction changes on it ([`is_point`]), sorted. Empty
+/// for a corner that does not exist. O(n).
 pub fn corner_group(es: &[EdgeDef], v: usize) -> Vec<usize> {
     let n = es.len();
-    let Some(first) = es.get(v) else {
+    if v >= n {
         return Vec::new();
-    };
-    let p = first.start;
+    }
     let mut out = vec![v];
-    // Markers just before v on the same point.
+    // Direction changes just before v.
     for k in 1..n {
         let j = (v + n - k) % n;
-        if !is_marker(&es[j]) || !at(es[j].start, p, 1e-6) {
+        if !is_point(es, j) {
             break;
         }
         out.push(j);
     }
-    // v is a marker: the corners after it on the same point.
+    // v is a direction change: the corners after it.
     for k in 1..n {
         let (prev, j) = ((v + k - 1) % n, (v + k) % n);
-        if !is_marker(&es[prev]) || !at(es[j].start, p, 1e-6) {
+        if !is_point(es, prev) {
             break;
         }
         out.push(j);
@@ -80,13 +86,23 @@ pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
         .into_iter()
         .flatten()
         .any(|j| at(es[j].start, p, 0.005));
-    if !hit {
-        return false;
+    if hit {
+        delete_corner(es, v);
+    }
+    hit
+}
+
+/// Deletes corner `v` with the direction changes on it, so none of them gets
+/// a length (`INP-007`); a direction change alone, its corner stays. Nothing
+/// for a corner that does not exist. O(n).
+pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
+    if es.get(v).is_some_and(is_marker) {
+        es.remove(v);
+        return;
     }
     for j in corner_group(es, v).into_iter().rev() {
         es.remove(j);
     }
-    true
 }
 
 /// Wall `i` set to `len` metres with the outline's angles kept (DACAD:

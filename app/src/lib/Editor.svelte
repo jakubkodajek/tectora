@@ -39,7 +39,7 @@
   import { commitFocused } from "./commitfocus";
   import { textfield } from "./textfield";
   import ContextMenu, { type MenuEntry, type MenuState } from "./ContextMenu.svelte";
-  import { moveCorner, samePoint } from "./corners";
+  import { deleteCorner, moveCorner, samePoint } from "./corners";
   import { carriesAny, carryAlong, takeCarried } from "./carry";
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
@@ -2822,12 +2822,12 @@
     deleteVertexAt(selection.part, selection.edge);
   }
 
-  /** Deletes corner `edge` of part `part` (a marker, or a corner of a building with more than three). */
+  /** Deletes corner `edge` of part `part` (a marker, or a corner with its markers of a building with more than three). */
   function deleteVertexAt(part: number, edge: number) {
     const es = project?.parts[part]?.edges;
     if (!es?.[edge] || (!isMarker(es[edge]) && es.filter((e) => !isMarker(e)).length <= 3)) return;
     const from = snapshot();
-    es.splice(edge, 1);
+    deleteCorner(es, edge);
     selection = null;
     // A deleted corner breaks no wall rule (INP-007); only objects it pushes together or off the roof refuse it.
     if (!mayOverlap(project!)) {
