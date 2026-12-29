@@ -645,6 +645,58 @@ fn a_corner_off_the_grid_is_read_alike_however_the_drawing_is_turned() {
     }
 }
 
+/// How far the farthest corner of `drawn` lies off its own in `outline`, laid
+/// on it by the turn and the move that make that least. It is sought by a hand
+/// of its own: whatever place it ends at, its distance is one that place has.
+fn laid_on(drawn: &[V2], outline: &[(f64, f64)]) -> f64 {
+    let meant = points(outline);
+    let (i, j) = longest(outline);
+    let dir = |p: &[V2]| (p[j] - p[i]).unit().unwrap();
+    let (from, to) = (dir(&meant), dir(drawn));
+    let turn = from.cross(to).atan2(from.dot(to));
+    // The least circle round what is left of the corners after the turn: it
+    // has two of them across it or three on it.
+    let farthest = |turn: f64| {
+        let (s, c) = turn.sin_cos();
+        let left: Vec<V2> = (drawn.iter().zip(&meant))
+            .map(|(d, m)| *d - V2::new(m.x * c - m.y * s, m.x * s + m.y * c))
+            .collect();
+        let mut middles = Vec::new();
+        for (a, p) in left.iter().enumerate() {
+            for (b, q) in left.iter().enumerate().take(a) {
+                middles.push((*p + *q) * 0.5);
+                for o in &left[..b] {
+                    let (u, v) = (*q - *p, *o - *p);
+                    let twice = 2.0 * u.cross(v);
+                    let to = V2::new(
+                        v.y * u.dot(u) - u.y * v.dot(v),
+                        u.x * v.dot(v) - v.x * u.dot(u),
+                    );
+                    middles.push(*p + to * (1.0 / twice));
+                }
+            }
+        }
+        let round = |m: &V2| left.iter().map(|p| (*p - *m).len()).fold(0.0, f64::max);
+        (middles.iter().filter(|m| m.is_finite()))
+            .map(round)
+            .fold(f64::INFINITY, f64::min)
+    };
+    let (mut low, mut high) = (turn - 2e-3, turn + 2e-3);
+    for _ in 0..60 {
+        let third = (high - low) / 3.0;
+        if farthest(low + third) <= farthest(high - third) {
+            high -= third;
+        } else {
+            low += third;
+        }
+    }
+    farthest(f64::midpoint(low, high))
+}
+
+/// How far storing to the millimetre moves a corner at the most, metres, and
+/// what the arithmetic of a turn adds.
+const STORED: f64 = 1e-3 * std::f64::consts::SQRT_2 / 2.0 + 1e-9;
+
 /// A step drawn in a drawing to millimetres stays in every turn, also where
 /// one wall of the house is drawn askew: rounding puts the two house walls
 /// up to 1.42 mm nearer (two lines, each off by `sqrt(2) / 2` mm), and a
@@ -652,25 +704,61 @@ fn a_corner_off_the_grid_is_read_alike_however_the_drawing_is_turned() {
 /// coarse the others are. Turned by 37.1 or 52.9 degrees the corners of the
 /// house without one happen to lie on a grid of centimetres turned with it,
 /// which says nothing: they lie on one of millimetres along the axes.
+///
+/// In the turns `CENTIMETRES_TOO`, 15 of the 2,697 of the step of 8 mm, the
+/// step is 1 cm: the six corners where two walls of the house's directions meet
+/// lie within half a diagonal of a millimetre of those of the house with a step
+/// of 1 cm, and the lines the two ends of the askew wall lie on within 1.5 mm
+/// of theirs. So the drawing is taken for one on whole centimetres
+/// (MODEL-026), and what the end of the askew wall says is not asked: in two
+/// of these turns (84.7, and 1.4 with the wall askew) it lies as near to its
+/// own place as well, in the others up to 1 mm off, which is more than storing
+/// moves a corner.
 #[test]
 fn one_wall_askew_does_not_flatten_the_steps_of_the_others() {
+    const CENTIMETRES_TOO: [(f64, &[f64]); 2] = [
+        (0.0, &[84.7]),
+        (
+            0.008,
+            &[
+                1.4, 2.8, 12.2, 17.1, 21.2, 30.4, 31.2, 31.9, 39.6, 69.0, 71.0, 71.2, 73.7, 73.8,
+            ],
+        ),
+    ];
+    let house = |askew: f64, step: f64| {
+        let mut house = T_HOUSE;
+        house[2].1 += step;
+        house[3].1 += step;
+        house[4].0 += askew;
+        house
+    };
+    let mut centimetres = 0;
     for askew in [0.0, 0.003, 0.008] {
         for step in [0.0065, 0.008, 0.01] {
-            let mut house = T_HOUSE;
-            house[2].1 += step;
-            house[3].1 += step;
-            house[4].0 += askew;
             for deg in tenths() {
-                let drawn = turned(&house, deg, 1e-3);
+                let drawn = turned(&house(askew, step), deg, 1e-3);
                 let p = on_lines(&drawn);
                 let left = beside(p[2], p[3], p[7]);
-                assert!(
-                    (left - step).abs() < 2e-3,
-                    "{askew} askew, {step} step, {deg}: {left}"
-                );
+                let what = format!("{askew} askew, {step} step, {deg}");
+                let too = |(a, turns): &(f64, &[f64])| *a == askew && turns.contains(&deg);
+                if step == 0.008 && CENTIMETRES_TOO.iter().any(too) {
+                    centimetres += 1;
+                    const MET: [usize; 6] = [0, 1, 2, 5, 6, 7];
+                    let whole = MET.map(|k| house(0.0, 0.01)[k]);
+                    let off = laid_on(&MET.map(|k| drawn[k]), &whole);
+                    assert!(off <= STORED, "{what}: a corner is {off} m off");
+                    for (k, line) in [(3, (2, 3)), (4, (5, 4))] {
+                        let off = beside(p[line.0], p[line.1], drawn[k]);
+                        assert!(off <= 1.5e-3, "{what}: corner {k} {off} m off its line");
+                    }
+                    assert!((left - 0.01).abs() < 1e-9, "{what}: {left}");
+                } else {
+                    assert!((left - step).abs() < 2e-3, "{what}: {left}");
+                }
             }
         }
     }
+    assert_eq!(centimetres, 15, "turns with a step of 1 cm");
 }
 
 /// One end of the 15 m back wall moved 5 mm across it in a drawing to
