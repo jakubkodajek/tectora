@@ -89,6 +89,10 @@ pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
 /// apart across them than this: a tenth of twice `CM_REACH`, and a little
 /// more for the frame, which is fitted to rounded corners (`MODEL-026`).
 pub(crate) const MM_ALIGNED: f64 = 0.0015;
+/// What is drawn lies on whole numbers of this along its frame, metres: the
+/// lines of a drawing that was turned and rounded go back to them where each
+/// is within [`MM_ALIGNED`] of one (`MODEL-026`).
+pub(crate) const MEANT_STEP: f64 = 0.01;
 /// A wall of a drawing that is finer than centimetres lies along its frame
 /// where its ends are no farther apart across it than this: `√2` steps of
 /// 2.5 mm, the coarsest such grid, and a little more for the frame

@@ -6,15 +6,16 @@
 //!
 //! The walls are sorted into frames (two directions square to each other);
 //! each frame says how coarsely it is drawn ([`Rounding`]); its walls that
-//! are on one line within that rounding share the line; and every corner
-//! goes to where the lines of its two walls meet.
+//! are on one line within that rounding share the line; lines that lie on
+//! whole centimetres from each other but for the rounding go to those; and
+//! every corner goes to where the lines of its two walls meet.
 
 use std::f64::consts::SQRT_2;
 
 use crate::predicates::{
     CM_REACH, CM_SHIFT, CM_SPREAD, DRAWN_EPS, EXACT_EPS, FINE_ALIGNED, FRAME_WALLS, GRID_EPS,
-    MM_ALIGNED, MOST_STEPS, MOVED_LEFT, ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS, SQUARE_ENOUGH,
-    SURFACE_EPS, TRIED_SQUARES, V2, meet,
+    MEANT_STEP, MM_ALIGNED, MOST_STEPS, MOVED_LEFT, ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS,
+    SQUARE_ENOUGH, SURFACE_EPS, TRIED_SQUARES, V2, meet,
 };
 use crate::work;
 
@@ -39,6 +40,10 @@ pub struct Straightened {
     /// Per outline the step its corners are rounded to, metres, the coarsest
     /// of its frames; 0 where it is drawn exactly.
     pub steps: Vec<f64>,
+    /// The directions said by walls without length that are those of the frame
+    /// beside them, each with its (outline, wall): only those that change
+    /// ([`straighten_said`]).
+    pub directions: Vec<((usize, usize), V2)>,
 }
 
 /// Two walls of one direction so near one line that the rounding of the
@@ -60,6 +65,14 @@ pub fn straightened(loops: &[Vec<V2>]) -> Option<Vec<Vec<V2>>> {
 
 /// Puts the corners of the outlines `loops` on common lines.
 pub fn straighten(loops: &[Vec<V2>]) -> Straightened {
+    straighten_said(loops, &[])
+}
+
+/// [`straighten`] with the directions the walls of each outline say
+/// (`said[outline][wall]`): that of a wall without length goes back to its
+/// frame with the walls, where it is no farther off it than rounding turns a
+/// frame.
+pub fn straighten_said(loops: &[Vec<V2>], said: &[Vec<Option<V2>>]) -> Straightened {
     let Some(drawing) = Drawing::of(loops) else {
         return Straightened::default();
     };
@@ -81,9 +94,73 @@ pub fn straighten(loops: &[Vec<V2>]) -> Straightened {
     }
     Straightened {
         outlines: on_lines(loops, &drawing, &frames),
+        directions: along_frames(&drawing, &frames, said),
         doubts,
         steps,
     }
+}
+
+/// Those of the directions `said` by walls without length that lie within the
+/// error of a rounded frame from one of its four, with that one. The frame is
+/// that of the wall with a length before, or after it where that one is in none.
+/// Its error is that of the mean of the walls' own directions, weighted by the
+/// squares of their lengths, each off by `2r` over its length at the most
+/// (MODEL-012).
+fn along_frames(
+    drawing: &Drawing,
+    frames: &[(Frame, Vec<Common>)],
+    said: &[Vec<Option<V2>>],
+) -> Vec<((usize, usize), V2)> {
+    let mut out = Vec::new();
+    if said.iter().flatten().all(Option::is_none) {
+        return out;
+    }
+    let n = drawing.points.len();
+    work::tick(3 * n);
+    // Each wall's frame: one of its directions and how far that may be off.
+    let mut framed: Vec<Option<(V2, f64)>> = vec![None; n];
+    for (frame, _) in frames {
+        let lengths = || (frame.walls.iter()).filter_map(|&w| drawing.sides[w].map(|s| s.len));
+        let (sum, squares) = lengths().fold((0.0, 0.0), |(s, q), l| (s + l, q + l * l));
+        let error = SQRT_2 * frame.step * sum / squares;
+        for &w in &frame.walls {
+            framed[w] = Some((frame.u, error));
+        }
+    }
+    let mut first = 0;
+    while first < n {
+        let ring = drawing.ring[first];
+        let count = drawing.ring[first..].partition_point(|&r| r == ring);
+        let walls = first..first + count;
+        // The walls with a length on either side of each, round the outline.
+        let sided = |w: &usize| drawing.sides[*w].is_some();
+        let mut after = vec![None; count];
+        let mut next = walls.clone().find(sided);
+        for w in walls.clone().rev() {
+            after[w - first] = next;
+            next = Some(w).filter(sided).or(next);
+        }
+        let mut before = walls.clone().rev().find(sided);
+        for w in walls {
+            if sided(&w) {
+                before = Some(w);
+                continue;
+            }
+            let says = said.get(ring).and_then(|s| *s.get(w - first)?);
+            let of = |wall: Option<usize>| wall.and_then(|v| framed[v]);
+            let beside = of(before).or_else(|| of(after[w - first]));
+            let (Some(says), Some((u, error))) = (says.and_then(V2::unit), beside) else {
+                continue;
+            };
+            let four = [u, u.left(), -u, -u.left()];
+            let along = (four.into_iter()).max_by(|a, b| a.dot(says).total_cmp(&b.dot(says)));
+            if let Some(d) = along.filter(|d| *d != says && d.cross(says).abs() <= error) {
+                out.push(((ring, w - first), d));
+            }
+        }
+        first += count;
+    }
+    out
 }
 
 /// The outlines `loops` of the `drawing` with their corners on the lines of
@@ -95,16 +172,19 @@ fn on_lines(
 ) -> Option<Vec<Vec<V2>>> {
     let mut lines = vec![None; drawing.points.len()];
     for (frame, commons) in frames {
-        for common in commons {
-            let Some(at) = common.place(frame.rounding) else {
+        let mut at: Vec<Option<f64>> = (commons.iter()).map(|c| c.place(frame.rounding)).collect();
+        let whole = on_whole_centimetres(frame, commons, &mut at);
+        for (common, at) in commons.iter().zip(at) {
+            let Some(at) = at else {
                 continue;
             };
-            let normal = normal(frame.u, common.axis);
+            let across = 1 - common.axis;
             for &w in &common.walls {
                 lines[w] = Some(Line {
-                    normal,
+                    normal: normal(frame.u, common.axis),
                     at,
                     walls: common.walls.len(),
+                    crossed: whole[across].map(|from| (normal(frame.u, across), from)),
                 });
             }
         }
@@ -121,6 +201,51 @@ fn on_lines(
             .map(|ring| corners.by_ref().take(ring.len()).collect())
             .collect(),
     )
+}
+
+/// Puts the lines `commons` of a rounded frame, which run `at` those places,
+/// on whole centimetres from each other, and says for each direction of the
+/// frame where one of these lies. Nothing moves and nothing is said where a
+/// line of either direction lies farther than [`MM_ALIGNED`] from its own, or
+/// two lines would become one: the frame was not drawn on them.
+fn on_whole_centimetres(
+    frame: &Frame,
+    commons: &[Common],
+    at: &mut [Option<f64>],
+) -> [Option<f64>; 2] {
+    if frame.rounding == Rounding::Exact {
+        return [None; 2];
+    }
+    work::tick(2 * commons.len());
+    let mut to = at.to_vec();
+    let mut whole = [None; 2];
+    for (axis, one) in whole.iter_mut().enumerate() {
+        let lines = || (0..commons.len()).filter(|&k| commons[k].axis == axis);
+        let Some(first) = lines().find_map(|k| at[k]) else {
+            continue;
+        };
+        // Lines within `MM_ALIGNED` of their mean are within twice that of
+        // the first, so none is counted to the centimetre beside its own.
+        let steps = |v: f64| ((v - first) / MEANT_STEP).round() * MEANT_STEP;
+        let (n, sum) = (lines().filter_map(|k| at[k]))
+            .fold((0.0, 0.0), |(n, sum), v| (n + 1.0, sum + v - steps(v)));
+        let mean = sum / n;
+        let mut last = f64::NEG_INFINITY;
+        // The lines of one direction come by where they run.
+        for k in lines() {
+            let Some(v) = at[k] else {
+                continue;
+            };
+            let there = mean + steps(v);
+            if (v - there).abs() > MM_ALIGNED || there - last < MEANT_STEP / 2.0 {
+                return [None; 2];
+            }
+            (to[k], last) = (Some(there), there);
+        }
+        *one = Some(mean);
+    }
+    at.copy_from_slice(&to);
+    whole
 }
 
 /// All corners of the outlines, seen from their middle (so that a turn of a
@@ -187,11 +312,30 @@ struct Line {
     normal: V2,
     at: f64,
     walls: usize,
+    /// The normal of the lines square to it and where one of them runs, in a
+    /// frame whose lines lie on whole centimetres from each other.
+    crossed: Option<(V2, f64)>,
 }
 
 impl Line {
     fn nearest(self, p: V2) -> V2 {
         p + self.normal * (self.at - p.dot(self.normal))
+    }
+
+    /// Where a corner between two walls of the line goes: along it to the
+    /// whole centimetre of the lines square to it where it is drawn on one.
+    fn joint(self, p: V2) -> V2 {
+        let on = self.nearest(p);
+        let Some((along, from)) = self.crossed else {
+            return on;
+        };
+        let v = on.dot(along) - from;
+        let off = (v / MEANT_STEP).round() * MEANT_STEP - v;
+        if off.abs() <= MM_ALIGNED {
+            on + along * off
+        } else {
+            on
+        }
     }
 }
 
@@ -271,8 +415,9 @@ impl Drawing {
     }
 
     /// Every corner where the lines of the walls before and after it meet;
-    /// on the line of the longer one where they are one line or all but
-    /// parallel, on the only line where one wall stays as drawn.
+    /// at its place along it where they are one line ([`Line::joint`]), on the
+    /// line of the longer one where they are all but parallel, on the only
+    /// line where one wall stays as drawn.
     fn moved(&self, lines: &[Option<Line>]) -> Vec<V2> {
         let mut out = self.points.clone();
         for a in 0..self.points.len() {
@@ -285,7 +430,12 @@ impl Drawing {
                 (Some(p), Some(q)) => (p.normal.cross(q.normal).abs() >= SQUARE_ENOUGH)
                     .then(|| meet(p.normal, p.at, q.normal, q.at))
                     .flatten()
-                    .unwrap_or_else(|| (if length(a) < length(b) { q } else { p }).nearest(drawn)),
+                    .unwrap_or_else(|| {
+                        if p.normal == q.normal && p.at == q.at {
+                            return p.joint(drawn);
+                        }
+                        (if length(a) < length(b) { q } else { p }).nearest(drawn)
+                    }),
                 (Some(on), None) | (None, Some(on)) => on.nearest(drawn),
                 (None, None) => continue,
             };
