@@ -69,6 +69,9 @@ use tectora_roof::dormer_ends::{ALONG_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS};
 /// How wide two objects' common plan is before they claim one place
 /// (`INP-005`), as two points this near are one as drawn (MODEL-002).
 pub(crate) use tectora_roof::predicates::DRAWN_EPS;
+/// What the last digits of a drawing add to a limit that is met exactly
+/// (MODEL-013).
+pub(crate) use tectora_roof::predicates::LEVEL_SLACK;
 /// A side of what is kept of a dormer's roof lies on a side of the plan it
 /// is kept in; a wall's corner is the corner a dormer's wall names; a
 /// corner of a footprint is put back on a corner this near (m, MODEL-013).

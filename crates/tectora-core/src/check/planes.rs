@@ -1,9 +1,8 @@
 //! Plane analysis of a building's walls: parallel and merged planes, a
 //! plane over an inner wall, the walls behind a coplanar error.
 
-use tectora_roof::predicates::LEVEL_SLACK;
-
 use super::*;
+use crate::own::LEVEL_SLACK;
 
 /// Two walls of one building whose first roof planes are parallel: same
 /// direction, same pitch, not in line. Their planes never meet; between
