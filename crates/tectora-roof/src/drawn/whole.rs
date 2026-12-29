@@ -1,13 +1,15 @@
 //! The whole centimetres a turned drawing was drawn on (`docs/spec/model.md`,
 //! MODEL-026).
 //!
-//! Turning a drawing and storing it to a grid moves each corner by half a
-//! diagonal of the grid at the most, and nothing else moves one. So the
-//! corners go back to whole centimetres where some turn and move of an
+//! Turning a drawing and storing it to a grid moves each corner by half a step
+//! at the most in each direction of the grid, and nothing else moves one. So
+//! the corners go back to whole centimetres where some turn and move of an
 //! outline on them has every corner that near its own ([`Placed`]).
 
-use super::{Common, Drawing, Frame, Rounding, normal};
-use crate::predicates::{MEANT_STEP, MM_ALIGNED, V2};
+use super::{Common, Drawing, Frame, Rounding, Stored, normal};
+use std::f64::consts::SQRT_2;
+
+use crate::predicates::{MEANT_STEP, MM_ALIGNED, V2, meet};
 use crate::work;
 
 /// Where a frame drawn on whole centimetres goes.
@@ -78,8 +80,8 @@ impl Whole {
         let at: Vec<f64> = at.iter().copied().collect::<Option<_>>()?;
         let (at, phase) = lines_on_whole(drawing, frame, commons, &at)?;
         let corners = corners(drawing, frame, commons, &at, phase)?;
-        let reach = frame.reach();
-        let laid = laid(&corners, reach).or_else(|| one_by_one(&corners, reach))?;
+        let laid = (frame.stored().into_iter())
+            .find_map(|to| laid(&corners, to).or_else(|| one_by_one(&corners, to)))?;
         let whole = laid.iter().filter(|l| l.along.is_none());
         let whole: Vec<(usize, V2)> = whole.map(|l| (l.corner.point, l.corner.to)).collect();
         Some(Whole {
@@ -91,13 +93,13 @@ impl Whole {
 }
 
 /// The `corners` on whole centimetres, and those that lie on none on their
-/// lines, where one place has all of them within `reach`.
-fn laid(corners: &[Corner], reach: f64) -> Option<Vec<Laid<'_>>> {
+/// lines, where one place has all of them as near as they are `stored`.
+fn laid(corners: &[Corner], stored: Stored) -> Option<Vec<Laid<'_>>> {
     work::tick(3 * corners.len());
     let near = |c: &Corner| c.on == On::Both || c.off <= MM_ALIGNED;
     if corners.iter().all(near) {
         let all: Vec<Laid> = corners.iter().map(|c| Laid::of(c, true)).collect();
-        if Placed::of(&all, reach).is_some() {
+        if Placed::of(&all, stored).is_some() {
             return Some(all);
         }
     }
@@ -108,31 +110,38 @@ fn laid(corners: &[Corner], reach: f64) -> Option<Vec<Laid<'_>>> {
         return None;
     }
     let most: Vec<Laid> = framed().map(|c| Laid::of(c, near(c))).collect();
-    if Placed::of(&most, reach).is_some() {
+    if Placed::of(&most, stored).is_some() {
         return Some(most);
     }
     let mut sure: Vec<Laid> = framed().map(|c| Laid::of(c, false)).collect();
-    let placed = Placed::of(&sure, reach)?;
+    let placed = Placed::of(&sure, stored)?;
     for l in &mut sure {
-        *l = Laid::of(l.corner, placed.off(l.corner).len() <= reach);
+        *l = Laid::of(
+            l.corner,
+            placed.size(&Laid::of(l.corner, true), stored) <= 1.0,
+        );
     }
     Some(sure)
 }
 
 /// The same for outlines turned and stored one after the other: each has a place
-/// of its own, and two of them are up to twice the reach apart. So a place
-/// between the two has the corners of both within twice the reach.
-fn one_by_one(corners: &[Corner], reach: f64) -> Option<Vec<Laid<'_>>> {
+/// of its own, and two of them are up to a step apart in each direction of the
+/// grid. So a place between the two has the corners of both within a step.
+fn one_by_one(corners: &[Corner], stored: Stored) -> Option<Vec<Laid<'_>>> {
     if corners.first()?.ring == corners.last()?.ring {
         return None;
     }
     let mut left: Vec<Vec<Laid>> = (corners.chunk_by(|a, b| a.ring == b.ring))
-        .map(|outline| laid(outline, reach))
+        .map(|outline| laid(outline, stored))
         .collect::<Option<_>>()?;
     let mut done = vec![left.pop()?];
     while !left.is_empty() {
+        let twice = Stored {
+            half: 2.0 * stored.half,
+            ..stored
+        };
         let beside = |next: &Vec<Laid>| {
-            (done.iter()).any(|d| Placed::of(&[&d[..], next].concat(), 2.0 * reach).is_some())
+            (done.iter()).any(|d| Placed::of(&[&d[..], next].concat(), twice).is_some())
         };
         let k = left.iter().position(beside)?;
         done.push(left.swap_remove(k));
@@ -265,17 +274,21 @@ impl Placed {
         v * k - v.left() * s - (c.to - self.about)
     }
 
-    /// How far it lies off where it is laid: its whole centimetre or its line.
-    fn miss(&self, l: &Laid) -> f64 {
+    /// How far the corner lies off where it is laid, as a part of how far it may
+    /// as `stored`: off its whole centimetre, or off its line, which the square
+    /// round the corner reaches at 1.
+    fn size(&self, l: &Laid, stored: Stored) -> f64 {
         let off = self.off(l.corner);
-        l.along.map_or(off.len(), |normal| off.dot(normal).abs())
+        let across = |n: V2| off.dot(n).abs() / (stored.half * stored.width(n));
+        let both = || across(stored.u).max(across(stored.u.left()));
+        l.along.map_or_else(both, across)
     }
 
-    /// A place that has every one of `corners` within `reach` of where it is
-    /// laid, if there is one. It is sought for a few of them, to which the
-    /// farthest is added while it lies out of reach: where those few have no
-    /// place all have none.
-    fn of(corners: &[Laid], reach: f64) -> Option<Placed> {
+    /// A place that has every one of `corners` as near where it is laid as it
+    /// was `stored`, if there is one. It is sought for a few of them, to which the
+    /// farthest is added while it lies too far: where those few have no place all
+    /// have none.
+    fn of(corners: &[Laid], stored: Stored) -> Option<Placed> {
         work::tick(3 * corners.len());
         let whole = || corners.iter().filter(|l| l.along.is_none());
         let far = |from: V2| {
@@ -286,27 +299,30 @@ impl Placed {
         let other = far(one.corner.to)?;
         let across = other.corner.to - one.corner.to;
         let about = (one.corner.to + other.corner.to) * 0.5;
-        // Both are in reach only where the turn is that of the wall between
-        // them to twice the reach over its length.
+        // Both are near only where the turn is that of the wall between them to
+        // two diagonals of the square over its length.
         let (middle, half) = match across.len() {
             0.0 => (0.0, 0.0),
             len => {
                 let drawn = other.corner.drawn - one.corner.drawn;
                 let turn = across.cross(drawn).atan2(across.dot(drawn));
-                (turn, (2.0 * reach / len).min(1.0) * 1.1)
+                let reach = 2.0 * SQRT_2 * stored.half;
+                (turn, (reach / len).min(1.0) * 1.1)
             }
         };
+        // The normals of the lines, all along one or square to it.
+        let normal = corners.iter().find_map(|l| l.along);
         let mut held = vec![one, other];
         while held.len() <= HELD_BY {
-            let at = |turn: f64| Placed::moved(&held, about, turn);
-            let (placed, off) = least(at, middle - half, middle + half);
-            if off > reach {
+            let at = |turn: f64| Placed::moved(&held, normal, stored, about, turn);
+            let (placed, size) = least(at, middle - half, middle + half);
+            if size > 1.0 {
                 return None;
             }
             work::tick(corners.len());
-            let by = |l: &&Laid| placed.miss(l);
+            let by = |l: &&Laid| placed.size(l, stored);
             let worst = corners.iter().max_by(|a, b| by(a).total_cmp(&by(b)))?;
-            if by(&worst) <= reach {
+            if by(&worst) <= 1.0 {
                 return Some(placed);
             }
             held.push(*worst);
@@ -314,19 +330,92 @@ impl Placed {
         None
     }
 
-    /// The place turned by `turn` with the least distance of the farthest of
-    /// `held`, and that distance.
-    fn moved(held: &[Laid], about: V2, turn: f64) -> (Placed, f64) {
-        let by = V2::new(0.0, 0.0);
-        let mut placed = Placed { about, turn, by };
-        let off: Vec<V2> = held.iter().map(|l| placed.turned(l.corner)).collect();
-        let (by, r) = match held.iter().find_map(|l| l.along) {
-            Some(normal) => between(held, &off, normal),
-            None => around(&off),
+    /// The place turned by `turn` that has the farthest of `corners` nearest, and
+    /// how large the square round it is, as a part of that of `stored`.
+    fn moved(
+        corners: &[Laid],
+        normal: Option<V2>,
+        stored: Stored,
+        about: V2,
+        turn: f64,
+    ) -> (Placed, f64) {
+        let mut placed = Placed {
+            about,
+            turn,
+            by: V2::new(0.0, 0.0),
         };
+        work::tick(corners.len());
+        // How far across each of the directions that count the corners lie.
+        let normal = normal.unwrap_or(stored.u);
+        let ways = [stored.u, stored.u.left(), normal, normal.left()];
+        let mut spans = ways.map(|way| Span {
+            way,
+            from: f64::INFINITY,
+            to: f64::NEG_INFINITY,
+            width: stored.half * stored.width(way),
+        });
+        for l in corners {
+            let off = placed.turned(l.corner);
+            let along = |way: V2| l.along.is_some_and(|n| n.dot(way).abs() > 0.5);
+            let counts = match l.along {
+                None => [true, true, false, false],
+                Some(_) => [false, false, along(ways[2]), along(ways[3])],
+            };
+            for (span, _) in spans.iter_mut().zip(counts).filter(|(_, c)| *c) {
+                let v = off.dot(span.way);
+                (span.from, span.to) = (span.from.min(v), span.to.max(v));
+            }
+        }
+        let (by, size) = between(&spans);
         placed.by = by;
-        (placed, r)
+        (placed, size)
     }
+}
+
+/// How far some corners lie across one direction, and how far they may lie off
+/// their place there.
+#[derive(Debug, Clone, Copy)]
+struct Span {
+    way: V2,
+    from: f64,
+    to: f64,
+    width: f64,
+}
+
+/// The place nearest to the ends of all `spans`, each as a part of its width, and
+/// how near that is. The farthest end is a function of planes, and where it is
+/// least three of them meet.
+fn between(spans: &[Span]) -> (V2, f64) {
+    let planes: Vec<(V2, f64)> = (spans.iter())
+        .filter(|s| s.from <= s.to)
+        .flat_map(|s| {
+            let way = s.way * (1.0 / s.width);
+            [(-way, s.to / s.width), (way, -s.from / s.width)]
+        })
+        .collect();
+    let size = |by: V2| {
+        let each = planes.iter().map(|(way, at)| way.dot(by) + at);
+        each.fold(f64::NEG_INFINITY, f64::max)
+    };
+    let mut best = (V2::new(0.0, 0.0), f64::INFINITY);
+    let n = planes.len();
+    work::tick(n * n * n / 6);
+    for i in 0..n {
+        for j in i + 1..n {
+            for k in j + 1..n {
+                let ((a, d), (b, e), (c, f)) = (planes[i], planes[j], planes[k]);
+                let (v, w) = (b - a, c - a);
+                let Some(by) = meet(v, d - e, w, d - f) else {
+                    continue;
+                };
+                let size = size(by);
+                if size < best.1 {
+                    best = (by, size);
+                }
+            }
+        }
+    }
+    best
 }
 
 /// The least of `f` between `from` and `to`, where it falls to one place and
@@ -348,101 +437,4 @@ fn least<T: Copy>(f: impl Fn(f64) -> (T, f64), mut from: f64, mut to: f64) -> (T
         }
     }
     if a.1 <= b.1 { a } else { b }
-}
-
-/// The place nearest to all of `held`, whose corners lie at `off`: to a
-/// corner at its whole centimetre itself, to another across its line. All
-/// lines run along `normal` or square to it.
-fn between(held: &[Laid], off: &[V2], normal: V2) -> (V2, f64) {
-    let square = normal.left();
-    // Each by where it lies in the two directions that count for it.
-    let sides: Vec<[Option<f64>; 2]> = (held.iter().zip(off))
-        .map(|(l, p)| {
-            [normal, square].map(|n| {
-                let counts = l.along.is_none_or(|along| along.dot(n).abs() > 0.5);
-                counts.then(|| p.dot(n))
-            })
-        })
-        .collect();
-    let first = || sides.iter().filter_map(|s| s[0]);
-    let from = first().fold(f64::INFINITY, f64::min);
-    let to = first().fold(f64::NEG_INFINITY, f64::max);
-    let across = |x: f64| {
-        work::tick(sides.len() * sides.len() / 2);
-        // Where `x` is given, each is off by the root of `a + (y - b)²`; the
-        // farthest of all is least where that of some two of them is.
-        let given = |s: &[Option<f64>; 2]| {
-            let a = s[0].map_or(0.0, |v| (v - x) * (v - x));
-            (a, s[1])
-        };
-        // One that lies on a line along `normal` says nothing of `y`.
-        let mut best = (0.0, f64::NEG_INFINITY);
-        let mut any = 0.0_f64;
-        for (i, s) in sides.iter().enumerate() {
-            let (a, b) = given(s);
-            let Some(b) = b else {
-                any = any.max(a);
-                continue;
-            };
-            let mut try_one = |y: f64, off: f64| {
-                if off > best.1 {
-                    best = (y, off);
-                }
-            };
-            try_one(b, a);
-            for (c, d) in sides[..i].iter().map(given) {
-                let Some(d) = d else { continue };
-                let y = (b + d + (a - c) / (b - d)) / 2.0;
-                if y > b.min(d) && y < b.max(d) {
-                    try_one(y, a + (y - b) * (y - b));
-                }
-            }
-        }
-        (V2::new(x, best.0), best.1.max(any).sqrt())
-    };
-    let (at, r) = least(across, from, to);
-    (normal * at.x + square * at.y, r)
-}
-
-/// The smallest circle round `points`: its middle and radius. Each point out of
-/// the circle of those before it lies on the one with it, and so on for two
-/// and three.
-fn around(points: &[V2]) -> (V2, f64) {
-    let out = |(c, r): (V2, f64), p: V2| (p - c).len() > r * (1.0 + 1e-12);
-    let two = |a: V2, b: V2| ((a + b) * 0.5, (a - b).len() * 0.5);
-    let mut circle = (points[0], 0.0);
-    for (i, &p) in points.iter().enumerate() {
-        work::tick(1);
-        if !out(circle, p) {
-            continue;
-        }
-        circle = (p, 0.0);
-        for (j, &q) in points[..i].iter().enumerate() {
-            work::tick(1);
-            if !out(circle, q) {
-                continue;
-            }
-            circle = two(p, q);
-            for &s in &points[..j] {
-                work::tick(1);
-                if out(circle, s) {
-                    circle = through(p, q, s).unwrap_or_else(|| {
-                        // In one line: round the two farthest apart.
-                        let pairs = [two(p, q), two(q, s), two(s, p)];
-                        (pairs.into_iter()).fold(circle, |a, b| if b.1 > a.1 { b } else { a })
-                    });
-                }
-            }
-        }
-    }
-    circle
-}
-
-/// The circle through three points; `None` where they are in one line.
-fn through(a: V2, b: V2, c: V2) -> Option<(V2, f64)> {
-    let (u, v) = (b - a, c - a);
-    let twice = 2.0 * u.cross(v);
-    let to = (v.left() * -u.dot(u) + u.left() * v.dot(v)) * (1.0 / twice);
-    let (middle, r) = (a + to, to.len());
-    r.is_finite().then_some((middle, r))
 }

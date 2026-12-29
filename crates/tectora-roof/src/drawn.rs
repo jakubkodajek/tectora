@@ -764,6 +764,8 @@ struct Frame {
     rounding: Rounding,
     /// The step of the grid it is drawn on.
     step: f64,
+    /// One direction of each grid its walls may lie on ([`turns`]).
+    grids: Vec<V2>,
     /// Of an exact frame the grid it may be rounded to all the same, and its
     /// step: a wall on that grid is askew by no more than rounding makes it.
     /// Turned by a few hundredths of a degree most walls of a house stay on
@@ -775,11 +777,38 @@ struct Frame {
     stray: Vec<(usize, f64)>,
 }
 
+/// How storing a drawing moves its corners: by `half` a step at the most along
+/// `u` and square to it, the directions of the grid it is stored to.
+#[derive(Debug, Clone, Copy)]
+struct Stored {
+    u: V2,
+    half: f64,
+}
+
+impl Stored {
+    /// How far the square of all places a corner may be moved to reaches along
+    /// the unit direction `n`, for a `half` of one.
+    fn width(&self, n: V2) -> f64 {
+        self.u.dot(n).abs() + self.u.cross(n).abs()
+    }
+}
+
 impl Frame {
-    /// How far storing a drawing to its grid moves a corner, to a millimetre at
-    /// the most: a coarser grid that all corners lie on may be one of several.
-    fn reach(&self) -> f64 {
-        self.step.min(MILLIMETRE) * SQRT_2 / 2.0 + EXACT_EPS
+    /// How the drawing was stored: to a millimetre at the most, since a coarser
+    /// grid that all corners lie on may be one of several. Its walls may lie on a
+    /// grid turned in several ways, each of which it may have been. Where it lies
+    /// on none, half a diagonal along the frame holds every way.
+    fn stored(&self) -> Vec<Stored> {
+        let step = self.step.min(MILLIMETRE);
+        let on = |&u: &V2| Stored {
+            u,
+            half: step / 2.0 + EXACT_EPS,
+        };
+        if self.grids.is_empty() {
+            let half = step * SQRT_2 / 2.0 + EXACT_EPS;
+            return vec![Stored { u: self.u, half }];
+        }
+        self.grids.iter().map(on).collect()
     }
 
     /// Two lines whose corners are nearer than this in the mean are one.
@@ -836,7 +865,8 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
         let (u, rounding, step) = if let Some(u) = exact_direction(&near, grid.as_ref(), noise) {
             // Turned by a hair and stored, most walls lie along the axes and
             // some a step aside.
-            let turned = (grid.as_ref()).and_then(|g| turned_by_a_hair(drawing, u, g, along));
+            let turned =
+                (grid.as_ref()).and_then(|g| turned_by_a_hair(drawing, u, (&near, g), along));
             turned.map_or((u, Rounding::Exact, 0.0), |(u, step)| {
                 (u, Rounding::Millimetre, step)
             })
@@ -874,6 +904,7 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
             walls,
             rounding,
             step,
+            grids: grid.as_ref().map_or(Vec::new(), |g| turns(&near, g)),
             perhaps,
             stray,
         });
@@ -893,7 +924,8 @@ fn few_on_whole_centimetres(
     let &(_, longest) = near.first()?;
     let u = fitted(drawing, near, longest.dir);
     let step = grid.map_or(MILLIMETRE, |g| g.step.min(MILLIMETRE));
-    let whole = on_whole_centimetres(drawing, u, near, step)?;
+    let grids = grid.map_or(Vec::new(), |g| turns(near, g));
+    let whole = on_whole_centimetres(drawing, u, near, (step, grids))?;
     whole.every.then_some((u, step))
 }
 
@@ -903,7 +935,7 @@ fn few_on_whole_centimetres(
 fn turned_by_a_hair(
     drawing: &Drawing,
     u: V2,
-    grid: &Grid,
+    (near, grid): (&[(usize, Side)], &Grid),
     along: impl Fn(V2, Rounding) -> Vec<(usize, Side)>,
 ) -> Option<(V2, f64)> {
     let walls = along(u, Rounding::Millimetre);
@@ -921,17 +953,17 @@ fn turned_by_a_hair(
     let u = fitted(drawing, &walls, u);
     let walls = along(u, Rounding::Millimetre);
     let step = grid.step.min(MILLIMETRE);
-    let whole = on_whole_centimetres(drawing, u, &walls, step)?;
+    let whole = on_whole_centimetres(drawing, u, &walls, (step, turns(near, grid)))?;
     (whole.every || walls.len() >= FRAME_WALLS).then_some((u, step))
 }
 
 /// The whole centimetres the `walls` along `u` or square to it were drawn on,
-/// were they turned and stored to `step`; some run each way.
+/// were they turned and stored to `step` on one of the `grids`; some run each way.
 fn on_whole_centimetres(
     drawing: &Drawing,
     u: V2,
     walls: &[(usize, Side)],
-    step: f64,
+    (step, grids): (f64, Vec<V2>),
 ) -> Option<Whole> {
     let mut walls: Vec<usize> = walls.iter().map(|&(w, _)| w).collect();
     walls.sort_unstable();
@@ -940,6 +972,7 @@ fn on_whole_centimetres(
         walls,
         rounding: Rounding::Millimetre,
         step,
+        grids,
         perhaps: None,
         stray: Vec::new(),
     };
@@ -981,6 +1014,18 @@ fn beside_strays(
         .collect()
 }
 
+/// The ways the walls `near` may lie on their `grid`, one of the two directions of
+/// each.
+fn turns(near: &[(usize, Side)], grid: &Grid) -> Vec<V2> {
+    let lead = grid.walls.first();
+    let mut along = lead.map_or(Vec::new(), |&k| directions(near, grid, &near[k].1));
+    let is_own = |u: &V2| u.dot(grid.u).abs().min(u.cross(grid.u).abs()) <= PARALLEL_EPS;
+    if !along.iter().any(is_own) {
+        along.push(grid.u);
+    }
+    along
+}
+
 /// Those of `walls` that do not lie on the `grid` read from the walls `near`,
 /// each with how far off it one of its ends is, on whichever of the ways the
 /// others may lie on it that is the farthest.
@@ -996,9 +1041,10 @@ fn strays(
         .filter(|w| on.binary_search(w).is_err())
         .filter_map(|&w| Some((w, drawing.sides[w]?)))
         .collect();
-    let lead = grid.walls.first().filter(|_| !off.is_empty());
-    let mut along = lead.map_or(Vec::new(), |&k| directions(near, grid, &near[k].1));
-    along.push(grid.u);
+    if off.is_empty() {
+        return Vec::new();
+    }
+    let along = turns(near, grid);
     work::tick(off.len() * along.len());
     let farthest = |s: &Side| {
         let by = along.iter().map(|&u| s.off_grid(u, grid.step));
