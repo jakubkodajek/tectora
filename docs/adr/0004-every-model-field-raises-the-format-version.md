@@ -1,6 +1,6 @@
 # ADR-0004: Every model change raises the file format version
 
-- **Status:** Proposed
+- **Status:** Proposed; amended by ADR-0016
 - **Date:** 2026-11-15
 - **Deciders:** Jakub Kodajek (to accept)
 

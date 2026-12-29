@@ -1,8 +1,8 @@
 # ADR-0016: The format stamp names the lowest reader; job notes and stored figures need no new format
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-29)
 - **Date:** 2026-12-29
-- **Deciders:** Jakub Kodajek (to accept); drafted on the owner's message of 2026-12-29
+- **Deciders:** Jakub Kodajek (drafted by Fable on his message of 2026-12-29)
 - **Amends:** ADR-0004
 
 ## Context
