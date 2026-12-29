@@ -1013,6 +1013,17 @@ puts the lines of the walls:
   no second face comes of a top a hair before or behind that wall line
   (`MODEL-011`).
 
+A drawing on whole centimetres, stored to the millimetre, is given back
+whole (`MODEL-026`, whole centimetres) where all its walls are in rounded
+frames: turned and rounded it has the figures it has as drawn, to 1e-6. The
+bounds above are for what is not given back. That is also an outline of fewer
+than `FRAME_WALLS` walls, which is not fitted, and the end of a wall drawn
+askew to the frame. Open: a drawing that is not given back (lengths typed to the
+millimetre, or rounded coarser) still gets other codes where a wall or a joint lies
+exactly under a ridge or on another line that is no wall line; nothing
+says it. A line that went to a whole centimetre by chance lies up to
+`r + MM_ALIGNED` from where it was meant.
+
 The rounded drawing itself is a drawing like any other: moved, also by less
 than its grid, turned back by the exact angle, mirrored or drawn from
 another corner, it gives the same figures. What it is rounded to is read
@@ -1031,6 +1042,9 @@ first may change with a millimetre. The port keeps both.
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_turned_house_has_the_lines_it_has_as_drawn`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_turned_and_stored_to_a_millimetre_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/properties.rs::a_house_on_whole_centimetres_turned_and_stored_keeps_its_figures`
+- Oracle: `crates/tectora-core/tests/properties.rs::a_house_on_whole_millimetres_turned_and_stored_stays_within_its_bounds`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_eave_line_along_a_sliver_is_whole_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::an_edge_over_a_lower_roof_is_one_eave_line_in_both_hands`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_face_that_ends_in_front_of_a_gable_leaves_a_step_in_both_hands`
@@ -1094,7 +1108,8 @@ Every geometric decision of the own core's kernel is made in
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`) |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); and a line of a rounded frame is this near the whole centimetre it is meant on (`MODEL-026`; 0.98 mm measured) |
+| `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the lines of a turned and rounded drawing go back to them (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
 | `FITTED_STEPS` | 0.1 | so many steps of the grid the error of the fitted frame puts between two lines over the length of a building: `ONE_LINE_STEPS` lies that far on the side of one line (`MODEL-026`) |
@@ -5487,6 +5502,56 @@ everything after it is exact.
   within the rounding's reach of each. In an exact drawing at the middle
   one of its corners, which leaves what is exact where it is, and a single
   wall drawn askew there stays askew.
+- **Whole centimetres.** A drawing that was turned and then rounded was
+  drawn before it was turned, and what is drawn lies on whole centimetres:
+  the editor's grid, a length typed to the centimetre. Rounding takes that
+  from it: two lines 8 m apart are drawn a part of a millimetre nearer or
+  farther. So where every line of a rounded frame lies within `MM_ALIGNED`
+  of a whole number of `MEANT_STEP` (1 cm) from the others of its
+  direction, counted from the mean of what they are off it, and that in
+  both directions of the frame, each line goes to its whole number. This
+  holds for every rounded frame, one rounded to centimetres too: whichever
+  grid it was stored to, a drawing whose lines all lie so was drawn on whole
+  centimetres in nearly every case. Two lines that are kept apart never go to
+  one whole number: a frame with such a pair (a slot 2 mm wide) is drawn
+  finer, and its lines stay. A corner between two walls of one line (a
+  joint, with any wall without length stored at it, `MODEL-021`) then goes
+  along its line to the whole number of the lines square to it, where it
+  lies within `MM_ALIGNED` of one; elsewhere, and in a frame without such
+  whole numbers, it stays where it is drawn along its line. This is read from
+  the lines relative to each other and never from where the drawing lies
+  (`MODEL-012`). It is not asked of an exact frame, which is as it is drawn.
+
+  What it gives back is every distance of the drawing to the last digit,
+  and with it what the kernel tells at a micrometre: a joint of a gable
+  under the ridge, a wall under a ridge, a wall on another roof's verge
+  line, two points at one depth. Before 2026-12-29 the fixtures C43, C63,
+  C66 and C72, turned by every tenth of a degree and stored to the
+  millimetre, had other codes in 1,503 of 3,596 turns (C43 at 65 degrees:
+  10.5 m of ridge as shed top and abutment; C72 at 80 degrees: 337.75 for
+  335.44 m2; review 2026-12-27, HUNT-001, HUNT-002).
+
+  It does not give back a distance that was not whole centimetres (a wall
+  typed 8.123 m), nor one of a drawing rounded so coarsely that its lines
+  lie farther than `MM_ALIGNED` off (most drawings to centimetres or to
+  2.5 mm): nothing says there what the distance was. A millimetre lattice is
+  not looked for: a line fitted to corners rounded to a millimetre is up to
+  0.98 mm off (61,132 turns of the fixtures), and half a step would be
+  0.5 mm; tried, it left 191 of the 1,503. A frame whose lines lie on whole
+  centimetres by chance (three in ten lines do) has each line moved by at
+  most `MM_ALIGNED`, so two lines by at most 3 mm against each other. Of
+  20,000 random houses of each shape with every length typed to the
+  millimetre, turned and stored to the millimetre, that is 3.8 % of the L,
+  1.5 % of the T and 1.2 % of the U houses, and 36 % of the houses of four
+  sides and five walls.
+- **A direction that is said.** A wall without length stored in a building
+  says its direction (`MODEL-021`), and the editor turns it exactly, while
+  the frame is fitted to rounded walls and is turned from it by up to
+  `e = 2r · Σl / Σl²` (`MODEL-012`; `l` the lengths of the walls of the
+  frame, `r` what rounding to its step moves a corner by). A said direction
+  within `e` of one of the four directions of the frame of the wall with a
+  length before it (after it, where that one is in no frame) is that
+  direction. One farther off is as it is said.
 - **Corners.** Each corner goes to where the lines of its two walls meet.
   Where a corner would move by more than `CM_SHIFT` or a wall lose half its
   length, the line there that the fewest walls share is not what is drawn:
@@ -5625,7 +5690,20 @@ Two walls in one line are not two walls that cross: a corner within
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof)
+- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof); review 2026-12-27 (HUNT-001, HUNT-002); measured 2026-12-29, 61,132 turns of the fixtures; orchestrator decision 2026-12-29 (whole centimetres, a direction that is said)
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_turned_drawing_on_whole_centimetres_gets_its_distances_back`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_in_line_goes_to_its_whole_centimetre`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_off_the_whole_centimetres_stays_where_it_is_drawn_along_its_line`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::two_outlines_turned_together_keep_the_distance_between_their_lines`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_typed_to_millimetres_keeps_its_lines`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_rounded_to_centimetres_is_straightened_as_before`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_gable_joint_under_the_ridge_turned_keeps_ridge_and_shed_top`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::two_points_at_one_depth_turned_keep_one_plane`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_to_the_ridge_turned_has_no_shed_top`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_to_the_gable_edge_turned_has_one_verge`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_direction_said_along_the_frame_is_the_frames`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_direction_said_a_degree_off_stays_as_said`
+- Oracle: `crates/tectora-core/tests/turned_cases.rs::a_gable_split_under_the_ridge_turned_and_rounded_keeps_its_lines`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_that_touches_its_slit_has_no_roof_in_any_pose`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_turned_and_rounded_outline_goes_back_onto_its_lines`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::two_buildings_that_share_a_corner_share_it_in_every_pose`
