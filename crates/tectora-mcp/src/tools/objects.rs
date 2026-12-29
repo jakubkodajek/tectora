@@ -177,8 +177,8 @@ pub(crate) fn apply_dormer_fields(p: &mut DormerParams, args: &Value) -> Result<
         }
         p.segments = s;
     }
-    if let Some(m) = opt::<u8>(args, "material")? {
-        p.material = m.max(1);
+    if let Some(m) = args.get("material").filter(|m| !m.is_null()) {
+        p.material = crate::args::material_arg(m)?;
     }
     if p.width.is_nan() || p.width <= 0.0 {
         return Err("width must be positive".into());

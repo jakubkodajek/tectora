@@ -822,3 +822,57 @@ fn an_object_at_the_roofs_edge_goes_with_its_building() {
     let turn = json!({ "op": "rotate", "part": 0, "deg": 61 });
     call(&mut s, &flat, "transform_part", turn).unwrap();
 }
+
+/// ARCH-011 (issue #114): 0 is no material. `update_dormer` made a dormer of
+/// sheet metal one of tiles for it, where `update_edges` refuses it.
+#[test]
+fn a_dormer_material_of_0_is_refused_as_for_a_wall() {
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer = |more: Value| {
+        let mut a = json!({ "kind": "gable", "start": [4, 1], "width": 2 });
+        (a.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+        a
+    };
+    call(&mut s, &id, "add_dormer", dormer(json!({ "material": 2 }))).unwrap();
+    let why = "material";
+    for bad in [json!(0), json!(256), json!(-1), json!(1.5), json!("2")] {
+        all_refused(
+            &mut s,
+            &id,
+            &[
+                (why, "update_dormer", json!({ "index": 0, "material": bad })),
+                (
+                    why,
+                    "add_dormer",
+                    dormer(json!({ "start": [8, 1], "material": bad })),
+                ),
+                (
+                    why,
+                    "update_edges",
+                    json!({ "changes": [{ "index": 0, "material": bad }] }),
+                ),
+            ],
+        );
+    }
+    // Left out or null, the dormer keeps its material.
+    for keeps in [
+        json!({ "width": 1.9 }),
+        json!({ "width": 1.8, "material": null }),
+    ] {
+        let mut args = keeps;
+        args["index"] = json!(0);
+        call(&mut s, &id, "update_dormer", args).unwrap();
+        let p = s.store.load(&id).unwrap();
+        assert!(p.dormers[0].edges.iter().all(|e| e.material == 2));
+    }
+    call(
+        &mut s,
+        &id,
+        "update_dormer",
+        json!({ "index": 0, "material": 3 }),
+    )
+    .unwrap();
+    let p = s.store.load(&id).unwrap();
+    assert!(p.dormers[0].edges.iter().all(|e| e.material == 3));
+}
