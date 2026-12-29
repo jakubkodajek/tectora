@@ -570,20 +570,19 @@ fn set_outline_moves_a_house_with_its_roofs() {
     }
 }
 
-/// R2-WALL-06: the same corners change nothing, a direction change included.
+/// R2-WALL-06: the same corners change nothing, a stored direction change
+/// included.
 #[test]
 fn set_outline_with_the_same_corners_changes_nothing() {
     let mut s = server();
     let id = house(&mut s);
     let c = s.store.load(&id).unwrap().parts[0].outline();
-    ok(
-        &mut s,
-        &id,
-        "edit_walls",
-        json!({ "operations": [{ "op": "insert_direction_change", "index": 0 }] }),
-    );
-    let was = s.store.load(&id).unwrap();
-    assert_eq!(was.parts[0].edges.len(), 5);
+    // Stored with one: no tool makes it (`INP-007`).
+    let mut was = s.store.load(&id).unwrap();
+    let mut wall = was.parts[0].edges[0].clone();
+    wall.direction_rad = Some(f64::to_radians(315.0));
+    was.parts[0].edges.insert(0, wall);
+    s.store.save(Some(id.clone()), &was).unwrap();
     let points: Vec<Value> = c.iter().map(|p| json!([p.x, p.y])).collect();
     let _ = s.call_tool(
         "set_outline",
