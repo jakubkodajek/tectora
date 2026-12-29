@@ -1019,7 +1019,9 @@ as drawn, to 1e-6. The bounds above are for what is not given back. Open: a
 drawing that is not given back (lengths typed to the millimetre, one rounded
 coarser, one turned and stored twice, whose corners are up to `2r` off) still
 gets other codes where a wall or a joint lies exactly under a ridge or on
-another line that is no wall line; nothing says it. A corner that went to a
+another line that is no wall line; the notice `DoubledLine` says it where such a
+line lies on one of another roof, else nothing does. Buildings turned
+one after the other are given back as one (`MODEL-026`). A corner that went to a
 whole centimetre by chance lies up to `2r` from where it was meant, the two
 drawings laid on each other: `r` by its rounding and `r` by the move.
 
@@ -1079,6 +1081,8 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_difference_passes_five_millimetres`
 - Oracle: `crates/tectora-core/tests/scaled_and_moved.rs::a_roof_steps_with_the_scale_where_a_drawn_width_passes_five_millimetres`
 - Oracle: `crates/tectora-roof/tests/poses.rs::a_comparison_on_its_tolerance_is_decided_alike_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_house_and_its_wing_turned_one_after_the_other_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_step_of_one_centimetre_is_on_one_side_of_the_limit_in_every_pose`
 
 ### MODEL-013 One table of tolerances
 
@@ -1107,7 +1111,7 @@ Every geometric decision of the own core's kernel is made in
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); and the line of a corner that lies on no whole centimetre along it is this near the one it is on (`MODEL-026`) |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`) |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within `√2/2` of its grid of them (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
@@ -1184,6 +1188,7 @@ that a scale carries across one of them changes what the drawing means
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_ring_drawn_to_four_decimals`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::planes_reach_an_upright_face_nearly_parallel_to_them`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_eave_a_nanometre_off_keeps_every_eave_line_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_alike.rs::a_step_of_one_centimetre_is_on_one_side_of_the_limit_in_every_pose`
 
 ### MODEL-014 A roof that fails its own check is never returned
 
@@ -5548,11 +5553,14 @@ everything after it is exact.
   a frame when it is such an outline.
   - Where a frame of `FRAME_WALLS` walls or more has corners that lie on no
     whole centimetre along their line (a joint typed 4.375 m, the end of a
-    wall drawn at an angle, an arc), the others say it: every corner where two
-    of its lines meet, two of them at the least, lies within `r`, and the
-    line of every other corner within `MM_ALIGNED`. The lines go to whole
-    centimetres then, and a corner along its line where it lies within `r`
-    of one; else it stays where it is drawn along its line.
+    wall drawn at an angle, an arc), the others say it: under one turn and
+    move every corner where two of its lines meet, two of them at the least,
+    lies within `r` of its whole centimetre, and every other corner that is on
+    a line within `r` of that line. The lines go to whole centimetres then,
+    and a corner along its line where it lies within `r` of one; else it
+    stays where it is drawn along its line. (A step of 8 mm beside a wall
+    drawn askew comes out as 1 cm in 2 of 2,697 turns, in which the drawing
+    is as near to the one with 1 cm as storing leaves it.)
   - Two lines that are kept apart never go to one whole number: a drawing
     with such a pair (a slot 2 mm wide) is drawn finer, and its lines stay.
   - A drawing rounded to more than a millimetre is not asked: it is put on
@@ -5579,9 +5587,27 @@ everything after it is exact.
   Nor is one told that lies within `r` of a centimetre outline by chance: of
   20,000 random houses of each shape with every length typed to the
   millimetre, turned by any angle and stored to the millimetre, 4.8 % of the
-  rectangles, 4.7 % of the four sides in five walls, 0.09 % of the L houses,
-  1 of the U houses and none of the T houses, and no wall came out more than
+  rectangles, 4.5 % of the four sides in five walls, 0.11 % of the L houses
+  and 2 each of the T and the U houses, and no wall came out more than
   2.0 mm longer or shorter than typed.
+- **Buildings turned one after the other.** Two buildings turned each about
+  its own centre, and one of them moved back to the other, are stored each on
+  its own: each is within `r` of its whole centimetres, and one lattice for
+  both lies up to `2r` off. So where buildings of one frame have no common
+  place within `r`, each must have its own as above; then the whole
+  centimetres of two are one lattice when one turn and move has every corner
+  of both within `2r` (a joint within `2r` of its line), and a third joins when
+  it does so with one of them. All of them go onto that lattice; where one has
+  no place of its own or joins none, all stay as they were. Without it C63 (a
+  box that ends under the ridge) had 2.00 m of shed top in 137 of 899 turns
+  and C66 (a box to the verge line) 1.96 m of verge more in 17.
+
+  Two buildings typed to the millimetre are taken for ones on whole
+  centimetres in 0.11 % of the turns at the most (20,000 random pairs of a
+  house and a wing at its wall, turned one by one: 21; of two apart, turned
+  together: 14), less than one house alone, since each has to lie there by
+  chance. No corner moved by more than 1.9 mm from where it was stored, and no
+  distance between the two came out more than 3.0 mm other than typed.
 - **A direction that is said.** A wall without length stored in a building
   says its direction (`MODEL-021`), and the editor turns it exactly, while
   the frame is fitted to rounded walls and is turned from it by up to
@@ -5603,7 +5629,8 @@ everything after it is exact.
   it (`MODEL-027`).
 - **Its cost.** Every step is metered in the work bound of the calculation
   (`INP-004`): about 3,300 steps for a house of 8 walls turned and rounded
-  (5,000 at the most), 2 million for a comb of 2,000 walls, and no more than eight for each pair
+  (5,000 at the most, 120,000 where a wall drawn at an angle ends on its
+  lines), 2 million for a comb of 2,000 walls, and no more than eight for each pair
   of walls where no two run alike (32 million for a ring of 2,000).
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
@@ -5773,6 +5800,18 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::two_low_wings_with_a_corner_off_the_grid_keep_their_roof`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_house_with_any_corner_off_the_grid_has_its_roof_or_says_so`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::the_notice_names_the_walls_near_one_line_and_how_far_apart_they_are`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::two_lines_kept_apart_never_go_to_one_whole_centimetre`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_said_direction_is_the_frames_within_its_error_and_not_beyond`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_said_direction_after_a_wall_at_an_angle_is_that_of_the_wall_after`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_said_direction_is_asked_of_its_own_outline`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::few_walls_and_a_wall_at_an_angle_come_back_whole`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_free_triangle_on_whole_centimetres_stays_as_drawn`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::an_arc_stays_as_drawn_in_a_house_that_goes_to_its_centimetres`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::an_exact_house_on_tenths_of_a_millimetre_does_not_move`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_house_and_its_wing_turned_one_after_the_other_keep_their_roof`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::two_thousand_walls_go_to_their_whole_centimetres_far_below_the_bound`
 
 ### MODEL-027 A wing a few centimetres off the house's plane is in it
 
