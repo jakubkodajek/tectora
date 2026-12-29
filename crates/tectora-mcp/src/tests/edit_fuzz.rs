@@ -19,19 +19,21 @@
 //!    job did not have;
 //! 5. the saved job loads again and is within the input limits;
 //! 6. every call answers within [`SLOW`];
-//! 7. an accepted `revert_to` gives the job as it was before the entry it
-//!    names, and an accepted Revert all of the review (`revert_review`, what
-//!    the app's button runs) the job as the user last settled it. Rules 3
-//!    and 4 held when that job was first saved and are not asked again: a
-//!    revert back to a stored state is never refused (`INP-007`), so a roof
-//!    opening an edit of the walls left past the eave comes back with it.
+//! 7. a `revert_to` of a change gives the job as it was before that change,
+//!    and Revert all of an open review (`revert_review`, what the app's
+//!    button runs) the job as the user last settled it. Nobody else edits
+//!    the job here, so each is a state the job was stored in and is never
+//!    refused (`INP-007`). Rules 3 and 4 are not asked of it: they compare
+//!    with the job just before the revert, while the stored state may carry
+//!    a fault it already had when it was saved (a roof opening an edit of
+//!    the walls left past the eave), and that comes back with it.
 //!
 //! A failure prints its seed, case and the whole sequence as JSON. Replay it
 //! with `TECTORA_FUZZ_REPLAY=<file with that JSON> cargo test -p tectora-mcp
 //! edit_fuzz -- --nocapture`, then turn it into a named regression test.
 //!
 //! `TECTORA_FUZZ_VERBOSE=1` prints every call and its answer.
-//! `TECTORA_FUZZ_CASES` (default 24), `TECTORA_FUZZ_STEPS` (default 8) and
+//! `TECTORA_FUZZ_CASES` (default 28), `TECTORA_FUZZ_STEPS` (default 8) and
 //! `TECTORA_FUZZ_SEED` (default fixed) set the run.
 
 use std::collections::BTreeMap;
@@ -84,6 +86,8 @@ const WRITES: &[&str] = &[
 /// change has.
 const REVERT_TO: &str = "revert_to";
 const NO_ENTRY: usize = 99;
+/// A time no change and no review has.
+const NO_TIME: u64 = 1;
 
 /// The app's Revert all of the waiting review
 /// ([`jobcommands::revert_changes`] with `review`): no MCP tool, for only the
@@ -359,9 +363,11 @@ fn revert_args(rng: &mut Rng, tool: &str, id: &str) -> Value {
     }
 }
 
-/// Makes the call of `step` on job `id`. A revert also gives the job it has
-/// to end as, where that is known: `was` holds the job before each logged
-/// change by its time, `created` the job as the AI made it.
+/// Makes the call of `step` on job `id`. A revert that names a real change or
+/// an open review also gives the job it has to end as, and may not be
+/// refused: `was` holds the job before each logged change by its time (not
+/// the entry that made the job, which cannot be reverted), `created` the job
+/// as the AI made it.
 fn call(
     s: &mut Server,
     step: &Step,
@@ -379,7 +385,7 @@ fn call(
             let ts = (entry != NO_ENTRY)
                 .then(|| log.iter().rev().nth(entry % changes))
                 .flatten()
-                .map_or(1, |e| e.ts_ms);
+                .map_or(NO_TIME, |e| e.ts_ms);
             let args = json!({ "id": id, "ts_ms": ts, "summary": "fuzz" });
             let answer = s.call_tool(REVERT_TO, &args).map(|_| ());
             (answer, was.get(&ts).cloned())
@@ -388,7 +394,7 @@ fn call(
             let review = s.store.pending_review(id);
             let since = match &review {
                 Some(r) if step.args["stale"] != json!(true) => r.since_ts_ms,
-                _ => 1,
+                _ => NO_TIME,
             };
             let store = &s.store;
             let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -401,7 +407,7 @@ fn call(
             };
             // The user settles nothing in these sequences: every review goes
             // back to the job as the AI made it.
-            (answer, Some(created.clone()))
+            (answer, (since != NO_TIME).then(|| created.clone()))
         }
         _ => (s.call_tool(&step.tool, &step.args).map(|_| ()), None),
     }
@@ -425,6 +431,7 @@ fn run(
         .store
         .load(&id)
         .map_err(|e| (format!("load the new job: {e}"), vec![]))?;
+    let made = s.store.activity(&id).last().map(|e| e.ts_ms);
     let mut was = BTreeMap::new();
     let mut done = Vec::new();
     let mut accepted = 0;
@@ -465,7 +472,9 @@ fn run(
             .store
             .load(&id)
             .map_err(|e| fail(format!("the job no longer loads after {}: {e}", step.tool)))?;
-        if let Some(e) = s.store.activity(&id).last() {
+        if let Some(e) = s.store.activity(&id).last()
+            && Some(e.ts_ms) != made
+        {
             was.entry(e.ts_ms).or_insert_with(|| before.clone());
         }
         match answer {
@@ -473,6 +482,12 @@ fn run(
                 // `internal`: a check of the write itself failed.
                 if e.starts_with("roof calculation failed") || e.starts_with("internal") {
                     return Err(fail(format!("{} panicked: {e}", step.tool)));
+                }
+                if wanted.is_some() {
+                    return Err(fail(format!(
+                        "{} refused to go back to a job that was stored: {e}",
+                        step.tool
+                    )));
                 }
                 if after != before {
                     return Err(fail(format!(
@@ -562,7 +577,7 @@ fn random_edit_sequences_keep_the_write_rules() {
         return;
     }
     let seed = env_u64("TECTORA_FUZZ_SEED", 0x7EC7_0FA2);
-    let cases = env_u64("TECTORA_FUZZ_CASES", 24);
+    let cases = env_u64("TECTORA_FUZZ_CASES", 28);
     let length = env_u64("TECTORA_FUZZ_STEPS", 8) as usize;
     let list = tools();
     let schemas: BTreeMap<&str, Value> = list
@@ -652,6 +667,64 @@ fn the_edit_fuzzer_reverts_to_a_change_and_the_whole_review() {
         count(vec![height(4.0), height(5.0), all(false), all(false)]),
         3
     );
+}
+
+/// Seed 11, case 254 (1200 sequences of 12 steps): walls drawn anew leave a
+/// roof opening past the eave, Revert all takes it out, and the revert of
+/// that revert brings the job back as it was stored, though no edit may put
+/// an opening there (`INP-007`).
+#[test]
+fn a_revert_brings_back_an_opening_the_walls_left_past_the_eave() {
+    let step = |tool: &str, args: Value| Step {
+        tool: tool.into(),
+        args,
+    };
+    let points = json!([[6.225, 1.342], [7.658, 9.22], [10000.0, 4.099]]);
+    let part = json!({ "edges": [], "name": "a", "points": points });
+    let outline = json!([[-3.464, 2.441], [0.038, 8.703], [5.205, 0.0]]);
+    let edits = [
+        step(
+            "add_part",
+            json!({ "id": "", "part": part, "summary": "fuzz" }),
+        ),
+        step(
+            "add_object",
+            json!({ "id": "", "kind": "roof_opening", "x": 4.855, "y": 6.232, "summary": "fuzz" }),
+        ),
+        step(
+            "set_outline",
+            json!({ "id": "", "points": outline, "summary": "fuzz" }),
+        ),
+    ];
+    let all = step(REVERT_REVIEW, json!({ "id": "", "stale": false }));
+    let back = step(REVERT_TO, json!({ "id": "", "entry": 0 }));
+
+    // The fuzzer's own judgement of it.
+    let mut it = edits.iter().chain([&all, &back]).cloned();
+    let ran = run("u-shape", &mut |_, _| it.next());
+    assert_eq!(ran.map_err(|(why, _)| why), Ok(5));
+
+    // The same by hand, with the opening looked at.
+    let mut s = new_server();
+    let new = json!({ "example_id": "u-shape", "name": "Fuzz", "summary": "start" });
+    let r = s.call_tool("create_from_example", &new).unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let created = s.store.load(&id).unwrap();
+    for e in &edits {
+        let mut args = e.args.clone();
+        args["id"] = json!(id);
+        s.call_tool(&e.tool, &args).unwrap();
+    }
+    let stored = s.store.load(&id).unwrap();
+    assert_eq!(stored.roof_openings.len(), 1);
+    let none = BTreeMap::new();
+    assert_eq!(call(&mut s, &all, &id, &none, &created).0, Ok(()));
+    let reverted = s.store.load(&id).unwrap();
+    assert_eq!(reverted, created);
+    let e = tectora_core::edit::check_written(Some(&reverted), &stored).unwrap_err();
+    assert!(e.detail.starts_with("object_off_roof"), "{}", e.detail);
+    assert_eq!(call(&mut s, &back, &id, &none, &created).0, Ok(()));
+    assert_eq!(s.store.load(&id).unwrap(), stored);
 }
 
 /// The generator reaches past the schema check: without this a fuzzer whose
