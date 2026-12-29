@@ -1435,6 +1435,7 @@
     {/each}
     {#each project.manual_faces ?? [] as f, fi}
       <path class="manual-face" class:sel={manualSel?.kind === "face" && manualSel.index === fi} class:changed={highlightItems.has(`manual_face:${fi}`)}
+        style:fill={tiledColour(f.material) ? undefined : `color-mix(in srgb, var(${materialToken(f.material ?? 1)}) 55%, transparent)`}
         d={"M" + f.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
         role="button" tabindex="-1" aria-label={t("manual.faceN", { n: fi + 1 })}
         onpointerdown={(ev) => press(ev, { on: "item", item: { kind: "face", index: fi } })} />

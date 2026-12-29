@@ -108,6 +108,13 @@ describe("round-3 audit", () => {
     expect(figureName("line:OL", p)).toBe("OL Verge left");
     expect(figureName("roof_area", p)).toBe("Roof area");
   });
+  it("names a line row of one covering, in metres (DATA-009)", () => {
+    const p = emptyProject("x");
+    expect(figureName("covering:2:line:T", p)).toBe("Sheet metal: T Eaves");
+    expect(describeFigure({ key: "covering:2:line:T", stored: 0, current: 4 }, p)).toBe("Sheet metal: T 0.00 → 4.00 m (+4.00)");
+    // A key the app does not know is no material.
+    expect(figureName("window:1", p)).toBe("window:1");
+  });
 });
 
 describe("malformed changes from a received change log (HUNT-301)", () => {

@@ -6,6 +6,7 @@ use crate::examples;
 mod activity;
 mod check;
 mod check_notice;
+mod extra_keys;
 mod files;
 mod fsio;
 mod ids;

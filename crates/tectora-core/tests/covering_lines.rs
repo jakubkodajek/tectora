@@ -106,6 +106,7 @@ fn roofs() -> Vec<(String, Project)> {
                 code: code.into(),
                 length: None,
                 label: String::new(),
+                material: 1,
             });
         }
         p.manual_faces.push(ManualFace {
@@ -117,6 +118,7 @@ fn roofs() -> Vec<(String, Project)> {
             ],
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         });
         out.push((format!("{} + hand-drawn", ex.id), p));
     }
@@ -550,7 +552,11 @@ fn derived(project: &Project, geos: &[RoofGeometry]) -> Result<Split, String> {
         }
     }
     for l in project.manual_lines.iter().filter(|l| l.counted()) {
-        *s.tiles.entry(l.code.clone()).or_default() += l.length();
+        let to = match l.material.max(1) {
+            1 => &mut s.tiles,
+            m => s.other.entry(m).or_default(),
+        };
+        *to.entry(l.code.clone()).or_default() += l.length();
     }
     Ok(s)
 }
@@ -604,6 +610,17 @@ fn coverings(base: &Project) -> Vec<(String, Project)> {
             e.material = 2;
         }
         out.push((format!("dormer {di} in 2"), p));
+    }
+    if !base.manual_lines.is_empty() {
+        let mut p = base.clone();
+        for l in &mut p.manual_lines {
+            l.material = 2;
+        }
+        out.push(("hand-drawn lines in 2".into(), p.clone()));
+        for f in &mut p.manual_faces {
+            f.material = 6;
+        }
+        out.push(("hand-drawn lines in 2, faces in 6".into(), p));
     }
     // Every wall another covering in turn: 1, 2, 4, 0, 6, 1, …
     let mut p = base.clone();
@@ -662,8 +679,15 @@ fn check(name: &str, p: &Project, problems: &mut Vec<String>) -> bool {
         };
         *to.entry(code.to_string()).or_default() += len;
     }
-    // Hand-drawn faces count with the tiles.
-    let hand_tiles = p.manual_faces.iter().any(|f| f.pitch_counts());
+    let hand = |tiles: bool| {
+        p.manual_faces
+            .iter()
+            .any(|f| f.pitch_counts() && (f.material.max(1) == 1) == tiles)
+    };
+    let hand_tiles = hand(true);
+    // A line of another covering splits a roof of tiles by itself.
+    let hand_other =
+        hand(false) || (p.manual_lines.iter()).any(|l| l.counted() && l.material.max(1) != 1);
     let clad_tiles = geos
         .iter()
         .flat_map(|g| &g.clad_faces)
@@ -679,7 +703,7 @@ fn check(name: &str, p: &Project, problems: &mut Vec<String>) -> bool {
         .chain(tower_codes(p).iter().map(|x| x.0.max(1)))
         .collect();
     let has_tiles = face_mats.contains(&1) || hand_tiles || clad_tiles;
-    let has_other = face_mats.iter().any(|m| *m != 1) || clad_other;
+    let has_other = face_mats.iter().any(|m| *m != 1) || clad_other || hand_other;
     let mixed = has_tiles && has_other;
     let Some(got) = got else {
         if mixed {

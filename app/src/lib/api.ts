@@ -74,6 +74,8 @@ export interface Stays {
 /** The price-sheet list as numbers (`tectora_core::export::ListSummary`). */
 export interface ListSummary {
   decimals: number;
+  /** The face and line rows hold the tiles only: the roof has another covering too. */
+  tiles_only: boolean;
   windows: { face: string; width: number; height: number }[];
   faces: { name: string; pitch: number; area: number; deducted: number; rafter: number | null }[];
   wall_area: number | null;

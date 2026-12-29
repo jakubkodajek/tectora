@@ -70,7 +70,7 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
     let manual_faces: Vec<Value> = project
         .manual_faces
         .iter()
-        .map(|f| json!({ "label": f.label, "pitch_deg": f.pitch_deg, "area": f.area() }))
+        .map(|f| json!({ "label": f.label, "pitch_deg": f.pitch_deg, "area": f.area(), "material": crate::result::counted_material(f.material) }))
         .collect();
     let codes = dacad_line_totals_of(geos, project);
     let groups = crate::quantities::line_group_totals(&codes, &total);
@@ -163,11 +163,13 @@ mod tests {
             points: vec![pt(20.0, 0.0), pt(22.0, 0.0), pt(22.0, 3.0)],
             pitch_deg: 60.0,
             label: "Stříška".into(),
+            material: 1,
         });
         p.manual_faces.push(crate::model::ManualFace {
             points: vec![pt(30.0, 0.0), pt(34.0, 0.0), pt(34.0, 2.0), pt(30.0, 2.0)],
             pitch_deg: 0.0,
             label: String::new(),
+            material: 1,
         });
         let v = calc(&p);
         let faces = v["manual_faces"].as_array().unwrap();

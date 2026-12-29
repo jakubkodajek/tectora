@@ -65,6 +65,7 @@ fn line(a: [f64; 3], b: [f64; 3], code: &str) -> ManualLine {
         code: code.into(),
         length: None,
         label: String::new(),
+        material: 1,
     }
 }
 
@@ -73,6 +74,7 @@ fn face(x: f64, y: f64, w: f64, d: f64, pitch_deg: f64) -> ManualFace {
         points: block(x, y, w, d, 0.0).corners,
         pitch_deg,
         label: String::new(),
+        material: 1,
     }
 }
 

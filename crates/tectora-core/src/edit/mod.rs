@@ -1120,6 +1120,10 @@ pub fn face_to_part(
             .map(|&p| plain_edge(p, pitch_deg, eave_height, overhang))
             .collect(),
     };
+    // Its covering goes along (`PROD-008`).
+    for e in &mut part.edges {
+        e.material = face.material;
+    }
     part.normalize_ccw();
     project.manual_faces.remove(index);
     project.parts.push(part);
@@ -1160,6 +1164,7 @@ mod tests {
             code: code.into(),
             length: None,
             label: String::new(),
+            material: 1,
         };
         let sent = ["Z9", "t", "o", "O", "W", "WV", "c", "X", "M", "T"];
         p.manual_lines = sent.iter().map(|c| line(c)).collect();
@@ -1203,6 +1208,7 @@ mod tests {
             code: "M".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         assert!(clear_roof(&mut p));
         assert!(p.parts.is_empty() && p.chimneys.is_empty() && p.manual_lines.is_empty());
@@ -1349,6 +1355,7 @@ mod tests {
                 code: "T".into(),
                 length: None,
                 label: String::new(),
+                material: 1,
             });
             p.manual_faces.push(ManualFace {
                 points: vec![
@@ -1358,6 +1365,7 @@ mod tests {
                 ],
                 pitch_deg: 30.0,
                 label: String::new(),
+                material: 1,
             });
             p
         };
@@ -1393,6 +1401,7 @@ mod tests {
             points: vec![pt(0.0, 0.0), pt(0.0, 8.0), pt(12.0, 8.0), pt(12.0, 0.0)],
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         });
         assert!(crate::calc::generate_project(&p).is_empty());
         let i = face_to_part(&mut p, 0, "Main", 40.0, 3.0, 0.5).unwrap();

@@ -446,11 +446,13 @@ fn busy_project() -> Project {
         code: "M".into(),
         length: None,
         label: "line".into(),
+        material: 1,
     });
     project.manual_faces.push(ManualFace {
         points: sq(c.x + 0.2, c.y + 0.2),
         pitch_deg: 30.0,
         label: "face".into(),
+        material: 1,
     });
     project.towers.push(tectora_core::edit::towers::preset(
         tectora_core::edit::towers::TowerPreset::Octagon,
@@ -532,6 +534,7 @@ fn drawn_cases(c: &mut Cases) {
             code: (*code).into(),
             length: None,
             label: String::new(),
+            material: 1,
         })
         .collect();
     for (m, copies) in [
@@ -874,6 +877,7 @@ fn notice_cases(c: &mut Cases) {
         code: "G".into(),
         length,
         label: String::new(),
+        material: 1,
     };
     for lines in [
         vec![],

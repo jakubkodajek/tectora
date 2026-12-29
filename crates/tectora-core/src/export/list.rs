@@ -111,9 +111,9 @@ pub(super) fn sol_value(v: f64) -> f64 {
 pub(super) struct ListLine {
     pub(super) code: String,
     pub(super) length: f64,
-    /// The materials of the faces the line bounds (`None`: a line drawn by
-    /// hand, which counts for every covering).
-    pub(super) covers: Option<Vec<u8>>,
+    /// The materials of the faces the line bounds; of a line drawn by hand,
+    /// its own.
+    pub(super) covers: Vec<u8>,
     /// The part of DACAD's corrections of the line's code (`minus`) that
     /// lies on this line (`lineinfo::counted_lengths`).
     pub(super) minus_share: f64,
@@ -356,6 +356,9 @@ pub(super) struct Collected {
     /// Per part: all its faces are of another covering, so it has no
     /// `Dach-Nummer` row.
     pub(super) all_other: Vec<bool>,
+    /// The roof has tiles and another covering: the rows and totals are the
+    /// tiles' alone.
+    pub(super) mixed: bool,
     pub(super) minus: BTreeMap<String, f64>,
 }
 
@@ -380,13 +383,14 @@ impl Collected {
 /// bounds a tile face and stays. A roof of one covering keeps its list as
 /// it was (bug report 2026-12-22, Batelov 134: the lean-to's sheet metal
 /// was in the sheet's roof area, eave and verge tiles).
-fn tiles_only(c: &mut Collected) {
+fn tiles_only(c: &mut Collected, other_by_hand: bool) {
     let tiles = |m: u8| crate::result::counted_material(m) == 1;
     let has_tiles = c.all_faces().any(|f| tiles(f.material));
-    let has_other = c.all_faces().any(|f| !tiles(f.material));
+    let has_other = other_by_hand || c.all_faces().any(|f| !tiles(f.material));
     if !has_tiles || !has_other {
         return;
     }
+    c.mixed = true;
     c.all_other = c
         .faces
         .iter()
@@ -407,10 +411,8 @@ fn tiles_only(c: &mut Collected) {
     c.covering_faces.extend(moved);
     // Each kept line counts less its own share of DACAD's corrections, so
     // the shares of the lines left out do not come off the tiles' totals.
-    c.lines.retain(|l| match &l.covers {
-        Some(ms) => ms.is_empty() || ms.iter().any(|m| tiles(*m)),
-        None => true,
-    });
+    c.lines
+        .retain(|l| l.covers.is_empty() || l.covers.iter().any(|m| tiles(*m)));
     for l in &mut c.lines {
         l.length -= l.minus_share;
     }
@@ -423,10 +425,11 @@ fn tiles_only(c: &mut Collected) {
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CoveringLines {
     /// The tiles' lines: the list's LÍNIE ([`tiles_only`]), hand-drawn
-    /// lines included (they carry no covering).
+    /// lines of the tiles included.
     pub tiles: LineSums,
     /// Every other covering's lines, by material number
-    /// ([`crate::quantities::lines_by_material_in`]). A line between tiles
+    /// ([`crate::quantities::lines_by_material_in`]), with the hand-drawn
+    /// lines of that covering. A line between tiles
     /// and another covering counts for both.
     pub other: Vec<OtherCovering>,
 }
@@ -470,7 +473,7 @@ impl LineSums {
 /// panel counted the metal lean-to's eave and verges with the tiles').
 pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<CoveringLines> {
     let c = collect(project, geos);
-    if c.covering_faces.is_empty() {
+    if !c.mixed {
         return None;
     }
     let mut tiles: BTreeMap<String, f64> = BTreeMap::new();
@@ -480,7 +483,7 @@ pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<Cov
     for v in tiles.values_mut() {
         *v = (crate::quantities::settled(*v) * 100.0).round() / 100.0 + 0.0;
     }
-    let other = crate::quantities::lines_by_material_in(geos, project)
+    let other = crate::quantities::lines_by_covering_in(geos, project)
         .into_iter()
         .filter(|(m, _)| crate::result::counted_material(*m) != 1)
         .map(|(material, codes)| OtherCovering {
@@ -517,7 +520,7 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
                 lines.push(ListLine {
                     code: l.dacad_code().to_string(),
                     length,
-                    covers: Some(s.materials.clone()),
+                    covers: s.materials.clone(),
                     minus_share: (s.length - s.counted).max(0.0),
                 });
             }
@@ -575,7 +578,7 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
         lines.push(ListLine {
             code: l.code.clone(),
             length: sol_value(l.length()),
-            covers: None,
+            covers: vec![l.material],
             minus_share: 0.0,
         });
     }
@@ -589,7 +592,7 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
             pitch: f.pitch_deg,
             area: f.area(),
             rafter: None,
-            material: crate::model::DEFAULT_MATERIAL,
+            material: f.material,
             holes: Vec::new(),
             windows: Vec::new(),
         });
@@ -660,7 +663,7 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
             lines.push(ListLine {
                 code: l.code.to_string(),
                 length: l.length,
-                covers: Some(covers),
+                covers,
                 minus_share: 0.0,
             });
         }
@@ -671,9 +674,15 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
         other_faces: dormer_faces,
         covering_faces: Vec::new(),
         all_other: Vec::new(),
+        mixed: false,
         minus,
     };
-    tiles_only(&mut c);
+    // Sheet metal drawn as lines alone, without a face of it. A line of no
+    // length counts for nothing.
+    let other_by_hand = (project.manual_lines.iter()).any(|l| {
+        l.counted() && l.length() > 0.0 && crate::result::counted_material(l.material) != 1
+    });
+    tiles_only(&mut c, other_by_hand);
     c
 }
 

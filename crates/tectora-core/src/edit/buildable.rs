@@ -77,7 +77,7 @@ pub fn is_build_code(code: &str) -> bool {
 /// [`BuildRefusal::text`].
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct BuildRefusal {
-    /// `part`, `dormer` or `tower`.
+    /// `part`, `dormer`, `tower`, `manual_line` or `manual_face`.
     pub owner: ProblemItem,
     /// Index of it.
     pub index: usize,
@@ -93,6 +93,8 @@ impl BuildRefusal {
         let owner = match self.owner {
             ProblemItem::Dormer => "dormer",
             ProblemItem::Tower => "tower",
+            ProblemItem::ManualLine => "hand-drawn line",
+            ProblemItem::ManualFace => "hand-drawn face",
             _ => "part",
         };
         let edge = self.edge.map_or(String::new(), |e| format!(", edge {e}"));
@@ -237,6 +239,48 @@ fn unnamed_tier(states: &[&Project], restored: Option<&Project>, after: &Project
             one || now.iter().all(|&m| count(&now, m) <= count(&was, m))
         })
     })
+}
+
+/// The first hand-drawn line or face of a number that has no name
+/// (`PROD-008`), unless one of `states` held it so already: that very item,
+/// or as many items of the number.
+fn unnamed_by_hand(
+    states: &[&Project],
+    restored: Option<&Project>,
+    after: &Project,
+) -> Option<BuildRefusal> {
+    fn first<T: PartialEq>(
+        states: &[&Project],
+        restored: Option<&Project>,
+        after: &Project,
+        of: impl Fn(&Project) -> &[T],
+        material: impl Fn(&T) -> u8,
+    ) -> Option<usize> {
+        let count = |job: &Project, m: u8| of(job).iter().filter(|x| material(x) == m).count();
+        of(after).iter().position(|x| {
+            let m = material(x);
+            !material_known(after, m)
+                && !restored.is_some_and(|r| of(r).contains(x))
+                && !states.iter().any(|job| {
+                    !material_known(job, m)
+                        && (of(job).contains(x) || count(after, m) <= count(job, m))
+                })
+        })
+    }
+    let refusal = |owner| {
+        move |index| BuildRefusal {
+            owner,
+            index,
+            edge: None,
+            code: "material_unknown",
+        }
+    };
+    first(states, restored, after, |p| &p.manual_lines, |l| l.material)
+        .map(refusal(ProblemItem::ManualLine))
+        .or_else(|| {
+            first(states, restored, after, |p| &p.manual_faces, |f| f.material)
+                .map(refusal(ProblemItem::ManualFace))
+        })
 }
 
 /// Which of `after` stand as one of `had` stood, one for one, and which of
@@ -714,6 +758,7 @@ pub fn first_unbuildable(
         )
     })
     .or_else(|| tier().filter(|_| !undone))
+    .or_else(|| unnamed_by_hand(states, restored, after).filter(|_| !undone))
     .or_else(|| {
         before
             .filter(|_| !undone && !mixed)
