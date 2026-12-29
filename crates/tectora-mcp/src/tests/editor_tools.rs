@@ -681,7 +681,8 @@ fn a_bad_item_does_not_block_edits_of_other_items_and_messages_count_from_zero()
         .unwrap_err();
     assert!(err.contains("window index 1"), "{err}");
     assert!(s.store.load(&id).unwrap().windows.is_empty());
-    // A zero-length wall saves (only that building is left out) ...
+    // A zero-length wall is refused (owner decision 2026-12-29), but a job
+    // stored with one stays (only that building is left out) ...
     call(
         &mut s,
         "add_shape_part",
@@ -689,12 +690,19 @@ fn a_bad_item_does_not_block_edits_of_other_items_and_messages_count_from_zero()
     );
     // (written as an outline: edit_walls' move_point merges a corner
     // dropped onto its neighbour, as the plan does)
-    call(
-        &mut s,
-        "set_outline",
+    let outline = |x: f64| {
         json!({ "id": id, "part": 0, "summary": "collapse a wall",
-            "points": [[0, 0], [0, 0], [10, 8], [0, 8]] }),
+            "points": [[0, 0], [x, 0], [10, 8], [0, 8]] })
+    };
+    let err = s.call_tool("set_outline", &outline(0.0)).unwrap_err();
+    assert!(
+        err.starts_with("zero_length_wall: part 0, edge 0: "),
+        "{err}"
     );
+    call(&mut s, "set_outline", outline(5.0));
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges[1].start.x = 0.0;
+    s.store.save(Some(id.clone()), &p).unwrap();
     // ... and does not block the height of the other building.
     call(
         &mut s,
