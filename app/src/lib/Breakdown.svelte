@@ -4,6 +4,7 @@
   // less openings, every line as the 3D distance of its ends, and how they
   // add up per material and per line code. All numbers come from the core
   // (`calc_breakdown`); nothing is calculated here.
+  import { onDestroy } from "svelte";
   import { api } from "./api";
   import { toAppError } from "./errors";
   import { num, plain, roundTo, shownAboveZero } from "./format";
@@ -39,6 +40,12 @@
   /** The face, gable or line open in the detailed dialog, with its title and its part's deductions. */
   let open = $state<{ title: string; detail: Detail; deductions: PartDeductions | null } | null>(null);
   let seq = 0;
+  // `bind:` still writes into the editor once the tab is gone: an answer that
+  // comes then must not replace what the next Workings tab shows (UI-001 of
+  // audit 2026-12-29).
+  onDestroy(() => {
+    seq++;
+  });
 
   // Recalculate whenever the roof result changes (every edit recalculates it).
   $effect(() => {
