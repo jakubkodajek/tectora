@@ -14,7 +14,7 @@
 //!   does not make that eave the tiles'. Where the roofs of two buildings
 //!   share an edge (two sheds back to back, or side by side in one plane)
 //!   the core gives it once, to one of them; it counts for the other too,
-//!   which has no line of its own there. An eave is shared by faces that
+//!   when no other line runs there. An eave is shared by faces that
 //!   rise from it and a top by faces that fall from it: the eave above a
 //!   lean-to is not the lean-to's.
 //! - Any other line (ridge, hip, valley, pitch break, abutment) is where
@@ -99,11 +99,13 @@ fn same_edge(kind: LineKind, face: &RoofFace, p: [f64; 3]) -> bool {
     }
 }
 
-/// Whether a line of `geo` itself runs along the stretch through `pts`.
-fn has_line(geo: &RoofGeometry, pts: &[[f64; 3]]) -> bool {
-    geo.lines
-        .iter()
-        .any(|l| pts.iter().all(|p| on_segment(l.a, l.b, *p)))
+/// Whether a line other than `l` runs along the stretch through `pts`: then
+/// the core gives the other building's edge there too, in either
+/// building's lines (an abutment is often the higher one's).
+fn has_line(geos: &[RoofGeometry], l: &RoofLine, pts: &[[f64; 3]]) -> bool {
+    geos.iter()
+        .flat_map(|g| &g.lines)
+        .any(|x| !std::ptr::eq(x, l) && pts.iter().all(|p| on_segment(x.a, x.b, *p)))
 }
 
 /// The stretches of line `l` of roof `own`, end to end, neighbours of the
@@ -170,7 +172,7 @@ pub(crate) fn stretches(geos: &[RoofGeometry], own: usize, l: &RoofLine) -> Vec<
         if edge {
             materials = of(&|gi, f| {
                 pts.iter().all(|p| on_outline(f, *p))
-                    && (gi == own || same_edge(l.kind, f, pts[0]) && !has_line(&geos[gi], &pts))
+                    && (gi == own || same_edge(l.kind, f, pts[0]) && !has_line(geos, l, &pts))
             });
             if materials.is_empty() {
                 materials = of(&|gi, f| gi == own && on(f));

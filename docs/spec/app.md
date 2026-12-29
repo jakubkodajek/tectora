@@ -916,5 +916,6 @@ Results' row, and each covering's length of every line (`coverings`).
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_line_codes_total_names_each_coverings_share_as_the_results_rows`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_roof_of_one_covering_has_no_shares_by_covering`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_line_counts_for_each_covering_by_the_length_along_its_faces`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::an_edge_a_centimetre_above_another_roof_is_not_its_edge`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
 - Oracle: `app/src/lib/covering.test.ts`

@@ -445,12 +445,12 @@ fn materials_at(geos: &[RoofGeometry], own: usize, l: &RoofLine, p: [f64; 3]) ->
             .collect()
     };
     if matches!(l.dacad_code(), "T" | "P" | "OL" | "OR" | "OS") {
-        let lined = |gi: usize| {
-            geos[gi]
-                .lines
-                .iter()
-                .any(|x| dist_to_segment(p, x.a, x.b) < 0.01)
-        };
+        // Another line runs there, in either building's list: it is the
+        // other building's edge.
+        let lined = geos
+            .iter()
+            .flat_map(|g| &g.lines)
+            .any(|x| !std::ptr::eq(x, l) && dist_to_segment(p, x.a, x.b) < 0.04);
         // The same edge: an eave the other face rises from, a top it
         // falls from.
         let same = |f: &RoofFace| {
@@ -462,7 +462,7 @@ fn materials_at(geos: &[RoofGeometry], own: usize, l: &RoofLine, p: [f64; 3]) ->
                 _ => true,
             }
         };
-        let m = of(&|gi, f| on_edge(f, p) && (gi == own || (same(f) && !lined(gi))));
+        let m = of(&|gi, f| on_edge(f, p) && (gi == own || (same(f) && !lined)));
         if !m.is_empty() {
             return m;
         }
@@ -879,5 +879,86 @@ fn a_line_counts_for_each_covering_by_the_length_along_its_faces() {
         let c = in_metal("sheds back to back", pi);
         is(&c.tiles.codes, &one, "tile shed");
         is(&c.other[0].lines.codes, &one, "metal shed");
+    }
+}
+
+/// Two roofs a centimetre apart in height: the higher one's verge or eave
+/// is not the lower one's, whichever was drawn first (code review
+/// 2026-12-29).
+#[test]
+fn an_edge_a_centimetre_above_another_roof_is_not_its_edge() {
+    let building = |walls: &[(f64, f64, f64)], eave: f64, material: u8| {
+        let mut p = support::project(
+            walls
+                .iter()
+                .map(|(x, y, pitch)| support::edge(*x, *y, *pitch, eave, 0.0))
+                .collect(),
+        );
+        for e in &mut p.parts[0].edges {
+            e.material = material;
+        }
+        p.parts.remove(0)
+    };
+    let tiles = |parts: [&tectora_core::RoofPart; 2]| -> Codes {
+        let mut p = Project::new("step");
+        p.parts = parts.into_iter().cloned().collect();
+        covering_lines_of(&p, &generate_project(&p))
+            .unwrap()
+            .tiles
+            .codes
+    };
+    let of = |c: &Codes, k: &str| c.get(k).copied().unwrap_or(0.0);
+
+    // A hipped roof has no verge.
+    let gable = building(
+        &[
+            (8.0, 7.0, 45.0),
+            (18.0, 7.0, 90.0),
+            (18.0, 15.0, 45.0),
+            (8.0, 15.0, 90.0),
+        ],
+        3.01,
+        2,
+    );
+    let hip = building(
+        &[
+            (4.0, 7.0, 45.0),
+            (12.0, 7.0, 45.0),
+            (12.0, 15.0, 45.0),
+            (4.0, 15.0, 45.0),
+        ],
+        3.0,
+        1,
+    );
+    for parts in [[&gable, &hip], [&hip, &gable]] {
+        let c = tiles(parts);
+        assert_eq!((of(&c, "OL"), of(&c, "OR")), (0.0, 0.0), "{c:?}");
+    }
+
+    // A shed of 7 m passes under 4.5 m of the other's eave: 2.5 m are left.
+    let house = building(
+        &[
+            (0.0, 3.0, 35.0),
+            (8.0, 3.0, 35.0),
+            (8.0, 9.0, 35.0),
+            (0.0, 9.0, 35.0),
+        ],
+        4.0,
+        2,
+    );
+    let eave = 4.0 - 0.01 - 1.5 * 20f64.to_radians().tan();
+    let shed = building(
+        &[
+            (3.5, 0.5, 90.0),
+            (10.5, 0.5, 90.0),
+            (10.5, 4.5, 20.0),
+            (3.5, 4.5, 90.0),
+        ],
+        eave,
+        1,
+    );
+    for parts in [[&house, &shed], [&shed, &house]] {
+        let c = tiles(parts);
+        assert!((of(&c, "T") - 2.5).abs() < 0.011, "{c:?}");
     }
 }
