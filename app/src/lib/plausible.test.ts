@@ -79,6 +79,7 @@ describe("steep pitches and odd building sizes (INP-007)", () => {
   it("tells each building stored with a direction change once, in every language", () => {
     // The twin of the core's `notices.rs::a_stored_direction_change_is_told`.
     const p = rect();
+    p.parts[0].name = "House";
     p.parts.push({ name: "Garage", edges: [edge(30, 0), edge(40, 0), edge(40, 6), edge(30, 6)] });
     const store = (part: number, i: number) => {
       const es = p.parts[part].edges;
@@ -93,7 +94,7 @@ describe("steep pitches and odd building sizes (INP-007)", () => {
       i18n.locale = l;
       const said = inputWarnings(p, null);
       const text = (n: number) => t("res.warn.direction_change_stored", { n });
-      expect(said, l).toEqual([{ part: "Main", text: text(2) }, { part: "Garage", text: text(3) }]);
+      expect(said, l).toEqual([{ part: "House", text: text(2) }, { part: "Garage", text: text(3) }]);
       for (const w of said) expect(w.text, l).not.toMatch(/\{|res\.warn|_/);
       expect(said[0].text, l).toContain("2");
       seen.add(said[0].text);
