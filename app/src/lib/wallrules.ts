@@ -14,9 +14,9 @@ import type { Project } from "./types";
 
 /** What a write refused and the rule it would break (core `WallRefusal`, `BuildRefusal`). */
 export interface WallRefusal {
-  owner: "part" | "dormer" | "tower";
+  owner: "part" | "dormer" | "tower" | "manual_line" | "manual_face";
   index: number;
-  /** The wall; null when the whole building, dormer or tower is refused. */
+  /** The wall; null when the whole building, dormer, tower, hand-drawn line or face is refused. */
   edge: number | null;
   code: string;
 }
@@ -35,11 +35,20 @@ const BUILD = new Map<string, string>([
 /** True for a rule code of the core's wall rules. */
 export const isWallRule = (code: string) => REASON.has(code);
 
-const OWNER = (s: unknown): WallRefusal["owner"] => (s === "dormer" || s === "tower" ? s : "part");
+/** The core's names of what is refused: in its refusal text (`BuildRefusal::text`) and as the field `owner`. */
+const OWNERS = new Map<unknown, WallRefusal["owner"]>([
+  ["dormer", "dormer"],
+  ["tower", "tower"],
+  ["hand-drawn line", "manual_line"],
+  ["manual_line", "manual_line"],
+  ["hand-drawn face", "manual_face"],
+  ["manual_face", "manual_face"],
+]);
+const OWNER = (s: unknown): WallRefusal["owner"] => OWNERS.get(s) ?? "part";
 
 /** Reads `walls_cross: part 0, edge 2: …`, `outline_too_thin: part 1: …`, also inside a longer message. */
 function parseBuildRefusal(text: string): WallRefusal | null {
-  const m = /\b([a-z_]+): (part|dormer|tower) (\d+)(?:, edge (\d+))?:/.exec(text);
+  const m = /\b([a-z_]+): (part|dormer|tower|hand-drawn line|hand-drawn face) (\d+)(?:, edge (\d+))?:/.exec(text);
   if (!m || !BUILD.has(m[1])) return null;
   return { owner: OWNER(m[2]), index: Number(m[3]), edge: m[4] ? Number(m[4]) : null, code: m[1] };
 }

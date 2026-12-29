@@ -48,6 +48,7 @@ fn counted(code: &str, key: &str, a: (f64, f64), b: (f64, f64)) -> f64 {
         code: code.into(),
         length: None,
         label: String::new(),
+        material: 1,
     });
     total(&p) - before
 }
@@ -355,6 +356,7 @@ fn a_line_from_the_roof_down_to_height_0_is_told() {
             code: code.into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         let geos = generate_project(&p);
         (geos.iter().flat_map(|g| &g.warnings))
@@ -446,6 +448,7 @@ fn face(points: Vec<Point2>) -> ManualFace {
         points,
         pitch_deg: 40.0,
         label: String::new(),
+        material: 1,
     }
 }
 
@@ -653,6 +656,7 @@ fn a_line_along_a_tower_is_told_however_it_was_drawn() {
             code: code.into(),
             length: None,
             label: String::new(),
+            material: 1,
         }];
         (generate_project(&p).iter().flat_map(|g| &g.warnings))
             .find(|w| w.kind == WarningKind::DoubledLine)

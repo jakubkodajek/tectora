@@ -446,6 +446,24 @@ pub fn lines_by_material_in(
     )
 }
 
+/// [`lines_by_material_in`] with the counted hand-drawn lines, each of its
+/// own covering (`PROD-008`), added before anything is rounded.
+pub(crate) fn lines_by_covering_in(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
+    let mut extra: Vec<(u8, &str, f64)> = crate::tower::lines_by_material(project);
+    extra.extend(
+        (project.manual_lines.iter())
+            .filter(|l| l.counted() && l.length() > 0.0)
+            .map(|l| {
+                let material = crate::result::counted_material(l.material);
+                (material, l.code.as_str(), l.length())
+            }),
+    );
+    lines_by_material_with(geos, &crate::linecover::of_project(project, geos), extra)
+}
+
 /// The lines of the calculated roofs alone per material (no towers), as
 /// drawn (no object is known to share DACAD's corrections out).
 pub fn lines_by_material_of(
@@ -465,7 +483,7 @@ pub fn lines_by_material_of(
 fn lines_by_material_with(
     geos: &[crate::result::RoofGeometry],
     stretches: &[Vec<Vec<crate::linecover::Stretch>>],
-    extra: Vec<(u8, &'static str, f64)>,
+    extra: Vec<(u8, &str, f64)>,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
     let mut by: std::collections::BTreeMap<u8, std::collections::BTreeMap<String, f64>> =
         Default::default();
@@ -576,10 +594,11 @@ pub fn manual_quantities(project: &Project) -> crate::result::RoofQuantities {
         roof_area: project.manual_faces.iter().map(|f| f.area()).sum(),
         ..Default::default()
     };
-    if q.roof_area != 0.0 {
-        // DACAD gives a new face no wall, so it takes the first material.
-        q.area_by_material
-            .push((crate::model::DEFAULT_MATERIAL, q.roof_area));
+    for f in &project.manual_faces {
+        let area = f.area();
+        if area != 0.0 {
+            crate::result::add_material_area(&mut q.area_by_material, f.material, area);
+        }
     }
     for line in project.manual_lines.iter().filter(|l| l.counted()) {
         let len = line.length();
@@ -723,6 +742,7 @@ mod manual_tests {
             code: "G".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         p.manual_lines.push(ManualLine {
             a: [0.0, 0.0, 0.0],
@@ -730,6 +750,7 @@ mod manual_tests {
             code: "M".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         let after = dacad_line_totals(&p);
         assert_eq!(
@@ -751,6 +772,7 @@ mod manual_tests {
             ],
             pitch_deg: 60.0,
             label: String::new(),
+            material: 1,
         };
         assert!((f.area() - 6.0).abs() < 1e-9);
         // A near-vertical pitch gives no area instead of millions of m².
@@ -900,6 +922,7 @@ mod audit_tests {
             code: code.into(),
             length: None,
             label: String::new(),
+            material: 1,
         }
     }
 

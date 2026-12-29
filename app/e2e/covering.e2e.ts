@@ -66,3 +66,38 @@ test("a sheet-metal tower beside a hand-drawn face keeps its line rows, each cod
   const legend = page.getByTestId("res-legend");
   for (const code of await metal.locator("td.code").allInnerTexts()) await expect(legend).toContainText(new RegExp(`[ ,]${code.trim()} `));
 });
+
+// PROD-008: a hand-drawn face in sheet metal leaves the tiles' area, and
+// the choice survives undo and redo.
+test("a hand-drawn face takes its covering in its bar", async ({ app, page }) => {
+  const id = await createExample("gable", "Ruční");
+  const old = await loadProject(id);
+  writeOldJob(id, { ...old, manual_faces: [{ points: [{ x: 20, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 3 }, { x: 20, y: 3 }], pitch_deg: 0 }] });
+  await openEditor(app, "Ruční");
+  await page.locator(".manual-face").click();
+  const pick = page.getByTestId("manual-material");
+  await expect(pick).toHaveValue("1");
+  await pick.selectOption("2");
+  await waitForProject(id, (p) => p.manual_faces[0].material === 2);
+  const areas = (await bridge<any>("calc", { project: await loadProject(id) })).totals.area_by_material;
+  expect(areas.find((a: [number, number]) => a[0] === 2)[1]).toBeCloseTo(12, 6);
+  await expect(page.locator(".results")).toContainText(cs("material.2"));
+  await page.keyboard.press("ControlOrMeta+z");
+  await waitForProject(id, (p) => (p.manual_faces[0].material ?? 1) === 1);
+  await expect(pick).toHaveValue("1");
+});
+
+// DATA-009: the covering of a hand-drawn line alone is told as a change
+// since the offer, with the covering's name and the line's.
+test("a hand-drawn line moved to sheet metal is told as a change since the offer", async ({ app, page, mcp }) => {
+  const id = await createExample("gable", "Nabídka");
+  const line = (material: number) => [{ a: [20, 0, 0], b: [24, 0, 0], code: "T", material }];
+  await mcp.call("set_manual", { id, summary: "Okap.", lines: line(1) });
+  await mcp.call("update_job", { id, status: "offer", summary: "Nabídka." });
+  await mcp.call("set_manual", { id, summary: "Plech.", lines: line(2) });
+  await app.open({ prefs: { followAi: false } });
+  await app.openJob("Nabídka");
+  await page.locator("aside .tabs").getByRole("tab", { name: cs("dock.results") }).click();
+  const results = page.locator(".results");
+  await expect(results).toContainText(`${cs("material.2")}: T ${cs("res.eave")}`);
+});

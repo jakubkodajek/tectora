@@ -1136,6 +1136,7 @@ fn stored_by_an_older_engine(
         ridge_height: 0.0,
         lines_by_code: Default::default(),
         area_by_material: Vec::new(),
+        figures: None,
     });
     fs::write(store.path(&id).unwrap(), p.to_json().unwrap()).unwrap();
     let origin = ResultOrigin {

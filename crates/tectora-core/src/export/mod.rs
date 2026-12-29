@@ -557,6 +557,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
             ],
             pitch_deg: 0.0,
             label: String::new(),
+            material: 1,
         });
         p.manual_lines.push(ManualLine {
             a: [12.0, 4.0, 0.0],
@@ -564,6 +565,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
             code: "M".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         let info = SheetInfo {
             stamp: String::new(),
@@ -731,6 +733,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
                 ],
                 pitch_deg: 15.0,
                 label: String::new(),
+                material: 1,
             });
             out.push((format!("{} + clad gables, metal, manual face", ex.id), p));
         }

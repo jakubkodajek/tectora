@@ -689,6 +689,7 @@ mod tests {
             code: "G".into(),
             length,
             label: String::new(),
+            material: 1,
         };
         p.manual_lines = vec![
             line(Some(3.5), 4.0),

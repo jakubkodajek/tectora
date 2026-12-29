@@ -36,7 +36,17 @@ pub struct ResultSnapshot {
     pub lines_by_code: BTreeMap<String, f64>,
     #[serde(default)]
     pub area_by_material: Vec<MaterialArea>,
+    /// Further figures by key (`DATA-009`): `covering:<material>:line:<code>`,
+    /// the line rows by covering, m. Absent in a result an older Tectora
+    /// stored; a key of a family this one does not know is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figures: Option<BTreeMap<String, f64>>,
 }
+
+/// Most further figures of a stored result.
+pub const MAX_STORED_FIGURES: usize = 1024;
+/// Longest key of a further figure, in characters.
+pub const MAX_FIGURE_KEY_CHARS: usize = 40;
 
 /// Most line codes a stored result may hold: the core gives about 15.
 pub const MAX_STORED_CODES: usize = 64;
@@ -62,6 +72,23 @@ pub const MAX_DIFFERENCES: usize = 100;
 /// letters and digits (`T`, `OL`, `c`, `WV`, …).
 pub fn is_line_code(code: &str) -> bool {
     (1..=MAX_CODE_CHARS).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// Whether `key` may name a further figure of a stored result: ASCII
+/// letters, digits, `:` and `_` from a letter on, so never `__proto__`.
+fn is_figure_key(key: &str) -> bool {
+    key.len() <= MAX_FIGURE_KEY_CHARS
+        && key.starts_with(|c: char| c.is_ascii_alphabetic())
+        && (key.bytes()).all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_'))
+}
+
+/// The covering of a line row by covering (`covering:<material>:line:<code>`),
+/// `None` for a key of another family.
+fn covering_of(key: &str) -> Option<u8> {
+    let (material, code) = key.strip_prefix("covering:")?.split_once(":line:")?;
+    let number: u8 = material.parse().ok()?;
+    // As Tectora writes it only: `02` is no covering 2.
+    (is_line_code(code) && number.to_string() == material).then_some(number)
 }
 
 impl ResultSnapshot {
@@ -92,6 +119,11 @@ impl ResultSnapshot {
                 "too many materials: {} (at most {MAX_STORED_MATERIALS})",
                 self.area_by_material.len()
             )
+        } else if self.figures.iter().any(|f| f.len() > MAX_STORED_FIGURES) {
+            format!("too many further figures (at most {MAX_STORED_FIGURES})")
+        } else if let Some(k) = (self.figures.iter().flatten()).find(|(k, _)| !is_figure_key(k)) {
+            let shown: String = k.0.chars().take(MAX_FIGURE_KEY_CHARS).collect();
+            format!("{shown:?} is not the key of a figure")
         } else if self.engine_version.chars().count() > MAX_ENGINE_VERSION_CHARS
             || crate::edit::check_label("engine version", &self.engine_version).is_err()
         {
@@ -102,6 +134,7 @@ impl ResultSnapshot {
             .into_iter()
             .chain(self.lines_by_code.values().copied())
             .chain(self.area_by_material.iter().map(|m| m.area))
+            .chain(self.figures.iter().flatten().map(|(_, v)| *v))
             .any(|v| !(v.is_finite() && v.abs() <= MAX_FIGURE))
         {
             format!(
@@ -247,16 +280,19 @@ pub fn take(project: &Project) -> ResultSnapshot {
 /// [`take`] of roofs already calculated (`calc::generate_project`).
 pub fn take_of(geos: &[crate::result::RoofGeometry], project: &Project) -> ResultSnapshot {
     let t = crate::quantities::roof_totals_of(geos, project);
+    let lines_by_code: BTreeMap<String, f64> =
+        crate::quantities::dacad_line_totals_of(geos, project)
+            .into_iter()
+            .map(|(k, v)| (k, r2(v)))
+            .filter(|(_, v)| v.abs() >= TOLERANCE)
+            .collect();
+    let figures = covering_rows(geos, project, &lines_by_code);
     ResultSnapshot {
         engine_version: ENGINE_VERSION.to_string(),
         taken_ms: crate::store::now_ms(),
         roof_area: r2(t.roof_area),
         ridge_height: r2(t.ridge_height),
-        lines_by_code: crate::quantities::dacad_line_totals_of(geos, project)
-            .into_iter()
-            .map(|(k, v)| (k, r2(v)))
-            .filter(|(_, v)| v.abs() >= TOLERANCE)
-            .collect(),
+        lines_by_code,
         area_by_material: t
             .area_by_material
             .iter()
@@ -265,13 +301,46 @@ pub fn take_of(geos: &[crate::result::RoofGeometry], project: &Project) -> Resul
                 area: r2(a),
             })
             .collect(),
+        figures: Some(figures),
     }
+}
+
+/// The line rows by covering (`DATA-009`): the lines of each covering the
+/// roof has, of a single one `totals`. From the exact lengths, not from the
+/// price list's (`covering_lines_of`): those are printed to 5 decimals
+/// first, so half a centimetre may round the other way there and an
+/// unchanged ridge would be told as changed.
+fn covering_rows(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+    totals: &BTreeMap<String, f64>,
+) -> BTreeMap<String, f64> {
+    let mut rows: BTreeMap<u8, BTreeMap<String, f64>> = BTreeMap::new();
+    for (m, codes) in crate::quantities::lines_by_covering_in(geos, project) {
+        let row = rows.entry(crate::result::counted_material(m)).or_default();
+        for (code, v) in codes {
+            *row.entry(code).or_default() += v;
+        }
+    }
+    if rows.len() <= 1 {
+        let only = rows.keys().next().copied();
+        let only = only.unwrap_or(crate::model::DEFAULT_MATERIAL);
+        rows = BTreeMap::from([(only, totals.clone())]);
+    }
+    (rows.iter())
+        .flat_map(|(m, codes)| {
+            (codes.iter())
+                .filter(|(_, v)| v.abs() >= TOLERANCE)
+                .map(move |(code, v)| (format!("covering:{m}:line:{code}"), r2(*v)))
+        })
+        .collect()
 }
 
 /// One value that differs between the stored and the current result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Difference {
-    /// `roof_area`, `ridge_height`, `line:<code>` or `material:<number>`.
+    /// `roof_area`, `ridge_height`, `line:<code>`, `material:<number>` or
+    /// `covering:<number>:line:<code>` (a line row of one covering).
     pub key: String,
     pub stored: f64,
     pub current: f64,
@@ -311,18 +380,30 @@ pub fn compare(stored: &ResultSnapshot, current: &ResultSnapshot) -> Vec<Differe
         .map(|m| m.material)
         .collect();
     // One default material is the roof area again; only a split says more.
-    if mats.iter().all(|&m| m == crate::model::DEFAULT_MATERIAL) {
-        out.truncate(MAX_DIFFERENCES);
-        return out;
+    if mats.iter().any(|&m| m != crate::model::DEFAULT_MATERIAL) {
+        for m in mats {
+            let get = |s: &ResultSnapshot| {
+                s.area_by_material
+                    .iter()
+                    .find(|x| x.material == m)
+                    .map_or(0.0, |x| x.area)
+            };
+            check(format!("material:{m}"), get(stored), get(current));
+        }
     }
-    for m in mats {
-        let get = |s: &ResultSnapshot| {
-            s.area_by_material
-                .iter()
-                .find(|x| x.material == m)
-                .map_or(0.0, |x| x.area)
-        };
-        check(format!("material:{m}"), get(stored), get(current));
+    // The rows of a result an older Tectora stored are not known; where both
+    // sides have the same single covering they are the line totals again.
+    if let (Some(a), Some(b)) = (&stored.figures, &current.figures) {
+        let rows: BTreeMap<&String, u8> = (a.keys().chain(b.keys()))
+            .filter_map(|k| Some((k, covering_of(k)?)))
+            .collect();
+        let coverings: std::collections::BTreeSet<u8> = rows.values().copied().collect();
+        if coverings.len() > 1 {
+            for k in rows.into_keys() {
+                let get = |f: &BTreeMap<String, f64>| f.get(k).copied().unwrap_or(0.0);
+                check(k.clone(), get(a), get(b));
+            }
+        }
     }
     out.truncate(MAX_DIFFERENCES);
     out
@@ -347,6 +428,7 @@ pub fn change_in_figures(before: Option<&Project>, after: &Project) -> Option<Ve
         ridge_height: 0.0,
         lines_by_code: BTreeMap::new(),
         area_by_material: Vec::new(),
+        figures: Some(BTreeMap::new()),
     };
     let a = match before {
         Some(p) => figures(p)?,
@@ -370,7 +452,7 @@ const REFRESHED_CODES: usize = 8;
 /// 142.83 m2" read as "nothing changed" while the hips changed by 2 m):
 /// the roof area when it differs, else the codes of the lines whose
 /// lengths differ, else "other figures" (the ridge height, the areas by
-/// material). The app reads all three (`live.svelte.ts`).
+/// material or of the lines by covering). The app reads all three (`live.svelte.ts`).
 fn refreshed_what(differences: &[Difference]) -> String {
     if let Some(area) = differences.iter().find(|d| d.key == "roof_area") {
         return format!("roof area {:.2} -> {:.2} m2", area.stored, area.current);
@@ -408,8 +490,14 @@ fn version(v: &str) -> Option<(u64, u64, u64)> {
 /// A fingerprint of what the roof is calculated from: the project without
 /// its name, notes, job data and stored result (FNV-1a over its JSON).
 /// Equal fingerprints mean the design is unchanged.
+///
+/// The format version in it is fixed: a new format is no change of the
+/// design, and the fingerprints older releases recorded (0.15.1 read up to
+/// 5) still name it, so their stored results and roof checks stay valid.
 pub fn input_digest(project: &Project) -> String {
+    const DIGEST_FORMAT: u32 = 5;
     let mut p = project.clone();
+    p.schema_version = DIGEST_FORMAT;
     p.result_snapshot = None;
     p.name.clear();
     p.notes.clear();
@@ -558,6 +646,7 @@ mod tests {
             ],
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         });
         assert!(p.check_limits().is_ok());
         assert!(take(&p).roof_area > MAX_FIGURE, "the core calculates it");
@@ -770,6 +859,72 @@ mod tests {
             let want: Vec<String> = serde_json::from_value(c["differs"].clone()).unwrap();
             assert_eq!(keys, want, "{}", c["name"]);
         }
+    }
+
+    /// `DATA-009`: a result an older Tectora stored does not hold the rows by
+    /// covering, so none is told as changed, and it is not completed.
+    #[test]
+    fn a_result_of_an_older_tectora_is_not_compared_by_covering() {
+        let mut p = examples::find("gable").unwrap().project();
+        p.parts[0].edges[0].material = 2;
+        let now = take(&p);
+        assert!(now.figures.as_ref().unwrap().len() > 2, "{now:?}");
+        let mut v = serde_json::to_value(&now).unwrap();
+        v.as_object_mut().unwrap().remove("figures");
+        let old: ResultSnapshot = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(old.problem(), None);
+        assert_eq!(compare(&old, &now), []);
+        assert_eq!(serde_json::to_value(&old).unwrap(), v);
+    }
+
+    #[test]
+    fn figures_out_of_their_bounds_are_a_damaged_result() {
+        let base = take(&examples::find("gable").unwrap().project());
+        let with = |figures: Vec<(String, f64)>| ResultSnapshot {
+            figures: Some(figures.into_iter().collect()),
+            ..base.clone()
+        };
+        let many = |n: usize| (0..n).map(|i| (format!("x:{i}"), 1.0)).collect();
+        assert_eq!(with(many(MAX_STORED_FIGURES)).problem(), None);
+        for bad in [
+            many(MAX_STORED_FIGURES + 1),
+            vec![("covering:1 line:T".into(), 1.0)],
+            vec![(String::new(), 1.0)],
+            vec![("__proto__".into(), 1.0)],
+            vec![("x".repeat(MAX_FIGURE_KEY_CHARS + 1), 1.0)],
+            vec![("covering:1:line:T".into(), 1e10)],
+            vec![("covering:1:line:T".into(), f64::NAN)],
+        ] {
+            assert!(with(bad).problem().is_some());
+        }
+    }
+
+    /// A later Tectora may store other figures without a new format.
+    #[test]
+    fn figures_of_an_unknown_family_are_kept_and_not_compared() {
+        let mut p = examples::find("gable").unwrap().project();
+        let now = take(&p);
+        let mut later = now.clone();
+        (later.figures.as_mut().unwrap()).extend([
+            ("window:1".to_string(), 3.0),
+            ("covering:2:area".into(), 5.0),
+            ("covering:999:line:T".into(), 5.0),
+        ]);
+        assert_eq!(compare(&later, &now), []);
+        p.result_snapshot = Some(later);
+        let back = Project::from_json(&p.to_json().unwrap()).unwrap();
+        assert_eq!(back, p);
+    }
+
+    /// A raised format is no change of the design: 0.15.1 gave this
+    /// fingerprint for the example, in format 5.
+    #[test]
+    fn a_new_format_keeps_the_design_fingerprint() {
+        let mut p = examples::find("gable").unwrap().project();
+        let now = input_digest(&p);
+        p.schema_version = 5;
+        assert_eq!(input_digest(&p), now);
+        assert_eq!(now, "465ee8156fd10a12");
     }
 
     #[test]

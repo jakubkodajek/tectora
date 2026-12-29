@@ -9,6 +9,7 @@
   import { COUNTED, MANUAL_CODES, lineLength, type ManualSel } from "./manual";
   import { api } from "./api";
   import { latest } from "./latest";
+  import { materialIds, materialName } from "./materials";
   import { notifyError } from "./notify.svelte";
   import { onDestroy } from "svelte";
   import type { ManualFace, ManualLine, Project } from "./types";
@@ -108,6 +109,14 @@
         <span>{t("manual.label")}</span>
         <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: line.label ?? "", onchange: (v) => online({ ...$state.snapshot(line), label: v }) }} />
       </label>
+      {#if COUNTED.has(line.code)}
+      <label title={t("manual.materialHint")}>
+        <span>{t("edge.material")}</span>
+        <select data-testid="manual-material" value={line.material ?? 1} onchange={(e) => online({ ...$state.snapshot(line), material: +e.currentTarget.value })}>
+          {#each materialIds(project) as m}<option value={m}>{materialName(project, m)}</option>{/each}
+        </select>
+      </label>
+      {/if}
       <p class="tip field-note">{t(COUNTED.has(line.code) ? "manual.counted" : "manual.notCounted")}</p>
     {:else if face}
       <label>
@@ -117,6 +126,12 @@
       <label>
         <span>{t("manual.label")}</span>
         <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: face.label ?? "", onchange: (v) => onface({ ...$state.snapshot(face), label: v }) }} />
+      </label>
+      <label title={t("edge.materialHint")}>
+        <span>{t("edge.material")}</span>
+        <select data-testid="manual-material" value={face.material ?? 1} onchange={(e) => onface({ ...$state.snapshot(face), material: +e.currentTarget.value })}>
+          {#each materialIds(project) as m}<option value={m}>{materialName(project, m)}</option>{/each}
+        </select>
       </label>
       <p class="tip field-note">{t("manual.faceArea", { a: area === null ? "…" : m2(area), n: face.points.length })}</p>
     {/if}

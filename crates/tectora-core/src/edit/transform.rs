@@ -2047,6 +2047,7 @@ mod tests {
             code: "M".into(),
             length: None,
             label: "l".into(),
+            material: 1,
         });
         p.manual_faces.push(ManualFace {
             points: vec![
@@ -2056,6 +2057,7 @@ mod tests {
             ],
             pitch_deg: 30.0,
             label: "f".into(),
+            material: 1,
         });
         let mut d = crate::edit::dormers::build_dormer(&crate::edit::dormers::default_params(
             crate::edit::dormers::DormerKind::Gable,

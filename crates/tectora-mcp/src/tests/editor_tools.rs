@@ -738,6 +738,222 @@ fn set_manual_refuses_a_negative_length_and_a_near_vertical_face() {
     );
 }
 
+/// `PROD-008`: the covering of a hand-drawn line or face; one sent back
+/// unmoved without it keeps the one it has, a new one is of tiles.
+#[test]
+fn set_manual_sets_and_keeps_the_covering() {
+    let (mut s, id) = setup();
+    let corners = json!([[20, 0], [24, 0], [24, 3], [20, 3]]);
+    let eave = json!({ "a": [20, 0, 0], "b": [24, 0, 0], "code": "T" });
+    let with = |v: &Value, m: Value| {
+        let mut v = v.clone();
+        v["material"] = m;
+        v
+    };
+    let face = json!({ "points": corners, "pitch_deg": 0 });
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Metal.", "faces": [with(&face, json!(2))], "lines": [with(&eave, json!(2))] }),
+    );
+    let c = call(&mut s, "calc", json!({ "id": id }));
+    assert_eq!(c["manual_faces"][0]["material"], 2, "{c}");
+    let metal = &c["total"]["covering_lines_m"]["other"][0];
+    assert_eq!(
+        (&metal["material"], &metal["codes"]["T"]),
+        (&json!(2), &json!(4.0)),
+        "{c}"
+    );
+
+    let moved = json!({ "points": [[30, 0], [34, 0], [34, 3], [30, 3]], "pitch_deg": 0 });
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Same again.", "faces": [face, moved], "lines": [eave] }),
+    );
+    let p = s.store.load(&id).unwrap();
+    assert_eq!(
+        [p.manual_faces[0].material, p.manual_faces[1].material],
+        [2, 1]
+    );
+    assert_eq!(p.manual_lines[0].material, 2);
+
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Tiles.", "lines": [with(&eave, json!(1))] }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().manual_lines[0].material, 1);
+    for bad in [json!(0), json!(300), json!("metal")] {
+        let args = json!({ "id": id, "summary": "x", "lines": [with(&eave, bad)] });
+        let err = s.call_tool("set_manual", &args).unwrap_err();
+        assert!(err.contains("material"), "{err}");
+    }
+}
+
+/// `DATA-009`: moving a hand-drawn eave to the metal is a change of the
+/// figures, for the review and since the offer.
+#[test]
+fn a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures() {
+    let (mut s, id) = setup();
+    let eave = |m: u8| json!([{ "a": [20, 0, 0], "b": [24, 0, 0], "code": "T", "material": m }]);
+    let args = |m: u8| json!({ "id": id, "summary": "Eave.", "lines": eave(m) });
+    call(&mut s, "set_manual", args(1));
+    let offer = json!({ "id": id, "status": "offer", "summary": "Offer." });
+    call(&mut s, "update_job", offer);
+    let mut p = s.store.load(&id).unwrap();
+    s.store.save_as(Some(id.clone()), &p, "user", "x").unwrap();
+    let last = s.store.activity(&id).last().unwrap().ts_ms;
+    s.store.mark_reviewed(&id, last).unwrap();
+    call(&mut s, "set_manual", args(2));
+    p = s.store.load(&id).unwrap();
+    assert_eq!(p.manual_lines[0].material, 2);
+    let keys = |v: &Value| -> Vec<String> {
+        (v.as_array().unwrap().iter())
+            .map(|d| d["key"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let want = ["covering:1:line:T", "covering:2:line:T"];
+    let review = call(&mut s, "get_review", json!({ "id": id }));
+    assert_eq!(keys(&review["pending"]["differences"]), want, "{review}");
+    let calc = call(&mut s, "calc", json!({ "id": id }));
+    assert_eq!(keys(&calc["stored_result"]["differences"]), want, "{calc}");
+}
+
+/// `DATA-008`: an edit over MCP writes a later Tectora's keys back.
+#[test]
+fn an_edit_over_mcp_keeps_unknown_top_level_keys() {
+    let (mut s, id) = setup();
+    let mut p = s.store.load(&id).unwrap();
+    p.extra.insert("later".into(), json!({ "a": [1, "x"] }));
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let change = json!([{ "all": true, "overhang": 0.3 }]);
+    call(
+        &mut s,
+        "update_edges",
+        json!({ "id": id, "summary": "Overhang.", "changes": change }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().extra, p.extra);
+}
+
+/// Two lines and two faces in one place, of different coverings, sent back
+/// without them: each keeps its own, in any order.
+#[test]
+fn hand_drawn_items_in_one_place_keep_their_own_covering() {
+    let (mut s, id) = setup();
+    let corners = json!([[20, 0], [24, 0], [24, 3], [20, 3]]);
+    let line = |code: &str, m: Option<u8>| {
+        let mut v = json!({ "a": [20, 0, 0], "b": [24, 0, 0], "code": code });
+        if let Some(m) = m {
+            v["material"] = json!(m);
+        }
+        v
+    };
+    let face = |pitch: u8, m: Option<u8>| {
+        let mut v = json!({ "points": corners, "pitch_deg": pitch });
+        if let Some(m) = m {
+            v["material"] = json!(m);
+        }
+        v
+    };
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Both.",
+            "lines": [line("T", Some(1)), line("T", Some(2)), line("G", Some(3))],
+            "faces": [face(0, Some(1)), face(10, Some(2))] }),
+    );
+    let sent = |s: &mut Server, lines: Value, faces: Value| {
+        call(
+            s,
+            "set_manual",
+            json!({ "id": id, "summary": "Again.", "lines": lines, "faces": faces }),
+        );
+        let p = s.store.load(&id).unwrap();
+        (
+            p.manual_lines
+                .iter()
+                .map(|l| l.material)
+                .collect::<Vec<_>>(),
+            p.manual_faces
+                .iter()
+                .map(|f| f.material)
+                .collect::<Vec<_>>(),
+        )
+    };
+    let same = sent(
+        &mut s,
+        json!([line("T", None), line("T", None), line("G", None)]),
+        json!([face(0, None), face(10, None)]),
+    );
+    assert_eq!(same, (vec![1, 2, 3], vec![1, 2]));
+    let turned = sent(
+        &mut s,
+        json!([line("G", None), line("T", None), line("T", Some(1))]),
+        json!([face(10, None), face(0, None)]),
+    );
+    assert_eq!(turned, (vec![3, 2, 1], vec![2, 1]));
+    // A new tile eave before the metal one takes nothing from it.
+    let metal = json!([line("T", Some(2))]);
+    sent(&mut s, metal, json!([face(0, Some(2))]));
+    let added = sent(
+        &mut s,
+        json!([line("T", Some(1)), line("T", None)]),
+        json!([face(0, Some(1)), face(0, None)]),
+    );
+    assert_eq!(added, (vec![1, 2], vec![1, 2]));
+    // Nor does the tile one made metal.
+    let changed = sent(
+        &mut s,
+        json!([line("T", Some(2)), line("T", None)]),
+        json!([face(0, Some(2)), face(0, None)]),
+    );
+    assert_eq!(changed, (vec![2, 2], vec![2, 2]));
+}
+
+/// A face whose corners snap to the roof is the stored one after that, not
+/// before.
+#[test]
+fn a_face_that_snaps_onto_a_stored_one_keeps_its_covering() {
+    let (mut s, id) = setup();
+    // The 10 x 8 m gable roof: the upper corners snap to its ridge.
+    let face = json!({ "points": [[3, 2], [6, 2], [6, 3.9], [3, 4.2]], "pitch_deg": 40 });
+    let mut metal = face.clone();
+    metal["material"] = json!(2);
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Metal.", "faces": [metal] }),
+    );
+    let stored = s.store.load(&id).unwrap().manual_faces;
+    assert!((stored[0].points[2].y - 4.0).abs() < 1e-6, "{stored:?}");
+    assert_eq!(stored[0].material, 2);
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Again.", "faces": [face] }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().manual_faces, stored);
+}
+
+/// `INP-007`: a covering nobody named is refused, and so is taking the name
+/// of one in use away.
+#[test]
+fn a_hand_drawn_covering_without_a_name_is_refused() {
+    let (mut s, id) = setup();
+    let eave = |m: u8| json!([{ "a": [20, 0, 0], "b": [24, 0, 0], "code": "T", "material": m }]);
+    let args = json!({ "id": id, "summary": "x", "lines": eave(6) });
+    let err = s.call_tool("set_manual", &args).unwrap_err();
+    assert!(err.contains("material_unknown: hand-drawn line 0"), "{err}");
+    let names = |list: Value| json!({ "id": id, "summary": "Names.", "material_names": list });
+    let zinc = names(json!(["", "", "", "", "", "Zinc"]));
+    call(&mut s, "set_roof_options", zinc);
+    call(&mut s, "set_manual", args);
+    let cut = names(json!([]));
+    let err = s.call_tool("set_roof_options", &cut).unwrap_err();
+    assert!(err.contains("material_unknown"), "{err}");
+}
+
 /// `GEO-012`: an end given as [x, y] lies on the roof under it, as a click in
 /// the editor does and as `roof_at` tells, so 3.5 m of ridge count 3.5 m.
 #[test]
@@ -892,6 +1108,7 @@ fn set_manual_refuses_a_face_whose_outline_crosses_itself_and_calc_warns_about_a
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
     let r = call(&mut s, "calc", json!({ "id": id }));
@@ -925,6 +1142,7 @@ fn calc_warns_about_a_crossing_face_in_a_job_without_a_building() {
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     }];
     s.store.save(Some(id.clone()), &p).unwrap();
     let r = call(&mut s, "calc", json!({ "id": id }));
@@ -989,6 +1207,7 @@ fn a_hand_drawn_face_becomes_a_building_in_one_save() {
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
     let log = s.store.activity(&id).len();
@@ -2084,6 +2303,7 @@ fn a_hand_drawn_line_without_length_is_refused_unless_the_job_has_it() {
         code: "M".into(),
         length: None,
         label: String::new(),
+        material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
     call(

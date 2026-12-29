@@ -181,7 +181,7 @@ app, restart the AI app, and try again.
    plan (on a turned sheet pass the same `rotate`); every drawn ridge, hip,
    valley and dormer should lie under its model line. With tiles and another covering compare the offer's
    tile lines with `covering_lines_m.tiles` of `calc` (the app's line rows
-   and the price list's; hand-drawn lines count there) and each other
+   and the price list's; a hand-drawn line counts with its own `material`, which `set_manual` takes, 1 tiles by default) and each other
    covering's with its entry of `other`; `lines_by_material_m` has the
    calculated lines per material, without the hand-drawn ones. Finish with the check report in the
    job notes (`update_job` `notes`), leave the job in draft, and tell the
