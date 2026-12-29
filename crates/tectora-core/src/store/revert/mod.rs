@@ -291,7 +291,7 @@ impl Store {
         // An AI's new job keeps its creation and is reverted from its first
         // step, as before.
         if seen_ts.is_none() {
-            let read = self.load_with_digest(id).ok();
+            let (read, _) = self.load_to_replace(id)?;
             if let Some(b) = self.review_baseline_at(
                 id,
                 &log,
@@ -441,23 +441,12 @@ impl Store {
         (summary, reason): (String, Option<String>),
     ) -> Result<(Project, Option<u64>, bool), StoreError> {
         let mut wrote = None;
-        // Why the file was not read, when it could not be: a damaged one
-        // (or one nested too deep to open) is said to be replaced, and an
-        // earlier version outside the limits does not call it fine.
-        let mut damaged = false;
-        let current = match self.load(id) {
-            Ok(p) => Some(p),
-            // A file newer than this Tectora is neither read nor written.
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            // A damaged file: the version before the change is restored.
-            Err(e) => {
-                damaged = matches!(
-                    e,
-                    StoreError::Unreadable { .. } | StoreError::TooMany { .. }
-                );
-                None
-            }
-        };
+        // Of a damaged file (or one nested too deep to open) the version
+        // before the change is restored: it is said to be replaced, and an
+        // earlier version outside the limits does not call it fine. One newer
+        // than this Tectora, or one that cannot be read now, is not written.
+        let (read, damaged) = self.load_to_replace(id)?;
+        let current = read.map(|(p, _)| p);
         let before = current.clone();
         let target = baseline::undo_onto(id, log, pos, current)?;
         // The log is a file like the job: a version outside the limits is

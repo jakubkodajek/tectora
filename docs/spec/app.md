@@ -632,10 +632,18 @@ Saves are compare-and-swap under the job's lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
+A job file that is there but cannot be read now (no permission, a lock of
+another program) may hold such an edit: no save, revert, Revert all or take-back
+of one writes over it. Each ends with the operating system's error and logs
+nothing. Only a file that holds no job any more (damaged, or nested too deep to
+open) is written over, and the answer says so (`repaired`).
+
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-08; ADR-0006, ADR-0007
+- Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
+  the file that cannot be read
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
 
