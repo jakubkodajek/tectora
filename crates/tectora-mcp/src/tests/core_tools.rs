@@ -2602,7 +2602,7 @@ fn update_settings_says_busy_when_the_settings_are_held() {
     let calls = [
         ("update_settings", theme.clone()),
         // A file outside the job folders: the user cannot be asked now.
-        ("list_drawing_pages", json!({ "path": outside })),
+        ("drawing_info", json!({ "path": outside })),
     ];
     let answers = calls.map(|(tool, args)| (tool, asked(tool, args)));
     let mut said = Vec::new();
