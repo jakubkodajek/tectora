@@ -344,22 +344,6 @@ mod tests {
         assert!(without_repeats(&[]).is_empty());
     }
 
-    /// Was the editor's test of its own copy of the bisector (HUNTC-008):
-    /// the corners of a rectangle bisect at 45, 135 and 315 degrees.
-    #[test]
-    fn the_default_direction_is_the_bisector_at_a_rectangles_corners() {
-        let es = [
-            wall(0.0, 0.0),
-            wall(12.0, 0.0),
-            wall(12.0, 8.0),
-            wall(0.0, 8.0),
-        ];
-        for (i, deg) in [(1, 45.0), (2, 135.0), (0, 315.0f64)] {
-            let d = default_direction(&es, i);
-            assert!((d - deg.to_radians()).abs() < 1e-9, "wall {i}: {d}");
-        }
-    }
-
     #[test]
     fn a_longer_wall_keeps_a_rectangle_a_rectangle() {
         let mut es = vec![
