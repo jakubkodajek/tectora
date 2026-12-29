@@ -1124,7 +1124,7 @@ Every geometric decision of the own core's kernel is made in
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
 | `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there |
-| `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within `√2/2` of its grid of them (`MODEL-026`) |
+| `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within half a step of its grid of them in each direction of that grid (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
 | `FITTED_STEPS` | 0.1 | so many steps of the grid the error of the fitted frame puts between two lines over the length of a building: `ONE_LINE_STEPS` lies that far on the side of one line (`MODEL-026`) |
@@ -5559,31 +5559,38 @@ everything after it is exact.
   the editor's grid, a length typed to the centimetre. Rounding takes that
   from it: two lines 8 m apart are drawn a part of a millimetre nearer or
   farther. Turning a drawing and storing it once to a grid of `g` moves each
-  corner by at most `r = g·√2/2` and does nothing else. So a drawing stored
-  to 1 mm or finer is taken as drawn on whole centimetres exactly when there
-  is an outline whose corners lie on whole numbers of `MEANT_STEP` (1 cm)
-  from each other along the two directions of its frame and that, laid on the
-  stored drawing by a turn and a move, has every stored corner within `r` of
-  its own: 0.71 mm at 1 mm, less on a finer grid, and `EXACT_EPS` for the
+  corner by at most `g/2` in each of the two directions of the grid and does
+  nothing else: the corner stays in the square of half a step round its place. So
+  a drawing stored to 1 mm or finer is taken as drawn on whole centimetres
+  exactly when there is an outline whose corners lie on whole numbers of
+  `MEANT_STEP` (1 cm) from each other along the two directions of its frame and
+  that, laid on the stored drawing by a turn and a move, has every stored corner
+  in the square of its own: 0.5 mm in x and in y at 1 mm, less on a finer
+  grid, and `EXACT_EPS` for the
   arithmetic. Then every corner goes to its whole centimetre, a joint
   in line (with any wall without length stored at it, `MODEL-021`) and the end
   of an oblique wall too. How many walls the outline has does not matter:
   one of fewer than `FRAME_WALLS` walls, two of them square to each other, has
   a frame when it is such an outline.
+  - The directions of the grid are those its corners lie on, read from the
+    walls: x and y as stored, and its own where the stored drawing was turned
+    after that by an exact angle (`MODEL-012`). Where the walls lie on grids of
+    several directions one of them is enough. Where they lie on none (a corner
+    given finer) the directions are not known, and half a diagonal, `g·√2/2`,
+    along each direction of the frame holds for all of them.
   - Where a frame of `FRAME_WALLS` walls or more has corners that lie on no
     whole centimetre along their line (a joint typed 4.375 m, the end of a
     wall drawn at an angle, an arc), the others say it: under one turn and
     move every corner where two of its lines meet, two of them at the least,
-    lies within `r` of its whole centimetre, and every other corner that is on
-    a line within `r` of that line. The lines go to whole centimetres then,
-    and a corner along its line where it lies within `r` of one; else it
-    stays where it is drawn along its line. (A step of 8 mm beside a wall
-    drawn askew comes out as 1 cm in 2 of 2,697 turns, in which the drawing
-    is as near to the one with 1 cm as storing leaves it.)
+    lies in the square of its whole centimetre, and the same square round
+    every other corner that is on a line reaches that line. The lines go to
+    whole centimetres then, and a corner along its line where it lies in the
+    square of one; else it stays where it is drawn along its line. (A step of
+    8 mm beside a wall drawn askew comes out as 1 cm in none of 2,697 turns.)
   - Two lines that are kept apart never go to one whole number: a drawing
     with such a pair (a slot 2 mm wide) is drawn finer, and its lines stay.
   - A drawing rounded to more than a millimetre is not asked: it is put on
-    common lines and no more. One whose corners lie within 0.71 mm of a
+    common lines and no more. One whose corners lie in the squares of a
     centimetre outline is one stored to the millimetre, whatever coarser grid
     they happen to lie on too. An exact frame all of whose walls run exactly
     along it (to `SURFACE_EPS`) stays as it is stored.
@@ -5594,13 +5601,22 @@ everything after it is exact.
     was rounded exactly square, and they lie a part of a step off each other
     (C49 at 0.027 degrees, 0.5 mm). What is on no whole centimetres stays as
     drawn, a single wall askew with it. Its cost: a house on whole
-    centimetres, drawn along the axes with one corner a millimetre aside in x,
-    in y or in both, is taken for a turned one, always (100 % of 20,000
-    rectangles, L, T and U houses each; 2 mm aside never), and the millimetre
-    goes. Of as many typed to the millimetre with a corner so moved it is
-    5.8 % of the rectangles, 5.0 % of the four sides in five walls, 0.29 % of the
-    L houses and under 0.1 % of the T and U houses, no wall by more than 1.0 mm
-    and no corner by more than 1.4 mm. One without a corner moved stays.
+    centimetres, drawn along the axes with one corner aside, may be taken for a
+    turned one, and what it is aside goes. Of 20,000 random houses each,
+    those taken for one:
+
+    | one corner aside | rectangle | four sides in five walls | L | T | U |
+    | --- | --- | --- | --- | --- | --- |
+    | whole centimetres, 1 mm in x | 100 % | 80 % | 100 % | 100 % | 100 % |
+    | whole centimetres, 1 mm in x and in y | 49 % | 60 % | 21 % | 11 % | 26 % |
+    | whole centimetres, 2 mm in x | 0 | 0 | 0 | 0 | 0 |
+    | typed to the millimetre, 1 mm in x | 2.5 % | 2.0 % | 0.03 % | 0.02 % | 0.01 % |
+    | typed to the millimetre, 1 mm in x and in y | 2.1 % | 2.8 % | 0.03 % | 0 | 0 |
+
+    A millimetre in x alone is on the edge of the squares, which count with
+    their edge: such a drawing is stored where corners lie half a step off the
+    grid. No wall changes by more than 1.0 mm and no corner moves by more than
+    1.4 mm. A house without a corner aside stays.
     Before 2026-12-29 201 of 6,528 fixtures turned by thousandths of a degree
     had another roof (C46 at 0.018 degrees: 9.47 m of valley, code `K`, as `S`,
     without a notice).
@@ -5620,40 +5636,43 @@ everything after it is exact.
   typed 8.123 m). A millimetre lattice is not looked for: a line fitted to
   corners rounded to a millimetre is up to 0.98 mm off (61,132 turns of the
   fixtures), and half a step would be 0.5 mm; tried, it left 191 of the 1,503.
-  Nor is one told that lies within `r` of a centimetre outline by chance: of
+  Nor is one told that lies in the squares of a centimetre outline by chance: of
   20,000 random houses of each shape with every length typed to the
-  millimetre, turned by any angle and stored to the millimetre, 4.8 % of the
-  rectangles, 4.5 % of the four sides in five walls, 0.11 % of the L houses
-  and 2 each of the T and the U houses, and no wall came out more than
-  2.0 mm longer or shorter than typed.
+  millimetre, turned by any angle and stored to the millimetre, 2.9 % of the
+  rectangles, 2.7 % of the four sides in five walls, 0.02 % of the L houses,
+  1 of the T houses and 2 of the U houses, and no wall came out more than
+  1.3 mm longer or shorter than typed.
 - **Buildings turned one after the other.** Two buildings turned each about
   its own centre, and one of them moved back to the other, are stored each on
-  its own: each is within `r` of its whole centimetres, and one lattice for
-  both lies up to `2r` off. So where buildings of one frame have no common
-  place within `r`, each must have its own as above; then the whole
-  centimetres of two are one lattice when one turn and move has every corner
-  of both within `2r` (a joint within `2r` of its line), and a third joins when
+  its own: each lies in the squares of its whole centimetres, and one lattice
+  for both lies up to a step `g` off in each direction of the grid. So where
+  buildings of one frame have no common place in the squares, each must have
+  its own as above; then the whole centimetres of two are one lattice when
+  one turn and move has every corner of both within one step in each direction,
+  the square of two storings (which has to reach the line of a joint), and a third joins when
   it does so with one of them. All of them go onto that lattice; where one has
   no place of its own or joins none, all stay as they were. Without it C63 (a
   box that ends under the ridge) had 2.00 m of shed top in 137 of 899 turns
   and C66 (a box to the verge line) 1.96 m of verge more in 17.
 
   In a chain each link allows as much again: two buildings of a pair come to
-  lie up to `4r` (2.8 mm) other beside each other than they were stored, of
-  which storing each once makes up `2r`, and two that are `k` links apart up
-  to `4r·k`. No corner is moved by more than `CM_SHIFT`: a line that would
+  lie up to `2g` in each direction (2.8 mm at 1 mm) other beside each other
+  than they were stored, and two that are `k` links apart up to `k` times
+  that. No corner is moved by more than `CM_SHIFT`: a line that would
   take one farther is given up (below, corners).
 
   So a step drawn between two buildings on whole centimetres goes away
-  once both are turned and stored: one of up to `2r` (1.4 mm) in every turn,
-  one of up to `4r` in some. Along the axes, as drawn, it stays.
+  once both are turned and stored: one of up to 1 mm in every turn, one of up
+  to 2.8 mm in some (a wing 1.4 mm off along the house in 779 of 899 turns,
+  2.0 mm in 185, 2.8 mm in one, 3 mm in none). Along the axes, as drawn, it
+  stays.
 
   Two buildings typed to the millimetre are taken for ones on whole
-  centimetres in about 0.1 % of the turns (20,000 random pairs of a house and
-  a wing at its wall, turned one by one: 0.11 and 0.065 % in two samples; of
-  two apart, turned together: 0.07 %), less than one house alone, since each
-  has to lie there by chance. No corner moved by more than 1.9 mm from where it was stored, and no
-  distance between the two came out more than 3.0 mm other than typed.
+  centimetres in about 0.03 % of the turns (20,000 random pairs of a house and
+  a wing at its wall, turned one by one: 6; turned together: 4; two apart,
+  turned together: 2), less than one house alone, since each has to lie there
+  by chance. No corner moved by more than 1.6 mm from where it was stored, and no
+  distance between the two came out more than 2.3 mm other than typed.
 - **A direction that is said.** A wall without length stored in a building
   says its direction (`MODEL-021`), and the editor turns it exactly, while
   the frame is fitted to rounded walls and is turned from it by up to
@@ -5674,8 +5693,8 @@ everything after it is exact.
   building was found to be drawn to goes with it, for what still depends on
   it (`MODEL-027`).
 - **Its cost.** Every step is metered in the work bound of the calculation
-  (`INP-004`): about 3,300 steps for a house of 8 walls turned and rounded
-  (5,000 at the most, 120,000 where a wall drawn at an angle ends on its
+  (`INP-004`): about 4,500 steps for a house of 8 walls turned and rounded
+  (7,000 at the most, 12,000 where a wall drawn at an angle ends on its
   lines), 2 million for a comb of 2,000 walls, and no more than eight for each pair
   of walls where no two run alike (32 million for a ring of 2,000).
 
@@ -5899,6 +5918,14 @@ what straightening may move one by (`MODEL-026`; `CM_SHIFT_SLACK` for the last
 digits of a turned drawing); where one would, the wall
 is as drawn. With one end of the front `o` off, the part of the common face
 over a wing of width `w` with its overhangs is `w · (d - o/2)` in plan.
+
+This is asked of the walls as they are straightened. A front askew by no more
+than storing a turned drawing once makes it, in a house that is on whole
+centimetres otherwise, is the front of that outline (`MODEL-026`, whole
+centimetres): with one end 1 mm off, `o` is 0 and the wing is as deep as
+the other end says. Beyond that the front goes about its own middle (owner
+decision 2026-11-14). What it costs is in the table there: such a house with
+one corner typed a millimetre aside on purpose loses the millimetre.
 
 So a front more than 2 cm askew from end to end is built as drawn. Where its
 plane is less than `MERGE_TOL` from the house's all over the strip the two
