@@ -3,11 +3,16 @@ use super::*;
 /// A minimal one-page PDF with the given content stream, page size in pt
 /// and optional `/Rotate`.
 fn pdf(content: &str, w: f64, h: f64, rotate: u32) -> Vec<u8> {
+    page_pdf(content, &format!("/MediaBox [0 0 {w} {h}]"), rotate)
+}
+
+/// [`pdf`] with the page's boxes written out.
+fn page_pdf(content: &str, boxes: &str, rotate: u32) -> Vec<u8> {
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
         format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Rotate {rotate} /Contents 4 0 R /Resources << >> >>"
+            "<< /Type /Page /Parent 2 0 R {boxes} /Rotate {rotate} /Contents 4 0 R /Resources << >> >>"
         ),
         format!(
             "<< /Length {} >>\nstream\n{content}\nendstream",
@@ -471,4 +476,190 @@ fn glyph_runs_join_into_labels() {
     let texts: Vec<&str> = joined.iter().map(|t| t.text.as_str()).collect();
     assert_eq!(texts, ["okap +6,880", "40°", "1290"]);
     assert_eq!(joined[0].at, [142.37, 141.24]);
+}
+
+/// An A4 portrait sheet (595 x 842 pt) with this content.
+fn a4(content: &str, rotate: u32) -> Drawing {
+    Drawing::open(pdf(content, 595.0, 842.0, rotate)).expect("valid pdf")
+}
+
+/// Every collected line lies on the sheet or in the slack around it.
+fn assert_on_the_sheet(d: &Drawing, c: &PageContent) {
+    let (w, h) = d.page_size_mm(0).unwrap();
+    let s = 30.0 + 1e-6;
+    for g in &c.segments {
+        for p in [g.a, g.b] {
+            assert!(
+                p[0] >= -s && p[0] <= w + s && p[1] >= -s && p[1] <= h + s,
+                "{g:?} leaves the sheet of {w} x {h} mm"
+            );
+        }
+    }
+}
+
+/// The spans of every chain, mm to 0.01.
+fn spans(c: &PageContent) -> Vec<Vec<f64>> {
+    c.dimensions(None)
+        .iter()
+        .map(|k| k.dimensions.iter().map(|d| round(d.sheet_mm, 2)).collect())
+        .collect()
+}
+
+/// Content of a dimension line at `y` pt from 18 mm to `x_end` pt, with
+/// ticks at 20, 50 and 120 mm.
+fn long_dimension(x_end: f64, y: f64) -> String {
+    let mut c = format!("0.2 w {} {y} m {x_end} {y} l S", 18.0 * MM);
+    for x in [20.0, 50.0, 120.0] {
+        c += &format!(" {} {} m {} {} l S", x * MM, y - 6.0, x * MM, y + 6.0);
+    }
+    c
+}
+
+/// INP-004, the first drawing of issue #110: the walk along the line
+/// overflowed.
+#[test]
+fn a_line_with_an_extreme_end_is_read_on_the_sheet() {
+    let d = a4("100 700 m 100000000000000000000 700 l S", 0);
+    let c = d.content(0).unwrap();
+    let region = Some(RectMm::new(0.0, 0.0, 200.0, 200.0));
+    assert!(c.dimensions(region).is_empty(), "a line without marks");
+    assert_eq!(c.segments.len(), 1);
+    assert_on_the_sheet(&d, &c);
+}
+
+/// INP-004, the second drawing of issue #110: 1.4e9 steps along the line.
+/// The line is checked first: once it lies on the sheet the walk is short.
+#[test]
+fn a_line_of_thousands_of_kilometres_is_read_on_the_sheet() {
+    let d = a4("100 700 m 10000000000 700 l S", 0);
+    let c = d.content(0).unwrap();
+    assert_eq!(c.segments.len(), 1);
+    assert_on_the_sheet(&d, &c);
+    let region = Some(RectMm::new(0.0, 0.0, 200.0, 200.0));
+    assert!(c.dimensions(region).is_empty(), "a line without marks");
+}
+
+/// The part of a line on the sheet has the marks it has when the line ends
+/// there, however far it runs on.
+#[test]
+fn a_line_that_leaves_the_sheet_keeps_its_marks_on_it() {
+    for x_end in [122.0 * MM, 2000.0, 1e20] {
+        for rotate in [0, 90, 180, 270] {
+            let d = a4(&long_dimension(x_end, 700.0), rotate);
+            let c = d.content(0).unwrap();
+            let mut got = spans(&c);
+            got.iter_mut().for_each(|s| s.sort_by(f64::total_cmp));
+            assert_eq!(
+                got,
+                vec![vec![30.0, 70.0]],
+                "to {x_end} pt, /Rotate {rotate}"
+            );
+            assert_on_the_sheet(&d, &c);
+        }
+    }
+}
+
+/// Both ends far off: the line still crosses the whole sheet.
+#[test]
+fn a_line_across_the_whole_sheet_keeps_its_marks() {
+    let c = long_dimension(1e20, 700.0).replacen(
+        &format!("{}", 18.0 * MM),
+        "-100000000000000000000",
+        1,
+    );
+    let d = a4(&c, 0);
+    let c = d.content(0).unwrap();
+    assert_eq!(spans(&c), vec![vec![30.0, 70.0]]);
+    assert_on_the_sheet(&d, &c);
+}
+
+/// The sheet is where the page box ends up: a scaled drawing on a page whose
+/// crop box does not start at the origin.
+#[test]
+fn lines_are_cut_at_the_crop_box_after_the_scale() {
+    let k = 1e-6;
+    let body = format!(
+        "1000000 0 0 1000000 5000 3000 cm {}",
+        [
+            [18.0 * MM, 700.0, 1e18, 700.0],
+            [20.0 * MM, 694.0, 20.0 * MM, 706.0],
+            [50.0 * MM, 694.0, 50.0 * MM, 706.0],
+        ]
+        .iter()
+        .map(|l| format!(
+            "{:.12} {:.12} m {:.12} {:.12} l S ",
+            l[0] * k,
+            l[1] * k,
+            l[2] * k,
+            l[3] * k
+        ))
+        .collect::<String>()
+    );
+    let boxes = "/MediaBox [0 0 9000 9000] /CropBox [5000 3000 5595 3842]";
+    let d = Drawing::open(page_pdf(&body, boxes, 0)).expect("valid pdf");
+    let c = d.content(0).unwrap();
+    assert_on_the_sheet(&d, &c);
+    let got = spans(&c);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!((got[0][0] - 30.0).abs() < 0.05, "{got:?}");
+}
+
+/// A long line is no mark, also when only a short piece of it is on the sheet.
+#[test]
+fn a_line_cut_at_the_sheet_does_not_become_a_mark() {
+    let mut c = format!("0.2 w {} 820 m {} 820 l S", 18.0 * MM, 122.0 * MM);
+    for x in [20.0, 50.0, 120.0] {
+        c += &format!(" {} 810 m {} 9000 l S", x * MM, x * MM);
+    }
+    let c = a4(&c, 0).content(0).unwrap();
+    assert_eq!(c.segments.len(), 4);
+    assert!(spans(&c).is_empty(), "{:?}", c.dimensions(None));
+}
+
+/// A page box can itself be extreme, so the walk is bounded by the marks too.
+#[test]
+fn an_extreme_page_is_read_in_bounded_steps() {
+    let body = long_dimension(9e19, 700.0);
+    let d = Drawing::open(pdf(&body, 1e20, 842.0, 0)).expect("valid pdf");
+    assert_eq!(spans(&d.content(0).unwrap()), vec![vec![30.0, 70.0]]);
+}
+
+/// Lines wholly off the sheet are not on the drawing.
+#[test]
+fn lines_far_off_the_sheet_are_left_out() {
+    let d = a4("10 10 m 100 10 l S 5000 700 m 6000 700 l S", 0);
+    assert_eq!(d.page_info(0).unwrap().segments, 1);
+}
+
+/// Many marks are looked up by cells, few are all looked at: both give the
+/// same chain.
+#[test]
+fn the_marks_are_the_same_among_many_other_lines() {
+    let few = long_dimension(122.0 * MM, 700.0);
+    let mut many = few.clone();
+    for i in 0..300 {
+        let (x, y) = (20 + 25 * (i % 20), 20 + 30 * (i / 20));
+        many += &format!(" {x} {y} m {} {} l S", x + 7, y + 5 + i % 3);
+    }
+    let want = vec![vec![30.0, 70.0]];
+    assert_eq!(spans(&a4(&few, 0).content(0).unwrap()), want);
+    assert_eq!(spans(&a4(&many, 0).content(0).unwrap()), want);
+}
+
+#[test]
+fn clip_is_exact_at_the_border_and_keeps_inner_ends() {
+    let (lo, hi) = ([0.0, 0.0], [10.0, 10.0]);
+    let far = clip([-1e20, 5.0], [1e20, 5.0], lo, hi);
+    assert_eq!(far, Some(([0.0, 5.0], [10.0, 5.0])));
+    let inner = ([0.1, 0.2], [9.7, 3.3]);
+    assert_eq!(clip(inner.0, inner.1, lo, hi), Some(inner));
+    let back = clip([5.0, 1e18], [5.0, 0.3], lo, hi);
+    assert_eq!(back, Some(([5.0, 10.0], [5.0, 0.3])));
+    assert_eq!(
+        clip([-5.0, 4.0], [4.0, -5.0], lo, hi),
+        None,
+        "past a corner"
+    );
+    assert_eq!(clip([f64::NAN, 0.0], [5.0, 5.0], lo, hi), None);
+    assert_eq!(clip([-1.7e308, 5.0], [1.7e308, 5.0], lo, hi), None);
 }
