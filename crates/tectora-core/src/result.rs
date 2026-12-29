@@ -120,7 +120,8 @@ pub struct RoofGeometry {
     /// it), m². Already in the faces' `deducted`; kept to explain them.
     #[serde(skip)]
     pub other_cuts: f64,
-    /// Line lengths removed by chimneys and dormers, by DACAD code.
+    /// Line lengths removed by chimneys and dormers, by DACAD code. Nothing
+    /// in the core lists any today (`GEO-013`): it is always empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_lines: Vec<(String, f64)>,
     /// Negative lines DACAD adds where a chimney hole edge lies on a roof
