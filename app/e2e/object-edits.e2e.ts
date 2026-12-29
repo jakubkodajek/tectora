@@ -133,9 +133,15 @@ for (const [where, y] of [["another bad place", 6.7], ["a good place", 1.9]] as 
     let at = await planMap(page);
     let asked = 0;
     let answered = 0;
+    // The answers wait until both drops are made (a fixed wait was over
+    // before the second one on a busy machine), later ones 2.5 s.
+    let free = () => {};
+    const dropped = new Promise<void>((f) => (free = f));
+    let both = false;
     await page.route("**/object_bad_value", async (r) => {
       asked++;
-      await new Promise((f) => setTimeout(f, 2500));
+      if (both) await new Promise((f) => setTimeout(f, 2500));
+      else await dropped;
       await r.continue();
       answered++;
     });
@@ -152,6 +158,8 @@ for (const [where, y] of [["another bad place", 6.7], ["a good place", 1.9]] as 
     await drag(at(5, 6.6), at(5.5, y));
     // Judged while the first drop still is.
     expect(answered, "the first answer came too early for this test").toBeLessThan(asked);
+    both = true;
+    free();
     await expect.poll(() => asked).toBeGreaterThanOrEqual(2);
     await expect.poll(() => answered === asked, { timeout: 20_000 }).toBe(true);
     if (y > 4) await expect(app.toasts().filter({ hasText: cs("dormer.err.direction") }).first()).toBeVisible();
@@ -167,6 +175,8 @@ for (const [where, y] of [["another bad place", 6.7], ["a good place", 1.9]] as 
     for (let k = 0; k < 4; k++) {
       await page.keyboard.press("ControlOrMeta+z");
       await page.waitForTimeout(4000);
+      await expect.poll(() => answered === asked, { timeout: 20_000 }).toBe(true);
+      await app.saved();
       expect(over(), `after undo ${k + 1}`).toBe(false);
     }
     await expect.poll(() => start()).toEqual(first);
@@ -187,10 +197,16 @@ test("a dormer dropped past the verge and dragged on to a good place before the 
   await openEditor(app, "Pomalý okraj");
   let asked = 0;
   let answered = 0;
+  // The answers wait until both drops are made (a fixed wait was over before
+  // the second one on a busy machine), later ones 2.5 s.
+  let free = () => {};
+  const dropped = new Promise<void>((f) => (free = f));
+  let both = false;
   for (const op of ["object_off_roof", "object_bad_value"]) {
     await page.route(`**/${op}`, async (r) => {
       asked++;
-      await new Promise((f) => setTimeout(f, 2500));
+      if (both) await new Promise((f) => setTimeout(f, 2500));
+      else await dropped;
       await r.continue();
       answered++;
     });
@@ -206,7 +222,10 @@ test("a dormer dropped past the verge and dragged on to a good place before the 
   await drag(at(5, 1.6), at(12.5, 1.6));
   at = await planMap(page);
   await drag(at(12.5, 1.6), at(6.5, 1.6));
+  expect(asked, "the first drop is being judged").toBeGreaterThan(0);
   expect(answered, "the first answer came too early for this test").toBe(0);
+  both = true;
+  free();
   await expect.poll(async () => (await start()).x, { timeout: 20_000 }).toBeGreaterThan(4.5);
   await expect.poll(() => asked > 1 && answered === asked, { timeout: 20_000 }).toBe(true);
   const title = app.toasts().filter({ hasText: cs("dormer.refusedTitle") });
@@ -216,6 +235,8 @@ test("a dormer dropped past the verge and dragged on to a good place before the 
   for (let k = 0; k < 3; k++) {
     await page.keyboard.press("ControlOrMeta+z");
     await page.waitForTimeout(3500);
+    await expect.poll(() => answered === asked, { timeout: 20_000 }).toBe(true);
+    await app.saved();
     expect((await start()).x, `after undo ${k + 1}`).toBeLessThan(7);
   }
   await expect.poll(async () => (await start()).x).toBe(4);
