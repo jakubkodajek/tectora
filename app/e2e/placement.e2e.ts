@@ -4,7 +4,7 @@
 // face runs from the eave line at y = -0.5 up to the ridge at y = 4.
 import type { Page } from "@playwright/test";
 import { bar, clickPlan, openEditor, planXY, selectWall, setField, shownArea, tool } from "./editor";
-import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
+import { bridge, createExample, expect, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 async function withItems(id: string, edit: (p: any) => void) {
@@ -171,10 +171,12 @@ test.describe("building height and eave height", () => {
 test.describe("one bad building", () => {
   test("a wall shorter than 1 cm leaves only its building out; export waits", async ({ app, page }) => {
     const id = await createExample("gable", "Sedlo");
-    await withItems(id, (p) => {
-      const e = (x: number, y: number) => ({ ...p.parts[0].edges[0], start: { x, y }, pitch_deg: 35 });
-      p.parts.push({ name: "Křídlo", edges: [e(20, 0), e(26, 0), e(26, 0.004), e(26, 6), e(20, 6)] });
-    });
+    // A job stored before such a wall was refused (owner decision 2026-12-29).
+    const old = await loadProject(id);
+    const e = (x: number, y: number) => ({ ...old.parts[0].edges[0], start: { x, y }, pitch_deg: 35 });
+    old.parts.push({ name: "Křídlo", edges: [e(20, 0), e(26, 0), e(26, 0.004), e(26, 6), e(20, 6)] });
+    await expect(bridge("save_project", { id, project: old })).rejects.toThrow("zero_length_wall: part 1, edge 1");
+    writeOldJob(id, old);
     await openEditor(app, "Sedlo");
     // The first building keeps its roof.
     await expect.poll(() => shownArea(page)).toBeGreaterThan(100);
