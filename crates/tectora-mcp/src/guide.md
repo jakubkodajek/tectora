@@ -779,6 +779,10 @@ lines of each material's faces, with the lengths `line_details` counts
 (the corrections where a chimney, opening or tower shaft stands on a line
 come off its material too, so with one material they equal the totals);
 the hand-drawn lines are only in the totals.
+With tiles and another covering, `covering_lines_m` gives the line rows the
+app shows: `tiles` as the price list has them (hand-drawn lines count
+here, they carry no covering) and each `other` covering apart; `groups` are
+the O (verges) and W (abutments) rows.
 `heights_m` gives each part's level eave heights, pitch-break heights and
 highest point.
 

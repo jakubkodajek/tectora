@@ -1094,6 +1094,147 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         }
     }
 
+    /// A tile house with a sheet-metal lean-to of its own beside it, as in
+    /// the bug report of 2026-12-29 (Batelov 134).
+    fn house_with_metal_lean_to() -> Project {
+        let mut p = crate::examples::find("gable").unwrap().project();
+        let lean: crate::model::RoofPart = serde_json::from_value(serde_json::json!({
+            "name": "lean-to",
+            "edges": [
+                { "start": { "x": 40.0, "y": 0.0 }, "pitch_deg": 9.9, "eave_height": 0.0, "overhang": 0.0, "material": 2 },
+                { "start": { "x": 47.15, "y": 0.0 }, "pitch_deg": 90.0, "eave_height": 0.0, "overhang": 0.0, "material": 2 },
+                { "start": { "x": 47.15, "y": 3.25 }, "pitch_deg": 90.0, "eave_height": 0.0, "overhang": 0.0, "material": 2 },
+                { "start": { "x": 40.0, "y": 3.25 }, "pitch_deg": 90.0, "eave_height": 0.0, "overhang": 0.0, "material": 2 }
+            ]
+        }))
+        .unwrap();
+        p.parts.push(lean);
+        p
+    }
+
+    /// On a roof of tiles and sheet metal the Results panel's line rows
+    /// and the plan sheet's foot give the tiles' lines, as the list's
+    /// LÍNIE, and the metal's in a row of its own; tiles and metal add up
+    /// to every line (`PROD-007`; bug report 2026-12-29, Batelov 134: the
+    /// panel counted the metal lean-to's eave and verges as the tiles').
+    #[test]
+    fn a_metal_roofs_lines_are_apart_from_the_tiles_in_results_and_the_sheet() {
+        let p = house_with_metal_lean_to();
+        let v = crate::commands::calc(&p).unwrap();
+        let c = &v["covering_lines"];
+        let tiles = c["tiles"]["codes"].as_object().expect("tiles' lines");
+        let get = |m: &serde_json::Map<String, serde_json::Value>, k: &str| {
+            m.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0)
+        };
+        // The tiles' lines are the list's LÍNIE.
+        let text = dacad_list(&p, &ListOptions::new("", "29.12.2026 10:00"));
+        let s = sheet(&text);
+        for (code, word) in [("T", "Odkvap"), ("F", "Hrebeň")] {
+            let listed = s.lines.iter().find(|(w, _)| w == word).map_or(0.0, |l| l.1);
+            assert!(
+                (get(tiles, code) - listed).abs() < 0.01,
+                "{code}\n{text}\n{c}"
+            );
+        }
+        let verges = |m: &serde_json::Map<String, serde_json::Value>| {
+            ["OL", "OR", "OS", "O"]
+                .iter()
+                .map(|k| get(m, k))
+                .sum::<f64>()
+        };
+        let listed: f64 = s
+            .lines
+            .iter()
+            .filter(|(w, _)| w.starts_with("Krajné"))
+            .map(|l| l.1)
+            .sum();
+        assert!((verges(tiles) - listed).abs() < 0.01, "{text}\n{c}");
+        // The metal's own lines: its eave, verges and shed top.
+        let other = c["other"].as_array().unwrap();
+        assert_eq!(other.len(), 1, "{c}");
+        assert_eq!(other[0]["material"], 2);
+        let metal = other[0]["codes"].as_object().unwrap();
+        assert!((get(metal, "T") - 7.15).abs() < 0.01, "{c}");
+        assert!((get(metal, "P") - 7.15).abs() < 0.01, "{c}");
+        assert!(verges(metal) > 6.0, "{c}");
+        // The grouped O row is the sum of its codes.
+        for (g, codes) in [(&c["tiles"], tiles), (&other[0], metal)] {
+            let o = g["groups"]["O"].as_f64().unwrap();
+            assert!((o - verges(codes)).abs() < 1e-9, "{c}");
+        }
+        // Tiles and metal add up to every line (the lean-to stands apart).
+        let codes = v["codes"].as_object().unwrap();
+        assert!(
+            (get(tiles, "T") + get(metal, "T") - get(codes, "T")).abs() < 0.02,
+            "{v}"
+        );
+        assert!(
+            (verges(tiles) + verges(metal) - verges(codes)).abs() < 0.02,
+            "{v}"
+        );
+        // The plan sheet's foot: the tiles' totals and a row for the metal.
+        let names: BTreeMap<String, String> =
+            [("T", "Okapy"), ("P", "Pult"), ("material.2", "Plech")]
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .into();
+        let shapes = plan_sheet_named(
+            &p,
+            &SheetInfo {
+                stamp: "x".into(),
+                decimals: 2,
+            },
+            &names,
+        );
+        let texts: Vec<&str> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        let row = texts
+            .iter()
+            .find(|t| t.starts_with("Plech: "))
+            .expect("metal row");
+        assert!(
+            row.contains("T 7,15 m") && row.contains("P 7,15 m"),
+            "{row}"
+        );
+        assert!(texts.iter().any(|t| t.contains("P Pult")), "{texts:?}");
+        let t = num(get(tiles, "T"), 2);
+        assert!(texts.contains(&format!("{t} m").as_str()), "{texts:?}");
+        assert!(
+            !texts.contains(&format!("{} m", num(get(codes, "T"), 2)).as_str()),
+            "{texts:?}"
+        );
+    }
+
+    /// A roof of one covering has no split: its rows are its totals.
+    #[test]
+    fn a_roof_of_one_covering_has_no_covering_lines() {
+        let mut p = house_with_metal_lean_to();
+        assert!(crate::commands::calc(&p).unwrap()["covering_lines"].is_object());
+        for part in &mut p.parts {
+            for e in &mut part.edges {
+                e.material = 2;
+            }
+        }
+        let v = crate::commands::calc(&p).unwrap();
+        assert!(v["covering_lines"].is_null(), "{}", v["covering_lines"]);
+        let shapes = plan_sheet(
+            &p,
+            &SheetInfo {
+                stamp: "x".into(),
+                decimals: 2,
+            },
+        );
+        assert!(
+            !shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Text { text, .. } if text.contains(": T ")))
+        );
+    }
+
     /// A roof window on the sheet-metal face is still listed: the window
     /// is a product of its own (`list::tiles_only` takes the face rows only).
     #[test]

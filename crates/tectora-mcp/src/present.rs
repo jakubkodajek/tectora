@@ -967,6 +967,11 @@ pub(crate) fn quantities_of(geos: &[RoofGeometry], project: &Project) -> Value {
             .map(|(m, lines)| json!({ "material": m, "name": project.material_label(m), "lines_by_dacad_code_m": lines }))
             .collect();
     }
+    // Tiles and another covering: the app's line rows, the tiles' lines (as
+    // the price list gives them) apart from each other covering's (PROD-007).
+    if let Some(c) = tectora_core::export::covering_lines_of(project, geos) {
+        q["covering_lines_m"] = json!(c);
+    }
     q["heights_m"] = heights(geos, project);
     q
 }

@@ -7,7 +7,7 @@ import { twoNames } from "./errors";
 import { num } from "./format";
 import { t } from "./i18n.svelte";
 import { partLabel } from "./partname";
-import type { CalcResult, Project, RoofWarning, RoofWindow } from "./types";
+import type { CalcResult, LineSums, Project, RoofWarning, RoofWindow } from "./types";
 import { hasBuilding } from "./offer";
 import { lineName } from "./linecodes";
 
@@ -464,4 +464,23 @@ export function chimneyRowLabel(chimneys: number, shafts: number): string {
   if (!shafts) return t("res.obj.chimneys", { n: chimneys });
   if (!chimneys) return t("res.obj.shafts", { k: shafts });
   return t("res.obj.chimneysShafts", { n: chimneys, k: shafts });
+}
+
+/** The codes of the Results line rows, in their order. */
+export const LINE_ROW_CODES = ["T", "F", "G", "K", "O", "P", "c", "S", "W"] as const;
+
+/** A Results row's length of one covering (core `covering_lines`): O and W are the core's grouped sums. */
+export function coveringRowValue(lines: LineSums, code: string): number {
+  const from: Record<string, number> = code === "O" || code === "W" ? lines.groups : lines.codes;
+  return Object.hasOwn(from, code) ? from[code] : 0;
+}
+
+/** Each covering other than the tiles on a roof of both, with the rows that have a length (PROD-007). */
+export function otherCoverings(result: CalcResult | null): { material: number; rows: { code: string; value: number }[] }[] {
+  return (result?.covering_lines?.other ?? [])
+    .map((o) => ({
+      material: o.material,
+      rows: LINE_ROW_CODES.map((code) => ({ code, value: coveringRowValue(o, code) })).filter((r) => r.value >= 0.005),
+    }))
+    .filter((c) => c.rows.length > 0);
 }

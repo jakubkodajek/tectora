@@ -193,14 +193,33 @@ pub fn plan_sheet_named_of(
     }
     // The foot grows by a row for every FOOT_PER_ROW line codes, so no
     // total is ever left out of the sheet (UX-002).
-    let codes: Vec<(String, f64)> = crate::quantities::dacad_line_totals(project)
-        .into_iter()
-        .filter(|(_, v)| v.abs() > 1e-9)
-        .collect();
-    let foot_extra = foot_rows(codes.len()).saturating_sub(1) as f64 * FOOT_ROW_H;
-    let legend = legend_rows(&codes, names);
+    // On a roof of tiles and another covering the totals are the tiles',
+    // and each other covering has a row of its own under them (`PROD-007`).
+    let covering = covering_lines_of(project, geos);
+    let codes: Vec<(String, f64)> = match &covering {
+        Some(c) => c.tiles.codes.clone(),
+        None => crate::quantities::dacad_line_totals(project),
+    }
+    .into_iter()
+    .filter(|(_, v)| v.abs() > 1e-9)
+    .collect();
+    let other_rows = covering_rows(project, covering.as_ref(), names, d);
+    let code_rows = foot_rows(codes.len()) + other_rows.len();
+    let foot_extra = code_rows.saturating_sub(1) as f64 * FOOT_ROW_H;
+    // The legend names the other coverings' codes too.
+    let mut named = codes.clone();
+    for (code, v) in covering
+        .iter()
+        .flat_map(|c| &c.other)
+        .flat_map(|o| &o.lines.codes)
+    {
+        if v.abs() > 1e-9 && !named.iter().any(|(c, _)| c == code) {
+            named.push((code.clone(), *v));
+        }
+    }
+    let legend = legend_rows(&named, names);
     // The legend's rows start under the totals; the foot grows with them.
-    let legend_y = 18.0 + foot_rows(codes.len()) as f64 * FOOT_ROW_H;
+    let legend_y = 18.0 + code_rows as f64 * FOOT_ROW_H;
     let legend_end = legend_y + legend.len().saturating_sub(1) as f64 * LEGEND_ROW_H + 8.0;
     let foot_h = (46.0 + foot_extra).max(if legend.is_empty() { 0.0 } else { legend_end });
     let (bx0, by0, bx1, by1) = (
@@ -619,6 +638,20 @@ pub fn plan_sheet_named_of(
             text: format!("{} m", num(*v, d)),
         });
     }
+    for (i, row) in other_rows.into_iter().enumerate() {
+        shapes.push(Shape::Text {
+            at: [
+                MARGIN + 150.0,
+                fy + 18.0 + (foot_rows(codes.len()) + i) as f64 * FOOT_ROW_H,
+            ],
+            angle: 0.0,
+            size: 9.0,
+            color: MUTED,
+            bold: false,
+            anchor: 0.0,
+            text: row,
+        });
+    }
     shapes.push(Shape::Text {
         at: [MARGIN, fy + 36.0 + foot_extra],
         angle: 0.0,
@@ -640,6 +673,46 @@ pub fn plan_sheet_named_of(
         });
     }
     shapes
+}
+
+/// The foot's rows of each covering other than the tiles, "Plech: T 7,15 m
+/// · OL 3,30 m", wrapped to the sheet's width. The job's own name of the
+/// material wins, then the caller's (`names`, key `material.<number>`),
+/// then the English default MCP answers with (`PROD-007`).
+pub(super) fn covering_rows(
+    project: &Project,
+    covering: Option<&CoveringLines>,
+    names: &BTreeMap<String, String>,
+    d: usize,
+) -> Vec<String> {
+    let width = PAGE_W - 2.0 * MARGIN - 150.0;
+    let mut rows: Vec<String> = Vec::new();
+    for o in covering.iter().flat_map(|c| &c.other) {
+        let own = (project.material_names)
+            .get(usize::from(o.material.saturating_sub(1)))
+            .filter(|s| !s.trim().is_empty());
+        let name = own
+            .or_else(|| names.get(&format!("material.{}", o.material)))
+            .cloned()
+            .unwrap_or_else(|| project.material_label(o.material));
+        let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
+        let mut row = format!("{}:", name.trim());
+        let mut first = true;
+        for (code, v) in o.lines.codes.iter().filter(|(_, v)| v.abs() > 1e-9) {
+            let item = format!("{code} {} m", num(*v, d));
+            let longer = format!("{row}{}{item}", if first { " " } else { " · " });
+            if first || text_width(&ansi(&longer), 9.0, false) <= width {
+                row = longer;
+            } else {
+                rows.push(std::mem::replace(&mut row, item));
+            }
+            first = false;
+        }
+        if !first {
+            rows.push(row);
+        }
+    }
+    rows
 }
 
 /// Size and row height of the legend at the foot, pt.

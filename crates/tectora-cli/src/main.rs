@@ -234,6 +234,10 @@ fn calc(
             "area_by_material": by_material,
         },
     });
+    // As MCP `calc`'s `covering_lines_m` (PROD-007).
+    if let Some(c) = tectora_core::export::covering_lines_of(project, &geos) {
+        out["quantities"]["covering_lines"] = json!(c);
+    }
     if by_line_material.len() > 1 {
         out["quantities"]["lines_by_material"] = by_line_material
                     .into_iter()

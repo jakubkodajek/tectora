@@ -877,3 +877,28 @@ No API, path or shortcut that works on only one of macOS and Windows;
 - Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
 - Oracle: `app/e2e/editor-honest.e2e.ts`
 - Oracle: `app/src/lib/numeric.field.test.ts`
+
+### PROD-007 On a roof of tiles and another covering, the line totals are the tiles'
+
+When a roof has faces of tiles and of another covering (sheet metal, slate,
+…), the price list's LÍNIE, the Results panel's line rows and the plan
+sheet's line totals hold only the lines that bound a tile face (a line
+between tiles and the other covering stays). Each other covering's lines
+are shown apart: in the Results panel under a heading of their own, on the
+plan sheet in a foot row of their own ("Plech: T 7,15 m · …"); the text
+list leaves them out. A roof of one covering keeps every line in its totals
+and gets no split. A hand-drawn line or face
+carries no covering and counts with the tiles. MCP `calc` gives the split as
+`covering_lines_m`, the CLI as `covering_lines`.
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-12-22 (card "Jen tašky", text list); bug
+  report 2026-12-29 (Batelov 134: the Results panel counted a metal
+  lean-to's eave and verges as tiles), owner decision 2026-12-29 (tiles
+  and sheet metal apart in the results too)
+- Oracle: `crates/tectora-core/src/export/mod.rs::a_metal_roofs_lines_are_apart_from_the_tiles_in_results_and_the_sheet`
+- Oracle: `crates/tectora-core/src/export/mod.rs::a_roof_of_one_covering_has_no_covering_lines`
+- Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_gives_the_apps_line_rows_by_covering`
+- Oracle: `crates/tectora-core/src/export/mod.rs::sheet_metal_faces_and_lines_stay_out_of_the_tile_rows`
+- Oracle: `app/src/lib/covering.test.ts`

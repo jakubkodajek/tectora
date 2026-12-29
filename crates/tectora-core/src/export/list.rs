@@ -405,6 +405,84 @@ fn tiles_only(c: &mut Collected) {
     c.minus.clear();
 }
 
+/// The line totals of a roof of tiles and another covering, split by
+/// covering (`PROD-007`): what the Results panel, the plan sheet, MCP
+/// `calc` and the CLI show beside the totals of every line.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct CoveringLines {
+    /// The tiles' lines: the list's LÍNIE ([`tiles_only`]), hand-drawn
+    /// lines included (they carry no covering).
+    pub tiles: LineSums,
+    /// Every other covering's lines, by material number
+    /// ([`crate::quantities::lines_by_material_in`]). A line between tiles
+    /// and another covering counts for both.
+    pub other: Vec<OtherCovering>,
+}
+
+/// One covering other than the tiles and its lines.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct OtherCovering {
+    pub material: u8,
+    #[serde(flatten)]
+    pub lines: LineSums,
+}
+
+/// Line totals by code, rounded to centimetres, and the grouped rows of
+/// the Results panel: `O` the verges, `W` the abutments.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct LineSums {
+    pub codes: BTreeMap<String, f64>,
+    pub groups: BTreeMap<String, f64>,
+}
+
+impl LineSums {
+    fn new(codes: BTreeMap<String, f64>) -> Self {
+        let round = |v: f64| (v * 100.0).round() / 100.0 + 0.0;
+        let groups = crate::quantities::LINE_GROUPS
+            .iter()
+            .map(|(group, subs)| {
+                let sum = subs
+                    .iter()
+                    .chain(std::iter::once(group))
+                    .filter_map(|c| codes.get(*c))
+                    .sum();
+                (group.to_string(), round(sum))
+            })
+            .collect();
+        Self { codes, groups }
+    }
+}
+
+/// [`CoveringLines`] of roofs already calculated; `None` on a roof of one
+/// covering, whose totals are its lines (bug report 2026-12-29, Batelov
+/// 134: the Results panel counted the metal lean-to's eave and verges with
+/// the tiles').
+pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<CoveringLines> {
+    let c = collect(project, geos);
+    if c.covering_faces.is_empty() {
+        return None;
+    }
+    let mut tiles: BTreeMap<String, f64> = BTreeMap::new();
+    for l in c.lines.iter().filter(|l| l.code != "n" && l.code != "z") {
+        *tiles.entry(l.code.clone()).or_default() += l.length;
+    }
+    for v in tiles.values_mut() {
+        *v = (crate::quantities::settled(*v) * 100.0).round() / 100.0 + 0.0;
+    }
+    let other = crate::quantities::lines_by_material_in(geos, project)
+        .into_iter()
+        .filter(|(m, _)| crate::result::counted_material(*m) != 1)
+        .map(|(material, codes)| OtherCovering {
+            material,
+            lines: LineSums::new(codes),
+        })
+        .collect();
+    Some(CoveringLines {
+        tiles: LineSums::new(tiles),
+        other,
+    })
+}
+
 pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
     let mut lines = Vec::new();
     let mut minus: BTreeMap<String, f64> = BTreeMap::new();
