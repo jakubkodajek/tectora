@@ -13,7 +13,7 @@
 // click on a button that opens a dialog; UI-307 a step up then down.
 import type { Locator, Page, Route } from "@playwright/test";
 import { bar, clickPlan, openEditor, planXY, selectWall, setField, tool } from "./editor";
-import { bridge, createExample, expect, loadProject, test, waitForProject, type App } from "./fixtures";
+import { bridge, createExample, expect, loadProject, test, waitForProject, type App, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 const square = (x: number, y: number, s: number) => [
@@ -446,11 +446,13 @@ test.describe("round-4 audit: re-offer with a kept result", () => {
     await jobTab(page).click();
     let delay = true;
     await slow(page, "calc", 5000, () => delay);
-    // An outside save adds a 4 mm wall: the core leaves the building out.
-    await withItems(id, (p) => {
-      const e = p.parts[0].edges;
-      e.splice(1, 0, { ...e[0], start: { x: e[1].start.x - 0.004, y: e[1].start.y } });
-    });
+    // Another program's file has a 4 mm wall: the core leaves the building
+    // out. Our own save refuses one (owner decision 2026-12-29).
+    const other = await loadProject(id);
+    const e = other.parts[0].edges;
+    e.splice(1, 0, { ...e[0], start: { x: e[1].start.x - 0.004, y: e[1].start.y } });
+    await expect(bridge("save_project", { id, project: other })).rejects.toThrow("zero_length_wall: part 0, edge 1");
+    writeOldJob(id, other);
     await expect(page.locator(".statusbar")).toContainText(cs("status.walls", { n: 5, p: 1 }));
     await jobTab(page).click();
     const status = page.locator("aside .job select");
