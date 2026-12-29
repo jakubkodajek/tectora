@@ -1095,7 +1095,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
     }
 
     /// A tile house with a sheet-metal lean-to of its own beside it, as in
-    /// the bug report of 2026-12-29 (Batelov 134).
+    /// the bug report of 2026-12-29.
     fn house_with_metal_lean_to() -> Project {
         let mut p = crate::examples::find("gable").unwrap().project();
         let lean: crate::model::RoofPart = serde_json::from_value(serde_json::json!({
@@ -1115,7 +1115,7 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
     /// On a roof of tiles and sheet metal the Results panel's line rows
     /// and the plan sheet's foot give the tiles' lines, as the list's
     /// LÍNIE, and the metal's in a row of its own; tiles and metal add up
-    /// to every line (`PROD-007`; bug report 2026-12-29, Batelov 134: the
+    /// to every line (`PROD-007`; bug report 2026-12-29: the
     /// panel counted the metal lean-to's eave and verges as the tiles').
     #[test]
     fn a_metal_roofs_lines_are_apart_from_the_tiles_in_results_and_the_sheet() {

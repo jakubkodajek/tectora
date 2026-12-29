@@ -454,8 +454,7 @@ impl LineSums {
 }
 
 /// [`CoveringLines`] of roofs already calculated; `None` on a roof of one
-/// covering, whose totals are its lines (bug report 2026-12-29, Batelov
-/// 134: the Results panel counted the metal lean-to's eave and verges with
+/// covering, whose totals are its lines (bug report 2026-12-29: the Results panel counted the metal lean-to's eave and verges with
 /// the tiles').
 pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<CoveringLines> {
     let c = collect(project, geos);
