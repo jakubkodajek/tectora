@@ -5,7 +5,9 @@
 mod common;
 
 use common::*;
-use tectora_roof::{Doubt, Line, LineKind, Profile, RoofError, V2, straighten, straightened};
+use tectora_roof::{
+    Doubt, Line, LineKind, Profile, RoofError, V2, straighten, straighten_said, straightened,
+};
 
 /// A house of 15 by 5 m with a wing of 5 by 2.5 m in front: the two walls
 /// beside the wing (corners 2, 3 and 6, 7) are on one line.
@@ -1077,4 +1079,381 @@ fn an_outline_of_nonsense_is_left_alone() {
         let steps = STEPS.with(std::cell::Cell::get);
         assert!((2000..40_000_000).contains(&steps), "{what}: {steps}");
     }
+}
+
+/// How far the farthest corner of `got` lies from every other one otherwise
+/// than in `drawn`, along the longest wall and across it, metres: 0 where `got`
+/// is `drawn` turned and moved.
+fn otherwise(got: &[V2], drawn: &[(f64, f64)]) -> f64 {
+    let meant = points(drawn);
+    let (i, j) = longest(drawn);
+    let u = (got[j] - got[i]).unit().unwrap();
+    let v = (meant[j] - meant[i]).unit().unwrap();
+    let mut worst = 0.0;
+    for a in 0..got.len() {
+        for b in a + 1..got.len() {
+            let (g, m) = (got[b] - got[a], meant[b] - meant[a]);
+            let off = (g.dot(u) - m.dot(v)).hypot(u.cross(g) - v.cross(m));
+            worst = f64::max(worst, off);
+        }
+    }
+    worst
+}
+
+/// Asserts that the line through corners `a` and `b` of `out` runs through the
+/// middle between them as they were `drawn`: a line of two corners that went to
+/// no whole centimetre runs there (MODEL-026).
+fn runs_at_the_mean(what: &str, out: &[V2], drawn: &[V2], (a, b): (usize, usize)) {
+    let off = beside(out[a], out[b], (drawn[a] + drawn[b]) * 0.5);
+    assert!(
+        off < 1e-9,
+        "{what}: line {a} to {b} is {off} m off its mean"
+    );
+}
+
+/// Two lines that are kept apart never go to one whole centimetre (MODEL-026):
+/// the two sides of a slot 2 mm wide in a house's front. One of them would have
+/// to give up its place, so the drawing was typed finer and each line stays at
+/// the mean of its corners. Each of those is stored within `r` of its place, so
+/// the two sides are 2 mm apart to `2 r`.
+#[test]
+fn two_lines_kept_apart_never_go_to_one_whole_centimetre() {
+    let slot = [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 2.0),
+        (5.002, 2.0),
+        (5.002, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    for deg in tenths() {
+        let drawn = turned(&slot, deg, 1e-3);
+        let out = on_lines(&drawn);
+        let what = format!("the slot at {deg}");
+        for line in [(1, 2), (3, 4), (5, 6), (6, 7), (7, 0)] {
+            runs_at_the_mean(&what, &out, &drawn, line);
+        }
+        let wide = beside(out[1], out[2], out[4]);
+        assert!((wide - 0.002).abs() <= 2.0 * STORED, "{what}: {wide}");
+    }
+}
+
+/// `ring` with a wall without length before its corner `at`: that wall is
+/// number `at`, the one before it number `at - 1`.
+fn with_point(ring: &[V2], at: usize) -> Vec<V2> {
+    [&ring[..=at], &ring[at..]].concat()
+}
+
+/// `d` turned by `by` radians, counter-clockwise.
+fn swung(d: V2, by: f64) -> V2 {
+    let (s, c) = by.sin_cos();
+    V2::new(d.x * c - d.y * s, d.x * s + d.y * c)
+}
+
+/// How far the frame of walls as long as `lengths`, stored to the millimetre,
+/// is turned from what it was drawn along, radians: `2 r * sum l / sum l^2`
+/// (MODEL-012).
+fn frame_error(lengths: &[f64]) -> f64 {
+    let squares: f64 = lengths.iter().map(|l| l * l).sum();
+    1e-3 * std::f64::consts::SQRT_2 * lengths.iter().sum::<f64>() / squares
+}
+
+/// The directions `straighten_said` gives back for wall `at` of outline `ring`
+/// of `loops`, which says `d`; nothing else says any.
+fn given_back(loops: &[Vec<V2>], ring: usize, at: usize, d: V2) -> Vec<((usize, usize), V2)> {
+    let mut said: Vec<Vec<Option<V2>>> = loops.iter().map(|l| vec![None; l.len()]).collect();
+    said[ring][at] = Some(d);
+    straighten_said(loops, &said).directions
+}
+
+const QUARTER: f64 = std::f64::consts::FRAC_PI_2;
+
+/// A direction said by a wall without length goes back to that of its walls
+/// where it lies within the error of their frame from one of its four, and not
+/// from there on (MODEL-026): the T house and a rectangle.
+#[test]
+fn a_said_direction_is_the_frames_within_its_error_and_not_beyond() {
+    let house = rect(10.0, 8.0);
+    let t_lengths = [5.0, 2.5, 5.0, 5.0, 15.0, 5.0, 5.0, 2.5];
+    let cases = [
+        (&T_HOUSE[..], 2, frame_error(&t_lengths)),
+        (&house[..], 2, frame_error(&[10.0, 8.0, 10.0, 8.0])),
+    ];
+    for (ring, at, error) in cases {
+        for deg in [3.0, 17.0, 33.3, 65.0, 88.1] {
+            let loops = [with_point(&turned(ring, deg, 1e-3), at)];
+            let out = straightened(&loops).expect("rounded");
+            let (i, j) = longest(ring);
+            let behind = |k: usize| if k >= at { k + 1 } else { k };
+            let u = (out[0][behind(j)] - out[0][behind(i)]).unit().unwrap();
+            for turn in 0..4 {
+                let along = swung(u, f64::from(turn) * QUARTER);
+                for hand in [-1.0, 1.0] {
+                    let what = format!("{} walls at {deg}, {turn}, {hand}", ring.len());
+                    let within = swung(along, hand * 0.99 * error);
+                    let found = given_back(&loops, 0, at, within);
+                    assert_eq!(found.len(), 1, "{what}");
+                    assert_eq!(found[0].0, (0, at), "{what}");
+                    let off = (found[0].1 - along).len();
+                    assert!(off < 1e-9, "{what}: {off} off the walls");
+                    let beyond = swung(along, hand * 1.01 * error);
+                    assert!(given_back(&loops, 0, at, beyond).is_empty(), "{what}");
+                }
+            }
+            // Only a wall without length says one.
+            let said = given_back(&loops, 0, at - 1, swung(u, 0.5 * error));
+            assert!(said.is_empty(), "a wall with a length: {said:?}");
+        }
+    }
+}
+
+/// Where the wall before a wall without length is in no frame, a wall drawn at
+/// an angle, its direction is that of the wall after it (MODEL-026). What is
+/// said along the wall at an angle is nobody's and stays.
+#[test]
+fn a_said_direction_after_a_wall_at_an_angle_is_that_of_the_wall_after() {
+    let house = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 5.0),
+        (6.0, 8.0),
+        (2.0, 8.0),
+        (2.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let error = frame_error(&[10.0, 5.0, 4.0, 2.0, 2.0, 6.0]);
+    for deg in [3.0, 17.0, 33.3, 65.0, 88.1] {
+        let loops = [with_point(&turned(&house, deg, 1e-3), 3)];
+        let out = straightened(&loops).expect("rounded").remove(0);
+        let after = (out[5] - out[4]).unit().unwrap();
+        let before = (out[3] - out[2]).unit().unwrap();
+        assert!((after.cross(before).abs() - 0.6).abs() < 1e-3, "3, 4, 5");
+        let found = given_back(&loops, 0, 3, swung(after, 0.5 * error));
+        assert_eq!(found.len(), 1, "{deg}");
+        assert!((found[0].1 - after).len() < 1e-9, "{deg}: {found:?}");
+        let found = given_back(&loops, 0, 3, swung(before, 0.5 * error));
+        assert!(found.is_empty(), "{deg}: {found:?}");
+    }
+}
+
+/// Of several outlines each wall without length asks the frame of its own, by
+/// its outline and its number there (MODEL-026). An outline of which nothing is
+/// said, or fewer directions than it has walls, says nothing.
+#[test]
+fn a_said_direction_is_asked_of_its_own_outline() {
+    let first = with_point(&turned(&T_HOUSE, 17.0, 1e-3), 2);
+    let away = |p: &V2| *p + V2::new(40.0, 0.0);
+    let second = turned(&rect(10.0, 8.0), 40.0, 1e-3);
+    let second = with_point(&second.iter().map(away).collect::<Vec<_>>(), 1);
+    let loops = [first, second];
+    let out = straightened(&loops).expect("rounded");
+    let front = |ring: usize| (out[ring][1] - out[ring][0]).unit().unwrap();
+    let near = |ring: usize| Some(swung(front(ring), 5e-5));
+    let mut said = vec![vec![None; 9], vec![None; 5]];
+    (said[0][2], said[1][1]) = (near(0), near(1));
+    let found = straighten_said(&loops, &said).directions;
+    let walls: Vec<_> = found.iter().map(|f| f.0).collect();
+    assert_eq!(walls, [(0, 2), (1, 1)]);
+    for (ring, (_, d)) in found.iter().enumerate() {
+        assert!((*d - front(ring)).len() < 1e-9, "outline {ring}: {d:?}");
+    }
+    // That of the other outline is no direction of this one.
+    assert!(given_back(&loops, 1, 1, near(0).unwrap()).is_empty());
+    assert!(given_back(&loops, 0, 2, near(1).unwrap()).is_empty());
+    for few in [&said[..1], &[said[0][..3].to_vec(), Vec::new()]] {
+        let found = straighten_said(&loops, few).directions;
+        assert_eq!(found.iter().map(|f| f.0).collect::<Vec<_>>(), [(0, 2)]);
+    }
+    assert!(straighten_said(&loops, &[]).directions.is_empty());
+}
+
+/// An outline of three or four walls on whole centimetres, and one with a wall
+/// at an angle, come back whole in every turn, drawn in either hand and begun
+/// at any corner (MODEL-026).
+#[test]
+fn few_walls_and_a_wall_at_an_angle_come_back_whole() {
+    let (house, odd) = (rect(10.0, 8.0), rect(11.37, 8.43));
+    let triangle = [(0.0, 0.0), (6.37, 0.0), (0.0, 4.21)];
+    let cut = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 5.13),
+        (6.71, 8.0),
+        (0.0, 8.0),
+    ];
+    let rings: [(&str, &[(f64, f64)]); 4] = [
+        ("a rectangle", &house),
+        ("a rectangle of odd centimetres", &odd),
+        ("a right triangle", &triangle),
+        ("a corner cut off", &cut),
+    ];
+    for (what, ring) in rings {
+        let mirrored: Vec<_> = ring.iter().rev().map(|&(x, y)| (-x, y)).collect();
+        for begun in 0..ring.len() {
+            for (hand, ring) in [("as drawn", ring), ("mirrored", &mirrored)] {
+                let ring = [&ring[begun..], &ring[..begun]].concat();
+                comes_back_whole(&format!("{what} {hand} from {begun}"), &[&ring]);
+            }
+        }
+    }
+}
+
+/// Walls no two of which are square to each other have no frame, on whole
+/// centimetres or not: a free triangle stays as it is stored (MODEL-026).
+#[test]
+fn a_free_triangle_on_whole_centimetres_stays_as_drawn() {
+    let triangle = [(0.0, 0.0), (9.0, 0.0), (3.1, 5.7)];
+    for deg in tenths() {
+        let drawn = turned(&triangle, deg, 1e-3);
+        assert!(straightened(&[drawn]).is_none(), "{deg}");
+    }
+}
+
+/// The points of an arc lie on no whole centimetre and stay as they are
+/// stored, while the house they are part of goes to its own (MODEL-026): the T
+/// house, its right end a half circle of 5 m across in 44 walls. Its other
+/// seven walls are enough to say what it is drawn on (`FRAME_WALLS`).
+#[test]
+fn an_arc_stays_as_drawn_in_a_house_that_goes_to_its_centimetres() {
+    let mut house = T_HOUSE[..4].to_vec();
+    for k in 1..44 {
+        let (s, c) = (-90.0 + 180.0 * f64::from(k) / 44.0).to_radians().sin_cos();
+        house.push((15.0 + 2.5 * c, 5.0 + 2.5 * s));
+    }
+    house.extend(&T_HOUSE[4..]);
+    for deg in tenths() {
+        let drawn = turned(&house, deg, 1e-3);
+        let out = on_lines(&drawn);
+        let off = otherwise(&[&out[..4], &out[47..]].concat(), &T_HOUSE);
+        assert!(off < 1e-9, "{deg}: the house is {off} m off");
+        for k in 4..47 {
+            assert!((out[k] - drawn[k]).len() < 1e-12, "{deg}: point {k}");
+        }
+    }
+}
+
+/// Of rectangles with both lengths typed to the millimetre, turned by any angle
+/// and stored to the millimetre, about one in twenty lies within half a
+/// diagonal of a millimetre of one on whole centimetres and is taken for that
+/// (MODEL-026: 4.8 % of 20,000). Its walls come out 2.0 mm longer or shorter
+/// at the most: the typed corner and the whole one lie within that half
+/// diagonal of the stored one each. Every other stays as it is stored, and it is
+/// one that lies near no rectangle on whole centimetres.
+#[test]
+fn a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty() {
+    let mut rng = Rng(0x26_2026);
+    let mut typed = |least: f64, span: f64| ((least + span * rng.unit()) * 1e3).round() / 1e3;
+    let (mut whole, mut most) = (0, 0.0);
+    let turns = 20_000;
+    for _ in 0..turns {
+        let (w, d, deg) = (typed(4.0, 16.0), typed(4.0, 16.0), typed(0.0, 360.0));
+        let drawn = turned(&rect(w, d), deg, 1e-3);
+        let cm = |v: f64| (v * 100.0).round() / 100.0;
+        let what = format!("{w} by {d} at {deg}");
+        let Some(out) = straightened(std::slice::from_ref(&drawn)) else {
+            let off = laid_on(&drawn, &rect(cm(w), cm(d)));
+            assert!(off > STORED - 2e-9, "{what}: {off} off whole centimetres");
+            continue;
+        };
+        for (k, len) in [w, d, w, d].into_iter().enumerate() {
+            let got = (out[0][(k + 1) % 4] - out[0][k]).len();
+            assert!((got - cm(got)).abs() < 1e-9, "{what}: wall {k} {got}");
+            most = f64::max(most, (got - len).abs());
+        }
+        whole += 1;
+    }
+    let share = f64::from(whole) / f64::from(turns);
+    assert!((0.045..=0.05).contains(&share), "{share} on centimetres");
+    assert!(most <= 2.0e-3 + 1e-9, "a wall {most} m longer or shorter");
+}
+
+/// What is drawn exactly is as it is drawn, on whatever grid: a house typed to
+/// a tenth of a millimetre moves nowhere along its axes, and none turned without
+/// rounding (MODEL-026).
+#[test]
+fn an_exact_house_on_tenths_of_a_millimetre_does_not_move() {
+    let mut house = T_HOUSE;
+    for k in [2, 3, 6, 7] {
+        house[k].1 = 2.5004;
+    }
+    (house[3].0, house[4].0) = (15.1237, 15.1237);
+    (house[4].1, house[5].1) = (7.4999, 7.4999);
+    let rect = rect(9.9996, 8.0003);
+    for ring in [&house[..], &rect] {
+        assert!(straightened(&[points(ring)]).is_none());
+        for deg in tenths() {
+            assert!(straightened(&[turned(ring, deg, 0.0)]).is_none(), "{deg}");
+        }
+    }
+}
+
+/// A drawing turned and stored twice has corners up to `2 r` off, and nothing
+/// gives its centimetres back but where every corner happens to lie within `r`
+/// (MODEL-012, Open), 2,074 of the 3,595 looked at: else it is put on common
+/// lines as any other, each at the mean of its corners. Two turns that come to a
+/// right angle leave it along the axes, an exact drawing, and are not looked at.
+///
+/// In one of the 3,595 (45 and 47.7 degrees) the two ends of the back wall lie
+/// 3.8 mm apart across the house, more than storing once can bring: that wall
+/// is askew and stays on its line as it is drawn, the others go onto theirs.
+#[test]
+fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
+    let lines: [&[usize]; 7] = [
+        &[0, 1],
+        &[1, 2],
+        &[2, 3, 6, 7],
+        &[3, 4],
+        &[4, 5],
+        &[5, 6],
+        &[7, 0],
+    ];
+    let (mut whole, mut as_before, mut askew) = (0, 0, 0);
+    for first in [10.0, 33.3, 45.0, 71.2] {
+        let once: Vec<_> = (turned(&T_HOUSE, first, 1e-3).iter())
+            .map(|p| (p.x, p.y))
+            .collect();
+        for deg in tenths().filter(|deg| (first + deg - 90.0).abs() > 1e-6) {
+            let drawn = turned(&once, deg, 1e-3);
+            let out = on_lines(&drawn);
+            let what = format!("{first} and {deg}");
+            if laid_on(&drawn, &T_HOUSE) <= STORED {
+                whole += 1;
+                let off = otherwise(&out, &T_HOUSE);
+                assert!(off < 1e-9, "{what}: {off} m off");
+                continue;
+            }
+            as_before += 1;
+            let front = (out[1] - out[0]).unit().unwrap();
+            for line in lines {
+                let (a, b) = (line[0], line[1]);
+                let skew = {
+                    let u = (out[b] - out[a]).unit().unwrap();
+                    u.cross(front).abs().min(u.dot(front).abs())
+                };
+                if skew > 1e-9 {
+                    let as_drawn =
+                        beside(drawn[a], drawn[b], out[a]).max(beside(drawn[a], drawn[b], out[b]));
+                    assert!(as_drawn < 1e-6, "{what}: wall {a} {as_drawn} m off");
+                    let apart = front.cross(drawn[b] - drawn[a]).abs();
+                    let apart = apart.min(front.dot(drawn[b] - drawn[a]).abs());
+                    assert!(apart > 2.0 * STORED, "{what}: wall {a} {apart} m askew");
+                    askew += 1;
+                    continue;
+                }
+                let sum = line.iter().fold(V2::new(0.0, 0.0), |s, &k| s + drawn[k]);
+                let mean = sum * (1.0 / line.len() as f64);
+                for &k in &line[1..] {
+                    let off = beside(out[a], out[k], mean);
+                    assert!(off < 1e-9, "{what}: line {line:?} {off} m off");
+                }
+            }
+        }
+    }
+    let turns = (whole, as_before, askew);
+    assert!(
+        whole > 1_000 && as_before > 1_000 && askew <= 1,
+        "{turns:?}"
+    );
 }
