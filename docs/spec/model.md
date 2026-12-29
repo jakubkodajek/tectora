@@ -1123,7 +1123,7 @@ Every geometric decision of the own core's kernel is made in
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within half a step of its grid of them in each direction of that grid (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
@@ -5587,6 +5587,16 @@ everything after it is exact.
     whole centimetres then, and a corner along its line where it lies in the
     square of one; else it stays where it is drawn along its line. (A step of
     8 mm beside a wall drawn askew comes out as 1 cm in none of 2,697 turns.)
+  - A corner that goes to no whole centimetre and stands on another wall of its
+    outline, within `MM_ALIGNED` of that wall's line and between its ends,
+    is on that line, as far along it as drawn (the tip of a notch between two
+    walls at an angle, on the wall behind it). Storing leaves it on the wall or
+    up to a millimetre before or behind it, by the turn, and the building
+    touches itself there or does not (`MODEL-002`). A tip drawn 0.4 mm
+    before the wall is on it in all 360 turns looked at; without this it had a
+    roof with a slit under a millimetre wide in 68 of them. Storing hides a
+    limit as it hides every step: a tip 0.8 mm before the wall is on it in 352
+    turns, one 1.5 mm in 188, one 2.5 mm in none.
   - Two lines that are kept apart never go to one whole number: a drawing
     with such a pair (a slot 2 mm wide) is drawn finer, and its lines stay.
   - A drawing rounded to more than a millimetre is not asked: it is put on
@@ -5611,7 +5621,7 @@ everything after it is exact.
     | whole centimetres, 1 mm in x and in y | 49 % | 60 % | 21 % | 11 % | 26 % |
     | whole centimetres, 2 mm in x | 0 | 0 | 0 | 0 | 0 |
     | typed to the millimetre, 1 mm in x | 2.5 % | 2.0 % | 0.03 % | 0.02 % | 0.01 % |
-    | typed to the millimetre, 1 mm in x and in y | 2.1 % | 2.8 % | 0.03 % | 0 | 0 |
+    | typed to the millimetre, 1 mm in x and in y | 2.1 % | 2.7 % | 0.03 % | 0 | 0 |
 
     A millimetre in x alone is on the edge of the squares, which count with
     their edge: such a drawing is stored where corners lie half a step off the
