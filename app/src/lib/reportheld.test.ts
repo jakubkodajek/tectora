@@ -44,6 +44,13 @@ describe("texts", () => {
     expect(t("report.inc.customerHint")).toMatch(/change history/);
     expect(t("report.inc.customerHint")).toMatch(/file names/);
   });
+
+  it("says in every language that drawings sent with the report keep their file names (issue 117)", () => {
+    expect(DICTS.cs["report.inc.customerHint"]).toMatch(/Výkresy přiložené k hlášení si název souboru ponechají/);
+    expect(DICTS.sk["report.inc.customerHint"]).toMatch(/Výkresy priložené k hláseniu si názov súboru ponechajú/);
+    expect(DICTS.en["report.inc.customerHint"]).toMatch(/Drawings sent with the report keep their file names/);
+    expect(DICTS.de["report.inc.customerHint"]).toMatch(/Mitgesendete Zeichnungen behalten ihren Dateinamen/);
+  });
 });
 
 describe("the dialog hands the report to the background send (ERR-2101)", () => {

@@ -857,6 +857,9 @@ The UI never shows DACAD, COIN, a raw core error code or a German DACAD
 string in another language. The price-sheet list export is the one intended
 exception: its Slovak section heads, line and material names stay as TERRAN's
 sheet reads them, in every UI language.
+A warning names a tower by its own name, else by its number, in Results and
+in the roof check; `objects_overlap`, which names the first two objects in
+one place, and a problem of the input name it by kind and number.
 
 - Status: enforced (`scripts/i18n_sweep.py` runs in `make sweeps`, which CI
   runs; `make check` does not)
@@ -866,18 +869,23 @@ sheet reads them, in every UI language.
 - Oracle: `crates/tectora-core/tests/ui_texts.rs::every_warning_error_and_problem_code_has_a_text_in_every_language`
 - Oracle: `crates/tectora-core/tests/ui_texts.rs::the_ui_translates_every_error_code_of_the_core`
 - Oracle: `scripts/i18n_sweep.py`
+- Oracle: `app/src/lib/towers.codes.test.ts`
+- Oracle: `app/src/lib/roofcheck.test.ts`
 
 ### PROD-002 A typed value reaches the object it was typed for
 
 Number fields go through `use:numeric`, never a native `type="number"`. The
 value is committed before the press that changes the selection, however the
 field is left (`.claude/skills/tectora-review/edge-cases.md`, class 1).
+A chimney's width and top typed one after the other both land, also while the
+core still answers for the first.
 
 - Status: enforced
 - Kind: decision
 - Source: lesson 2026-11-08
 - Oracle: `app/src/lib/numeric.test.ts`
 - Oracle: `app/e2e/fields.e2e.ts`
+- Oracle: `app/e2e/audit-1229-ui.e2e.ts`
 
 ### PROD-003 Colours only through the theme tokens, with contrast
 
@@ -918,11 +926,14 @@ No API, path or shortcut that works on only one of macOS and Windows;
 - An outline that crosses itself or runs back over a wall is red while it is
   drawn. A field is marked refused only until it shows a value accepted
   since, and its tooltip says why it was refused.
+- Figures asked for by a panel that was closed meanwhile change nothing when
+  they come: the panel opened again shows the roof as it is now.
 
 - Status: enforced
 - Kind: decision
 - Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
 - Oracle: `app/e2e/editor-honest.e2e.ts`
+- Oracle: `app/e2e/audit-1229-ui.e2e.ts`
 - Oracle: `app/src/lib/numeric.field.test.ts`
 
 ### PROD-007 On a roof of tiles and another covering, the line totals are the tiles'
