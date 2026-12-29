@@ -616,3 +616,50 @@ roof, and calculates the roof without it. It is marked by the job's problem
 - Kind: decision
 - Source: orchestrator decision 2026-12-22 (review own-core-76)
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing`
+
+### GEO-013 A norm total is the plain total with the small deductions left in
+
+`quantities::norm_totals` measures a job to DIN 18338, ÖNORM B 2219 or SIA. Its
+roof area is the plain total (`GEO-009`) plus the deductions the norm does not
+take off: a roof window or chimney at or below the norm's area limit (2.5, 4.0,
+1.0 m²), and under DIN also the roof under a dormer of that size. A roof opening
+is deducted in full under every norm. Its line lengths by code are the plain
+ones: the core lists no line piece that a small object takes, so none is counted
+back. In three of the fixtures DACAD does count one back (`CUT_LINE_KEPT` in the
+first oracle); Tectora's figure there is DACAD's without the norm.
+
+Everything else counts as in the plain totals:
+
+- a hand-drawn face and a counted hand-drawn line in full,
+- a tower's roof and its lines in full. This is Tectora's own reading and no
+  evidence from DACAD, which has no towers,
+- a tower's shaft as the chimney it is to the roof: at or below the limit the
+  roof under it is not deducted, though the tower's own roof counts too.
+
+On a job without a small deduction the norm totals equal the plain ones, the
+area to 1e-9 m² and the lines to the centimetre. The figure is the whole roof's,
+not split by covering. The product shows no norm total, and the text list has no
+"-Norm" row, as DACAD's has none with its default setting.
+
+The hand-drawn part rests on a reading of DACAD's program, not on a run of it.
+There the total under a norm starts from the sum of all items of its group
+except the deductions the norm forgives, and every later item that is no such
+deduction is added to both totals; where an added item came from is not asked.
+One flag that makes an item skipped could not be identified. A run under DIN
+would settle it: a gable roof of 10 x 8 m, 40 degrees, eave 3 m, overhang 0.5 m,
+with a roof window of 0.78 x 1.18 m, a chimney of 0.6 m on the ridge, a ridge and
+a hip of 4 m each drawn by hand, and a new roof face of 4 x 3 m at 60 degrees in
+tiles. The reading holds when the norm's tiles exceed the plain ones by the
+window only and its ridge by the 0.6 m only; it is wrong when they are lower than
+that by 24 m² or by 4 m.
+
+- Status: partial (that hand-drawn faces and lines count is read from DACAD's program, no DACAD run shows it)
+- Kind: dacad-fixture
+- Source: DACAD runs under the norms DIN, ÖNORM and SIA (`tests/fixtures/dacad_norms`, cases C04, C24-C31, C37, C38); reading of DACAD's program 2026-12-29 for the hand-drawn part; owner decision 2026-12-29 (Jakub: as DACAD exported it; issue 120, GAP-MATH-007), the tower and its shaft decided by the orchestrator under it; closed forms for the tower and the hand-drawn face
+- Oracle: `crates/tectora-core/tests/dacad_cases.rs::norm_groups_match_dacad`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_job_without_small_deductions_has_the_plain_totals_under_every_norm`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_towers_roof_counts_under_every_norm`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_small_shaft_is_not_deducted_where_the_norm_says_so`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::hand_drawn_faces_and_lines_count_under_every_norm`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_norm_total_differs_from_the_plain_one_by_the_small_deductions_only`
+- Oracle: `crates/tectora-core/src/export/mod.rs::a_roof_window_is_listed_and_deducted_as_dacad_lists_it`

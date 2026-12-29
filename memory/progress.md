@@ -1173,10 +1173,10 @@ sessions that use it know where things stand.
 - Not verified: the `tectora-app` build, WebKit and WebView2, Windows, macOS, the full E2E suite (only the touched and related spec files ran), the nightly 20 000 property cases. No finding is `verified` in the ledger yet.
 - Next: independent verifiers judge every `fixed` entry, then the PR. An issue is closed only when its finding is verified; #120 stays open for its rules.
 - For the owner:
-  1. GAP-MATH-007: should the norm totals (DIN, ÖNORM, SIA) count towers and hand-drawn faces and lines?
+  1. ~~GAP-MATH-007: should the norm totals (DIN, ÖNORM, SIA) count towers and hand-drawn faces and lines?~~ Answered 2026-12-29: yes (GEO-013); open is the DACAD run for the hand-drawn part, see the next entry.
   2. A window larger than its strip of a split plane leaves the price list short of the roof by the spill (127.099 against 131.007 m² in the example of GEO-005; a warning tells it). Keep, or book the spill on the neighbour in the list?
   3. DATA-004 wants a failed baseline write reported beside the success; `Store::write_baseline` drops it silently (caught up from the log later). Change the code or the rule?
-  4. The fuzzer can raise a false alarm on `revert_last_change` (it may bring back a stored opening off the roof, INP-007) and turn the nightly run red. The fix loosens a test: `human-approved:tests`.
+  4. ~~The fuzzer can raise a false alarm on `revert_last_change` (it may bring back a stored opening off the roof, INP-007) and turn the nightly run red. The fix loosens a test: `human-approved:tests`.~~ Approved and fixed 2026-12-29 (fcbe550).
   5. A stored pitch 0 -> 1 degree is refused by MCP and the wall bar (both start at 2), though INP-007 allows a value no worse than before. Which holds?
   6. A save refused because its check fails inside shows the general `err.internal` text. Is that enough?
   7. 1.0.0 must raise the engine version (the crate version), or stored results are not refreshed with the new figures.
@@ -1187,6 +1187,13 @@ sessions that use it know where things stand.
   - Drawings: rendering an extreme dashed line (`view_drawing`) is held only by the worker's limit; the walk is bounded per line, so many long lines and marks can still be slow; `drawing_lines` promises exact ends though lines are cut 30 mm off the sheet.
   - Texts: `dormer.err.bad_pitch` and `edge.pitchRange` still say "below 90°".
 
+## 2026-12-29 - norm-007 and the fuzzer's revert check
+- Done, on `claude/project-thread-l4r13p` (not pushed):
+  - Norm totals (DIN, ÖNORM, SIA) count a tower's roof and hand-drawn faces and lines like the plain totals (GEO-013, GAP-MATH-007; e2ac5b1, 3c73dac). Nothing visible changes: no part of the product shows a norm total. The line lengths under a norm are the plain ones, because the core lists no line piece that a small object takes.
+  - The edit fuzzer judges `revert_last_change` by the stored job: it must leave exactly the job before the latest standing change (fcbe550). The owner approved it on 2026-12-29; the PR needs his label `human-approved:tests`.
+- State: `scripts/check.sh --changed` OK. GAP-MATH-007 is `fixed`, not `verified`.
+- Next: the pull request with the label.
+- Open: GEO-013 is `partial`. That hand-drawn items count is read from DACAD's program; the run under DIN described in the rule (window, chimney on the ridge, hand-drawn ridge, hip and face) would settle it.
 ## 2026-12-29 - no wall without length in a building (branch `worker/ban-point-walls`, hunt 2026-12-29-ban-point-walls)
 - Done: no write adds a direction change (`direction_change`) or a wall under 1 cm (`zero_length_wall`) to a building; a stored one opens, is edited, goes with its corner and can be deleted. An edit right after Undo is saved with it. `edit::buildable::point_walls` counts per building, `origins` finds which building each one was (INP-007).
 - Known: buildings have no id. In one save, a building with such a wall whose corner was also dragged, next to an equal house moved exactly onto its old place, can still be refused (0.2 % of random writes made to collide, none of the property test's); saving between the steps passes.

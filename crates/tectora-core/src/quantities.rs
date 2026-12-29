@@ -365,6 +365,16 @@ pub fn dacad_line_totals_of(
             *totals.entry(code.clone()).or_default() -= len;
         }
     }
+    with_own_lines(totals, project)
+}
+
+/// The line lengths `totals` of the roofs with those of the job's hand-drawn
+/// lines and towers, rounded to centimetres: the plain and the norm totals
+/// both end here, so that they count the same (`GEO-013`).
+fn with_own_lines(
+    mut totals: std::collections::BTreeMap<String, f64>,
+    project: &Project,
+) -> std::collections::BTreeMap<String, f64> {
     for line in project.manual_lines.iter().filter(|l| l.counted()) {
         *totals.entry(line.code.clone()).or_default() += line.length();
     }
@@ -668,15 +678,24 @@ pub struct NormTotals {
 /// (cases C24–C38): an opening at or below the norm's area limit is not
 /// deducted; under DIN that also holds for the roof under a small dormer.
 /// A line piece removed by a chimney or dormer at or below the line limit
-/// is not deducted (DIN 1 m, ÖNORM 2 m, SIA none).
+/// is not deducted (DIN 1 m, ÖNORM 2 m, SIA none), where the roof lists it:
+/// the core lists none today (neither `cut_lines` nor `minus_lines`), so both
+/// branches do nothing and the lines are the plain ones.
+/// Hand-drawn faces and lines and the towers count as in the plain totals
+/// (`GEO-013`).
 pub fn norm_totals(project: &Project, norm: Norm) -> NormTotals {
-    norm_totals_of(&crate::calc::generate_project(project), norm)
+    norm_totals_of(&crate::calc::generate_project(project), project, norm)
 }
 
 /// [`norm_totals`] of roofs already calculated.
-pub fn norm_totals_of(geos: &[crate::result::RoofGeometry], norm: Norm) -> NormTotals {
+pub fn norm_totals_of(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+    norm: Norm,
+) -> NormTotals {
     const EPS: f64 = 1e-6;
-    let mut area = 0.0;
+    let mut area =
+        manual_quantities(project).roof_area + crate::tower::quantities(project).roof_area;
     let mut lines: std::collections::BTreeMap<String, f64> = Default::default();
     for geo in geos {
         area += geo.faces.iter().map(|f| f.area).sum::<f64>() + geo.clad_area;
@@ -706,13 +725,10 @@ pub fn norm_totals_of(geos: &[crate::result::RoofGeometry], norm: Norm) -> NormT
             }
         }
     }
-    for v in lines.values_mut() {
-        *v = (settled(*v) * 100.0).round() / 100.0;
-    }
     NormTotals {
         norm,
         roof_area: area,
-        lines_by_type: lines,
+        lines_by_type: with_own_lines(lines, project),
     }
 }
 
