@@ -40,6 +40,14 @@ describe("a tower's shaft named instead of a chimney", () => {
     expect(warningText({ kind: "no_roof_area", value: 0, towers: [1] })).toContain("Tower 2");
   });
 
+  it("the no-area warning says a tower's own name, and its number when it has none (issue 120)", () => {
+    i18n.locale = "en";
+    const r = { towers: [{ label: "Lantern" }, { label: "" }] } as unknown as CalcResult;
+    const s = warningText({ kind: "no_roof_area", value: 0, towers: [0, 1] }, r);
+    expect(s).toContain("(Lantern, Tower 2)");
+    expect(s).not.toContain("Tower 1");
+  });
+
   it("a tower over a building without a roof is not on the ground and has no cladding figure", () => {
     const r = { parts: [], totals: {} as never, codes: {}, problems: [], towers: [{ label: "", result: { top_height: 1, base_perimeter: 4, base_area: 1, tiers: [], lines: [] }, roof_area: 1, wall_area: 0, shaft: { bottom: [], wall_area: 0, on_roof: false, base_below_roof: false, roof_failed: true } }] } as CalcResult;
     expect(towerRows(r)[0]).toMatchObject({ on_ground: false, roof_failed: true });
