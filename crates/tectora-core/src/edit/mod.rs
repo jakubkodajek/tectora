@@ -302,7 +302,8 @@ impl std::fmt::Display for OversizeWindow {
     }
 }
 
-/// Refuses roof windows larger than their face, before they are saved
+/// Refuses roof windows larger than their face, and on a dormer larger than
+/// its roof too, before they are saved
 /// (the editor's window fields and MCP `set_openings`). DACAD deducts a
 /// window's `width × height` from its face whatever its size, and the
 /// calculation keeps that; a window that does not fit is a typing error
@@ -313,6 +314,32 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
         Some(w) => Err(w),
         None => Ok(()),
     }
+}
+
+/// The dormer's face the lower corner of `w` lies on, seen from above, where
+/// `host` is the house's face under it.
+fn dormer_face(
+    geos: &[crate::roof::RoofGeometry],
+    host: (usize, usize),
+    w: &crate::RoofWindow,
+) -> Option<(usize, usize)> {
+    let of_dormer = |f: &crate::roof::RoofFace| f.edge == usize::MAX;
+    if !geos.iter().any(|g| g.faces.iter().any(of_dormer)) {
+        return None;
+    }
+    let at = crate::planar::window_laid_on(geos.get(host.0)?.faces.get(host.1), w);
+    // Just inside, so that a corner on a line of the roof has a face.
+    let inner = Point2::new(
+        at[0].x + (at[2].x - at[0].x) * 1e-3,
+        at[0].y + (at[2].y - at[0].y) * 1e-3,
+    );
+    crate::work::tick(geos.iter().map(|g| g.faces.len()).sum::<usize>());
+    let top = probe::top_face_at(geos, inner).filter(|f| of_dormer(f))?;
+    let found = geos.iter().enumerate().find_map(|(g, geo)| {
+        let k = geo.faces.iter().position(|f| std::ptr::eq(f, top))?;
+        Some((g, k))
+    });
+    found.filter(|own| *own != host)
 }
 
 /// Every window larger than what is left of its face. With `taken` one such
@@ -331,17 +358,23 @@ fn oversize_windows(project: &Project, taken: bool) -> Vec<OversizeWindow> {
             continue;
         };
         let area = w.width * w.height;
-        let face = &mut geos[g].faces[k];
-        let over = area > face.area + crate::check::OVERCUT_TOL;
+        // On a dormer the calculation takes it off the dormer's roof, so
+        // room there is enough (`MODEL-019`).
+        let dormer = dormer_face(&geos, (g, k), w);
+        let left = |at: (usize, usize)| geos[at.0].faces[at.1].area;
+        let fits = |at: (usize, usize)| area <= left(at) + crate::check::OVERCUT_TOL;
+        let over = !fits((g, k)) && !dormer.is_some_and(fits);
         if over {
             out.push(OversizeWindow {
                 index,
                 area,
-                face_area: face.area.max(0.0),
+                face_area: left(dormer.unwrap_or((g, k))).max(0.0),
             });
         }
         if taken || !over {
-            face.area -= area;
+            for (g, k) in std::iter::once((g, k)).chain(dormer) {
+                geos[g].faces[k].area -= area;
+            }
         }
     }
     out

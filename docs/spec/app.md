@@ -227,6 +227,11 @@ the same place, with the code of the problem (`eave_negative`, `bad_size`,
 `outline_crosses`, …). A tower with a tier the core
 cannot calculate is refused by the tower tools and dialog only.
 
+A roof window larger than what the windows before it left of its roof face is
+refused too. On a dormer it is refused only where it is also larger than what
+they left of the dormer's own face under its lower corner, which the
+calculation takes it off (`MODEL-019`), and it is told with that face's area.
+
 An outline crosses itself also where it does so exactly at one of its corners:
 a corner on another corner, or on another wall, from which it goes on to the
 other side. One that only touches there and turns back is no crossing: two
@@ -570,6 +575,7 @@ too complex to calculate the dormer goes alone.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo)
+- Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::edits_taken_one_by_one_are_taken_in_one_save`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::a_step_no_single_save_takes_is_still_refused`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::a_save_taken_as_one_write_is_not_judged_by_its_steps`
