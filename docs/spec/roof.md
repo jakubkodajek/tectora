@@ -122,9 +122,23 @@ it: on a house of 55 degrees a shed dormer of 10 degrees, 1.2 m wide from (4, 1)
 eave at 6 m, has 1.530 m² and a window of 1.0 x 1.6 m on it takes those, not 1.6;
 the warning says 0.070.
 
+On a plane split between two coverings (`DEP-003`) a window is taken off the
+part it is booked on, all that the plane loses to it, also where it reaches
+over the cut, so that each covering has the area the price-sheet list gives it
+(`GEO-009`). That is the part its corner lies on; where the corner lies on the
+cut, the part that holds most of the window. No part loses more than it has:
+only what that part does not have comes off the others, first off those the
+window lies on, and the part carries the warning, measured by itself. A window
+past the plane does not keep it in one covering. On a gable house of 10 x 8 m
+at 45 degrees with overhangs of 0.5 m, its front half tiles, half sheet metal,
+a window of 1 x 2 m from (2, 3) over the ridge takes `√2` = 1.414 m² off the
+tiles (33.588 m²) and nothing off the sheet metal (35.002 m²); one of 1 x 1 m
+from (4.5, 1), half over each, takes its 1 m² off the tiles: 104.005 m² of
+tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
+
 - Status: enforced
 - Kind: invariant
-- Source: first principles
+- Source: first principles; on a split plane the owner's decision 2026-12-22 (Jakub: the list books a window whole and stays unchanged) and the orchestrator's 2026-12-29 (a window is taken from the covering it is booked on)
 - Oracle: `crates/tectora-core/tests/properties.rs::a_negative_face_area_always_carries_cut_exceeds_face`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_larger_than_its_face_is_reported`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_takes_no_more_than_its_face_has`
@@ -132,6 +146,11 @@ the warning says 0.070.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_face_overcut_by_a_window_in_a_chimney_has_one_warning`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_over_the_ridge_takes_what_lies_on_its_own_strip`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_the_plane_leaves_the_plane_split`
+- Oracle: `crates/tectora-core/tests/material_split.rs::windows_over_each_other_take_no_strip_below_zero`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on`
+- Oracle: `crates/tectora-core/src/material_split.rs::a_window_booked_beside_the_split_plane_keeps_what_the_plane_is_short_of`
 
 ### GEO-006 Objects only remove area
 
@@ -251,6 +270,7 @@ off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`
 - Oracle: `crates/tectora-core/tests/own_list.rs::chimneys_and_openings_that_overlap_are_cut_out_once`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_listed_as_in_the_results`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::breakdown_adds_up_for_every_case`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
@@ -302,6 +322,9 @@ part of the result:
    in the order of the job, each in the order of its chain of walls: first
    cheek, front, last cheek.
 
+The faces a plane over walls in line with different coverings is split into
+(`DEP-003`) are faces of their own walls and stand where those do.
+
 Clad gables are listed in the order of the walls too. This is the order of
 DACAD's list; every known job had it by the port.
 
@@ -312,6 +335,9 @@ DACAD's list; every known job had it by the port.
 - Oracle: `crates/tectora-core/tests/face_order.rs::the_order_follows_the_walls_counter_clockwise`
 - Oracle: `crates/tectora-core/tests/face_order.rs::pieces_of_one_plane_stand_along_their_wall`
 - Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_in_the_order_of_its_walls`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_plane_of_two_coverings_is_listed_wall_by_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_split_plane_with_a_pitch_break_is_listed_wall_by_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_after_a_split_plane`
 
 ### GEO-012 A hand-drawn line lies on the roof it is drawn on
 
@@ -449,6 +475,9 @@ went with it: its core needed them, Tectora's does not.
 - Source: owner decisions 2026-11-14, 2026-11-21, 2026-11-29
 - Oracle: `crates/tectora-core/tests/departure_cases.rs`
 - Oracle: `crates/tectora-core/tests/material_split.rs::walls_in_line_with_two_materials_split_the_plane_per_wall`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_from_the_cut_on_is_booked_on_the_strip_that_holds_it`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_that_lies_on_no_face_leaves_the_plane_split`
 - Oracle: `crates/tectora-core/tests/result_report.rs::a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`
 
 ### DEP-004 A departed roof does not depend on where the building stands
