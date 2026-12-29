@@ -1116,7 +1116,8 @@ an image makes dimension text unreadable. Use the drawing tools:
 - `list_drawings` lists the PDFs in the drawings inbox; `drawing_info` tells
   each page's size and kind (`vector_with_text`, `vector_outlined_text`,
   `raster` for scans). A file can hold many pages (plans, sections,
-  elevations); find the roof plan first.
+  elevations); find the roof plan first. A page with an `error` instead of a
+  size has no usable size and cannot be read; the others can.
 - `view_drawing` renders a page or a region with an orange grid labelled in
   sheet mm (`x…`, `y…`). Look at the whole page first, then crop to about
   300 dpi to read numbers, and read every coordinate you need off the grid.

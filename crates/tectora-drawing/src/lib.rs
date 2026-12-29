@@ -51,6 +51,8 @@ pub const MAX_RENDER_PX: u32 = 4096;
 pub const MIN_RENDER_PX: u32 = 200;
 /// Highest render resolution, dots per inch.
 pub const MAX_DPI: f64 = 1200.0;
+/// Longest side of a page and farthest sheet coordinate taken, mm.
+pub const MAX_SHEET_MM: f64 = 100_000.0;
 /// Segments kept per page; a dense A0 plot has about 200 000.
 const MAX_SEGMENTS: usize = 2_000_000;
 /// Filled paths smaller than this (mm, larger bbox side) are glyphs or
@@ -69,6 +71,13 @@ pub enum DrawingError {
     TooLarge,
     #[error("page {0} does not exist (the drawing has {1} pages)")]
     NoPage(usize, usize),
+    /// The page's displayed size is no finite size up to [`MAX_SHEET_MM`]
+    /// (`INP-004`).
+    #[error(
+        "page {0} has no usable size: its page box in the PDF is no real sheet (at most {side} m a side)",
+        side = MAX_SHEET_MM / 1000.0
+    )]
+    PageSize(usize),
     #[error("the region lies outside the page")]
     EmptyRegion,
     #[error("cannot encode the image: {0}")]
@@ -290,10 +299,29 @@ impl Drawing {
             .ok_or(DrawingError::NoPage(index, self.page_count()))
     }
 
-    /// Page size as displayed, mm.
+    /// Page size as displayed, mm: positive and at most [`MAX_SHEET_MM`] a
+    /// side (`INP-004`).
     pub fn page_size_mm(&self, index: usize) -> Result<(f64, f64), DrawingError> {
-        let (w, h) = self.page(index)?.render_dimensions();
-        Ok((w as f64 * MM_PER_PT, h as f64 * MM_PER_PT))
+        let (w, h) = self.finite_size_mm(index)?;
+        if w > MAX_SHEET_MM || h > MAX_SHEET_MM {
+            return Err(DrawingError::PageSize(index));
+        }
+        Ok((w, h))
+    }
+
+    /// The displayed size, mm, of a page whose box is made of numbers. A box
+    /// number over the largest `f32` is read as infinite, and a box between
+    /// two of them has no width that is a number.
+    fn finite_size_mm(&self, index: usize) -> Result<(f64, f64), DrawingError> {
+        let page = self.page(index)?;
+        let b = page.intersected_crop_box();
+        let (w, h) = page.render_dimensions();
+        let (w, h) = (w as f64 * MM_PER_PT, h as f64 * MM_PER_PT);
+        let finite = [b.x0, b.y0, b.x1, b.y1, w, h].iter().all(|v| v.is_finite());
+        if !finite || w <= 0.0 || h <= 0.0 {
+            return Err(DrawingError::PageSize(index));
+        }
+        Ok((w, h))
     }
 
     /// Size, kind and content counts of a page.
@@ -331,20 +359,21 @@ impl Drawing {
         })
     }
 
-    /// The vector lines and text of a page in sheet mm.
+    /// The vector lines and text of a page in sheet mm. Of a page larger
+    /// than [`MAX_SHEET_MM`] too: they are cut to its box in bounded steps.
     pub fn content(&self, index: usize) -> Result<PageContent, DrawingError> {
         let page = self.page(index)?;
-        let (w, h) = page.render_dimensions();
+        let (w, h) = self.finite_size_mm(index)?;
         let to_mm = Affine::scale(MM_PER_PT) * page.initial_transform(true).to_kurbo();
         let cache = hayro::hayro_interpret::InterpreterCache::new();
         let mut ctx = Context::new(
             to_mm,
-            Rect::new(0.0, 0.0, w as f64 * MM_PER_PT, h as f64 * MM_PER_PT),
+            Rect::new(0.0, 0.0, w, h),
             &cache,
             page.xref(),
             InterpreterSettings::default(),
         );
-        let mut collector = Collector::new(w as f64 * MM_PER_PT, h as f64 * MM_PER_PT);
+        let mut collector = Collector::new(w, h);
         interpret_page(page, &mut ctx, &mut collector);
         let mut content = collector.content;
         content.texts = join_text_runs(std::mem::take(&mut content.texts));

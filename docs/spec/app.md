@@ -87,6 +87,12 @@ Only the checks of hand-drawn faces have a budget of their own
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
 page box with a small slack around it, and looking for the marks along a line
 takes no more steps than there are marks, whatever numbers the file holds.
+A page whose displayed size is not a finite positive size of at most 100 m a
+side, the bound of every sheet coordinate the drawing tools take, is refused
+with a named error, never answered with `null` figures; the other pages of the
+file stay usable (`drawing_info` names the refused one in its place in the
+list, and is an error itself when no page can be used). A page box without an
+area, or one that is no box, is displayed as A4 and is read as that.
 
 - Status: enforced
 - Kind: invariant
@@ -103,6 +109,9 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-drawing/src/tests.rs::a_line_of_thousands_of_kilometres_is_read_on_the_sheet`
 - Oracle: `crates/tectora-drawing/src/tests.rs::a_line_that_leaves_the_sheet_keeps_its_marks_on_it`
 - Oracle: `crates/tectora-drawing/src/tests.rs::an_extreme_page_is_read_in_bounded_steps`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_page_without_a_usable_size_is_refused`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_page_box_without_an_area_is_read_as_a4`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
