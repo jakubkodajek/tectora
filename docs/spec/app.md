@@ -707,11 +707,18 @@ Save, Accept and Revert happen first; the sidecar (check file, baseline,
 summary) is updated best effort and its failure is reported beside the
 success. Tectora never writes a file its own reader would refuse.
 
-- Status: partial (tested for the check file; the baseline and the summary
-  have no such test)
+- Status: partial (that a damaged file blocks nothing is tested for the check
+  file and the baseline; the summary, the library card, is kept in memory and
+  has no file, tested too. A baseline that could not be written is caught up
+  from the change log and not reported beside the success)
 - Kind: decision
 - Source: lessons 2026-12-05
 - Oracle: `crates/tectora-core/tests/check_file.rs`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_the_users_save`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_accept`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_a_revert`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_file_behind_the_library_card_never_hides_or_blocks_the_job`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::listing_the_library_writes_no_file`
 - Oracle: `crates/tectora-core/tests/properties.rs::any_sequence_of_check_calls_writes_a_file_that_reads_back`
 
 ### DATA-005 A new id and its file are taken under one lock

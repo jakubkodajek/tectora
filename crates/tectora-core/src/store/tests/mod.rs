@@ -18,6 +18,7 @@ mod review_baseline;
 mod review_outside;
 mod review_versions;
 mod save;
+mod sidecars;
 mod summary;
 mod trash;
 mod unread;

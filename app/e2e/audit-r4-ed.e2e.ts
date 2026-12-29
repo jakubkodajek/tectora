@@ -15,6 +15,7 @@ import type { Locator, Page, Route } from "@playwright/test";
 import { bar, clickPlan, openEditor, planXY, selectWall, setField, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject, type App } from "./fixtures";
 import { cs } from "./i18n";
+import { hold } from "./review";
 
 const square = (x: number, y: number, s: number) => [
   { x, y },
@@ -67,6 +68,9 @@ async function holdWhile(page: Page, cmd: string, on: () => boolean) {
     await r.continue();
   });
 }
+
+/** What the status bar says of the save: "saving" also while an edit is with the core (UX-502). */
+const saveState = (page: Page) => page.locator(".statusbar .save");
 
 /** Every toast text seen from now on (toasts close themselves). */
 async function watchToasts(page: Page): Promise<() => Promise<string[]>> {
@@ -211,11 +215,14 @@ test.describe("round-4 audit: an edit belongs to its item", () => {
     await tool(page, "tool.flat").click();
     await tool(page, "tool.flat").click();
     await app.saved();
-    await slow(page, "take_snapshot", 2500);
+    const snapshot = await hold(page, "take_snapshot");
     await jobTab(page).click();
     await page.locator("aside .job select").selectOption("offer");
-    await page.waitForTimeout(400);
+    await expect.poll(() => snapshot.held(), { timeout: 15_000 }).toBeGreaterThan(0);
     await mcp.call("update_job", { id, notes: "AI note", summary: "AI adds a note." });
+    // The editor has read the AI's save (its review banner is up): only then the held answer comes.
+    await expect(page.locator(".review")).toBeVisible({ timeout: 15_000 });
+    snapshot.release();
     const p = await waitForProject(id, (p) => p.job.status === "offer" && !!p.result_snapshot, 12_000);
     expect(p.notes).toBe("AI note");
     await expect(app.toasts().filter({ hasText: cs("job.statusStale") })).toHaveCount(0);
@@ -328,12 +335,16 @@ test.describe("round-4 audit: edits run one after another", () => {
     const def = bar(page, "def.title");
     await selectWall(page, 0);
     const h0 = (await loadProject(id)).parts[0].edges[0].eave_height;
-    await slow(page, "set_part_height", 400);
+    const answers = await hold(page, "set_part_height");
     const height = def.getByTestId("building-height");
     await height.click();
     await height.press("ArrowUp");
     await height.press("ArrowDown");
-    await page.waitForTimeout(2500);
+    // Both presses are made before the core answers the first; "saved" comes
+    // back only once both are done and stored.
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect(saveState(page)).toHaveText(cs("editor.saving"));
+    answers.release();
     await app.saved();
     expect((await loadProject(id)).parts[0].edges[0].eave_height).toBe(h0);
     await expect(height).toHaveValue(String(h0).replace(".", ","));
@@ -345,13 +356,16 @@ test.describe("round-4 audit: edits run one after another", () => {
     await acceptAll(id);
     await openAfterAi(app, "Zpět na šířku");
     const db = await selectDormer(page, 1);
-    await slow(page, "check_dormer", 500);
+    const checks = await hold(page, "check_dormer");
     const width = db.getByLabel(cs("dormer.width"));
     await typeInto(page, width, "2,6");
     await page.keyboard.press("Enter");
+    await expect.poll(() => checks.held(), { timeout: 15_000 }).toBeGreaterThan(0);
     await typeInto(page, width, "2");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(3000);
+    // "saved" comes back only once both values are checked and stored.
+    await expect(saveState(page)).toHaveText(cs("editor.saving"));
+    checks.release();
     await app.saved();
     expect(dormerWidth((await loadProject(id)).dormers[0])).toBe(2);
     await expect(width).toHaveValue("2");
@@ -405,10 +419,13 @@ test.describe("round-4 audit: a one-shot action acts once per press", () => {
     const bb = (await page.locator(".manual-face").first().boundingBox())!;
     await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
     const toasts = await watchToasts(page);
-    await slow(page, "face_to_part", 300);
+    const converts = await hold(page, "face_to_part");
     await bar(page, "manual.face").getByRole("button", { name: cs("manual.toPart") }).dblclick();
+    // Both presses are made while the core still converts the first face.
+    await expect.poll(() => converts.held(), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect(saveState(page)).toHaveText(cs("editor.saving"));
+    converts.release();
     await waitForProject(id, (p) => p.parts.length === 2);
-    await page.waitForTimeout(1500);
     await app.saved();
     const p = await loadProject(id);
     expect([p.parts.length, p.manual_faces.length]).toEqual([2, 1]);
@@ -444,8 +461,7 @@ test.describe("round-4 audit: re-offer with a kept result", () => {
     const id = await offered(mcp, "Ponechaný výsledek");
     await openAfterAi(app, "Ponechaný výsledek");
     await jobTab(page).click();
-    let delay = true;
-    await slow(page, "calc", 5000, () => delay);
+    const calcs = await hold(page, "calc");
     // An outside save adds a 4 mm wall: the core leaves the building out.
     await withItems(id, (p) => {
       const e = p.parts[0].edges;
@@ -457,8 +473,12 @@ test.describe("round-4 audit: re-offer with a kept result", () => {
     await status.selectOption("offer");
     await expect(app.toasts().filter({ hasText: "not_calculated" })).toBeVisible({ timeout: 10_000 });
     await expect(status).toHaveValue("draft");
-    delay = false;
-    await page.waitForTimeout(1500);
+    // The status was judged while the new result was still out; its arrival changes nothing.
+    expect(calcs.held()).toBeGreaterThan(0);
+    calcs.release();
+    await expect(page.getByTestId("calc-pending")).toHaveCount(0, { timeout: 15_000 });
+    await app.saved();
+    await expect(status).toHaveValue("draft");
     expect((await loadProject(id)).job.status).toBe("draft");
     // The refusal is also logged; nothing else went wrong.
     expect(app.errors.every((e) => e.includes("not_calculated"))).toBe(true);
@@ -545,12 +565,10 @@ test.describe("round-4 audit: hand-drawn faces, small windows, the calculating m
 
   test("the calculating mark covers neither view's label nor a view button (UI-309)", async ({ app, page }) => {
     await createExample("gable", "Značka počítání");
-    let delay = false;
-    await slow(page, "calc", 2500, () => delay);
     await openEditor(app, "Značka počítání");
     await expect(page.locator(".results .hero strong")).not.toHaveText("—");
     await expect(page.locator(".views.split")).toHaveCount(1);
-    delay = true;
+    const calcs = await hold(page, "calc");
     await selectWall(page, 0);
     await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")), "22");
     await expect(page.getByTestId("calc-pending")).toBeVisible();
@@ -564,7 +582,7 @@ test.describe("round-4 audit: hand-drawn faces, small windows, the calculating m
         .map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim());
     });
     expect(over).toEqual([]);
-    delay = false;
+    calcs.release();
     await expect(page.getByTestId("calc-pending")).toHaveCount(0, { timeout: 10_000 });
   });
 
