@@ -9,13 +9,13 @@
 mod fixture_jobs;
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use fixture_jobs::{fixtures_in, project};
 use support::{Roof, calc};
 use tectora_core::Project;
 use tectora_core::check::WarningKind;
-use tectora_core::edit::transform::PlanMap;
+use tectora_core::edit::transform::{PlanMap, part_centre, transform_part};
 use tectora_core::geom::Point2;
 
 /// How far a figure of a turned job may be from the drawn job's, m or m2.
@@ -262,5 +262,122 @@ fn a_direction_said_a_degree_off_stays_as_said() {
                 "{code}, turned by {deg}: {got} for {want}"
             );
         }
+    }
+}
+
+/// `job` turned by `deg` one building after the other, each about its own
+/// centre as the editor offers it, and every one after the first then moved
+/// back so that the point `at`, which both share, is one again.
+fn turned_one_by_one(job: &Project, deg: f64, at: Point2) -> Project {
+    let mut out = job.clone();
+    let mut went = Vec::new();
+    for k in 0..out.parts.len() {
+        let centre = part_centre(&out.parts[k]);
+        let turn = PlanMap::Rotate { centre, deg };
+        went.push(turn.apply(at));
+        transform_part(&mut out, k, turn, 0);
+    }
+    for k in 1..out.parts.len() {
+        let (dx, dy) = (went[0].x - went[k].x, went[0].y - went[k].y);
+        transform_part(&mut out, k, PlanMap::Move { dx, dy }, 0);
+    }
+    out
+}
+
+/// A wall by its first corner and its pitch, degrees.
+type Walls = [(f64, f64, f64)];
+
+/// A house and a wing with their eaves at these heights and the same overhang.
+fn house_and_wing(house: &Walls, wing: &Walls, eaves: [f64; 2], overhang: f64) -> Project {
+    let part = |walls: &Walls, height: f64| {
+        let edge = |&(x, y, pitch): &_| support::edge(x, y, pitch, height, overhang);
+        support::project(walls.iter().map(edge).collect())
+    };
+    let mut job = part(house, eaves[0]);
+    job.parts.extend(part(wing, eaves[1]).parts);
+    job
+}
+
+/// A house and its wing turned one after the other, each about its own centre,
+/// and put together again are stored as two drawings: the wing lies up to `2 r`
+/// from its place at the house, and in one turn of five no one drawing on
+/// whole centimetres lies within `r` of both (MODEL-026). The roof has the
+/// lines and the notices it has as drawn in every turn all the same, and its
+/// figures within the bounds of a rounded house (MODEL-012, `q = r`): the area
+/// by `r L / cos p`, `L` the length of all eave outlines, and each line by
+/// `2 sqrt(2) r / cos p`.
+///
+/// Not so where the wing ends exactly under the ridge inside the house or on its
+/// verge line (C63, C66): MODEL-012 leaves that open.
+#[test]
+fn a_house_and_its_wing_turned_one_after_the_other_keep_their_roof() {
+    const G: f64 = support::G;
+    let r = 1e-3 * std::f64::consts::SQRT_2 / 2.0;
+    let gabled = [
+        (0.0, 0.0, 40.0),
+        (10.0, 0.0, G),
+        (10.0, 8.0, 40.0),
+        (0.0, 8.0, G),
+    ];
+    let hipped = gabled.map(|(x, y, _)| (x, y, 40.0));
+    let beside = |y: f64, to: f64| {
+        [
+            (10.0, y, 40.0),
+            (14.0, y, G),
+            (14.0, to, 40.0),
+            (10.0, to, G),
+        ]
+    };
+    let before = |x: f64, to: f64| [(x, -3.0, G), (to, -3.0, 40.0), (to, 0.0, G), (x, 0.0, 40.0)];
+    let level = [3.0, 3.0];
+    let at_the_gable = beside(1.0, 4.4);
+    let cases = [
+        ("at the gable", gabled, at_the_gable, level, 0.5),
+        ("fronts in line", gabled, beside(0.0, 5.0), level, 0.5),
+        ("no overhang", gabled, beside(0.0, 5.0), level, 0.0),
+        ("as deep, lower", gabled, beside(0.0, 8.0), [3.0, 2.0], 0.5),
+        ("to the ridge", gabled, beside(0.0, 4.0), level, 0.5),
+        ("at the hip", hipped, beside(1.0, 5.0), level, 0.5),
+        ("before the eave", gabled, before(3.0, 6.4), level, 0.5),
+        ("lower eave", gabled, before(3.0, 6.4), [4.0, 3.0], 0.5),
+        ("gables in line", gabled, before(0.0, 4.0), level, 0.5),
+    ];
+    for (name, house, wing, eaves, overhang) in cases {
+        let job = house_and_wing(&house, &wing, eaves, overhang);
+        let shared = if wing[0].1 < 0.0 { wing[3] } else { wing[0] };
+        let at = Point2::new(shared.0, shared.1);
+        let drawn = calc(&job);
+        let round = |walls: &Walls| {
+            let (w, d) = (walls[1].0 - walls[0].0, walls[2].1 - walls[1].1);
+            2.0 * (w + d) + 8.0 * overhang
+        };
+        let area = r * (round(&house) + round(&wing)) / support::cos(40.0);
+        let mut count: BTreeMap<String, u32> = BTreeMap::new();
+        for line in drawn.geos.iter().flat_map(|g| &g.lines) {
+            *count.entry(line.dacad_code().to_string()).or_default() += 1;
+        }
+        let mut whole = 0;
+        let turns = turns();
+        for &deg in &turns {
+            let what = format!("{name}, turned by {deg}");
+            let roof = calc(&turned_one_by_one(&job, deg, at));
+            assert_eq!(said(&roof), said(&drawn), "{what}");
+            let codes = |r: &Roof| r.lines.keys().cloned().collect::<Vec<_>>();
+            assert_eq!(codes(&roof), codes(&drawn), "{what}");
+            let off = (roof.area - drawn.area).abs();
+            assert!(
+                off <= area + SAME,
+                "{what}: area {off} m2 off, {area} may be"
+            );
+            for (code, n) in &count {
+                let each = 2.0 * std::f64::consts::SQRT_2 * r / support::cos(40.0);
+                let may = f64::from(*n) * each + SAME;
+                let off = (roof.line(code) - drawn.line(code)).abs();
+                assert!(off <= may, "{what}: {code} {off} m off, {may} may be");
+            }
+            whole += usize::from(differs(&roof, &drawn, SAME).is_empty());
+        }
+        let some = turns.len() * 2 / 3..turns.len();
+        assert!(some.contains(&whole), "{name}: {whole} given back whole");
     }
 }
