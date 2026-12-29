@@ -443,9 +443,9 @@ pub(crate) fn face_to_part_tool() -> Value {
             "id": id,
             "index": { "type": "integer", "minimum": 0, "description": "The hand-drawn face." },
             "name": { "type": "string", "description": "Name of the new part (default Main for the first part, else Part N)." },
-            "pitch_deg": { "type": "number" },
-            "eave_height": { "type": "number" },
-            "overhang": { "type": "number" },
+            "pitch_deg": { "type": "number", "description": "Degrees, at least 2 and below 89.999, as for any new wall; the face's own pitch is not taken over." },
+            "eave_height": { "type": "number", "description": "m, 0 to 1000." },
+            "overhang": { "type": "number", "description": "m, 0 to 20." },
             "summary": summary_prop(),
         }), &["id", "index", "summary"]),
     })

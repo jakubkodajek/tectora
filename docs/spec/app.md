@@ -42,7 +42,11 @@ Their values never stop a job from opening or calculating. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`); a
-revert leaves it out of the version it puts back; one
+revert leaves it out of the version it puts back, and the undo of logged
+changes, step by step (`undo_onto`), also out of the versions of the change
+log it compares with the job, so it is no edit in the way of that undo (one of
+two results that could be is). Open is Revert all of a review whose baseline
+took over another program's save (`OPEN-012`); one
 that is only old or differs from the roof stays. `null` is what a writer makes
 of a figure that is no number and is read as one; a value of another JSON type
 (a string, an object) or a number too large for a 64-bit float (`1e400`) is a
@@ -56,6 +60,9 @@ damaged file, which does not open.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_still_stops_at_two_possible_stored_results`
+- Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_reverts_past_an_impossible_stored_result`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
@@ -82,6 +89,12 @@ Only the checks of hand-drawn faces have a budget of their own
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
 page box with a small slack around it, and looking for the marks along a line
 takes no more steps than there are marks, whatever numbers the file holds.
+A page whose displayed size is not a finite positive size of at most 100 m a
+side, the bound of every sheet coordinate the drawing tools take, is refused
+with a named error, never answered with `null` figures; the other pages of the
+file stay usable (`drawing_info` names the refused one in its place in the
+list, and is an error itself when no page can be used). A page box without an
+area, or one that is no box, is displayed as A4 and is read as that.
 
 - Status: enforced
 - Kind: invariant
@@ -98,6 +111,9 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-drawing/src/tests.rs::a_line_of_thousands_of_kilometres_is_read_on_the_sheet`
 - Oracle: `crates/tectora-drawing/src/tests.rs::a_line_that_leaves_the_sheet_keeps_its_marks_on_it`
 - Oracle: `crates/tectora-drawing/src/tests.rs::an_extreme_page_is_read_in_bounded_steps`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_page_without_a_usable_size_is_refused`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_page_box_without_an_area_is_read_as_a4`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
@@ -234,6 +250,13 @@ A building of the job that is moved, turned, mirrored or copied is as wide as
 it was: its corners are rounded to millimetres there, which may take up to 2 mm
 off its width, and it is not refused for that. An outline given with corners
 rounded to millimetres is judged by these corners.
+
+A hand-drawn face made into a building (`edit::face_to_part`, the editor and
+MCP) gives walls held to the checks of any new wall (`edit::check_new_wall`):
+a pitch from 2 (`MIN_PITCH_DEG`) to below 89.999 degrees (`GABLE_PITCH_DEG`),
+an eave height and an overhang in their ranges. The face's own pitch is not
+judged there: one stored with any pitch opens, is deleted and is made into a
+building with a pitch a wall takes.
 
 A wall is shifted parallel to itself (`edit::transform::shift_wall`, the editor
 and MCP `edit_walls`), its neighbours stretched to meet it. A rounded corner at
@@ -528,6 +551,8 @@ too complex to calculate the dormer goes alone.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
+- Oracle: `crates/tectora-core/tests/buildable.rs::a_face_becomes_a_building_only_with_walls_a_new_building_takes`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_becomes_no_building_with_a_pitch_no_new_wall_takes`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/shapes_in_every_pose.rs`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_wall_is_shifted_parallel_to_itself_or_not_at_all`

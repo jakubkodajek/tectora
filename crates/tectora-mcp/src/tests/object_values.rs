@@ -1006,3 +1006,12 @@ fn the_calc_description_names_no_limit_of_the_former_core() {
     assert!(!calc.contains("area and lines too large"), "{calc}");
     assert!(calc.contains("inward corner is cut out as drawn"), "{calc}");
 }
+
+/// Issue #133: the descriptions name the line rows by covering the tools
+/// answer, and no list that is never in the answer (ADR-0015).
+#[test]
+fn the_calc_descriptions_name_the_rows_by_covering() {
+    let calc = description("calc");
+    assert!(calc.contains("covering_lines_m"), "{calc}");
+    assert!(description("calc_breakdown").contains("`coverings`"));
+}
