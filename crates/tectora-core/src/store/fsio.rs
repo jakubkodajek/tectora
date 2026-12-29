@@ -102,6 +102,10 @@ pub const MAX_JOB_FILE: u64 = 64 * 1024 * 1024;
 pub fn read_job_text(path: &Path) -> Result<String, FileError> {
     #[cfg(test)]
     JOB_READS.with(|n| n.set(n.get() + 1));
+    #[cfg(test)]
+    if let Some(kind) = FAIL_JOB_READ.with(|f| f.get()) {
+        return Err(FileError::io(path, kind.into()));
+    }
     job_text(
         read_regular(path, MAX_JOB_FILE)?,
         &path.display().to_string(),

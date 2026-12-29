@@ -25,6 +25,8 @@ pub mod evidence;
 pub mod facts;
 pub mod height;
 pub mod helper;
+#[doc(hidden)]
+pub mod judging;
 mod motion;
 pub mod onroof;
 pub mod openings;
@@ -437,27 +439,30 @@ fn check_windows_from(
     if after.windows.is_empty() {
         return Ok(());
     }
-    if let Some(b) = before {
-        let same_roof = b.windows == after.windows
+    let same_roof = |b: &Project| {
+        b.windows == after.windows
             && b.parts == after.parts
             && b.dormers == after.dormers
             && b.chimneys == after.chimneys
             && b.roof_openings == after.roof_openings
             && b.manual_faces == after.manual_faces
             && b.towers == after.towers
-            && b.flat_roof == after.flat_roof;
-        if same_roof {
-            return Ok(());
-        }
+    };
+    let is_before = |s: &Project| before.is_some_and(|b| std::ptr::eq(b, s));
+    // What the job was, or a whole state put back, is not measured again.
+    // Whether the roof was flat is not sent with such a state.
+    if before.is_some_and(|b| same_roof(b) && b.flat_roof == after.flat_roof)
+        || (states.iter()).any(|s| !is_before(s) && same_roof(s))
+    {
+        return Ok(());
     }
     check_new_window_sizes(before, after)?;
     let mut found = new_oversize_windows(before, after);
-    let put_back = (states.iter()).filter(|s| !before.is_some_and(|b| std::ptr::eq(b, **s)));
+    let put_back = (states.iter()).filter(|s| !is_before(s));
     for s in put_back {
         if found.is_empty() {
             break;
         }
-        // Whether the roof was flat is not sent with what Undo puts back.
         let state = Project {
             flat_roof: after.flat_roof,
             ..(*s).clone()
@@ -482,20 +487,26 @@ fn check_windows_from(
 /// another object) and [`values::check_values_from`] (no dormer, chimney or
 /// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    check_object_from(before, before.as_slice(), after)
+    check_object_from(before, before.as_slice(), None, after)
 }
 
 /// [`check_object_write`] with the windows' sizes, the overlaps and the values
 /// judged against `states`: the job before the write and the states Undo or
-/// Redo went back to.
+/// Redo went back to. The windows' sizes also against `joined`, the buildings
+/// put back and those that remained on one roof, with the windows of both: for
+/// the other rules it would let two objects share a place that never did.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
+    joined: Option<&Project>,
     after: &Project,
 ) -> Result<(), String> {
-    check_windows_from(before, states, after)?;
-    onroof::check_objects_from(before, states, after)?;
-    values::check_values_from(states, after)
+    let on: Vec<&Project> = states.iter().copied().chain(joined).collect();
+    judging::judging(|| {
+        check_windows_from(before, &on, after)?;
+        onroof::check_objects_from(before, states, after)?;
+        values::check_values_from(states, after)
+    })
 }
 
 /// Why a write is refused.
@@ -512,6 +523,18 @@ pub struct EditError {
 impl std::fmt::Display for EditError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.detail)
+    }
+}
+
+/// The answer of the object rules run in [`crate::work::calculate`], for
+/// [`check_written_from`]: `Ok(false)` where the roof is too complex to judge
+/// them, a refusal with `internal` where the check itself failed (`INP-007`).
+pub fn judged(answer: Result<Result<(), String>, crate::work::Refusal>) -> Result<bool, EditError> {
+    let refused = |code, detail| EditError { code, detail };
+    match answer {
+        Ok(r) => (r.map(|()| true)).map_err(|e| refused("out_of_range", e)),
+        Err(crate::work::Refusal::TooComplex) => Ok(false),
+        Err(crate::work::Refusal::Failed(d)) => Err(refused("internal", d)),
     }
 }
 
@@ -544,22 +567,18 @@ pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), Ed
         ..Written::default()
     };
     check_written_from(w, after, || {
-        match crate::work::calculate(|| check_object_write(before, after)) {
-            Ok(r) => r.map(|()| true),
-            Err(crate::work::Refusal::TooComplex) => Ok(false),
-            Err(crate::work::Refusal::Failed(d)) => Err(d),
-        }
+        judged(crate::work::calculate(|| check_object_write(before, after)))
     })
     .map(|_| ())
 }
 
 /// [`check_written`] against all of `w`, with `objects` as the object rules
 /// inside the caller's own bound (MCP's is in time too): `Ok(false)` when the
-/// roof is too complex to judge them, which is the answer then.
+/// roof is too complex to judge them, which is the answer then ([`judged`]).
 pub fn check_written_from(
     w: Written,
     after: &Project,
-    objects: impl FnOnce() -> Result<bool, String>,
+    objects: impl FnOnce() -> Result<bool, EditError>,
 ) -> Result<bool, EditError> {
     let refused = |code, detail| EditError { code, detail };
     // A wall that was put back is the job's own too.
@@ -579,7 +598,7 @@ pub fn check_written_from(
     if let Some(r) = special::first_new(&states, w.restored, after) {
         return Err(refused("not_buildable", r.text()));
     }
-    let judged = objects().map_err(|e| refused("out_of_range", e))?;
+    let judged = objects()?;
     let known: Vec<&Project> = states.into_iter().chain(w.restored).collect();
     match values::broken_object(&known, after) {
         Some(b) => Err(refused("not_buildable", b.message())),
@@ -598,10 +617,10 @@ pub fn check_reverted_objects(
     after: &Project,
 ) -> Result<(), String> {
     let states: Vec<&Project> = std::iter::once(now).chain(earlier).collect();
-    match overlap::new_overlap_from(&states, after) {
+    judging::judging(|| match overlap::new_overlap_from(&states, after) {
         Some(two) => Err(overlap::message(&two)),
         None => values::check_values_from(&states, after),
-    }
+    })
 }
 
 /// The values of a new roof wall as every creating command takes them

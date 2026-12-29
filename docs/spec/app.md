@@ -245,9 +245,10 @@ it goes back to held it without a name on the same wall or tier. An eave that no
 can have does not become the building's height (`RoofPart::freeze_height`), so
 it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes
-back by Undo or a revert as it was; what a revert mixes from two states is
-judged as an edit. A stored job with such a value opens, calculates and stays
-editable.
+back by Undo or a revert as it was, also what was at fault only on the roof of
+the restored buildings and the remaining ones together; what a revert mixes from
+two states is judged as an edit. A stored job with such a value opens,
+calculates and stays editable.
 
 Three things are taken and only told, because captured roofs and existing
 tests hold them (the refusal is dropped, not the test):
@@ -355,7 +356,12 @@ or in the editor's bar and dialog, takes that record along with its front
 it names no wall any more and the dormer is calculated as one made there.
 
 A rule is skipped only for a job too complex to calculate (`INP-004`): one that
-finds another calculation still running waits for it to end.
+finds another calculation still running waits for it to end. A check that fails
+inside, or a roof it needs whose calculation breaks off, refuses the write on
+every route with `internal`: a save of the editor, an MCP write, one merged onto
+another writer's and a revert; nothing is written. What a stored state held is
+not measured again, so such a state saves, comes back by Undo and is reverted to
+also then.
 
 `dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
 above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
@@ -512,6 +518,11 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/src/notices.rs::a_building_far_too_small_or_large_is_a_notice`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_mixes_no_roof_an_edit_could_not_make`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_whose_check_fails_is_refused`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_stored_state_comes_back_though_its_check_would_fail`
+- Oracle: `crates/tectora-core/src/edit/judging.rs::a_save_whose_check_fails_is_refused`
+- Oracle: `crates/tectora-core/src/edit/judging.rs::a_stored_state_saves_though_its_check_would_fail`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_write_whose_check_fails_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::corners_and_direction_changes_in_the_same_list_hide_nothing`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_no_material_without_its_name`
@@ -565,6 +576,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_tower_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_dormer_is_not_copied_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/left_behind.rs`
+- Oracle: `crates/tectora-core/tests/left_behind.rs::undo_brings_back_a_window_too_large_only_on_the_joined_roof`
+- Oracle: `crates/tectora-core/tests/left_behind.rs::a_building_changed_after_undo_excuses_no_window`
 - Oracle: `crates/tectora-core/tests/hand_lines.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_brings_a_dormer_back_onto_a_flat_roof_and_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`
@@ -640,10 +653,21 @@ Saves are compare-and-swap under the job's lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
+A job file that is there but cannot be read now (no permission, a lock of
+another program) may hold such an edit: no save, revert, Revert all or take-back
+of one writes over it. Each ends with the operating system's error and logs
+nothing. Only a file that holds no job any more (damaged, or nested too deep to
+open) is written over. The app's checked save (`Store::save_checked`), a logged
+save (`Store::save_as_checked`), and a revert, Revert all and take-back say so
+in their answer (`repaired`); a save that answers with the job's id only
+(`Store::save`, `Store::save_as`, `jobcommands::save_project`) does not.
+
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-08; ADR-0006, ADR-0007
+- Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
+  the file that cannot be read
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
 

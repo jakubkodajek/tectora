@@ -824,8 +824,13 @@ impl Store {
     /// R9: the user accepted every entry up to `accepted_ms`. The caller
     /// holds the job's lock and wrote the review mark.
     pub(super) fn baseline_on_accept(&self, id: &str, accepted_ms: u64) {
+        // While the job cannot be read, the baseline would lose the user's
+        // edits saved without a log entry: it stays as it is and the review
+        // mark says the rest ([`Store::review_baseline_at`]).
+        let Ok((read, _)) = self.load_to_replace(id) else {
+            return;
+        };
         let log = self.activity(id);
-        let read = self.load_with_digest(id).ok();
         let now = read.as_ref().map(|(p, _)| p);
         let file = read.as_ref().map(|(_, d)| d.as_str());
         let newest = log.last().map_or(0, |e| e.ts_ms);
@@ -903,11 +908,7 @@ impl Store {
         }
         let _lock = self.lock_briefly(id)?;
         let log = self.activity(id);
-        let (now, file) = match self.load_with_digest(id) {
-            Ok((p, d)) => (Some(p), Some(d)),
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            Err(_) => (None, None),
-        };
+        let (now, file) = self.load_to_replace(id)?.0.unzip();
         let b = self
             .review_baseline_at(id, &log, now.as_ref(), file.as_deref())
             .filter(|b| b.since_ts_ms == since_ts_ms)
@@ -958,18 +959,8 @@ impl Store {
                     .into(),
             });
         }
-        let mut damaged = false;
-        let now = match self.load(id) {
-            Ok(p) => Some(p),
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            Err(e) => {
-                damaged = matches!(
-                    e,
-                    StoreError::Unreadable { .. } | StoreError::TooMany { .. }
-                );
-                None
-            }
-        };
+        let (read, damaged) = self.load_to_replace(id)?;
+        let now = read.map(|(p, _)| p);
         b.project.check_limits().map_err(|detail| {
             let id = id.to_string();
             if damaged {

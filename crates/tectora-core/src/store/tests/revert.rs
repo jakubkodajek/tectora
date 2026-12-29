@@ -1,6 +1,7 @@
 //! Reverts and their summaries.
 
 use super::*;
+use crate::edit::judging::{Fault, while_failing};
 use crate::geom::Point2;
 
 /// Design A item 4 (ERR-801): "revert the latest change" names the
@@ -1096,6 +1097,90 @@ fn a_revert_brings_back_a_stored_overlap() {
             let last = store.activity(&id).last().unwrap().ts_ms;
             assert_eq!(&store.revert_to(&id, last, USER_ACTOR, None).unwrap(), want);
         }
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// `INP-007`, issue #118: a revert whose check fails is refused, as the save
+/// of such an edit is, and nothing is written; only a job too complex to
+/// calculate skips the check.
+#[test]
+fn a_revert_whose_check_fails_is_refused() {
+    let store = temp_store("revert-check-fails");
+    let p = chimney_job(false);
+    let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+    let mut gone = p.clone();
+    gone.chimneys.clear();
+    store
+        .save_as(Some(id.clone()), &gone, "claude", "No chimney")
+        .unwrap();
+    let step = store.activity(&id).last().unwrap().ts_ms;
+    let mut mine = gone.clone();
+    mine.windows = vec![window_on_the_chimney()];
+    store.save_checked(&id, &mine, &gone).unwrap();
+    let entries = store.activity(&id).len();
+    for fault in [Fault::Shared, Fault::Roof] {
+        while_failing(fault, || {
+            for r in [
+                store.revert_last(&id, USER_ACTOR, None),
+                store.revert_to(&id, step, USER_ACTOR, None),
+                store
+                    .revert_review(&id, step, USER_ACTOR, None)
+                    .map(|r| r.project),
+            ] {
+                let e = r.unwrap_err();
+                assert_eq!((e.code(), e.id()), ("internal", Some(id.as_str())), "{e}");
+                assert!(e.detail().unwrap().contains("the check fails"), "{e}");
+            }
+        });
+    }
+    assert_eq!(store.load(&id).unwrap(), mine);
+    assert_eq!(store.activity(&id).len(), entries);
+    // Too complex to calculate: not judged.
+    let r = crate::work::with_limit(0, || store.revert_last(&id, USER_ACTOR, None));
+    assert_eq!(r.unwrap().chimneys.len(), 1);
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// A stored state comes back by a revert also where its objects cannot be
+/// checked: what a state held is not measured again.
+#[test]
+fn a_stored_state_comes_back_though_its_check_would_fail() {
+    for (moved, fault) in [
+        (false, Fault::Shared),
+        (true, Fault::Shared),
+        (false, Fault::Roof),
+        (true, Fault::Roof),
+    ] {
+        let store = temp_store("revert-stored-check-fails");
+        let mut p = chimney_job(true);
+        p.dormers = vec![crate::edit::dormers::build_dormer(
+            &crate::edit::dormers::default_params(
+                crate::edit::dormers::DormerKind::Gable,
+                Point2::new(3.8, 1.0),
+                0.0,
+                4.0,
+            ),
+        )];
+        let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+        let mut now = p.clone();
+        if moved {
+            let by = crate::edit::transform::PlanMap::Move { dx: 20.0, dy: 0.0 };
+            crate::edit::transform::transform_part(&mut now, 0, by, 0);
+        } else {
+            now.chimneys.clear();
+            now.dormers.clear();
+        }
+        store
+            .save_as(Some(id.clone()), &now, "claude", "Apart")
+            .unwrap();
+        while_failing(fault, || {
+            assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
+            for want in [&now, &p] {
+                let last = store.activity(&id).last().unwrap().ts_ms;
+                assert_eq!(&store.revert_to(&id, last, USER_ACTOR, None).unwrap(), want);
+            }
+        });
         let _ = fs::remove_dir_all(&store.dir);
     }
 }

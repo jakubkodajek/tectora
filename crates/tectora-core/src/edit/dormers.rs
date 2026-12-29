@@ -812,7 +812,7 @@ fn with_dormers(walls: &crate::Project, dormers: &[Dormer]) -> Vec<crate::result
     let mut p = crate::calc::without_objects(walls);
     p.towers.clear();
     p.dormers = dormers.to_vec();
-    crate::model::guarded(|| crate::calc::generate_project(&p)).unwrap_or_default()
+    super::judging::roof_or_none(&p)
 }
 
 /// The height [`too_high`] judges each of `dormers` on the buildings of
@@ -1403,7 +1403,7 @@ pub fn host_roof(project: &crate::Project) -> Vec<crate::result::RoofGeometry> {
     let mut rest = project.clone();
     rest.dormers.clear();
     // A roof the core cannot calculate gives no host, not a crash.
-    crate::model::guarded(|| crate::calc::generate_project(&rest)).unwrap_or_default()
+    super::judging::roof_or_none(&rest)
 }
 
 /// [`host_slope`] on a calculated roof that leaves the dormer out.
