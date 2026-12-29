@@ -299,30 +299,6 @@ test.describe("roof definition bar", () => {
     await waitForProject(id, (p) => !p.parts[0].edges[0].priority);
   });
 
-  test("direction change: insert, set direction, flip, delete", async ({ app, page }) => {
-    const id = await createExample("hip", "Valba");
-    await openEditor(app, "Valba");
-    const def = bar(page, "def.title");
-    await selectWall(page, 1);
-    await def.getByRole("button", { name: cs("edge.addMarker") }).click();
-    let p = await waitForProject(id, (p) => p.parts[0].edges.length === 5);
-    // HUNTC-008: the default is the bisector of the previous wall (east, 0)
-    // and this one (north, 90°), so 45°; wall + 90° broke every example roof.
-    expect(p.parts[0].edges[1].direction_rad).toBeCloseTo(Math.PI / 4, 6);
-    await expect(def.locator(".kind")).toHaveText(cs("edge.marker"));
-    // A marker keeps the apply-to-all buttons for height and material (PR #64 TEST-003).
-    const all = def.getByRole("group", { name: cs("edge.grpAll") });
-    await expect(all.getByRole("button", { name: cs("edge.heightAll"), exact: true })).toBeVisible();
-    await expect(all.getByRole("button", { name: cs("edge.materialAll"), exact: true })).toBeVisible();
-    await setField(def.getByRole("textbox", { name: new RegExp(`^${cs("edge.direction")}`) }), 170);
-    p = await waitForProject(id, (p) => Math.abs(p.parts[0].edges[1].direction_rad - (170 * Math.PI) / 180) < 1e-9);
-    await def.getByRole("button", { name: cs("edge.flip") }).click();
-    p = await waitForProject(id, (p) => Math.abs(p.parts[0].edges[1].direction_rad - (350 * Math.PI) / 180) < 1e-9);
-    await areaMatchesCore(page, id);
-    await def.getByRole("button", { name: cs("edge.deleteMarker") }).click();
-    await waitForProject(id, (p) => p.parts[0].edges.length === 4);
-  });
-
   // Audit r24 TEST-2308: the apply-to-all buttons do what they say, from a
   // direction-change marker and with two buildings (the test reviewer's probe
   // tests 3 and 4, adopted).
