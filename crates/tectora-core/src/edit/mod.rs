@@ -1035,8 +1035,8 @@ pub fn clean_received(project: &mut Project, fallback: &str) {
     if let Some(s) = &mut project.result_snapshot {
         s.clean();
     }
-    // One with an impossible time is left out, as when a job is read
-    // (HUNT-802).
+    // One with an impossible time or figure is left out, as when a job is
+    // read (HUNT-802, INP-003).
     crate::snapshot::drop_impossible(project);
 }
 

@@ -720,9 +720,10 @@ own recalculation and a restore of the offer's figures do not count as
 that change, the same rule as the app's "changed by AI" list. `stored_result.engine_changed`
 says when it came from another Tectora version; tell the user, the app
 updates it when they open the job. A stored result with an impossible date
-(after the last date a calendar shows) is left out when the job is read:
+(after the last date a calendar shows) or figure (no number, or over 10⁹)
+is left out when the job is read:
 `get_project` then lists `load_warnings` (`code: "result_dropped"`, with
-the date), and your next write saves the job without it and says so in
+the reason), and your next write saves the job without it and says so in
 its `note` and `load_warnings`. Tell the user; call `store_result` only
 if they want the current figures stored as the offer's. Names over 200
 characters (of buildings, towers, lines, faces or materials) are cut when

@@ -699,12 +699,13 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   app's export of a recalculated offer warns the user, and MCP `export_job`
   adds a `note` with both sets of figures and the way back
   (`restore_offer_result`, then export again).
-- A stored result with an impossible date is left out when a job is read
+- A stored result with an impossible date or figure is left out when a job is read
   (`Store::load_warnings`, code `result_dropped`): the app says so on open,
   MCP `get_project` lists it as `load_warnings`, and the next MCP write,
   which saves the job without it, repeats it in its `note` and
   `load_warnings`. The dropped figures are not kept in the change log
   (Jakub's decision 2026-11-23: the date is impossible, the warnings tell).
+  Only its counts refuse the job (`INP-003`).
   Names over 200 characters are cut when a job is read (code `labels_cut`):
   the next MCP write stores the cut names and says only that in its `note`,
   never that offer figures were lost (audit r24 ARCH-2301).

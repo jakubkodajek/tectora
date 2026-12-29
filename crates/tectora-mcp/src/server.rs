@@ -558,7 +558,7 @@ impl Server {
 
     /// [`Store::load_warnings`] of `id` as the tools give them: what
     /// reading the job left out or cut (`result_dropped`: a stored result
-    /// with an impossible date; `labels_cut`: names over 200 characters).
+    /// with an impossible date or figure; `labels_cut`: names over 200 characters).
     pub(crate) fn load_warnings(&self, id: &str) -> Vec<Value> {
         self.store
             .load_warnings(id)
@@ -671,7 +671,7 @@ impl Server {
                     "this save wrote the job without it: tell the user, and call store_result if they want the current figures stored as the offer's."
                 };
                 note.push_str(&format!(
-                    " The job's stored offer result had an impossible date, so it was left out when the job was read, and {what}"
+                    " The job's stored offer result had an impossible date or figure, so it was left out when the job was read, and {what}"
                 ));
             }
             if has("labels_cut") {
