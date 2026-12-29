@@ -449,7 +449,7 @@ the calculation and never refused. Warnings: `object_partly_off_roof` (a
 window, chimney or opening with a part of its plan beside the roof),
 `window_past_face` (a window deducted only in part, because it runs past its
 face, while the price-sheet list takes it whole; with `code` `no_face` one
-deducted neither here nor in the list, its foot on the ridge itself, `GEO-005`), `tower_roof_blocked` (a
+deducted neither here nor in the list, its foot on the ridge or the top edge of the roof, `GEO-005`), `tower_roof_blocked` (a
 tower's roof through another tower's shaft or a higher building beside it),
 `doubled_line` with `line` (a hand-drawn line on a calculated line of its code,
 a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of

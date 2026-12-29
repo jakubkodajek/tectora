@@ -138,8 +138,8 @@ tiles (33.588 m²) and nothing off the sheet metal (35.002 m²); one of 1 x 1 m
 from (4.5, 1), half over each, takes its 1 m² off the tiles: 104.005 m² of
 tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
 
-With its foot on the ridge, within the kernel's point tolerance (`MODEL-013`),
-a window lies on no face: it has no cut and no row in the price-sheet list, and
+With its foot on the ridge or the top edge of the roof (a shed's or a
+lean-to's), within the kernel's point tolerance (`MODEL-013`), a window lies on no face: it has no cut and no row in the price-sheet list, and
 the warning `window_past_face` tells it.
 
 The result does not depend on the order of the job's windows (where two of them
@@ -183,6 +183,7 @@ strip of 5.091 m²: the tiles are 70.004 m², the sheet metal 61.004 m², the ro
 - Oracle: `crates/tectora-core/tests/material_split.rs::the_order_of_the_windows_changes_no_figure`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_on_the_top_edge_of_a_lean_to_lies_on_no_face`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_without_a_size_before_the_others_changes_no_figure`
 - Oracle: `crates/tectora-core/tests/own_list.rs::the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it`
 - Oracle: `crates/tectora-core/src/calc/tests.rs::a_window_cut_names_its_window_by_its_number_in_the_job`

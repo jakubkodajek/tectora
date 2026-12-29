@@ -324,8 +324,8 @@ pub enum WarningKind {
     /// ridge, a hip or a valley (`INP-007`): the face loses only what lies on
     /// it (`MODEL-019`), while the price-sheet list books the whole window
     /// (`GEO-005`), so the two differ. With `code` [`NO_FACE`] it lies on no
-    /// face, its foot on the ridge itself: neither books any of it. `item`:
-    /// its index in `project.windows`. `value`: the area not taken off the roof, m².
+    /// face, its foot on the ridge or the top edge of the roof: neither books
+    /// any of it. `item`: its index in `project.windows`. `value`: the area not taken off the roof, m².
     WindowPastFace,
     /// A tower's roof runs into the shaft of another tower that goes on above
     /// it, or into a building beside it whose roof is higher there

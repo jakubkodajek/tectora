@@ -196,7 +196,7 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
             w.value
         ),
         WarningKind::WindowPastFace if w.code.as_deref() == Some(NO_FACE) => format!(
-            "roof window {} (0-based) lies on no roof face, because its foot is on the ridge itself: none of its {:.2} m2 is taken off the roof area, and export_list has no row for it either. Tell the user; move the window down the slope",
+            "roof window {} (0-based) lies on no roof face, because its foot is on the ridge or the top edge of the roof: none of its {:.2} m2 is taken off the roof area, and export_list has no row for it either. Tell the user; move the window down the slope",
             w.item.unwrap_or(0),
             w.value
         ),

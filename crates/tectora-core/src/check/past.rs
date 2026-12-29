@@ -7,8 +7,8 @@ use crate::edit::transform::{ItemKind, ItemRef};
 /// Window area past its face that is still rounding, m².
 const PAST_TOL: f64 = 0.01;
 /// `code` of a [`WarningKind::WindowPastFace`] about a window that lies on no
-/// face, its foot on the ridge itself (`GEO-005`): it has no cut, so the
-/// price-sheet list has no row for it either.
+/// face, its foot on the ridge or the top edge of the roof (`GEO-005`): it has
+/// no cut, so the price-sheet list has no row for it either.
 pub const NO_FACE: &str = "no_face";
 
 /// The windows, chimneys and openings of `project` that lie partly off the
@@ -99,7 +99,7 @@ fn wider_than(m: &MultiPolygon<f64>, width: f64) -> f64 {
 /// The windows that run past the face they are deducted from
 /// ([`WarningKind::WindowPastFace`]): over a ridge, a hip or a valley, by an
 /// edit of the walls or as placed; also one nothing is deducted for, its foot
-/// on the ridge itself (`code` [`NO_FACE`]). The face loses what lies on it
+/// on the ridge or the top edge of the roof (`code` [`NO_FACE`]). The face loses what lies on it
 /// (`MODEL-019`), the price-sheet list books the whole window, or none of one
 /// on no face (`GEO-005`). Not those `told` has
 /// already: a window larger than its face, off the roof or partly so, by its
