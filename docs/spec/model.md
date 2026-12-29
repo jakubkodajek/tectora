@@ -4995,7 +4995,8 @@ decides. A wall without length that runs on in the line of the wall before
 it with that wall's roof is that wall; one without a direction is no wall.
 
 Since 2026-12-29 no tool makes such a wall in a building and no write
-brings one in (`INP-007`, `direction_change`; owner decision). This rule
+brings one in (`INP-007`, `direction_change`; without a direction,
+`zero_length_wall`; owner decision). This rule
 is what a building stored with one, and DACAD's own cases (C43, C59, C72,
 C73), are calculated by, and what a wall with a length is whose side comes
 down to a point (below). The cheeks of a dormer say their directions in the

@@ -208,9 +208,10 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 |---|---|
 | `walls_cross`, `too_few_edges`, `pitch_range`, `eave_negative`, `overhang_negative` and the values that are no numbers | the model's own problems (`Project::problems`) |
 | `outline_too_thin` | a building narrower than 5 cm, or two of its walls that run against each other nearer than 5 cm over more than 5 cm (a spike, a slit). A step between two walls in one direction is fine. Pieces of one straight wall count as one. 5 cm itself is enough, and a length of 5 cm too short, in every pose and anywhere in the range of coordinates: widths and lengths are compared with a slack of 1e-6 m for the arithmetic (`WIDTH_NOISE`) |
-| `walls_touch` | a building whose walls touch so that the calculation has no roof for it: a corner on another wall, a courtyard at a corner or wall of the outline. The calculation's own test on the walls it takes (`MODEL-002`, within 1e-7 m, after they are put on common lines, `MODEL-026`), so what is saved has a roof there. Not walls on each other nor a wall of no length, which are told. One stored with it, or crossing itself, may stay so when it is edited. A corner deleted is no refusal, though the wall that closes the gap runs through a corner that stays (the outer corner of an L with equal wings): the building had its corners there, `calc` names the missing roof, and the user goes on from it. That holds for a building that only lost corners, not for one whose corners were also moved or added, nor for a copy beside it |
+| `walls_touch` | a building whose walls touch so that the calculation has no roof for it: a corner on another wall, a courtyard at a corner or wall of the outline. The calculation's own test on the walls it takes (`MODEL-002`, within 1e-7 m, after they are put on common lines, `MODEL-026`), so what is saved has a roof there. Not walls on each other, which are told; a wall of no length is `zero_length_wall`. One stored with it, or crossing itself, may stay so when it is edited. A corner deleted is no refusal, though the wall that closes the gap runs through a corner that stays (the outer corner of an L with equal wings): the building had its corners there, `calc` names the missing roof, and the user goes on from it. That holds for a building that only lost corners, not for one whose corners were also moved or added, nor for a copy beside it |
 | `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in or deleted in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
-| `direction_change` | a building wall that says a direction (a wall without length, `MODEL-021`) where the building has more of them than before the write, or a new building has one. A stored one stays, goes with its corner and its building, and can be deleted. Not a dormer's cheeks |
+| `direction_change` | a building wall that says a direction (a wall without length, `MODEL-021`) where the building has more of them than before the write, or a new building has one. A stored one stays, goes with its corner and its building, and can be deleted. Its direction alone cannot be cleared: that leaves a `zero_length_wall`. Not a dormer's cheeks |
+| `zero_length_wall` | a building wall shorter than 1 cm that says no direction, two corners almost on one point, where the building has more of them than before the write, or a new building or a copy has one. The measure is the calculation's own (`MIN_WALL_LENGTH`; a wall of 1 cm is a wall), which has no roof for such a building. A stored one opens, is told as a problem, stays editable and goes with either of its corners. Not a dormer's cheeks |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
 | `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer, tower or hand-drawn line or face has its number |
@@ -268,13 +269,21 @@ it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes
 back by Undo or a revert as it was, also what was at fault only on the roof of
 the restored buildings and the remaining ones together; what a revert mixes from
-two states is judged as an edit. With `direction_change` a revert is refused only
+two states is judged as an edit. With `direction_change` and `zero_length_wall`
+each building is judged against the one it was: the very same, else the one it
+keeps most corners of, else the one it is moved, turned or mirrored, else the
+one that shares a corner, else by its place. What fits no building this way is
+refused only where no building left over could have been it. A state Undo brings back is such
+a building too: it may be edited further before the save, and it excuses one
+building, not a copy beside it. Buildings have no name of their own: one
+that is replaced at its place by another with as many such walls is taken for it. With
+these two codes a revert is refused only
 where it leaves a building with more such walls than it had both in the job and in
 the recorded version before the reverted step, so one an AI deleted comes back also
 after a later edit. A stored job with such a value opens, calculates and stays
 editable.
 
-Three things are taken and only told, because captured roofs and existing
+These are taken and only told, because captured roofs and existing
 tests hold them (the refusal is dropped, not the test):
 
 - a steep pitch. The ranges of the fields and tools stay as they are (up to
@@ -284,10 +293,14 @@ tests hold them (the refusal is dropped, not the test):
   range too.
 - two buildings on one place. A copy lands beside or on its original before it
   is moved away.
-- `zero_length_wall` and `walls_overlap`. Such a building is saved without a
+- `walls_overlap`. Such a building is saved without a
   roof and named by the write's answer and the calculation; only the tools
-  that make one building or place one object refuse them
+  that make one building or place one object refuse it
   (`edit::buildable::check_new_problems`).
+
+No wall with a length says a direction after an edit. A direction change stored
+up to 1 cm long is a point (`MODEL-021`) and is on its corner: it is moved with the corner,
+deleted with it, and a wall beside it is not shifted (`shift_no_length`). Deleted alone, the corner stays.
 
 What is told: the notices
 (`notices`): `unusual_pitch`, a roof plane steeper than 75 degrees, its
@@ -535,6 +548,8 @@ too complex to calculate the dormer goes alone.
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length)
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/stored_direction_change.rs`
+- Oracle: `crates/tectora-core/tests/point_walls.rs`
+- Oracle: `crates/tectora-mcp/src/tests/point_walls.rs`
 - Oracle: `crates/tectora-mcp/src/tests/direction_change.rs`
 - Oracle: `crates/tectora-core/src/notices.rs::a_stored_direction_change_is_told`
 - Oracle: `crates/tectora-core/src/examples.rs::no_example_has_a_direction_change`
