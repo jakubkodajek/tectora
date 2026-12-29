@@ -759,7 +759,21 @@ mod tests {
         let es = &mut p.parts[0].edges;
         es[0].pitch_deg = 85.0;
         es[0].overhang = 5.0;
-        assert!(crate::edit::corners::insert_direction_change(es, 0, 35.0));
+        // Stored with one: no tool makes it (`INP-007`).
+        es.insert(
+            0,
+            EdgeDef {
+                direction_rad: Some(5.5),
+                ..es[0].clone()
+            },
+        );
+        // That it is one is told beside its values, once.
+        let stored = |p: &Project| {
+            let all = input_notices(p, &[]);
+            let one = all.iter().filter(|n| n.kind == "direction_change_stored");
+            one.count()
+        };
+        assert_eq!(stored(&p), 1);
         let said = |p: &Project| -> Vec<_> {
             (unusual_values(p).iter())
                 .map(|n| (n.kind, n.edge, n.value))
@@ -778,6 +792,7 @@ mod tests {
         ];
         both.extend(wall);
         assert_eq!(said(&p), both);
+        assert_eq!(stored(&p), 1);
     }
 
     /// 70 % typed as 70 degrees: told on an eave without a break; the steep
