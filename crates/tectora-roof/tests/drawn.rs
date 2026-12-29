@@ -317,6 +317,253 @@ fn a_rounded_outline_is_straightened_alike_wherever_it_lies() {
     }
 }
 
+/// `pts` stored to the millimetre after a turn by `deg`, where it was stored,
+/// moved by less than its grid, moved far, and turned back exactly.
+fn stored(rings: &[&[(f64, f64)]], deg: f64) -> [(&'static str, Vec<Vec<V2>>); 4] {
+    let here: Vec<Vec<V2>> = rings.iter().map(|r| turned(r, deg, 1e-3)).collect();
+    let each = |f: &dyn Fn(V2) -> V2| -> Vec<Vec<V2>> {
+        (here.iter())
+            .map(|r| r.iter().map(|&p| f(p)).collect())
+            .collect()
+    };
+    let (s, c) = (-deg).to_radians().sin_cos();
+    [
+        ("moved a little", each(&|p| p + V2::new(0.0003, 0.0))),
+        ("moved far", each(&|p| p + V2::new(3333.33333, -7777.77777))),
+        (
+            "turned back",
+            each(&|p| V2::new(p.x * c - p.y * s, p.x * s + p.y * c)),
+        ),
+        ("as stored", here),
+    ]
+}
+
+/// The drawing `rings` comes back whole in every turn and pose: each corner
+/// lies from every other one as it was drawn, along the drawing and across it.
+/// So every two parallel wall lines are as far apart as drawn and every
+/// joint is at its place on its line, to 1e-9 m.
+fn comes_back_whole(what: &str, rings: &[&[(f64, f64)]]) {
+    let drawn: Vec<V2> = rings.iter().flat_map(|r| points(r)).collect();
+    // The longest wall says how the straightened drawing is turned.
+    let long = longest(rings[0]);
+    let mut wrong = Vec::new();
+    for deg in tenths() {
+        for (pose, loops) in stored(rings, deg) {
+            let out = straightened(&loops).unwrap_or(loops);
+            let u = (out[0][long.1] - out[0][long.0]).unit().unwrap();
+            let v = (drawn[long.1] - drawn[long.0]).unit().unwrap();
+            let got: Vec<V2> = out.concat();
+            let mut worst = (0.0, 0, 0);
+            for i in 0..drawn.len() {
+                for j in i + 1..drawn.len() {
+                    let (a, b) = (got[j] - got[i], drawn[j] - drawn[i]);
+                    let off = (a.dot(u) - b.dot(v)).hypot(u.cross(a) - v.cross(b));
+                    if off > worst.0 {
+                        worst = (off, i, j);
+                    }
+                }
+            }
+            if worst.0 > 1e-9 {
+                let (off, i, j) = worst;
+                wrong.push(format!("{deg} {pose}: corners {i} and {j} {off:.6} m off"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{what}: {} of 3596 drawings, the first {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(4)]
+    );
+}
+
+/// The two ends of the longest wall of `ring`.
+fn longest(ring: &[(f64, f64)]) -> (usize, usize) {
+    let p = points(ring);
+    let ends = |i: usize| (i, (i + 1) % p.len());
+    let len = |i: usize| (p[ends(i).1] - p[i]).len();
+    let most = (0..p.len()).max_by(|&i, &j| len(i).total_cmp(&len(j)));
+    ends(most.unwrap())
+}
+
+/// What was drawn on whole centimetres, turned and stored to the millimetre,
+/// has every distance it was drawn with again (MODEL-026): the T house, and
+/// a house of odd centimetres.
+#[test]
+fn a_turned_drawing_on_whole_centimetres_gets_its_distances_back() {
+    comes_back_whole("the T house", &[&T_HOUSE]);
+    let odd = [
+        (0.0, 0.0),
+        (11.37, 0.0),
+        (11.37, 8.43),
+        (6.12, 8.43),
+        (6.12, 12.91),
+        (0.0, 12.91),
+    ];
+    comes_back_whole("an L of odd centimetres", &[&odd]);
+}
+
+/// A corner between two walls of one line, in the middle of the gable where
+/// the ridge ends or anywhere else, is at its place on that line again, and so is
+/// a wall without length stored there (MODEL-021, MODEL-026).
+#[test]
+fn a_joint_in_line_goes_to_its_whole_centimetre() {
+    for at in [4.0, 4.37] {
+        let house = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0), (0.0, at)];
+        comes_back_whole(&format!("a joint at {at}"), &[&house]);
+        let stored = [&house[..], &[(0.0, at)]].concat();
+        comes_back_whole(&format!("a wall without length at {at}"), &[&stored]);
+    }
+}
+
+/// A joint that was not drawn on a whole centimetre (4.375 m) stays where it is
+/// drawn along its line, while the lines about it go to theirs.
+#[test]
+fn a_joint_off_the_whole_centimetres_stays_where_it_is_drawn_along_its_line() {
+    let house = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+        (0.0, 4.375),
+    ];
+    for deg in tenths() {
+        let drawn = turned(&house, deg, 1e-3);
+        let out = on_lines(&drawn);
+        let depth = beside(out[0], out[1], out[2]);
+        assert!((depth - 8.0).abs() < 1e-9, "{deg}: {depth} m deep");
+        let along = (out[3] - out[0]).unit().unwrap();
+        let went = (out[4] - drawn[4]).dot(along);
+        assert!(went.abs() < 1e-9, "{deg}: the joint went {went} m");
+        assert!(beside(out[0], out[3], out[4]) < 1e-9, "{deg}: off its line");
+    }
+}
+
+/// Two outlines drawn together keep the distances between their walls: the
+/// back wall of a box beside a house stands under the middle of the house, and
+/// that of a box in front of it goes in to there.
+#[test]
+fn two_outlines_turned_together_keep_the_distance_between_their_lines() {
+    let house = rect(10.0, 8.0);
+    let beside = [(10.0, 1.0), (13.0, 1.0), (13.0, 4.0), (10.0, 4.0)];
+    let within = [(4.0, 0.0), (6.0, 0.0), (6.0, 4.0), (4.0, 4.0)];
+    comes_back_whole("a box beside a house", &[&house, &beside]);
+    comes_back_whole("a box in a house", &[&house, &within]);
+}
+
+/// `ring` turned by `deg` and rounded to `grid` goes onto the lines `want`:
+/// where the corners went on 2026-12-29, before a line went to its whole
+/// centimetre.
+fn goes_to(ring: &[(f64, f64)], grid: f64, deg: f64, want: &[(f64, f64)]) {
+    let out = straightened(&[turned(ring, deg, grid)]).expect("rounded");
+    assert_eq!(out[0].len(), want.len());
+    for (k, (p, q)) in out[0].iter().zip(points(want)).enumerate() {
+        let off = (*p - q).len();
+        assert!(off < 1e-9, "{deg} at {grid}: corner {k} {off} m off");
+    }
+}
+
+/// A house with one wall of 8.123 m has a line 2 mm and more off the whole
+/// centimetres of the others: nothing says what was drawn, and every line stays
+/// at the mean of its corners (MODEL-026).
+#[test]
+fn a_drawing_typed_to_millimetres_keeps_its_lines() {
+    let mut house = T_HOUSE;
+    (house[3].0, house[4].0) = (18.123, 18.123);
+    for (deg, want) in [
+        (
+            17.0,
+            [
+                (4.781999935347637, 1.4620949337832672),
+                (9.562913228980726, 2.9238785158588105),
+                (8.831998777079042, 5.314409277357488),
+                (16.599911184959737, 7.689479923370406),
+                (15.137943761646936, 12.470994488645825),
+                (-2.1929098973864107, 7.17201586548884),
+                (-0.7309424740736112, 2.3905013002134217),
+                (4.05108548344595, 3.8526256952819438),
+            ],
+        ),
+        (
+            33.3,
+            [
+                (4.178844919029888, 2.745015864696116),
+                (8.358302265581045, 5.4900808060632365),
+                (6.98568334062706, 7.579941108988162),
+                (13.774844341647011, 12.03905775975996),
+                (11.030037087791582, 16.21812276806526),
+                (-4.1178726013039615, 6.268985266555762),
+                (-1.3730653474485317, 2.0899202582504603),
+                (2.8062259940759033, 4.834876167621042),
+            ],
+        ),
+        (
+            65.0,
+            [
+                (2.1129360712534093, 4.531700985483248),
+                (4.226003545045655, 9.063169521803298),
+                (1.960038753412734, 10.119810754017687),
+                (5.3931099008935925, 17.48202425675944),
+                (0.862026885517766, 19.59491195841796),
+                (-6.797084725559737, 3.169964003739624),
+                (-2.2660017101839096, 1.057076302081108),
+                (-0.15302872037951243, 5.588342217697637),
+            ],
+        ),
+    ] {
+        goes_to(&house, 1e-3, deg, &want);
+    }
+}
+
+/// So do the lines of a drawing rounded to centimetres that lie 2.9 mm and more
+/// off (MODEL-026): how far apart they were drawn is lost.
+#[test]
+fn a_drawing_rounded_to_centimetres_is_straightened_as_before() {
+    for (deg, want) in [
+        (
+            17.0,
+            [
+                (4.781016684268003, 1.4589316308658695),
+                (9.560244684746502, 2.92145436889488),
+                (8.828283782948922, 5.313354300543734),
+                (13.612201968081475, 6.777312312575455),
+                (12.148979697269391, 11.558826244463557),
+                (-2.1915024352984016, 7.170401756014941),
+                (-0.7282801644863159, 2.3888878241268396),
+                (4.049055782470424, 3.850831562514723),
+            ],
+        ),
+        (
+            33.3,
+            [
+                (4.179095304760967, 2.7476876606628746),
+                (8.359812230000843, 5.491595327447451),
+                (6.990152015805043, 7.578459148935369),
+                (11.16338777052184, 10.317456738926449),
+                (8.418727424303274, 14.49932047376457),
+                (-4.11763509108785, 6.271396451475309),
+                (-1.3729747448692846, 2.089532716637188),
+                (2.809435090565166, 4.834551482150793),
+            ],
+        ),
+        (
+            71.2,
+            [
+                (1.6097167339018683, 4.732097960562493),
+                (3.2204977636796306, 9.468532760678185),
+                (0.8545211967951796, 10.273161206264113),
+                (2.4656085417683276, 15.01049671350536),
+                (-2.2700641890444135, 16.621018576456517),
+                (-7.0998464724653765, 2.4192441196680345),
+                (-2.3641737416526345, 0.8087222567168784),
+                (-0.7562598325829815, 5.536726406148421),
+            ],
+        ),
+    ] {
+        goes_to(&T_HOUSE, 1e-2, deg, &want);
+    }
+}
+
 /// A corner moved on from where it was rounded to says nothing about how the
 /// others are drawn, wherever the drawing lies (MODEL-012): turned back by the
 /// exact angle it goes onto the same lines and has the same notices as before.
