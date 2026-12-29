@@ -203,6 +203,52 @@ fn manual_material(v: &Value) -> Result<Option<u8>, String> {
     }
 }
 
+/// Gives each hand-drawn item sent without a covering the one it is stored
+/// with (`PROD-008`): the list is replaced as a whole. Every stored item is
+/// used once, as two may lie in one place: first by the item without a
+/// covering that is alike and at its index, then by one sent with that very
+/// covering, then by the others without one, the most alike first. An item
+/// sent with another covering uses none. `given`: whether the item of `now`
+/// came with a covering.
+fn keep_coverings<T>(
+    stored: &[T],
+    now: &mut [T],
+    given: &[bool],
+    same_place: impl Fn(&T, &T) -> bool,
+    alike: impl Fn(&T, &T) -> bool,
+    material: impl Fn(&mut T) -> &mut u8,
+    covering: impl Fn(&T) -> u8,
+) {
+    let mut free = vec![true; stored.len()];
+    let mut open = vec![true; now.len()];
+    for pass in 0..5 {
+        for (i, item) in now.iter_mut().enumerate() {
+            if !open[i] {
+                continue;
+            }
+            let given = given.get(i).copied().unwrap_or(false);
+            let at = (0..stored.len()).find(|&j| {
+                let old = &stored[j];
+                free[j]
+                    && same_place(old, item)
+                    && match pass {
+                        0 => !given && i == j && alike(old, item),
+                        1 => given && alike(old, item) && covering(old) == covering(item),
+                        2 => !given && alike(old, item),
+                        3 => !given && i == j,
+                        _ => !given,
+                    }
+            });
+            if let Some(j) = at {
+                (free[j], open[i]) = (false, false);
+                if !given {
+                    *material(item) = covering(&stored[j]);
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn manual_line(
     v: &Value,
     geos: &[tectora_core::roof::RoofGeometry],
@@ -1541,7 +1587,9 @@ impl Server {
     pub(crate) fn set_manual(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        if let Some(faces) = opt::<Vec<Value>>(args, "faces")? {
+        let given = |v: &Value| manual_material(v).map(|m| m.is_some());
+        let faces = opt::<Vec<Value>>(args, "faces")?;
+        if let Some(faces) = &faces {
             p.manual_faces = faces
                 .iter()
                 .enumerate()
@@ -1562,15 +1610,6 @@ impl Server {
                         material: manual_material(v)
                             .map_err(|m| format!("face {i}: {m}"))?
                             .unwrap_or(tectora_core::model::DEFAULT_MATERIAL),
-                    };
-                    // A face sent back without its covering keeps it
-                    // (`PROD-008`): the list is replaced as a whole.
-                    let face = match before.manual_faces.iter().find(|o| o.points == face.points) {
-                        Some(o) if manual_material(v)?.is_none() => ManualFace {
-                            material: o.material,
-                            ..face
-                        },
-                        _ => face,
                     };
                     // Corners out of order (a bow tie) are refused (HUNT-1801).
                     tectora_core::edit::check_manual_face(&face)
@@ -1610,21 +1649,36 @@ impl Server {
                 on_roof.push(i);
             }
         }
-        if lines.is_some() {
+        // Once the faces lie where they are stored.
+        if let Some(faces) = &faces {
+            let given = faces.iter().map(given).collect::<Result<Vec<_>, _>>()?;
+            keep_coverings(
+                &before.manual_faces,
+                &mut p.manual_faces,
+                &given,
+                |a, b| a.points == b.points,
+                |a, b| a.pitch_deg == b.pitch_deg && a.label == b.label,
+                |f| &mut f.material,
+                |f| f.material,
+            );
+        }
+        if let Some(sent) = &lines {
             let on = if unsnapped {
                 Vec::new()
             } else {
                 calculated_lines(&p, &geos)
             };
             p.manual_lines = parse(&geos, &on)?;
-            // As a face, a line sent back without its covering keeps it.
-            for (l, v) in p.manual_lines.iter_mut().zip(lines.iter().flatten()) {
-                if manual_material(v)?.is_none()
-                    && let Some(o) = (before.manual_lines.iter()).find(|o| o.a == l.a && o.b == l.b)
-                {
-                    l.material = o.material;
-                }
-            }
+            let given = sent.iter().map(given).collect::<Result<Vec<_>, _>>()?;
+            keep_coverings(
+                &before.manual_lines,
+                &mut p.manual_lines,
+                &given,
+                |a, b| a.a == b.a && a.b == b.b,
+                |a, b| a.code == b.code && a.length == b.length && a.label == b.label,
+                |l| &mut l.material,
+                |l| l.material,
+            );
             // A line without length, which the editor cannot draw, is
             // refused (toolbar check C7); one the job already holds as it
             // is stays, so a job with one remains editable.

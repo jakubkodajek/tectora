@@ -79,6 +79,87 @@ fn one_metal_line_on_a_tile_roof_has_a_row_of_its_own() {
     // One that does not count splits nothing.
     p.manual_lines[0].code = "M".into();
     assert_eq!(eave(&p), (None, None));
+    // Nor does one of no length.
+    p.manual_lines[0].code = "T".into();
+    p.manual_lines[0].b = p.manual_lines[0].a;
+    assert_eq!(eave(&p), (None, None));
+}
+
+/// The list says itself that it holds the tiles only, also where the metal
+/// has no area row.
+#[test]
+fn the_summary_tells_a_list_of_the_tiles_only() {
+    let told = |p: &Project| list_summary(p, &ListOptions::new("x", "")).tiles_only;
+    let mut p = job(2);
+    p.manual_faces.clear();
+    assert!(told(&p));
+    assert!(!told(&job(1)));
+}
+
+/// A drawn length is added to the calculated ones before the sum is rounded.
+#[test]
+fn a_hand_drawn_length_is_not_added_to_a_rounded_sum() {
+    let mut p = job(2);
+    // A metal house with an eave of 12.004 m on both sides: 24.008 m.
+    p.parts.push(standard_roof(
+        StandardRoof::Gable,
+        12.004,
+        8.0,
+        35.0,
+        3.0,
+        0.0,
+    ));
+    for e in &mut p.parts[1].edges {
+        e.start.y += 50.0;
+        e.material = 2;
+    }
+    // 24.014 m, not the rounded 24.01 + 0.006.
+    p.manual_lines[0].length = Some(0.006);
+    assert_eq!(eave(&p).1, Some(24.01));
+    p.manual_lines[0].length = Some(0.008);
+    assert_eq!(eave(&p).1, Some(24.02));
+}
+
+/// `INP-007` for what is drawn by hand: a number nobody names is refused,
+/// and so is a list of names cut under one in use; what a job is stored with
+/// stays, and Undo is never refused.
+#[test]
+fn a_hand_drawn_covering_has_a_name() {
+    use tectora_core::edit::buildable::{check_buildable, first_unbuildable};
+    type Only = fn(&mut Project);
+    let lines: Only = |p| p.manual_faces.clear();
+    let faces: Only = |p| p.manual_lines.clear();
+    for (only, want) in [
+        (lines, "material_unknown: hand-drawn line 0: "),
+        (faces, "material_unknown: hand-drawn face 0: "),
+    ] {
+        let of = |m: u8| {
+            let mut p = job(m);
+            only(&mut p);
+            p
+        };
+        let (tiles, odd) = (of(1), of(6));
+        let mut named = odd.clone();
+        named.material_names = vec![String::new(); 5];
+        named.material_names.push("Zinc".into());
+        for before in [None, Some(&tiles), Some(&named)] {
+            let e = check_buildable(before, &odd).unwrap_err();
+            assert!(e.starts_with(want), "{e}");
+        }
+        check_buildable(Some(&tiles), &named).unwrap();
+        // Stored so: it may be moved, but not made two.
+        let mut moved = odd.clone();
+        moved.manual_lines.iter_mut().for_each(|l| l.b[0] += 1.0);
+        (moved.manual_faces.iter_mut()).for_each(|f| f.points[0].x -= 1.0);
+        check_buildable(Some(&odd), &moved).unwrap();
+        let mut two = odd.clone();
+        two.manual_lines.extend(moved.manual_lines.clone());
+        two.manual_faces.extend(moved.manual_faces.clone());
+        assert!(check_buildable(Some(&odd), &two).is_err());
+        assert_eq!(first_unbuildable(&[&tiles], Some(&odd), &odd), None);
+        // A revert: the version it goes back to held it so.
+        assert_eq!(first_unbuildable(&[&tiles, &odd], None, &odd), None);
+    }
 }
 
 /// Tiles, as every hand-drawn item of an older job: the roof has one

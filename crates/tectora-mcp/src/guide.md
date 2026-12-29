@@ -142,8 +142,8 @@ let through, and `calc` then says that the building has no roof), `outline_too_t
 building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
-`material_unknown` (also when `material_names` drops the name of a number in
-use), `priority_range` (0 or 1). The text names the building and
+`material_unknown` (also of a hand-drawn line or face, and when
+`material_names` drops the name of a number in use), `priority_range` (0 or 1). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.

@@ -416,7 +416,8 @@ pub struct CoveringLines {
     /// lines of the tiles included.
     pub tiles: LineSums,
     /// Every other covering's lines, by material number
-    /// ([`crate::quantities::lines_by_material_in`]). A line between tiles
+    /// ([`crate::quantities::lines_by_material_in`]), with the hand-drawn
+    /// lines of that covering. A line between tiles
     /// and another covering counts for both.
     pub other: Vec<OtherCovering>,
 }
@@ -470,21 +471,7 @@ pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<Cov
     for v in tiles.values_mut() {
         *v = (crate::quantities::settled(*v) * 100.0).round() / 100.0 + 0.0;
     }
-    let mut other: BTreeMap<u8, BTreeMap<String, f64>> =
-        crate::quantities::lines_by_material_in(geos, project)
-            .into_iter()
-            .collect();
-    let mut by_hand: BTreeMap<(u8, &str), f64> = BTreeMap::new();
-    for l in project.manual_lines.iter().filter(|l| l.counted()) {
-        *by_hand
-            .entry((crate::result::counted_material(l.material), &l.code))
-            .or_default() += l.length();
-    }
-    for ((m, code), length) in by_hand {
-        let sum = other.entry(m).or_default().entry(code.into()).or_default();
-        *sum = (crate::quantities::settled(*sum + length) * 100.0).round() / 100.0 + 0.0;
-    }
-    let other = other
+    let other = crate::quantities::lines_by_covering_in(geos, project)
         .into_iter()
         .filter(|(m, _)| crate::result::counted_material(*m) != 1)
         .map(|(material, codes)| OtherCovering {
@@ -678,9 +665,11 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
         mixed: false,
         minus,
     };
-    // Sheet metal drawn as lines alone, without a face of it.
-    let other_by_hand = (project.manual_lines.iter())
-        .any(|l| l.counted() && crate::result::counted_material(l.material) != 1);
+    // Sheet metal drawn as lines alone, without a face of it. A line of no
+    // length counts for nothing.
+    let other_by_hand = (project.manual_lines.iter()).any(|l| {
+        l.counted() && l.length() > 0.0 && crate::result::counted_material(l.material) != 1
+    });
     tiles_only(&mut c, other_by_hand);
     c
 }

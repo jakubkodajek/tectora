@@ -192,7 +192,7 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in, deleted or turned into direction changes in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
 | `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
 | `overhang_range` | an overhang above 20 m |
-| `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer or tower has its number |
+| `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer, tower or hand-drawn line or face has its number |
 | `priority_range` | a wall priority other than 0 and 1 |
 
 A window, chimney, opening or dormer end that the calculation could only
@@ -939,7 +939,11 @@ list's material rows. On a roof without tiles nothing is split, whatever
 hand-drawn lines count with. The editor's bar of the selected line or face
 sets it (a line that does not count has none to set), MCP `set_manual` takes
 `material` and keeps the stored one of a line or face sent back unmoved
-without it. A face made into a building gives its covering to every wall.
+without it, one for one: of two in one place each keeps its own. A number the
+job does not name is refused as on a wall (`material_unknown`, `INP-007`).
+The figures of an offer kept in the job hold its lines without their
+coverings, so a change of a hand-drawn line's covering alone is not told as a
+change since the offer. A face made into a building gives its covering to every wall.
 The format version is 6: older releases refuse the file, as they would count
 the sheet metal as tiles.
 

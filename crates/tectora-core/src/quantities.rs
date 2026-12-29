@@ -446,6 +446,24 @@ pub fn lines_by_material_in(
     )
 }
 
+/// [`lines_by_material_in`] with the counted hand-drawn lines, each of its
+/// own covering (`PROD-008`), added before anything is rounded.
+pub(crate) fn lines_by_covering_in(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
+    let mut extra: Vec<(u8, &str, f64)> = crate::tower::lines_by_material(project);
+    extra.extend(
+        (project.manual_lines.iter())
+            .filter(|l| l.counted() && l.length() > 0.0)
+            .map(|l| {
+                let material = crate::result::counted_material(l.material);
+                (material, l.code.as_str(), l.length())
+            }),
+    );
+    lines_by_material_with(geos, &crate::linecover::of_project(project, geos), extra)
+}
+
 /// The lines of the calculated roofs alone per material (no towers), as
 /// drawn (no object is known to share DACAD's corrections out).
 pub fn lines_by_material_of(
@@ -465,7 +483,7 @@ pub fn lines_by_material_of(
 fn lines_by_material_with(
     geos: &[crate::result::RoofGeometry],
     stretches: &[Vec<Vec<crate::linecover::Stretch>>],
-    extra: Vec<(u8, &'static str, f64)>,
+    extra: Vec<(u8, &str, f64)>,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
     let mut by: std::collections::BTreeMap<u8, std::collections::BTreeMap<String, f64>> =
         Default::default();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DICTS, i18n } from "./i18n.svelte";
+import { DICTS, i18n, t } from "./i18n.svelte";
 import { parseWallRefusal, wallRefusalOf, wallRuleText } from "./wallrules";
 
 describe("the core's wall-rule refusals in the app (audit r25 HUNT-2402, ERR-2403)", () => {
@@ -54,6 +54,13 @@ describe("what cannot be a roof is refused with its reason (INP-007)", () => {
       expect(wallRuleText(r!, p), locale).toMatch(/ 4: /);
     }
     i18n.locale = "cs";
+  });
+
+  it("names a hand-drawn line or face of an unknown covering (PROD-008)", () => {
+    const line = wallRefusalOf("not_buildable: material_unknown: hand-drawn line 1: no material");
+    expect(line).toEqual({ owner: "manual_line", index: 1, edge: null, code: "material_unknown" });
+    expect(wallRefusalOf({ owner: "manual_face", index: 0, code: "material_unknown" })?.owner).toBe("manual_face");
+    expect(wallRuleText(line!, p)).toBe(`${t("prob.item.manual_line", { n: 2 })}: ${t("build.rule.material_unknown")}`);
   });
 
   it("names the building in every language, with no raw code", () => {
