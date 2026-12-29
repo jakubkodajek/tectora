@@ -876,3 +876,60 @@ fn a_dormer_material_of_0_is_refused_as_for_a_wall() {
     let p = s.store.load(&id).unwrap();
     assert!(p.dormers[0].edges.iter().all(|e| e.material == 3));
 }
+
+/// TEST-002 (issue #115): a dormer plane from 89.999 degrees is a gable to
+/// the calculation (`MODEL-005`), which leaves the dormer out. A write gives
+/// none; one stored with it takes other changes and a pitch that puts it right.
+#[test]
+fn a_dormer_pitch_the_calculation_takes_for_a_gable_is_refused() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [4, 1], "width": 2 }),
+    )
+    .unwrap();
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            (
+                "dormer_pitch",
+                "add_dormer",
+                json!({ "kind": "gable", "start": [8, 1], "width": 2, "pitch_deg": 89.9995, "eave_height": 4.5 }),
+            ),
+            (
+                "dormer_pitch",
+                "update_dormer",
+                json!({ "index": 0, "pitch_deg": 89.9995 }),
+            ),
+        ],
+    );
+    let mut p = s.store.load(&id).unwrap();
+    let n = p.dormers[0].edges.len();
+    for i in [0, n - 1] {
+        p.dormers[0].edges[i].pitch_deg = 89.9995;
+    }
+    (s.store.save_as(Some(id.clone()), &p, USER_ACTOR, "x")).unwrap();
+    let item = json!([{ "kind": "dormer", "index": 0 }]);
+    let args = json!({ "items": item, "op": "move", "dx": 1, "dy": 0 });
+    call(&mut s, &id, "transform_items", args).unwrap();
+    let p = s.store.load(&id).unwrap();
+    assert_eq!(p.dormers[0].edges[0].pitch_deg, 89.9995);
+    assert_eq!(p.dormers[0].edges[0].start.x, 5.0);
+    let args = json!({ "index": 0, "kind": "gable", "pitch_deg": 45, "eave_height": 4.5 });
+    call(&mut s, &id, "update_dormer", args).unwrap();
+    let (_, calc) = roof_area(&mut s, &id);
+    assert!(
+        !calc.to_string().contains("dormer_not_calculated"),
+        "{calc}"
+    );
+}
+
+/// The roof area `calc` gives, m2, with its whole answer.
+fn roof_area(s: &mut Server, id: &str) -> (f64, Value) {
+    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    (r["total"]["roof_area_m2"].as_f64().unwrap(), r)
+}
