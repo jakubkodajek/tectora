@@ -22,6 +22,7 @@ mod sidecars;
 mod summary;
 mod trash;
 mod unread;
+mod unread_log;
 
 /// A store of its own for one test. Its cards wait for their figures
 /// up to [`TEST_BUDGET`], not the app's half second: on a busy runner a
