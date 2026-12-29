@@ -2755,6 +2755,16 @@ mod tests {
         );
         let copies = transform_part(&p, 0, PlanMap::Move { dx: 20.0, dy: 0.0 }, 2).unwrap();
         assert_eq!(copies["parts"], serde_json::json!([1, 2]));
+        // A building stored with a direction change moves and is not copied:
+        // the copy would be a new one with such a wall (INP-007).
+        let mut old = p.clone();
+        let mut wall = old.parts[0].edges[1].clone();
+        wall.direction_rad = Some(std::f64::consts::FRAC_PI_4);
+        old.parts[0].edges.insert(1, wall);
+        assert!(transform_part(&old, 0, PlanMap::Move { dx: 2.0, dy: 0.0 }, 0).is_ok());
+        let e = transform_part(&old, 0, PlanMap::Move { dx: 20.0, dy: 0.0 }, 2).unwrap_err();
+        assert_eq!(e.code, "not_buildable");
+        assert!(e.detail.starts_with("direction_change: part 1, edge 1: "));
         assert_eq!(
             transform_part(&p, 5, PlanMap::Move { dx: 1.0, dy: 0.0 }, 0)
                 .unwrap_err()
@@ -2807,21 +2817,10 @@ mod tests {
         );
         assert_eq!(ask(serde_json::json!({ "op": "set_wall_length", "part": p.parts[0], "edge": 99, "length": 5 })).unwrap_err().code, "refused");
         assert_eq!(ask(serde_json::json!({ "op": "set_wall_length", "part": p.parts[0], "edge": 0, "length": 1e300 })).unwrap_err().code, "out_of_range");
-        // A wall or a pitch no job can have is refused, not saved.
-        let marker = |edge: usize, pitch: f64| {
-            ask(
-                serde_json::json!({ "op": "insert_direction_change", "part": p.parts[0], "edge": edge, "pitch_deg": pitch }),
-            )
-        };
-        let n = p.parts[0].edges.len();
-        assert_eq!(
-            marker(1, 38.0).unwrap()["part"]["edges"]
-                .as_array()
-                .map(Vec::len),
-            Some(n + 1)
-        );
-        assert_eq!(marker(99, 38.0).unwrap_err().code, "refused");
-        assert_eq!(marker(1, 1e300).unwrap_err().code, "out_of_range");
+        // The operation that made a wall without length is gone.
+        let marker = serde_json::json!({ "op": "insert_direction_change", "part": p.parts[0], "edge": 1, "pitch_deg": 38.0 });
+        let e = serde_json::from_value::<GeometryRequest>(marker).map(|_| ());
+        assert!(e.unwrap_err().to_string().contains("unknown variant"));
     }
 
     #[test]
