@@ -50,5 +50,18 @@
   ],
   "status": "fixed",
   "issue": 133
+ },
+ {
+  "id": "R2-NOTE-UI-01",
+  "title": "A tower preview that fails after the dialog was closed shows an error toast",
+  "severity": "C",
+  "source": "GitHub issue #133 (minor notes)",
+  "repro": "GitHub issue #133",
+  "decision": "fix",
+  "decision_text": "Closing the dialog makes its open answers stale, as the Workings tab does since issue #111 (PROD-006).",
+  "package": "ui",
+  "oracle": ["issue 133: a tower preview that fails after the dialog was closed says nothing"],
+  "status": "fixed",
+  "issue": 133
  }
 ]

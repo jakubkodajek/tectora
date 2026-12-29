@@ -3,7 +3,7 @@
   // shape and the roof's tiers, with a section sketch and the areas from
   // the core (`tower_preview`). OK stores it through `set_tower` (the MCP
   // tool of the same name); nothing of the roof is calculated here.
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { api } from "./api";
   import { toAppError, towerRefusal, type DialogRefusal } from "./errors";
@@ -52,6 +52,11 @@
   /** Bumped when rows are added, removed or moved, so the tier fields are made anew for their rows. */
   let rev = $state(0);
   let seq = 0;
+  // An answer that comes once the dialog is closed is no news any more: no
+  // error of a tower nobody edits (PROD-006, as the Workings tab).
+  onDestroy(() => {
+    seq++;
+  });
   let presetBusy = $state(false);
   /** Why the last preset was not used (the tower stays as it was). */
   let presetWhy = $state<DialogRefusal | null>(null);

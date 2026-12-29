@@ -231,3 +231,30 @@ test("issue 133: the legend names a code that is 0 under the tiles and has a len
   await expect(page.locator(".results")).toContainText("12,32 m");
   await expect(page.getByTestId("res-legend")).toContainText(`OS ${cs("bd.code.OS")}`);
 });
+
+test("issue 133: a tower preview that fails after the dialog was closed says nothing", async ({ app, page }) => {
+  await createExample("gable", "Věž zavřená");
+  await openEditor(app, "Věž zavřená");
+  await firstArea(page);
+  let asked = 0;
+  let open!: () => void;
+  const gate = new Promise<void>((ok) => (open = ok));
+  await page.route("**/tower_preview", async (route) => {
+    asked++;
+    await gate;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ err: { code: "internal", detail: "late" } }) }).catch(() => {});
+  });
+  await tool(page, "tool.tower").click();
+  const at = await planXY(page, 6, 4);
+  await page.mouse.click(at.x, at.y);
+  const dlg = page.getByRole("dialog", { name: cs("tower.dialogNew") });
+  await expect(dlg).toBeVisible();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await dlg.getByRole("button", { name: cs("common.cancel"), exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  const late = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/tower_preview"));
+  open();
+  await late;
+  await settled(page);
+  await expect(app.toasts()).toHaveCount(0);
+});
