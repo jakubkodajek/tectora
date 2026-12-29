@@ -14,60 +14,6 @@ fn at(a: Point2, b: Point2, tol: f64) -> bool {
     (a.x - b.x).abs() < tol && (a.y - b.y).abs() < tol
 }
 
-/// The direction a new direction change at the start of wall `i` gets
-/// (radians, 0 to 2 pi): the bisector of the previous wall's direction and
-/// this wall's. Walls are cut by their own planes, so a marker at the
-/// previous wall's direction (or its reverse) never calculates, which the old
-/// default (this wall's direction + 90 degrees) was at every right-angled
-/// corner: all 42 default markers on the built-in examples failed, the
-/// bisector calculates all 42 (HUNTC-008). This is our choice; DACAD's own
-/// proposal in its direction dialog is not known. On a straight run the walls
-/// have one direction and the marker is turned 45 degrees from it.
-pub fn default_direction(edges: &[EdgeDef], i: usize) -> f64 {
-    use std::f64::consts::{FRAC_PI_4, TAU};
-    let n = edges.len();
-    let Some(this) = edges.get(i) else { return 0.0 };
-    let next = edges[(i + 1) % n].start;
-    let d_this = (next.y - this.start.y).atan2(next.x - this.start.x);
-    // The previous wall that has a direction (not a marker, not zero length).
-    let prev = (1..n)
-        .map(|k| &edges[(i + n - k) % n])
-        .find(|e| !is_marker(e) && !at(e.start, this.start, 1e-9));
-    let Some(prev) = prev else {
-        return (d_this + FRAC_PI_4).rem_euclid(TAU);
-    };
-    let d_prev = (this.start.y - prev.start.y).atan2(this.start.x - prev.start.x);
-    let (x, y) = (d_prev.cos() + d_this.cos(), d_prev.sin() + d_this.sin());
-    let ang = if x.hypot(y) < 1e-6 || ((d_prev - d_this).sin().abs() < 1e-9 && x > 0.0) {
-        d_this + FRAC_PI_4
-    } else {
-        y.atan2(x)
-    };
-    ang.rem_euclid(TAU)
-}
-
-/// A direction change inserted at the start of wall `i` (the editor's
-/// "Direction change" button and the MCP operation
-/// `insert_direction_change`, one function so that both save the same job):
-/// a zero-length marker wall with the wall's own definition, without its
-/// half-hip, pitch breaks and cladding, turned to [`default_direction`]. A
-/// gable's marker gets `eave_pitch_deg`, the pitch for new roofs of the
-/// settings. The wall and those after it move on by one index. Returns
-/// false for a wall that does not exist. O(n).
-pub fn insert_direction_change(es: &mut Vec<EdgeDef>, i: usize, eave_pitch_deg: f64) -> bool {
-    let Some(wall) = es.get(i) else { return false };
-    let mut marker = wall.clone();
-    marker.half_hip = None;
-    marker.breaks.clear();
-    marker.clad = false;
-    if wall.is_gable() {
-        marker.pitch_deg = eave_pitch_deg;
-    }
-    marker.direction_rad = Some(default_direction(es, i));
-    es.insert(i, marker);
-    true
-}
-
 /// A drawn footprint without repeated corners: a corner on the one before it
 /// and closing corners on the first one are dropped, so no wall has zero
 /// length (closer than the core's `MIN_WALL_LENGTH`). O(n).

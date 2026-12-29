@@ -583,15 +583,6 @@ pub enum GeometryRequest {
         edge: usize,
         length: f64,
     },
-    /// A direction change inserted at the start of wall `edge`
-    /// (`edit::corners::insert_direction_change`, the MCP operation of that
-    /// name), `pitch_deg` the pitch a gable's marker gets: `{part}`;
-    /// `refused` for a wall that does not exist.
-    InsertDirectionChange {
-        part: crate::model::RoofPart,
-        edge: usize,
-        pitch_deg: f64,
-    },
     /// The centre of a part's wall outline, the default pivot
     /// (`edit::transform::part_centre`).
     PartCentre { part: crate::model::RoofPart },
@@ -783,20 +774,6 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             }
             if !points_ok(&part.outline()) {
                 return Err(bad());
-            }
-            Ok(serde_json::json!({ "part": part }))
-        }
-        GeometryRequest::InsertDirectionChange {
-            part,
-            edge,
-            pitch_deg,
-        } => {
-            if !points_ok(&part.outline()) || !in_range(*pitch_deg) {
-                return Err(bad());
-            }
-            let mut part = part.clone();
-            if !crate::edit::corners::insert_direction_change(&mut part.edges, *edge, *pitch_deg) {
-                return Err(refused("the wall does not exist".into()));
             }
             Ok(serde_json::json!({ "part": part }))
         }
