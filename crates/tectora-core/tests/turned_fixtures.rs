@@ -1,0 +1,266 @@
+//! The jobs of `tests/fixtures` turned as the editor turns them, corners
+//! stored to the millimetre (MODEL-012, MODEL-026): what was drawn on whole
+//! centimetres has the roof it has as drawn, to the last digit.
+//!
+//! The oracle is the same job as drawn, whose figures the DACAD suite
+//! compares with DACAD's. A turn changes nothing a roof is made of.
+
+#[path = "support/fixture_jobs.rs"]
+mod fixture_jobs;
+mod support;
+
+use std::collections::BTreeSet;
+
+use fixture_jobs::{fixtures_in, project};
+use support::{Roof, calc};
+use tectora_core::Project;
+use tectora_core::check::WarningKind;
+use tectora_core::edit::transform::PlanMap;
+use tectora_core::geom::Point2;
+
+/// How far a figure of a turned job may be from the drawn job's, m or m2.
+const SAME: f64 = 1e-6;
+
+/// `job` turned as a whole by `deg` about the origin with the editor's own map:
+/// every corner to the millimetre, every direction that is said turned
+/// exactly.
+fn turned(job: &Project, deg: f64) -> Project {
+    let map = PlanMap::Rotate {
+        centre: Point2::new(0.0, 0.0),
+        deg,
+    };
+    let mut out = job.clone();
+    let parts = out.parts.iter_mut().flat_map(|p| p.edges.iter_mut());
+    let dormers = out.dormers.iter_mut().flat_map(|d| d.edges.iter_mut());
+    for e in parts.chain(dormers) {
+        e.start = map.apply(e.start);
+        let said = |d| map.angle(d).rem_euclid(std::f64::consts::TAU);
+        e.direction_rad = e.direction_rad.map(said);
+    }
+    for d in &mut out.dormers {
+        d.end = map.apply(d.end);
+        d.host_wall = d.host_wall.map(|w| w.map(|p| map.apply(p)));
+    }
+    out
+}
+
+/// The errors of a roof and its notices, but for the one about the rounding
+/// itself (MODEL-012).
+fn said(roof: &Roof) -> (Vec<String>, Vec<Vec<WarningKind>>) {
+    let errors = roof.geos.iter().map(|g| format!("{:?}", g.error)).collect();
+    let notices = (0..roof.geos.len()).map(|k| {
+        let mut kinds = support::kinds(roof, k);
+        kinds.retain(|k| *k != WarningKind::WallsNearLine);
+        kinds
+    });
+    (errors, notices.collect())
+}
+
+/// What `roof` has otherwise than the roof as drawn, its figures by more than
+/// `within`; empty where nothing. A line code one of them lacks counts as 0 m
+/// there.
+fn differs(roof: &Roof, drawn: &Roof, within: f64) -> Vec<String> {
+    let mut out = Vec::new();
+    let (got, want) = (said(roof), said(drawn));
+    if got != want {
+        out.push(format!("{got:?} for {want:?}"));
+    }
+    let mut figure = |what: &str, got: f64, want: f64| {
+        let off = (got - want).abs();
+        if off.is_nan() || off > within {
+            out.push(format!("{what} {got:.7} for {want:.7}"));
+        }
+    };
+    figure("area", roof.area, drawn.area);
+    let codes: BTreeSet<&String> = roof.lines.keys().chain(drawn.lines.keys()).collect();
+    for code in codes {
+        figure(code, roof.line(code), drawn.line(code));
+    }
+    out
+}
+
+/// The fixture `name` of `sub`, read as the importer reads it.
+fn fixture(sub: &str, name: &str) -> Project {
+    let all = fixtures_in(sub);
+    let found = all.iter().find(|(n, _)| n.starts_with(name));
+    let (n, case) = found.unwrap_or_else(|| panic!("no fixture {name}"));
+    project(n, case)
+}
+
+/// The fixture `name` turned by `deg`, and as drawn.
+fn turned_and_drawn(sub: &str, name: &str, deg: f64) -> (Roof, Roof) {
+    let job = fixture(sub, name);
+    let (roof, drawn) = (calc(&turned(&job, deg)), calc(&job));
+    for r in [&roof, &drawn] {
+        assert!(r.geos.iter().all(|g| g.error.is_none()), "{name} at {deg}");
+    }
+    (roof, drawn)
+}
+
+fn has(what: &str, got: f64, want: f64) {
+    assert!((got - want).abs() <= SAME, "{what}: {got} for {want}");
+}
+
+/// The turns the fixtures are looked at in: every whole degree, or every
+/// tenth of one with `TECTORA_TURNED_TENTHS=1` (61,132 roofs).
+fn turns() -> Vec<f64> {
+    if std::env::var("TECTORA_TURNED_TENTHS").is_ok_and(|v| v == "1") {
+        return (1..900).map(|k| f64::from(k) / 10.0).collect();
+    }
+    (1..90).map(f64::from).collect()
+}
+
+/// Every job of `dacad_cases` and `multiroof` that is walls alone, turned by
+/// every whole degree: no error and no notice the drawn job lacks, the same
+/// line codes, and the area and every line sum to 1e-6 (MODEL-012). The 26
+/// jobs with a dormer, a chimney, a window or an opening are left out: only
+/// the walls of a building go back onto common lines (MODEL-026), what stands
+/// on its roof stays where rounding put it.
+#[test]
+fn every_fixture_turned_and_stored_to_a_millimetre_keeps_its_roof() {
+    let (mut jobs, mut left_out, mut roofs, mut total) = (0, 0, 0, 0);
+    // Fixture by fixture the turns with another roof (a notice, or a figure
+    // more than 5 cm off) and those that are off by less.
+    let (mut other, mut near) = (Vec::new(), Vec::new());
+    for sub in ["dacad_cases", "multiroof"] {
+        for (name, case) in fixtures_in(sub) {
+            let job = project(&name, &case);
+            let objects = job.chimneys.len() + job.windows.len() + job.roof_openings.len();
+            if objects + job.dormers.len() > 0 {
+                left_out += 1;
+                continue;
+            }
+            jobs += 1;
+            let drawn = calc(&job);
+            let mut wrong = [Vec::new(), Vec::new()];
+            for deg in turns() {
+                roofs += 1;
+                let roof = calc(&turned(&job, deg));
+                let off = differs(&roof, &drawn, SAME);
+                if !off.is_empty() {
+                    total += 1;
+                    let far = !differs(&roof, &drawn, 0.05).is_empty();
+                    wrong[usize::from(!far)].push(format!("at {deg}: {}", off.join("; ")));
+                }
+            }
+            for (list, of) in [&mut other, &mut near].into_iter().zip(&wrong) {
+                if let Some(first) = of.first() {
+                    list.push((
+                        of.len(),
+                        format!("{name}: {} turns, first {first}", of.len()),
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!((jobs, left_out), (68, 26), "the fixtures looked at");
+    let count = |list: &[(usize, String)]| list.iter().map(|(n, _)| n).sum::<usize>();
+    let shown = |list: &[(usize, String)]| {
+        let lines: Vec<&str> = list.iter().take(8).map(|(_, l)| l.as_str()).collect();
+        lines.join("\n")
+    };
+    assert!(
+        total == 0,
+        "{total} of {roofs} turned roofs differ.\n{} have another roof:\n{}\n{} are off by less than 5 cm:\n{}",
+        count(&other),
+        shown(&other),
+        count(&near),
+        shown(&near)
+    );
+}
+
+/// A gable in two walls that meet under the ridge, one with an overhang of
+/// 0.6 m and one with none (C43): the ridge is 10.5 m long and goes on 0.6 m
+/// as the top of the one plane. A joint a part of a millimetre off made a
+/// shed top and an abutment of the whole ridge.
+#[test]
+fn a_gable_joint_under_the_ridge_turned_keeps_ridge_and_shed_top() {
+    let (roof, drawn) = turned_and_drawn("dacad_cases", "C43_", 65.0);
+    for (what, r) in [("drawn", &drawn), ("turned by 65", &roof)] {
+        has(&format!("F, {what}"), r.line("F"), 10.5);
+        has(&format!("P, {what}"), r.line("P"), 0.6);
+        has(&format!("WS, {what}"), r.line("WS"), 0.0);
+    }
+}
+
+/// A wing whose plane is the house's from the depth of two points on (C72):
+/// one plane, 335.4405 m2, with 39 m of eave and no shed top.
+#[test]
+fn two_points_at_one_depth_turned_keep_one_plane() {
+    for deg in [65.0, 80.0] {
+        let (roof, drawn) = turned_and_drawn("dacad_cases", "C72_", deg);
+        assert!((drawn.area - 335.4405).abs() < 5e-5, "{}", drawn.area);
+        for (what, r) in [("drawn", &drawn), ("turned", &roof)] {
+            has(&format!("T, {what} {deg}"), r.line("T"), 39.0);
+            has(&format!("P, {what} {deg}"), r.line("P"), 0.0);
+        }
+        has(&format!("area, turned {deg}"), roof.area, drawn.area);
+    }
+}
+
+/// A box in the plane of the house whose back wall stands under the ridge
+/// (C63): its plane ends with the house's in the ridge, which has no shed top
+/// beside it.
+#[test]
+fn a_box_to_the_ridge_turned_has_no_shed_top() {
+    let (roof, drawn) = turned_and_drawn("dacad_cases", "C63_", 4.0);
+    for (what, r) in [("drawn", &drawn), ("turned by 4", &roof)] {
+        has(&format!("P, {what}"), r.line("P"), 0.0);
+        has(&format!("F, {what}"), r.line("F"), 11.0);
+    }
+}
+
+/// A box in the plane of the house whose side wall is on the house's verge
+/// line (C66): the house's two gables are alike, and so are the sums of the
+/// left and the right verges.
+#[test]
+fn a_box_to_the_gable_edge_turned_has_one_verge() {
+    let (roof, drawn) = turned_and_drawn("dacad_cases", "C66_", 6.0);
+    // Two sides 4.5 m deep in plan under 40 degrees.
+    let verge = 9.0 / support::cos(40.0);
+    for (what, r) in [("drawn", &drawn), ("turned by 6", &roof)] {
+        has(&format!("OR, {what}"), r.line("OR"), verge);
+        has(&format!("OL, {what}"), r.line("OL"), verge);
+    }
+}
+
+/// A direction said along the house by a wall without length is the house's
+/// when both are turned (C73): the editor turns it exactly while the walls'
+/// corners are rounded, so the walls run up to a tenth of a milliradian off it.
+#[test]
+fn a_direction_said_along_the_frame_is_the_frames() {
+    let job = fixture("dacad_cases", "C73_");
+    let drawn = calc(&job);
+    for deg in turns() {
+        let roof = calc(&turned(&job, deg));
+        for code in ["F", "K", "OL", "OR"] {
+            assert!(drawn.line(code) > 1.0, "{code}");
+            let what = format!("{code}, turned by {deg}");
+            has(&what, roof.line(code), drawn.line(code));
+        }
+    }
+}
+
+/// A direction said a degree off the house is meant so and stays as it is
+/// said: the wing's stub has two hips it has not along the house (12.4 m), and
+/// turned they are as long but for the rounding (MODEL-012).
+#[test]
+fn a_direction_said_a_degree_off_stays_as_said() {
+    let along = fixture("dacad_cases", "C73_");
+    let mut askew = along.clone();
+    for e in &mut askew.parts[0].edges {
+        e.direction_rad = e.direction_rad.map(|d| d + 1f64.to_radians());
+    }
+    let drawn = calc(&askew);
+    assert!(calc(&along).line("G") < SAME && drawn.line("G") > 12.0);
+    for deg in turns() {
+        let roof = calc(&turned(&askew, deg));
+        for code in drawn.lines.keys().chain(roof.lines.keys()) {
+            let (got, want) = (roof.line(code), drawn.line(code));
+            assert!(
+                (got - want).abs() < 5e-3,
+                "{code}, turned by {deg}: {got} for {want}"
+            );
+        }
+    }
+}
