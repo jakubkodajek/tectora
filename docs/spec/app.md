@@ -66,6 +66,9 @@ cannot be stopped, so its steps are counted by the corners it is given and by
 how often their sides cross before it starts, and the faces of a roof are joined two by two, not one by one.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
+Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
+page box with a small slack around it, and looking for the marks along a line
+takes no more steps than there are marks, whatever numbers the file holds.
 
 - Status: enforced
 - Kind: invariant
@@ -78,6 +81,10 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::objects_by_the_hundred_on_one_spot_are_held_to_the_bound`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_line_with_an_extreme_end_is_read_on_the_sheet`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_line_of_thousands_of_kilometres_is_read_on_the_sheet`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_line_that_leaves_the_sheet_keeps_its_marks_on_it`
+- Oracle: `crates/tectora-drawing/src/tests.rs::an_extreme_page_is_read_in_bounded_steps`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`

@@ -16,7 +16,7 @@ use crate::{PageContent, RectMm, Segment, dist, round};
 const MIN_DIM_LINE_MM: f64 = 4.0;
 /// Marks (extension lines, ticks) are between these lengths, sheet mm.
 const MARK_MIN_MM: f64 = 1.2;
-const MARK_MAX_MM: f64 = 25.0;
+pub(crate) const MARK_MAX_MM: f64 = 25.0;
 /// A mark that ends this close to the dimension line touches it, sheet mm.
 const TOUCH_MM: f64 = 0.35;
 /// Marks closer than this along the line are one mark, sheet mm.
@@ -315,6 +315,8 @@ fn is_pattern(dims: &[Dimension]) -> bool {
 
 /// Buckets segments by the grid cells their bounding boxes touch.
 struct GridIndex {
+    /// How many segments there are.
+    count: usize,
     cell: f64,
     map: std::collections::HashMap<(i64, i64), Vec<usize>>,
 }
@@ -331,15 +333,26 @@ impl GridIndex {
                 }
             }
         }
-        GridIndex { cell, map }
+        GridIndex {
+            count: segs.len(),
+            cell,
+            map,
+        }
     }
 
-    /// Indices of segments in the cells along `l` and next to them.
+    /// Indices of the segments that may touch `l`: those in the cells along
+    /// it and next to them, or all of them where they are fewer than the
+    /// cells to walk. So a call never takes more steps than there are
+    /// segments, however long the line is (`INP-004`).
     fn near(&self, l: &Segment) -> Vec<usize> {
         let mut out = Vec::new();
         let c = self.cell;
         // Walk only the cells along the line, not its whole bounding box.
-        let steps = ((l.length() / c).ceil() as i64 * 2).max(1);
+        let steps = ((l.length() / c).ceil() * 2.0).max(1.0);
+        if steps.is_nan() || steps >= self.count as f64 {
+            return (0..self.count).collect();
+        }
+        let steps = steps as usize;
         let mut cells = std::collections::HashSet::new();
         for k in 0..=steps {
             let f = k as f64 / steps as f64;
@@ -350,8 +363,8 @@ impl GridIndex {
             for ox in -1..=1 {
                 for oy in -1..=1 {
                     cells.insert((
-                        (p[0] / c).floor() as i64 + ox,
-                        (p[1] / c).floor() as i64 + oy,
+                        ((p[0] / c).floor() as i64).saturating_add(ox),
+                        ((p[1] / c).floor() as i64).saturating_add(oy),
                     ));
                 }
             }
