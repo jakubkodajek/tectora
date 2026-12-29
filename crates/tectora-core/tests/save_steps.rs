@@ -249,3 +249,143 @@ fn what_undo_put_back_counts_for_every_step() {
     check_write_stepwise(Some(&bare), &steps, &after, &none())
         .expect_err("without the states put back it is a new window beside the roof");
 }
+
+// ---- Walls that say a direction, put back with Undo (`MODEL-021`) ----
+
+/// A stored wall no edit may make: one that says a direction, or one under
+/// 1 cm.
+#[derive(Clone, Copy, Debug)]
+enum Kept {
+    Direction,
+    Short,
+}
+
+impl Kept {
+    const ALL: [Kept; 2] = [Kept::Direction, Kept::Short];
+
+    fn code(self) -> &'static str {
+        match self {
+            Kept::Direction => "direction_change",
+            Kept::Short => "zero_length_wall",
+        }
+    }
+
+    /// `part` with such a wall at its second corner.
+    fn on(self, part: &RoofPart) -> RoofPart {
+        let mut part = part.clone();
+        let mut e = part.edges[1].clone();
+        match self {
+            Kept::Direction => e.direction_rad = Some(std::f64::consts::FRAC_PI_4),
+            Kept::Short => part.edges[1].start.y += 0.005,
+        }
+        part.edges.insert(1, e);
+        part
+    }
+}
+
+/// A plain house, 10 x 8 m.
+fn plain(x: f64, y: f64) -> RoofPart {
+    let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
+    let e = |(dx, dy)| plain_edge(Point2::new(x + dx, y + dy), 35.0, 3.0, 0.5);
+    RoofPart::new("House", corners.into_iter().map(e).collect())
+}
+
+fn with_parts(parts: &[RoofPart]) -> Project {
+    let mut p = Project::new("Job");
+    p.parts = parts.to_vec();
+    p
+}
+
+fn dragged(p: &Project, part: usize, corner: usize) -> Project {
+    let mut p = p.clone();
+    let at = &mut p.parts[part].edges[corner].start;
+    (at.x, at.y) = (at.x + 1.0, at.y + 0.5);
+    p
+}
+
+fn back_with(states: &[&Project]) -> RestoredObjects {
+    let mut back = none();
+    back.parts = (states.iter()).flat_map(|p| p.parts.clone()).collect();
+    back
+}
+
+/// The wall deleted and saved, put back with Undo, then the building moved by
+/// a metre and a corner of it dragged, in either order, all in one save
+/// (check of the ban on such walls, BAN-01).
+#[test]
+fn a_wall_put_back_stays_when_its_building_is_moved_and_cut_since() {
+    for kept in Kept::ALL {
+        let file = with_parts(&[plain(0.0, 0.0)]);
+        let undone = with_parts(&[kept.on(&file.parts[0])]);
+        let back = back_with(&[&undone]);
+        for corner_first in [false, true] {
+            let edits: [&dyn Fn(&Project) -> Project; 2] =
+                [&|p| moved(p, 1.0, 1.0), &|p| dragged(p, 0, 3)];
+            let (first, last) = match corner_first {
+                true => (edits[1], edits[0]),
+                false => (edits[0], edits[1]),
+            };
+            let between = first(&undone);
+            let after = last(&between);
+            let what = format!("{kept:?}, corner first: {corner_first}");
+            // Each alone is saved.
+            check_write_restoring(Some(&file), &undone, &back).expect(&what);
+            check_write(Some(&undone), &between).expect(&what);
+            check_write(Some(&between), &after).expect(&what);
+            let steps = [undone.clone(), between];
+            let got = check_write_stepwise(Some(&file), &steps, &after, &back);
+            assert_eq!(got, Ok(()), "{what}");
+        }
+    }
+}
+
+/// The steps excuse no wall of that kind on a second building: not a copy
+/// beside the one put back, not a new building and not a plain one that gets
+/// it, whichever step does it.
+#[test]
+fn a_wall_put_back_is_no_excuse_for_another_building_in_the_steps() {
+    for kept in Kept::ALL {
+        let marked = kept.on(&plain(0.0, 0.0));
+        let other = plain(40.0, 0.0);
+        let file = with_parts(&[plain(0.0, 0.0), other.clone()]);
+        let undone = with_parts(&[marked.clone(), other.clone()]);
+        let back = back_with(&[&undone]);
+        let copy = moved(&with_parts(&[marked.clone()]), 0.0, 30.0)
+            .parts
+            .remove(0);
+        for bad in [
+            with_parts(&[marked.clone(), other.clone(), copy]),
+            with_parts(&[marked.clone(), other.clone(), kept.on(&plain(10.0, 8.0))]),
+            with_parts(&[marked.clone(), kept.on(&other)]),
+        ] {
+            let after = dragged(&moved(&bad, 1.0, 1.0), 0, 3);
+            for steps in [
+                vec![undone.clone(), bad.clone()],
+                vec![bad.clone()],
+                vec![undone.clone(), bad.clone(), moved(&bad, 1.0, 1.0)],
+            ] {
+                let got = check_write_stepwise(Some(&file), &steps, &after, &back);
+                let e = got.expect_err("no edit makes such a wall");
+                assert!(e.detail.contains(kept.code()), "{kept:?}: {e:?}");
+            }
+        }
+    }
+}
+
+/// An equal plain house, earlier in the list, moved exactly onto the place of
+/// the one with the wall while a corner of that one was dragged: which is
+/// which is told by the steps, not by the places.
+#[test]
+fn an_equal_house_moved_onto_the_place_of_a_cut_one_is_saved() {
+    for kept in Kept::ALL {
+        let file = with_parts(&[plain(30.0, 0.0), kept.on(&plain(0.0, 0.0))]);
+        let cut = dragged(&file, 1, 3);
+        let after = moved(&cut, -30.0, 0.0);
+        assert_eq!(after.parts[0].edges[0].start, Point2::new(0.0, 0.0));
+        assert_eq!(after.parts[1], cut.parts[1], "only the plain one moved");
+        check_write(Some(&file), &cut).expect("the corner dragged");
+        check_write(Some(&cut), &after).expect("the plain house moved");
+        let got = check_write_stepwise(Some(&file), &[cut], &after, &none());
+        assert_eq!(got, Ok(()), "{kept:?}");
+    }
+}
