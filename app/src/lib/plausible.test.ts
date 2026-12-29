@@ -70,6 +70,10 @@ describe("steep pitches and odd building sizes (INP-007)", () => {
     es[0].pitch_deg = 80;
     es[0].overhang = 4;
     expect(said()).toEqual([[0, "overhang", 4], [0, "pitch", 80], ...wall]);
+    // That it is one is told beside its values (owner decision 2026-12-29).
+    const text = t("res.warn.direction_change_stored", { n: 1 });
+    expect(inputWarnings(p, null).filter((w) => w.text === text)).toHaveLength(1);
+    expect(inputWarnings(p, null)).toHaveLength(5);
   });
 
   it("says each in the Results in every language, the size without a wall", () => {
