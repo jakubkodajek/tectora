@@ -138,6 +138,10 @@ tiles (33.588 m²) and nothing off the sheet metal (35.002 m²); one of 1 x 1 m
 from (4.5, 1), half over each, takes its 1 m² off the tiles: 104.005 m² of
 tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
 
+With its foot on the ridge, within the kernel's point tolerance (`MODEL-013`),
+a window lies on no face: it has no cut and no row in the price-sheet list, and
+the warning `window_past_face` tells it.
+
 The result does not depend on the order of the job's windows (where two of them
 want more than a part has, the first in the job is taken first): every window is
 followed by its number in the job, never found again by its size or where it

@@ -448,8 +448,8 @@ What stands in a stored job, or an edit of the walls leaves behind, is told by
 the calculation and never refused. Warnings: `object_partly_off_roof` (a
 window, chimney or opening with a part of its plan beside the roof),
 `window_past_face` (a window deducted only in part, because it runs past its
-face, or not at all, its foot on the ridge itself, while the price-sheet list
-takes it whole), `tower_roof_blocked` (a
+face, while the price-sheet list takes it whole; with `code` `no_face` one
+deducted neither here nor in the list, its foot on the ridge itself, `GEO-005`), `tower_roof_blocked` (a
 tower's roof through another tower's shaft or a higher building beside it),
 `doubled_line` with `line` (a hand-drawn line on a calculated line of its code,
 a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of
@@ -1074,7 +1074,8 @@ or side by side in one plane) it counts for both. An eave is shared only by
 faces that rise from it and a shed top only by faces that fall from it,
 however shallow or narrow they are: where a lean-to's top meets a house's
 eave, that eave belongs to the house's covering alone. A face steeper than
-about 89.94° shares no other building's eave or shed top. Any other line
+about 89.94° shares no other building's eave or shed top. A level face shares
+every one of its sides, as an eave and as a top. Any other line
 (ridge, hip, valley, pitch break, abutment) counts for every covering it lies between.
 Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the

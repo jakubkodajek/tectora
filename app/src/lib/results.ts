@@ -36,7 +36,8 @@ export function warningText(w: RoofWarning, result: { towers?: { label?: string 
       return t("res.warn.object_partly_off_roof", { what, n: (o?.index ?? 0) + 1, v: num(w.value) });
     }
     case "window_past_face":
-      return t("res.warn.window_past_face", { n: (w.item ?? 0) + 1, v: num(w.value) });
+      // Past its face, or with `no_face` on none, its foot on the ridge itself (GEO-005).
+      return t(w.code === "no_face" ? "res.warn.window_no_face" : "res.warn.window_past_face", { n: (w.item ?? 0) + 1, v: num(w.value) });
     case "unusual_face_size":
       // Its area, or with `distance` how far it lies from every building.
       return t(w.code === "distance" ? "res.warn.unusual_face_far" : "res.warn.unusual_face_size", { n: (w.face ?? 0) + 1, v: num(w.value) });

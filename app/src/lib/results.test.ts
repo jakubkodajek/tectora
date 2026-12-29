@@ -349,6 +349,21 @@ describe("warningText for every kind", () => {
     }
     i18n.locale = "cs";
   });
+  it("says of a window on the ridge that nothing books it, not that the list does (GEO-005)", () => {
+    const list = { cs: "odečítá celé okno", sk: "odpočítava celé okno", en: "deducts the whole window", de: "zieht aber das ganze Fenster ab" };
+    const both = { cs: "ani v seznamu pro ceník", sk: "ani v zozname pre cenník", en: "nor in the price-sheet list", de: "noch in der Liste für die Preistabelle" };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const over = warningText(every.window_past_face);
+      const on = warningText({ ...every.window_past_face, code: "no_face" });
+      expect(over, locale).toContain(list[locale]);
+      expect(on, locale).not.toContain(list[locale]);
+      expect(on, locale).toContain(both[locale]);
+      expect(on, locale).toContain(" 2 ");
+      expect(on, locale).not.toContain("{");
+    }
+    i18n.locale = "cs";
+  });
   it("names the gable walls with a break and the face with too few corners (audit r24)", () => {
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;

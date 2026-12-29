@@ -1099,6 +1099,18 @@ fn a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told() {
     assert_eq!((lost, g.window_cuts.len()), ([0.0; 2], 0));
     let told: Vec<_> = g.warnings.iter().map(|w| (w.kind, w.item)).collect();
     assert_eq!(told, [(WarningKind::WindowPastFace, Some(0))]);
+    // Told apart from a window with a cut: the list has no row for this one.
+    assert_eq!(g.warnings[0].code.as_deref(), Some("no_face"));
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    let mut bare = p.clone();
+    bare.windows.clear();
+    let list = |p: &Project| tectora_core::export::dacad_list(p, &options);
+    assert_eq!(list(&p), list(&bare));
+    let (over, _) = strips_lose(&halved_front(&[(7.0, 3.5, 1.0, 1.5)]));
+    let told: Vec<_> = (over.warnings.iter())
+        .map(|w| (w.kind, w.code.as_deref()))
+        .collect();
+    assert_eq!(told, [(WarningKind::WindowPastFace, None)]);
 }
 
 /// GEO-005: a window without a size, left out of the calculation, before the

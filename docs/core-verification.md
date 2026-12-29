@@ -126,7 +126,7 @@ roof against its walls and the app and MCP show a warning (`RoofGeometry::warnin
 | `no_roof_area` | a building with roofed walls whose calculated roof has faces and no area (an object larger than the roof; an outline of a few centimetres) | 0.005 m² |
 | `dormer_above_roof` | highest dormer corner above the highest corner of the building's own faces (the dormer is cut with the host plane continued past the ridge) | 5 cm |
 | `object_partly_off_roof` | plan of a window, chimney or opening that no roof lies under, for an object that is on the roof with the rest | as the edit rule `object_off_roof` |
-| `window_past_face` | area of a window that lies beyond its roof face and is not deducted | 0.01 m² |
+| `window_past_face` | area of a window that lies beyond its roof face and is not deducted; with `code` `no_face` all of it, as its foot is on the ridge itself | 0.01 m² |
 | `tower_roof_blocked` | a tower's roof that runs into another tower's shaft, or into a building beside its own that is higher there | 2 cm |
 | `manual_without_building` | hand-drawn faces and lines that count and lie farther from the eaves of every building than they are large; `value` = how many (`INP-007`) | its own diagonal |
 | `tower_without_building` | a tower's shaft that stands off the eaves of every building by more than its own overhang; `value` = m to the nearest one | 1 m |

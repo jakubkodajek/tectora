@@ -883,6 +883,9 @@ roof. Move it onto the roof, make it smaller or delete it.
 `window_past_face` (`item`: the window; `value` m²): it runs over a ridge,
 hip or valley, so only a part of it is taken off here while the price-sheet
 list books the whole window. Move it down the slope or make it smaller.
+With `code` `no_face` its foot is on the ridge itself, so it lies on no face:
+nothing is taken off for it and the list has no row for it either. Move it
+down the slope.
 `tower_roof_blocked` (`towers`: the tower, then the one it runs into, if
 any; `value` m that one or this building is higher there): the tower's roof
 runs through what stands beside it and is counted in full. Narrow its tiers
