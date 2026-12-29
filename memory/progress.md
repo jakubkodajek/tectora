@@ -1152,3 +1152,37 @@ sessions that use it know where things stand.
 - Next: HUNT-001 / HUNT-002 / HUNT-006 (a building with a wall without length or a joint in line, turned and stored to 1 mm, gets other lines and once another area; diagnosis and fix plan in the record; MODEL-026 first), then ERR-007, ERR-002, ARCH-001.
 - Blockers / open questions: the spec gaps listed in the record (GAP-MATH-001..005, GAP-ARCH-001/002, GAP-ERR-001, GAP-UX-001, GAP-HUNT-001..003); UI-003 needs the owner (existing tests assert the opposite).
 - 2026-12-29 (metal roof's edges counted as tiles, branch `claude/project-thread-lfesb5`; bug report from 0.15.1, job Batelov 134): the text list was right already, but the Results' line rows, the Calculation tab and the plan sheet's foot added the metal lean-to's eave, verges and top to the tiles' (eave 39,88 m instead of 32,73 m). Jakub chose "tiles apart, sheet metal apart". New PROD-007; `export::covering_lines_of` gives the split to Results, sheet, MCP `calc` (`covering_lines_m`), the CLI and the Calculation tab. The bug hunt then found the split itself wrong where a line is only partly along a covering (it was judged at its middle, in the price list too, since 2026-12-22): `linecover` cuts each line where its faces change and gives an edge to its own building. Left for the owner: a hand-drawn line or face carries no covering and counts with the tiles (a covering on them changes the file format); calculated lines cannot be edited or left out by hand; metal + slate without tiles keeps one total; a clad gable adds area, no lines.
+- 2026-12-29 (covering of hand-drawn items, branch `claude/project-thread-lfesb5`, after PR #122 was merged): `material` on `ManualLine` / `ManualFace` (PROD-008), format 6, a select in the editor's bar, MCP `set_manual` `material` (kept one for one when left out: `keep_coverings`), `ListSummary.tiles_only` for the Export note. Two reviews, their findings fixed. Then, on Jakub's wish for a lasting format: ADR-0016 (accepted), DATA-008/009, `ResultSnapshot.figures`, `input_digest` no longer changes with the format (offers and roof checks of 0.15.1 stay valid), a job file really written by 0.15.1 as fixture. Left: metal + slate without tiles keeps one total; a clad gable adds area, no lines.
+
+## 2026-12-29 - audit-2026-12-29 (external review of v0.15.1, issues #104-#121)
+- Done, on `claude/project-thread-l4r13p` (448ef45..17a02c4, not pushed): eight fix packages, each reviewed in a fresh context, then a whole-branch review and one fix wave. Per finding, with tests and commits: `memory/hunts/2026-12-29-audit.json`.
+  - Flat roofs: chimneys, openings, tower shafts and windows take off only what of them lies on the roof. Chimneys, openings and shafts on one place count once, a window not again where one of them is; two windows on each other still each take their own. A window of 20 x 20 m on the 99 m² roof: 27.75 m² (was -301).
+  - Planes of two coverings: a window comes off the covering it is booked on; the faces stand in wall order.
+  - Jobs: one with an impossible value in its stored result opens without that result; a job file that cannot be read now is never written over; a write whose check fails inside is refused (`internal`); Undo brings back a window too large only on the joined roof.
+  - Drawings: lines with extreme coordinates neither hang nor crash the reader.
+  - MCP: dormer material 0 and dormer pitches from 89.999 degrees are refused; guide and tool texts match the core.
+  - Editor: a late Workings answer no longer replaces newer figures; a chimney's top and width typed quickly both land; a round roof's segment count out of range is refused; warnings use a tower's own name; the bug report says which drawings keep their names.
+  - Tests: property tolerances 1 mm and 0.01 m²; the E2E waits raced against slowed answers are gates; the fuzzer draws `revert_to` and Revert all.
+- Text list export, changed for valid roofs:
+  - flat: chimneys that touch have no WV between them (8 -> 6 m in the test layout);
+  - flat: a chimney or opening flush with an eave is deducted on every side (99 -> 95 m²; some sides were skipped);
+  - flat: a tower shaft over or flush on the edge is cut, with its WV; one that overlaps or touches a chimney or shaft is cut once;
+  - split plane: rows in wall order (`split_order_dormer`: Z1.01, Z1.02, Z1.04; one variant of C80, order only).
+  - Changed for faulty input too: flat objects that overlap or reach past the outline; a split plane with a window past it (`split_oversize`: tiles 40,007 -> 5,005, new row sheet metal 35,002). The pitched jobs without a split plane that were compared kept their bytes.
+- State: full `scripts/check.sh` on d3ab857 exit 0: Rust 3387 passed, 0 failed, 2 ignored, vitest 1281. After the final fix wave (17a02c4) `check.sh --changed` OK: 3390 / 0 / 2. No existing test weakened.
+- Not verified: the `tectora-app` build, WebKit and WebView2, Windows, macOS, the full E2E suite (only the touched and related spec files ran), the nightly 20 000 property cases. No finding is `verified` in the ledger yet.
+- Next: independent verifiers judge every `fixed` entry, then the PR. An issue is closed only when its finding is verified; #120 stays open for its rules.
+- For the owner:
+  1. GAP-MATH-007: should the norm totals (DIN, ÖNORM, SIA) count towers and hand-drawn faces and lines?
+  2. A window larger than its strip of a split plane leaves the price list short of the roof by the spill (127.099 against 131.007 m² in the example of GEO-005; a warning tells it). Keep, or book the spill on the neighbour in the list?
+  3. DATA-004 wants a failed baseline write reported beside the success; `Store::write_baseline` drops it silently (caught up from the log later). Change the code or the rule?
+  4. The fuzzer can raise a false alarm on `revert_last_change` (it may bring back a stored opening off the roof, INP-007) and turn the nightly run red. The fix loosens a test: `human-approved:tests`.
+  5. A stored pitch 0 -> 1 degree is refused by MCP and the wall bar (both start at 2), though INP-007 allows a value no worse than before. Which holds?
+  6. A save refused because its check fails inside shows the general `err.internal` text. Is that enough?
+  7. 1.0.0 must raise the engine version (the crate version), or stored results are not refreshed with the new figures.
+  8. GAP-ARCH-010 (second start with a relative path) and GAP-UI-001/002 (3D heights on a dormer, lost WebGL context) are undecided; they need the running app.
+- Left, small:
+  - Roof: a flat roof's eave stays whole under a chimney that covers it, a chimney side in an opening keeps its WV (both open in MODEL-019); a chimney over a whole flat roof gives area 0 without `no_roof_area`; the plan sheet labels a flat face with area plus whole windows (102 m² on a 99 m² roof); a split far from the origin loses precision (`material_split.rs`); `own/rooms.rs::whole` offsets `window_cuts.face` per room but not `short`.
+  - Jobs: a revert, a bundle import and the CLI leave out an impossible stored result without saying so; Undo over several versions before one save measures window sizes again.
+  - Drawings: rendering an extreme dashed line (`view_drawing`) is held only by the worker's limit; the walk is bounded per line, so many long lines and marks can still be slow; `drawing_lines` promises exact ends though lines are cut 30 mm off the sheet.
+  - Texts: `dormer.err.bad_pitch` and `edge.pitchRange` still say "below 90°".

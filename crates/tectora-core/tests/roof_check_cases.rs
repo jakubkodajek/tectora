@@ -1587,6 +1587,7 @@ fn err002_calc_items_carry_the_whole_warning() {
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     };
     let mut faces = Project::new("faces");
     faces.manual_faces = vec![square(0.0), square(2.0)];
@@ -1659,6 +1660,7 @@ fn a_long_hand_drawn_line_item_targets_the_line() {
         code: "T".into(),
         length: None,
         label: String::new(),
+        material: 1,
     };
     p.manual_lines = vec![line(0.0, 22.0), line(2.0, 1270.0)];
     let v = check(&p);

@@ -5,8 +5,9 @@ import type { ListSummary } from "./api";
 import { listsTilesOnly } from "./exportlist";
 import dialogSource from "./ExportDialog.svelte?raw";
 
-const summary = (...materials: number[]): ListSummary => ({
+const summary = (tiles_only: boolean, ...materials: number[]): ListSummary => ({
   decimals: 3,
+  tiles_only,
   windows: [],
   faces: [],
   wall_area: null,
@@ -15,17 +16,16 @@ const summary = (...materials: number[]): ListSummary => ({
 });
 
 describe("the note that the list holds the tiles only (UX-002)", () => {
-  it("shows with tiles and another covering in the core's area rows", () => {
-    expect(listsTilesOnly(summary(1, 2))).toBe(true);
-    expect(listsTilesOnly(summary(1, 3, 6))).toBe(true);
+  it("shows where the core left other coverings out", () => {
+    expect(listsTilesOnly(summary(true, 1, 2))).toBe(true);
+    // Sheet metal drawn by hand as lines alone has no area row (PROD-008).
+    expect(listsTilesOnly(summary(true, 1))).toBe(true);
   });
 
   it("stays away where the core leaves nothing out", () => {
-    expect(listsTilesOnly(summary(1))).toBe(false);
-    expect(listsTilesOnly(summary(2))).toBe(false);
+    expect(listsTilesOnly(summary(false, 1))).toBe(false);
     // Without tiles the core lists every face and line (`tiles_only`).
-    expect(listsTilesOnly(summary(2, 3))).toBe(false);
-    expect(listsTilesOnly(summary())).toBe(false);
+    expect(listsTilesOnly(summary(false, 2, 3))).toBe(false);
     expect(listsTilesOnly(null)).toBe(false);
   });
 

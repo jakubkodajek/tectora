@@ -11,7 +11,7 @@
   import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
   import type { CalcResult, LineRef, Point2, Project, Selection } from "./types";
   import { LINE_TOKENS } from "./lineinfo";
-  import { materialToken } from "./materials";
+  import { materialToken, tiledColour } from "./materials";
   import type { ItemRef, PlanTarget } from "./items";
   import { t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
@@ -345,11 +345,25 @@
     const eaves = project.parts.flatMap((p) => p.edges.map((e) => e.eave_height));
     const faceBase = eaves.length ? minOf(eaves) : presets.eave_height;
     const manualMat = new THREE.MeshStandardMaterial({ color: token("--scene-wall"), roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 });
+    // Another covering in its own colour (PROD-008), drawn over a roof it
+    // lies on as the neutral one is.
+    const manualMats = new Map<string, THREE.MeshStandardMaterial>();
+    const manualFaceMat = (m: number | undefined) => {
+      if (tiledColour(m)) return manualMat;
+      const tok = materialToken(m ?? 1);
+      let mat = manualMats.get(tok);
+      if (!mat) {
+        mat = manualMat.clone();
+        mat.color.copy(token(tok));
+        manualMats.set(tok, mat);
+      }
+      return mat;
+    };
     (project.manual_faces ?? []).forEach((f, index) => {
       const poly = manualFacePoly(f.points, f.pitch_deg, faceBase);
       if (!poly || planArea(f.points) < 1e-6) return;
       const target: PlanTarget = { type: "item", item: { kind: "face", index } };
-      content.add(selectable(polyMesh(poly, [], manualMat, target), itemKey(target.item), selObjMat));
+      content.add(selectable(polyMesh(poly, [], manualFaceMat(f.material), target), itemKey(target.item), selObjMat));
     });
 
     // An opening whose outline crosses itself is left out of the calculation
@@ -528,7 +542,7 @@
       content.add(quad([at(iu, iv), at(1 - iu, iv), at(1 - iu, 1 - iv), at(iu, 1 - iv)], glassMat, target));
     });
 
-    builtMats = [...matByToken.values(), selMat, wallMat, selDormerMat, selWallMat, brickMat, capMat, frameMat, glassMat, holeMat, selObjMat, manualMat];
+    builtMats = [...matByToken.values(), selMat, wallMat, selDormerMat, selWallMat, brickMat, capMat, frameMat, glassMat, holeMat, selObjMat, manualMat, ...manualMats.values()];
     scene.add(content);
     highlight();
     // How often the scene was built, for the guard of UI-602.

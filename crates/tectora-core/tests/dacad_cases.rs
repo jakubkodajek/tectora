@@ -610,6 +610,7 @@ fn displayed_steps_recompute() {
                 ],
                 pitch_deg: [rnd(0.0, 80.0), 89.9999, 95.0, 90.0][i / 3 % 4],
                 label: String::new(),
+                material: 1,
             });
         }
         audit(

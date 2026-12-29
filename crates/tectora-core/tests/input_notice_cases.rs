@@ -80,6 +80,7 @@ fn the_input_notes_never_make_a_roof_unsound() {
         points: vec![Point2::new(20.0, 0.0), Point2::new(24.0, 0.0)],
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     let geo = &generate_project(&with_face)[0];
     assert!(

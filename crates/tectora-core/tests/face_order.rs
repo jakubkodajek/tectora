@@ -6,6 +6,7 @@ mod fixture_jobs;
 
 use fixture_jobs::known_jobs;
 use tectora_core::calc::generate_project;
+use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::export::{ListOptions, dacad_list};
 use tectora_core::geom::Point2;
@@ -173,4 +174,93 @@ fn a_dormers_faces_stand_in_the_order_of_its_walls() {
         );
     }
     assert_eq!(g[0].faces.last().unwrap().edge, usize::MAX);
+}
+
+/// A gable house 10 x 8 m at 45 degrees whose front wall is two walls of
+/// 5 m, the left one in tiles, the right one in sheet metal, so its front
+/// plane is split (DEP-003).
+fn two_coverings() -> RoofPart {
+    let mut part = standard_roof(StandardRoof::Gable, 10.0, 8.0, 45.0, 3.0, 0.5);
+    let mut right = part.edges[0].clone();
+    right.start = Point2::new(5.0, 0.0);
+    right.material = 2;
+    part.edges.insert(1, right);
+    part
+}
+
+/// The faces of `part` alone by wall, from 1, and pitch.
+fn walls_of(part: RoofPart) -> Vec<(usize, i64)> {
+    let mut p = Project::new("s");
+    p.parts.push(part);
+    let g = generate_project(&p);
+    assert!(g[0].error.is_none(), "{:?}", g[0].error);
+    (g[0].faces.iter())
+        .map(|f| (f.edge + 1, f.pitch_deg.round() as i64))
+        .collect()
+}
+
+/// GEO-011: the faces of a plane split between two coverings stand in the
+/// order of the walls: 1, 2, 4 (issue #107: 1, 4, 2), drawn clockwise 5, 4,
+/// 2, and the same where the outline begins between the two walls.
+#[test]
+fn a_plane_of_two_coverings_is_listed_wall_by_wall() {
+    let part = two_coverings();
+    let walls = |p: RoofPart| -> Vec<usize> { walls_of(p).iter().map(|f| f.0).collect() };
+    assert_eq!(walls(part.clone()), [1, 2, 4]);
+    assert_eq!(walls(turned(&part)), [5, 4, 2]);
+    // Two coverings that are no tiles: the list has a row for each face.
+    let mut p = Project::new("s");
+    p.parts.push(part.clone());
+    for (e, material) in p.parts[0].edges.iter_mut().zip([2, 3, 2, 2, 2]) {
+        e.material = material;
+    }
+    let list = dacad_list(&p, &ListOptions::new("s", ""));
+    let rows: Vec<&str> = (list.lines())
+        .filter(|r| r.starts_with("Z1."))
+        .map(|r| &r[..5])
+        .collect();
+    assert_eq!(rows, ["Z1.01", "Z1.02", "Z1.04"], "{list}");
+    let mut from_the_middle = part;
+    from_the_middle.edges.rotate_left(1);
+    assert_eq!(walls(from_the_middle), [1, 3, 5]);
+}
+
+/// GEO-011: with a pitch break on the two walls each has both its faces, from
+/// the eave up, before the next wall's.
+#[test]
+fn a_split_plane_with_a_pitch_break_is_listed_wall_by_wall() {
+    let mut part = two_coverings();
+    for e in &mut part.edges[..2] {
+        e.breaks.push(PitchBreak {
+            height: 4.5,
+            pitch_deg: 30.0,
+        });
+    }
+    let want = [(1, 45), (1, 30), (2, 45), (2, 30), (4, 45)];
+    assert_eq!(walls_of(part), want);
+}
+
+/// GEO-011: the faces of a dormer stand after those of every wall, also of
+/// a split plane (issue #107: the right half of the front came last), and a
+/// window names the face it lies on.
+#[test]
+fn a_dormers_faces_stand_after_a_split_plane() {
+    let mut p = Project::new("d");
+    p.parts.push(two_coverings());
+    let front = Point2::new(2.5, 1.2);
+    let dormer = build_dormer(&default_params(DormerKind::Gable, front, 0.0, 5.0));
+    p.dormers.push(dormer);
+    for (x, y) in [(7.0, 6.5), (7.0, 1.0)] {
+        p.windows.push(tectora_core::RoofWindow {
+            x,
+            y,
+            width: 0.5,
+            height: 0.5,
+        });
+    }
+    let g = generate_project(&p);
+    assert_eq!(edges(&g[0]), [0, 1, 3, usize::MAX, usize::MAX]);
+    let of = |c: &tectora_core::roof::WindowCut| g[0].faces[c.face].edge;
+    let on: Vec<usize> = g[0].window_cuts.iter().map(of).collect();
+    assert_eq!(on, [3, 1]);
 }

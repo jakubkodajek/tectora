@@ -128,10 +128,22 @@
       });
   };
 
-  /** The chimney's top typed: stored on the chimney it was typed for; resolves to the reason when refused. */
+  /**
+   * The chimney's top typed: an edit in the same queue as the box's, so
+   * neither writes the other's old value back (UI-002 of audit 2026-12-29);
+   * only the height is the user's. Resolves to the reason when refused.
+   */
   async function setTop(v: number): Promise<string | undefined> {
-    if (!sel || !chimney) return;
-    const r = await onchimney({ ...$state.snapshot(chimney), height: v }, { kind: sel.kind, index: sel.index } as NonNullable<OpeningSel>);
+    if (sel?.kind !== "chimney" || !chimney) return;
+    let stored: Promise<boolean | string> | void = undefined;
+    const why = await edit(
+      "chimneys",
+      sel.index,
+      async (job, at) => ({ ...($state.snapshot(job.chimneys![at]) as Chimney), height: v }),
+      (c, at) => (stored = onchimney(c, { kind: "chimney", index: at })),
+    );
+    if (why) return why;
+    const r = await (stored as Promise<boolean | string> | void);
     return typeof r === "string" ? r : r === false ? t("num.refused") : undefined;
   }
 

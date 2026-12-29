@@ -350,6 +350,7 @@ fn the_area_per_pitch_adds_up_to_the_roof_area() {
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     let by = area_by_pitch(&faces);
     assert_eq!(by.len(), 1, "{by:?}");

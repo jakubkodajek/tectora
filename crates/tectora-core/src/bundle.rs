@@ -1025,6 +1025,29 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    /// `DATA-008`: a key of a later Tectora stays with the job and its log.
+    #[test]
+    fn unknown_top_level_keys_survive_a_bundle() {
+        let dir = std::env::temp_dir().join(format!("tectora-bundle-extra-{}", now_ms()));
+        let store = Store::new(dir.join("lib")).unwrap();
+        let mut p = crate::examples::find("hip").unwrap().project();
+        p.extra
+            .insert("later".into(), serde_json::json!({ "a": [1, "x"] }));
+        let id = store.save(None, &p).unwrap();
+        p.notes = "AI".into();
+        store
+            .save_as(Some(id.clone()), &p, "claude", "notes")
+            .unwrap();
+        let file = dir.join("job.tectorajob");
+        export(&store, &id, &file).unwrap();
+        let other = Store::new(dir.join("other")).unwrap();
+        let new_id = import(&other, &file).unwrap();
+        assert_eq!(other.load(&new_id).unwrap().extra, p.extra);
+        let log = other.activity(&new_id);
+        assert_eq!(log[0].before.as_ref().unwrap().extra, p.extra);
+        let _ = fs::remove_dir_all(dir);
+    }
+
     /// Audit 2026-11-21 HUNT-101: a change log over the size import reads
     /// (50 changes of a big job) is trimmed to its newest entries on export,
     /// so the bundle imports; a job import could not read is not exported;
@@ -1211,6 +1234,7 @@ mod tests {
             code: "\u{202e}T\u{7}".to_string() + &"X".repeat(20_000),
             length: None,
             label: "F\u{202e}\u{0}".into(),
+            material: 1,
         });
         p.manual_faces.push(crate::model::ManualFace {
             points: vec![
@@ -1220,6 +1244,7 @@ mod tests {
             ],
             pitch_deg: 30.0,
             label: "F\u{202e}\u{0}".into(),
+            material: 1,
         });
         // TEST-303: the version before the change is cleaned too.
         let mut older = p.clone();
@@ -1416,6 +1441,47 @@ mod tests {
         let fields: Vec<&str> = log[0].changes.iter().map(|c| c.field.as_str()).collect();
         assert_eq!(fields, ["name"], "{:?}", log[0].changes);
         assert_eq!(log[0].changes[0].after, serde_json::json!("Renamed"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// `INP-003`, issue #108: a received job whose stored result has a value
+    /// no roof has comes in without that result; so does a version of its
+    /// change log, and the entry stays.
+    #[test]
+    fn a_bundle_with_an_impossible_stored_figure_comes_in_without_the_result() {
+        let dir = std::env::temp_dir().join(format!("tectora-bundle-figure-{}", now_ms()));
+        fs::create_dir_all(&dir).unwrap();
+        let store = Store::new(dir.join("lib")).unwrap();
+        let mut p = crate::examples::find("gable").unwrap().project();
+        p.set_status(crate::model::JobStatus::Offer);
+        p.result_snapshot.as_mut().unwrap().roof_area = 1e10;
+        let mut before = p.clone();
+        before.notes = "before".into();
+        let entry = serde_json::to_string(&crate::store::ActivityEntry {
+            ts_ms: 1,
+            actor: "AI".into(),
+            summary: "Notes".into(),
+            before: Some(before),
+            changes: Vec::new(),
+            after: Some(p.clone()),
+            undid_from: None,
+            restores: None,
+            reason: None,
+        })
+        .unwrap();
+        let path = bundle_with_log(
+            &dir,
+            "figure.tectorajob",
+            &p.to_json().unwrap(),
+            &(entry + "\n"),
+        );
+        let id = import(&store, &path).unwrap();
+        let got = store.load(&id).unwrap();
+        assert_eq!(got.result_snapshot, None);
+        assert_eq!(got.parts, p.parts);
+        let log = store.activity(&id);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].before.as_ref().unwrap().result_snapshot, None);
         let _ = fs::remove_dir_all(dir);
     }
 

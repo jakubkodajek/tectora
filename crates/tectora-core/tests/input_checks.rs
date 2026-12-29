@@ -216,6 +216,43 @@ fn the_dormer_checks_hold_at_their_edges() {
     assert_eq!(code(&q, None), None);
 }
 
+/// TEST-002 of the review 2026-12-29 (issue #115): from `GABLE_PITCH_DEG` a
+/// plane is a gable to the calculation, which then leaves the dormer out. The
+/// bound is that one, as for a wall, for every pitch a kind uses.
+#[test]
+fn a_dormer_pitch_is_refused_from_where_it_is_a_gable() {
+    use tectora_core::check::WarningKind;
+    use tectora_core::model::GABLE_PITCH_DEG;
+    type Set = fn(&mut dormers::DormerParams, f64);
+    let pitches: [(DormerKind, Set); 6] = [
+        (DormerKind::Gable, |q, v| q.pitch_deg = v),
+        (DormerKind::Hip, |q, v| q.pitch_deg = v),
+        (DormerKind::Shed, |q, v| q.front_pitch_deg = v),
+        (DormerKind::Trapezoid, |q, v| q.pitch_deg = v),
+        (DormerKind::Trapezoid, |q, v| q.front_pitch_deg = v),
+        (DormerKind::HalfHip, |q, v| q.half_hip_pitch_deg = v),
+    ];
+    for (i, (kind, set)) in pitches.into_iter().enumerate() {
+        let code = |v: f64| {
+            let mut q = dormers::default_params(kind, Point2::new(4.0, 1.6), 0.0, 5.5);
+            set(&mut q, v);
+            dormers::check_params(&q, None).err().map(|e| e.0)
+        };
+        assert_eq!(code(GABLE_PITCH_DEG - 1e-4), None, "{i}");
+        for v in [GABLE_PITCH_DEG, 89.9995, 90.0] {
+            assert_eq!(code(v), Some("dormer_pitch"), "{i} {v}");
+        }
+    }
+    // What the calculation does with a gable dormer on either side of it.
+    let left_out = |v: f64| {
+        let (p, _) = dormer_job(5.0, v);
+        let geos = tectora_core::calc::generate_project(&p);
+        (geos.iter().flat_map(|g| &g.warnings)).any(|w| w.kind == WarningKind::DormerNotCalculated)
+    };
+    assert!(left_out(89.9995) && left_out(GABLE_PITCH_DEG));
+    assert!(!left_out(89.9));
+}
+
 #[test]
 fn a_refused_tiny_or_huge_size_is_named_in_a_short_number() {
     // Round 2 ARCH-106 item 1: 1e-300 was printed with 300 zeros.

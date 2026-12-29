@@ -36,6 +36,7 @@ fn drawn_line(code: &str, length: f64) -> ManualLine {
         code: code.into(),
         length: Some(length),
         label: String::new(),
+        material: 1,
     }
 }
 

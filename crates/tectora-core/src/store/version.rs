@@ -33,10 +33,18 @@ pub(crate) fn newer_format(text: &str) -> Option<u64> {
 /// the CLI, so a newer file is called newer everywhere (audit 2026-11-23
 /// HUNT-1503).
 pub fn newer_format_of(path: &Path) -> Option<u64> {
+    read_newer_format(path).ok().flatten()
+}
+
+/// [`newer_format_of`] before a write: the error when the file is there and
+/// cannot be read now, so that nobody knows what the write would replace
+/// (`DATA-002`).
+pub(super) fn read_newer_format(path: &Path) -> Result<Option<u64>, FileError> {
     match read_job_text(path) {
-        Ok(t) => newer_format(&t),
-        Err(e) if matches!(e.code, "too_large" | "unreadable") => newer_format_head(path),
-        Err(_) => None,
+        Ok(t) => Ok(newer_format(&t)),
+        Err(e) if matches!(e.code, "too_large" | "unreadable") => Ok(newer_format_head(path)),
+        Err(e) if matches!(e.code, "not_a_file" | "file_not_found") => Ok(None),
+        Err(e) => Err(e),
     }
 }
 

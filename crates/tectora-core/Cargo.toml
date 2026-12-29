@@ -3,6 +3,11 @@ name = "tectora-core"
 version.workspace = true
 edition = "2024"
 
+[features]
+# Lets the tests of another crate make a write's check fail
+# (edit/judging.rs). Only dev-dependencies may switch it on.
+test-hooks = []
+
 [dependencies]
 dirs = "6"
 flate2 = "1"

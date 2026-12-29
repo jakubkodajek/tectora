@@ -86,7 +86,9 @@ in the user's language, e.g. "Pitch of the street side set to 42° per drawing".
 corner at the start of the eave; `width` along the eave, `height` up the
 slope) and chimneys (plan `corners` in order; an inward corner is cut out as
 drawn). A window deducts
-width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
+what of it lies on its roof face (all of its width × height, unless it runs
+past the face: `window_past_face`) and adds no lines; a chimney deducts
+its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
 Chimneys and roof openings may have inward corners; their outline must not
 cross itself. Draw one object as one outline, not as pieces. Corners within
@@ -142,8 +144,8 @@ let through, and `calc` then says that the building has no roof), `outline_too_t
 building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
-`material_unknown` (also when `material_names` drops the name of a number in
-use), `priority_range` (0 or 1). The text names the building and
+`material_unknown` (also of a hand-drawn line or face, and when
+`material_names` drops the name of a number in use), `priority_range` (0 or 1). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
@@ -204,7 +206,8 @@ The tools cover every operation of the Tectora editor:
   front and cheek overhangs together, `front_overhang` and `side_overhang`
   apart. A trapezoid's `back_width` (its shed roof's width where it meets
   the roof, in `section`) sets the cheek pitch instead of `pitch_deg`.
-  Every dormer pitch it uses must be 2° to below 90° (`dormer_pitch`), and
+  Every dormer pitch it uses must be at least 2° and below 89.999°, like
+  a wall's (`dormer_pitch`), and
   its eave must not lie below the roof under its front (front wall height
   0 or more, `dormer_below_roof`): such a dormer is refused, as in the
   editor's dormer bar. So are a front narrower than 0.1 m (`dormer_width`),
@@ -236,7 +239,9 @@ The tools cover every operation of the Tectora editor:
 - Lines and faces drawn by hand on the roof: `set_manual`. A hand-drawn
   face only adds its area: it is no building and calculates no roof. When a
   footprint was traced as a face, `face_to_part` turns it into a building
-  in one change. A face pitch is 0 to 89.9 degrees and a typed line length
+  in one change. A line or face has a `material` as walls have (default 1
+  tiles; 2 for sheet metal): its length or area counts with that covering.
+  A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
   anything else is refused. A line's end given as `[x, y]` lies on the roof
@@ -512,7 +517,8 @@ The tools cover every operation of the Tectora editor:
   shows that you prepared one. You never give a path. Customer name and
   address are left out unless `include_customer` is true (only when the
   user agreed); left out, they are also replaced in the change-log
-  summaries, the job name and notes, and drawing file names are hidden,
+  summaries, the job name and notes, and the file names of drawings that
+  are not in the report are hidden (drawings sent with it keep theirs),
   but text that names the customer in other words stays - so never name
   the customer in your description. Drawings only with
   `include_files: true`, and only when the user agreed. `list_bug_reports`
@@ -677,7 +683,9 @@ The tools cover every operation of the Tectora editor:
 When a job leaves the draft status (`update_job` with `status`), its result
 is stored with the engine version: the figures the offer was made with.
 `calc` and `get_project` report `stored_result` with every difference to the
-current result; tell the user when there are differences. A write to a job
+current result; tell the user when there are differences. A difference
+`covering:<n>:line:<code>` is a line row of one covering (1 the tiles, as in
+the price list); an offer stored by an older Tectora has no such rows. A write to a job
 past the draft whose roof figures then differ from the stored ones says so
 in its `note` and carries `stored_result.differences`: tell the user that
 the offer's figures no longer match. `store_result` replaces the stored
@@ -720,9 +728,10 @@ own recalculation and a restore of the offer's figures do not count as
 that change, the same rule as the app's "changed by AI" list. `stored_result.engine_changed`
 says when it came from another Tectora version; tell the user, the app
 updates it when they open the job. A stored result with an impossible date
-(after the last date a calendar shows) is left out when the job is read:
+(after the last date a calendar shows) or figure (no number, or over 10⁹)
+is left out when the job is read:
 `get_project` then lists `load_warnings` (`code: "result_dropped"`, with
-the date), and your next write saves the job without it and says so in
+the reason), and your next write saves the job without it and says so in
 its `note` and `load_warnings`. Tell the user; call `store_result` only
 if they want the current figures stored as the offer's. Names over 200
 characters (of buildings, towers, lines, faces or materials) are cut when
@@ -786,7 +795,7 @@ come off its material too, so with one material they equal the totals);
 the hand-drawn lines are only in the totals.
 With tiles and another covering, `covering_lines_m` gives the line rows the
 app shows: `tiles` as the price list has them (hand-drawn lines count
-here, they carry no covering) and each `other` covering apart; `groups` are
+here when their `material` is 1) and each `other` covering apart; `groups` are
 the O (verges) and W (abutments) rows.
 `heights_m` gives each part's level eave heights, pitch-break heights and
 highest point.
@@ -803,7 +812,8 @@ heights), `objects_overlap` (`value` pairs of windows, chimneys,
 openings, towers or dormers on top of each other, `objects` the first two of
 them; a roof window is still deducted whole, chimneys, openings and shafts
 that overlap are cut out once),
-`dormer_above_roof` (a dormer `value` m higher than the roof it sits on),
+`dormer_above_roof` (a dormer `value` m higher than the highest point of
+its building's roof; its area and lines are as built),
 `hidden_under_neighbour` (joined buildings: `value` m² of this roof lies
 inside another building's walls under its roof, hidden yet counted; the
 overhang of the shared wall set to 0 removes it, ask the user first),
@@ -1262,11 +1272,11 @@ out if the offer does not price them; say which. Sheet-metal decks or
 terraces cut into a tiled slope (a low 3–8° roof from the eave inward, with
 a step up to the tiled roof behind) are wide shed dormers with material 2:
 `kind: shed`, `front_pitch_deg` the deck's pitch, and `depth` the drawn
-depth (the eave height then follows from the roof under the front). A dormer's front must run exactly along its eave: leave
+depth (the eave height then follows from the roof under the front). A dormer's front usually runs along its eave: leave
 `angle_deg` out and it takes the direction of the wall whose face is under
 `start`, or give the eave's direction from `trace_outline`
-(`edge_directions_deg`); a front a fraction
-of a degree off the eave makes the calculation fail. A roof that runs under
+(`edge_directions_deg`); a front turned aside is calculated as given,
+up to 45° off the fall line (`dormer_direction` beyond). A roof that runs under
 another roof's overhang up to its wall loses the part under the overhang
 (the roof core hides it); other calculators may count it, so mention it
 when the check against an offer is short by about that strip.
