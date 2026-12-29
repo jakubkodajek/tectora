@@ -1,0 +1,686 @@
+//! `PROD-007`: the line rows by covering, checked against figures derived
+//! another way on every kind of roof and every way to cover it (review of
+//! the bug report of 2026-12-29).
+//!
+//! The split judges a line by the faces its middle lies on
+//! (`quantities::bounds`). Here every line is judged again at five points
+//! along it with a test of its own: a line that lies on no face, or on
+//! other coverings along its length than at its middle, fails. Where the
+//! buildings stand apart the tiles' rows must be the totals of the roof
+//! without the other covering's buildings, and the text list's LÍNIE are
+//! the tiles' rows.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use tectora_core::calc::generate_project;
+use tectora_core::edit::dormers::{DORMER_KINDS, build_dormer, default_params};
+use tectora_core::examples::{EXAMPLES, StandardRoof, standard_roof};
+use tectora_core::export::{CoveringLines, ListOptions, covering_lines_of, list_summary};
+use tectora_core::geom::Point2;
+use tectora_core::model::{ManualFace, ManualLine};
+use tectora_core::quantities::dacad_line_totals_of;
+use tectora_core::roof::{RoofFace, RoofGeometry};
+use tectora_core::tower::Tower;
+use tectora_core::{Chimney, PitchBreak, Project, RoofWindow};
+
+mod support;
+
+type Codes = BTreeMap<String, f64>;
+
+fn moved(mut part: tectora_core::RoofPart, dx: f64, dy: f64) -> tectora_core::RoofPart {
+    for e in part.edges.iter_mut() {
+        e.start.x += dx;
+        e.start.y += dy;
+    }
+    part
+}
+
+/// The roofs: the examples as they are and with each kind of object and
+/// wall option, buildings apart, joined, over each other, with towers and
+/// hand-drawn lines and faces.
+fn roofs() -> Vec<(String, Project)> {
+    let mut out = Vec::new();
+    for (k, ex) in EXAMPLES.iter().enumerate() {
+        let base = ex.project();
+        out.push((ex.id.to_string(), base.clone()));
+        let pts: Vec<Point2> = base.parts[0].outline();
+        let x0 = pts.iter().fold(f64::MAX, |a, p| a.min(p.x));
+        let x1 = pts.iter().fold(f64::MIN, |a, p| a.max(p.x));
+        let y0 = pts.iter().fold(f64::MAX, |a, p| a.min(p.y));
+        let mid = x0 + (x1 - x0) * 0.4;
+        let e0 = &base.parts[0].edges[0];
+
+        let mut p = base.clone();
+        let host = e0.eave_height + 1.2 * e0.pitch_deg.to_radians().tan();
+        p.dormers.push(build_dormer(&default_params(
+            DORMER_KINDS[k % DORMER_KINDS.len()],
+            Point2::new(mid, y0 + 1.2),
+            0.0,
+            (host * 100.0).round() / 100.0 + 1.0,
+        )));
+        out.push((format!("{} + dormer", ex.id), p));
+
+        let mut p = base.clone();
+        let (cx, cy) = (mid, y0 + 2.0);
+        p.chimneys.push(Chimney {
+            corners: vec![
+                Point2::new(cx, cy),
+                Point2::new(cx + 0.6, cy),
+                Point2::new(cx + 0.6, cy + 0.6),
+                Point2::new(cx, cy + 0.6),
+            ],
+            height: e0.eave_height + 5.0,
+        });
+        p.windows.push(RoofWindow {
+            x: mid + 1.5,
+            y: y0 + 1.5,
+            width: 0.78,
+            height: 1.18,
+        });
+        out.push((format!("{} + chimney + window", ex.id), p));
+
+        let mut p = base.clone();
+        for e in p.parts[0].edges.iter_mut() {
+            if e.is_gable() {
+                e.clad = true;
+            } else if e.pitch_deg > 20.0 {
+                e.breaks = vec![PitchBreak {
+                    height: e.eave_height + 1.0,
+                    pitch_deg: e.pitch_deg - 15.0,
+                }];
+            }
+        }
+        out.push((format!("{} + clad gables + breaks", ex.id), p));
+
+        // A tower beside the building (sheet metal by default).
+        let mut p = base.clone();
+        p.towers
+            .push(Tower::pyramid(Point2::new(x1 + 10.0, y0), 2.0, 5.0, 2.0));
+        out.push((format!("{} + tower apart", ex.id), p));
+
+        // Hand-drawn lines and a face beside the building.
+        let mut p = base.clone();
+        for (code, y) in [("T", 0.0), ("OL", 1.0), ("F", 2.0), ("M", 3.0)] {
+            p.manual_lines.push(ManualLine {
+                a: [x1 + 30.0, y, 0.0],
+                b: [x1 + 33.0, y, 0.0],
+                code: code.into(),
+                length: None,
+                label: String::new(),
+            });
+        }
+        p.manual_faces.push(ManualFace {
+            points: vec![
+                Point2::new(x1 + 30.0, 10.0),
+                Point2::new(x1 + 34.0, 10.0),
+                Point2::new(x1 + 34.0, 13.0),
+                Point2::new(x1 + 30.0, 13.0),
+            ],
+            pitch_deg: 30.0,
+            label: String::new(),
+        });
+        out.push((format!("{} + hand-drawn", ex.id), p));
+    }
+
+    let mut two = Project::new("two");
+    two.parts
+        .push(standard_roof(StandardRoof::Hip, 12.0, 8.0, 35.0, 3.0, 0.5));
+    two.parts.push(moved(
+        standard_roof(StandardRoof::Gable, 10.0, 8.0, 38.0, 3.0, 0.3),
+        20.0,
+        0.0,
+    ));
+    out.push(("two buildings".into(), two));
+
+    // A low lean-to under the eave of a house: over each other in plan,
+    // at different heights.
+    let mut under = Project::new("under");
+    under.parts.push(standard_roof(
+        StandardRoof::Gable,
+        12.0,
+        8.0,
+        38.0,
+        6.0,
+        0.8,
+    ));
+    under.parts.push(moved(
+        standard_roof(StandardRoof::Shed, 6.0, 3.0, 10.0, 2.2, 0.0),
+        3.0,
+        -3.0,
+    ));
+    out.push(("lean-to under the eave".into(), under));
+
+    // Two buildings wall to wall at the same eave height (touching, not
+    // overlapping).
+    let mut touch = Project::new("touch");
+    touch.parts.push(standard_roof(
+        StandardRoof::Gable,
+        10.0,
+        8.0,
+        35.0,
+        3.0,
+        0.0,
+    ));
+    touch.parts.push(moved(
+        standard_roof(StandardRoof::Gable, 10.0, 8.0, 35.0, 3.0, 0.0),
+        10.0,
+        0.0,
+    ));
+    out.push(("two buildings wall to wall".into(), touch));
+
+    let mut joined = Project::new("joined");
+    joined.parts.push(standard_roof(
+        StandardRoof::Gable,
+        12.0,
+        8.0,
+        40.0,
+        3.0,
+        0.5,
+    ));
+    let mut w = standard_roof(StandardRoof::Gable, 6.0, 5.0, 40.0, 3.0, 0.5);
+    for e in w.edges.iter_mut() {
+        let (x, y) = (e.start.x, e.start.y);
+        e.start = Point2::new(3.0 + y, -4.0 + x);
+    }
+    w.normalize_ccw();
+    joined.parts.push(w);
+    out.push(("joined wing".into(), joined.clone()));
+
+    // The joined wing with a chimney on the house and a tower on its ridge.
+    let mut p = joined;
+    p.towers
+        .push(Tower::pyramid(Point2::new(9.0, 4.0), 1.5, 8.0, 2.0));
+    out.push(("joined wing + tower on the ridge".into(), p));
+
+    // Walls in line: an eave of two walls (`material_split`).
+    let mut line = support::project(vec![
+        support::edge(0.0, 0.0, 35.0, 3.0, 0.5),
+        support::edge(6.0, 0.0, 35.0, 3.0, 0.5),
+        support::edge(12.0, 0.0, 90.0, 3.0, 0.3),
+        support::edge(12.0, 8.0, 35.0, 3.0, 0.5),
+        support::edge(0.0, 8.0, 90.0, 3.0, 0.3),
+    ]);
+    line.name = "in line".into();
+    out.push(("walls in line".into(), line.clone()));
+    // … with a chimney and a window on the boundary of the two walls.
+    line.chimneys.push(Chimney {
+        corners: vec![
+            Point2::new(5.7, 1.5),
+            Point2::new(6.3, 1.5),
+            Point2::new(6.3, 2.1),
+            Point2::new(5.7, 2.1),
+        ],
+        height: 9.0,
+    });
+    out.push(("walls in line + chimney on the boundary".into(), line));
+
+    // A chimney through the ridge between two coverings, chimneys through
+    // a hip and the ridge of a hip roof, and a roof opening with a window
+    // beside it across the ridge.
+    let square = |x: f64, y: f64, s: f64| {
+        vec![
+            Point2::new(x, y),
+            Point2::new(x + s, y),
+            Point2::new(x + s, y + s),
+            Point2::new(x, y + s),
+        ]
+    };
+    let mut p = Project::new("ridge");
+    p.parts.push(standard_roof(
+        StandardRoof::Gable,
+        12.0,
+        8.0,
+        38.0,
+        3.0,
+        0.5,
+    ));
+    p.chimneys.push(Chimney {
+        corners: square(5.0, 3.6, 0.8),
+        height: 9.0,
+    });
+    out.push(("gable + chimney through the ridge".into(), p));
+    let mut p = Project::new("hip");
+    p.parts
+        .push(standard_roof(StandardRoof::Hip, 12.0, 8.0, 35.0, 3.0, 0.5));
+    p.chimneys.push(Chimney {
+        corners: square(1.6, 1.6, 0.8),
+        height: 9.0,
+    });
+    p.chimneys.push(Chimney {
+        corners: square(5.0, 3.6, 0.8),
+        height: 9.0,
+    });
+    out.push(("hip + chimneys through a hip and the ridge".into(), p));
+    let mut p = Project::new("opening");
+    p.parts.push(standard_roof(
+        StandardRoof::Gable,
+        12.0,
+        8.0,
+        38.0,
+        3.0,
+        0.5,
+    ));
+    p.roof_openings.push(Chimney {
+        corners: square(7.0, 3.5, 1.0),
+        height: 0.0,
+    });
+    p.windows.push(RoofWindow {
+        x: 2.0,
+        y: 2.5,
+        width: 0.78,
+        height: 1.18,
+    });
+    out.push(("gable + opening across the ridge".into(), p));
+    out
+}
+
+fn dist_to_segment(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    let t = if l2 < 1e-12 {
+        0.0
+    } else {
+        (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l2).clamp(0.0, 1.0)
+    };
+    let q = [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]];
+    ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
+}
+
+/// Whether `p` lies on `face`: within a centimetre of its outline in
+/// space, or on its plane inside it (winding number in plan).
+fn on_face(face: &RoofFace, p: [f64; 3]) -> bool {
+    let poly = &face.polygon;
+    let n = poly.len();
+    if n < 3 {
+        return false;
+    }
+    if (0..n).any(|i| dist_to_segment(p, poly[i], poly[(i + 1) % n]) < 0.01) {
+        return true;
+    }
+    // The plane through the face (least squares would be overkill: the
+    // faces are planar): normal by Newell, through the centroid.
+    let mut nrm = [0.0f64; 3];
+    let mut c = [0.0f64; 3];
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        nrm[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        nrm[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        nrm[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        for k in 0..3 {
+            c[k] += a[k] / n as f64;
+        }
+    }
+    let len = (nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]).sqrt();
+    if len < 1e-9 || (nrm[2] / len).abs() < 1e-3 {
+        return false;
+    }
+    let off = (nrm[0] * (p[0] - c[0]) + nrm[1] * (p[1] - c[1]) + nrm[2] * (p[2] - c[2])) / len;
+    if off.abs() > 0.01 {
+        return false;
+    }
+    let mut wn = 0i32;
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let cross = (b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1]);
+        if a[1] <= p[1] {
+            if b[1] > p[1] && cross > 0.0 {
+                wn += 1;
+            }
+        } else if b[1] <= p[1] && cross < 0.0 {
+            wn -= 1;
+        }
+    }
+    wn != 0
+}
+
+/// The materials (0 counted as 1) of the faces a point lies on.
+fn materials_at(geos: &[RoofGeometry], p: [f64; 3]) -> BTreeSet<u8> {
+    geos.iter()
+        .flat_map(|g| &g.faces)
+        .filter(|f| on_face(f, p))
+        .map(|f| f.material.max(1))
+        .collect()
+}
+
+struct Split {
+    tiles: Codes,
+    other: BTreeMap<u8, Codes>,
+}
+
+/// The split derived here: every calculated line judged at five points.
+/// `Err` names a line that lies on no face, or on other coverings along
+/// its length than at its middle.
+fn derived(project: &Project, geos: &[RoofGeometry]) -> Result<Split, String> {
+    let mut s = Split {
+        tiles: Codes::new(),
+        other: BTreeMap::new(),
+    };
+    for (gi, g) in geos.iter().enumerate() {
+        for (li, l) in g.lines.iter().enumerate() {
+            let at = |t: f64| {
+                [
+                    l.a[0] + t * (l.b[0] - l.a[0]),
+                    l.a[1] + t * (l.b[1] - l.a[1]),
+                    l.a[2] + t * (l.b[2] - l.a[2]),
+                ]
+            };
+            let mid = materials_at(geos, at(0.5));
+            // A sample keeps 10 cm from the line's ends, where the
+            // neighbouring faces' outlines start.
+            let len = l.length();
+            if len >= 0.4 {
+                for t in [0.1f64.max(0.1 / len), 0.3, 0.7, 0.9f64.min(1.0 - 0.1 / len)] {
+                    let m = materials_at(geos, at(t));
+                    if m != mid {
+                        return Err(format!(
+                            "line {li} of roof {gi} ({} {:.2} m, {:?} to {:?}) lies on {mid:?} at its middle and on {m:?} at {t}",
+                            l.dacad_code(),
+                            l.length(),
+                            l.a,
+                            l.b
+                        ));
+                    }
+                }
+            }
+            if mid.is_empty() {
+                return Err(format!(
+                    "line {li} of roof {gi} ({} {:.2} m, {:?} to {:?}) lies on no face",
+                    l.dacad_code(),
+                    l.length(),
+                    l.a,
+                    l.b
+                ));
+            }
+            for m in mid {
+                let to = if m == 1 {
+                    &mut s.tiles
+                } else {
+                    s.other.entry(m).or_default()
+                };
+                *to.entry(l.dacad_code().to_string()).or_default() += l.length();
+            }
+        }
+    }
+    for l in project.manual_lines.iter().filter(|l| l.counted()) {
+        *s.tiles.entry(l.code.clone()).or_default() += l.length();
+    }
+    Ok(s)
+}
+
+fn differs(a: &Codes, b: &Codes, tol: f64) -> Option<String> {
+    let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    for k in keys {
+        let (x, y) = (
+            a.get(k).copied().unwrap_or(0.0),
+            b.get(k).copied().unwrap_or(0.0),
+        );
+        if (x - y).abs() > tol {
+            return Some(format!("{k}: {x:.3} vs {y:.3}"));
+        }
+    }
+    None
+}
+
+/// The ways to cover a roof: each wall alone in another covering, each
+/// building, each dormer, and mixes of three coverings, material 0 and an
+/// own material past the default five.
+fn coverings(base: &Project) -> Vec<(String, Project)> {
+    let mut out = Vec::new();
+    for pi in 0..base.parts.len() {
+        for wi in 0..base.parts[pi].edges.len() {
+            for m in [2u8, 4] {
+                let mut p = base.clone();
+                p.parts[pi].edges[wi].material = m;
+                out.push((format!("building {pi} wall {wi} in {m}"), p));
+            }
+        }
+        for m in [2u8, 3, 5, 6, 0] {
+            let mut p = base.clone();
+            for e in &mut p.parts[pi].edges {
+                e.material = m;
+            }
+            out.push((format!("building {pi} in {m}"), p));
+        }
+        // Tiles on one wall of a building otherwise of metal.
+        for wi in 0..base.parts[pi].edges.len() {
+            let mut p = base.clone();
+            for (i, e) in p.parts[pi].edges.iter_mut().enumerate() {
+                e.material = if i == wi { 1 } else { 2 };
+            }
+            out.push((format!("building {pi} in 2 but wall {wi}"), p));
+        }
+    }
+    for di in 0..base.dormers.len() {
+        let mut p = base.clone();
+        for e in &mut p.dormers[di].edges {
+            e.material = 2;
+        }
+        out.push((format!("dormer {di} in 2"), p));
+    }
+    // Every wall another covering in turn: 1, 2, 4, 0, 6, 1, …
+    let mut p = base.clone();
+    let mut k = 0usize;
+    for part in &mut p.parts {
+        for e in &mut part.edges {
+            e.material = [1u8, 2, 4, 0, 6][k % 5];
+            k += 1;
+        }
+    }
+    out.push(("every wall another covering".into(), p));
+    // Everything in one covering other than tiles.
+    let mut p = base.clone();
+    for part in &mut p.parts {
+        for e in &mut part.edges {
+            e.material = 2;
+        }
+    }
+    for d in &mut p.dormers {
+        for e in &mut d.edges {
+            e.material = 2;
+        }
+    }
+    for t in &mut p.towers {
+        for tier in &mut t.tiers {
+            tier.material = 2;
+        }
+    }
+    out.push(("all in 2".into(), p));
+    out
+}
+
+fn tower_codes(project: &Project) -> Vec<(u8, &'static str, f64)> {
+    tectora_core::tower::lines_by_material(project)
+}
+
+fn check(name: &str, p: &Project, problems: &mut Vec<String>) -> bool {
+    let geos = generate_project(p);
+    if geos.iter().any(|g| g.error.is_some()) {
+        return false;
+    }
+    let totals = dacad_line_totals_of(&geos, p);
+    let got: Option<CoveringLines> = covering_lines_of(p, &geos);
+    let mut want = match derived(p, &geos) {
+        Ok(s) => s,
+        Err(e) => {
+            problems.push(format!("{name}: {e}"));
+            return true;
+        }
+    };
+    for (m, code, len) in tower_codes(p) {
+        let to = if m.max(1) == 1 {
+            &mut want.tiles
+        } else {
+            want.other.entry(m).or_default()
+        };
+        *to.entry(code.to_string()).or_default() += len;
+    }
+    // Hand-drawn faces count with the tiles.
+    let hand_tiles = p.manual_faces.iter().any(|f| f.pitch_counts());
+    let clad_tiles = geos
+        .iter()
+        .flat_map(|g| &g.clad_faces)
+        .any(|c| c.material.max(1) == 1);
+    let clad_other = geos
+        .iter()
+        .flat_map(|g| &g.clad_faces)
+        .any(|c| c.material.max(1) != 1);
+    let face_mats: BTreeSet<u8> = geos
+        .iter()
+        .flat_map(|g| &g.faces)
+        .map(|f| f.material.max(1))
+        .chain(tower_codes(p).iter().map(|x| x.0.max(1)))
+        .collect();
+    let has_tiles = face_mats.contains(&1) || hand_tiles || clad_tiles;
+    let has_other = face_mats.iter().any(|m| *m != 1) || clad_other;
+    let mixed = has_tiles && has_other;
+    let Some(got) = got else {
+        if mixed {
+            problems.push(format!(
+                "{name}: tiles and another covering, but no split ({face_mats:?})"
+            ));
+        }
+        return true;
+    };
+    if !mixed {
+        problems.push(format!(
+            "{name}: one covering ({face_mats:?}), but a split: {:?}",
+            got.other.iter().map(|o| o.material).collect::<Vec<_>>()
+        ));
+        return true;
+    }
+    // Each code is rounded to the centimetre.
+    let tol = 0.011;
+    if let Some(d) = differs(&got.tiles.codes, &want.tiles, tol) {
+        problems.push(format!("{name}: tiles {d}"));
+    }
+    let got_other: BTreeMap<u8, Codes> = got
+        .other
+        .iter()
+        .map(|o| (o.material, o.lines.codes.clone()))
+        .collect();
+    let mats: BTreeSet<u8> = got_other.keys().chain(want.other.keys()).copied().collect();
+    for m in mats {
+        let empty = Codes::new();
+        if let Some(d) = differs(
+            got_other.get(&m).unwrap_or(&empty),
+            want.other.get(&m).unwrap_or(&empty),
+            tol,
+        ) {
+            problems.push(format!("{name}: covering {m} {d}"));
+        }
+    }
+    // No covering has more of a code than the roof, and every line is
+    // some covering's.
+    for (code, total) in &totals {
+        let t = got.tiles.codes.get(code).copied().unwrap_or(0.0);
+        let o: f64 = got
+            .other
+            .iter()
+            .map(|o| o.lines.codes.get(code).copied().unwrap_or(0.0))
+            .sum();
+        if t > total + 0.011 || t + o < total - 0.011 * (1.0 + got.other.len() as f64) {
+            problems.push(format!(
+                "{name}: {code} total {total:.2}, tiles {t:.2}, others {o:.2}"
+            ));
+        }
+    }
+    // The text list's LÍNIE are the tiles' rows.
+    let s = list_summary(p, &ListOptions::new("", "29.12.2026 10:00"));
+    let listed: Codes = s.lines.iter().map(|l| (l.code.clone(), l.length)).collect();
+    let shown: Codes = got
+        .tiles
+        .codes
+        .iter()
+        .filter(|(_, v)| v.abs() > 0.004)
+        .map(|(k, v)| (k.clone(), *v))
+        .collect();
+    let listed: Codes = listed
+        .into_iter()
+        .filter(|(_, v)| v.abs() > 0.004)
+        .collect();
+    if let Some(d) = differs(&shown, &listed, 0.0051) {
+        problems.push(format!("{name}: tiles' rows and the list's LÍNIE {d}"));
+    }
+    true
+}
+
+/// Every roof, every covering: the split is the one derived here.
+#[test]
+fn the_split_is_the_one_derived_line_by_line() {
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    for (name, base) in roofs() {
+        for (how, p) in coverings(&base) {
+            if check(&format!("{name}, {how}"), &p, &mut problems) {
+                checked += 1;
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(checked >= 1381, "{checked}");
+}
+
+/// Buildings that stand apart: the tiles' rows are the totals of the roof
+/// without the other covering's buildings, and the other covering's rows
+/// the totals of its buildings alone.
+#[test]
+fn apart_the_tiles_rows_are_the_roof_without_the_other_buildings() {
+    let mut problems = Vec::new();
+    let mut checked = 0;
+    for (name, base) in roofs() {
+        // Wall to wall at one height the roofs share their verges.
+        if base.parts.len() < 2 || !base.towers.is_empty() || name.contains("wall to wall") {
+            continue;
+        }
+        let geos = generate_project(&base);
+        if geos
+            .iter()
+            .any(|g| g.error.is_some() || !g.joined_with.is_empty())
+        {
+            continue;
+        }
+        for pi in 0..base.parts.len() {
+            let mut p = base.clone();
+            for e in &mut p.parts[pi].edges {
+                e.material = 2;
+            }
+            let Some(got) = covering_lines_of(&p, &generate_project(&p)) else {
+                problems.push(format!("{name}, building {pi}: no split"));
+                continue;
+            };
+            let mut tiles = base.clone();
+            tiles.parts.remove(pi);
+            let mut metal = base.clone();
+            metal.parts = vec![base.parts[pi].clone()];
+            let of = |q: &Project| -> Codes {
+                dacad_line_totals_of(&generate_project(q), q)
+                    .into_iter()
+                    .filter(|(_, v)| v.abs() > 0.004)
+                    .collect()
+            };
+            let nz = |c: &Codes| -> Codes {
+                c.iter()
+                    .filter(|(_, v)| v.abs() > 0.004)
+                    .map(|(k, v)| (k.clone(), *v))
+                    .collect()
+            };
+            if let Some(d) = differs(&nz(&got.tiles.codes), &of(&tiles), 0.011) {
+                problems.push(format!("{name}, building {pi} in metal: tiles {d}"));
+            }
+            match got.other.as_slice() {
+                [o] if o.material == 2 => {
+                    if let Some(d) = differs(&nz(&o.lines.codes), &of(&metal), 0.011) {
+                        problems.push(format!("{name}, building {pi} in metal: metal {d}"));
+                    }
+                }
+                x => problems.push(format!(
+                    "{name}, building {pi}: coverings {:?}",
+                    x.iter().map(|o| o.material).collect::<Vec<_>>()
+                )),
+            }
+            checked += 1;
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(checked >= 4, "{checked}");
+}
