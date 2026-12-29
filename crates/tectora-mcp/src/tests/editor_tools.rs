@@ -1458,11 +1458,25 @@ fn one_tool_call_calculates_the_roof_once() {
 fn a_write_that_leaves_a_building_without_roof_says_so_and_calc_names_it() {
     // Review ERR-003 / ARCH-002.
     let (mut s, id) = setup();
+    // No write brings the wall in (owner decision 2026-12-29): the wing is
+    // of a job stored before, and the write is another one.
+    let wing = |jog: f64| {
+        json!({ "id": id, "summary": "Wing with a jog",
+            "part": { "name": "Wing", "points": [[6, 4], [14, 4], [14, 4.0 + jog], [14, 10], [6, 10]], "defaults": { "pitch_deg": 35 } } })
+    };
+    let err = s.call_tool("add_part", &wing(0.004)).unwrap_err();
+    assert!(
+        err.starts_with("zero_length_wall: part 1, edge 1: "),
+        "{err}"
+    );
+    call(&mut s, "add_part", wing(1.0));
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[1].edges[2].start.y = 4.004;
+    s.store.save(Some(id.clone()), &p).unwrap();
     let r = call(
         &mut s,
-        "add_part",
-        json!({ "id": id, "summary": "Wing with a 4 mm jog",
-            "part": { "name": "Wing", "points": [[6, 4], [14, 4], [14, 4.004], [14, 10], [6, 10]], "defaults": { "pitch_deg": 35 } } }),
+        "set_part_height",
+        json!({ "id": id, "part": 0, "height": 4.5, "summary": "The house higher" }),
     );
     let t = &r["roof_trouble"];
     assert_eq!(t["problems"][0]["code"], "zero_length_wall", "{r}");
