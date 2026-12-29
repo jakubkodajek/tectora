@@ -1,5 +1,6 @@
 // No edit puts two roof objects in one place (`INP-005`, owner 2026-12-24): what
-// the plan shows while an object is over a place the core refuses, and that
+// the plan shows while an object is over a place the core refuses (red alone,
+// the reason only for screen readers, owner 2026-12-29, `INP-006`), and that
 // nothing lands there. TECTORA_SHOTS=<folder>/ keeps a screenshot of the red
 // states in both themes.
 import type { Page } from "@playwright/test";
@@ -9,6 +10,8 @@ import { cs } from "./i18n";
 import { buildDormer, defaultParams } from "../src/lib/dormers";
 
 const refused = (page: Page) => page.getByTestId("plan-refused");
+/** The refused place is red without words: its reason is there for screen readers, not seen (owner 2026-12-29). */
+const unsaid = (page: Page) => expect(refused(page).locator("text")).toHaveCSS("opacity", "0");
 const square = (x: number, y: number, side: number, height: number) => ({
   corners: [[x, y], [x + side, y], [x + side, y + side], [x, y + side]].map(([a, b]) => ({ x: a, y: b })),
   height,
@@ -55,7 +58,7 @@ const danger = (page: Page) =>
 const stroke = (page: Page, sel: string) => page.locator(sel).first().evaluate((e) => getComputedStyle(e).stroke);
 
 for (const theme of THEMES) {
-  test(`an object over another one is red with the reason, and a drop there changes nothing (${theme})`, async ({ app, page }) => {
+  test(`an object over another one is only red, and a drop there changes nothing and says nothing (${theme})`, async ({ app, page }) => {
     const id = await stage(`Overlap ${theme}`);
     const before = await loadProject(id);
     await openIn(theme, app, `Overlap ${theme}`);
@@ -71,7 +74,12 @@ for (const theme of THEMES) {
     await expect(refused(page)).toHaveCount(0);
     await page.mouse.move(from.x + by.x, from.y, { steps: 5 });
     await expect(refused(page)).toHaveText(cs("opening.taken", { over: cs("opening.chimney").toLowerCase(), m: 1 }));
+    await unsaid(page);
     await expect(page.locator("path.opening.window.refused")).toHaveCount(1);
+    // Nor do the Results say it: their warnings are those from before the drag
+    // (the drawn place is calculated meanwhile, which had listed the overlap).
+    await page.waitForTimeout(600);
+    await expect(page.locator(".results .warn")).toHaveCount(0);
     expect(await stroke(page, "path.opening.window.refused")).toBe(await danger(page));
     await shot(page, `drag-window-on-chimney-${theme}`);
     // Free again beside it, red again over it: the answer follows the pointer.
@@ -80,17 +88,18 @@ for (const theme of THEMES) {
     // Below the eave: no roof there.
     await page.mouse.move(from.x + by.x / 2, at(0, -4).y, { steps: 5 });
     await expect(refused(page)).toHaveText(cs("opening.offRoof.title"));
+    await unsaid(page);
     await shot(page, `drag-window-off-roof-${theme}`);
     await page.mouse.move(from.x + by.x, from.y, { steps: 5 });
     await expect(refused(page)).toBeVisible();
     await page.mouse.up();
 
     await expect(refused(page)).toHaveCount(0);
-    await expect(app.toasts().filter({ hasText: cs("opening.overlap.title") })).toHaveCount(1);
     // Back where it was: 3.5 m from the drop (its outline is thicker now).
     await expect.poll(async () => Math.abs((await page.locator("path.opening.window").boundingBox())!.x - box.x)).toBeLessThan(4);
     expect(await app.dialogs()).toEqual([]);
     expect((await loadProject(id)).windows).toEqual(before.windows);
+    await expect(app.toasts()).toHaveCount(0);
   });
 }
 
@@ -103,17 +112,19 @@ for (const theme of THEMES) {
     const on = at(4.4, 1.7);
     await page.mouse.move(on.x, on.y, { steps: 3 });
     await expect(refused(page)).toHaveText(cs("opening.taken", { over: cs("opening.chimney").toLowerCase(), m: 1 }));
+    await unsaid(page);
     await expect(refused(page).locator("path")).toHaveCount(1);
     await shot(page, `place-window-on-chimney-${theme}`);
     await page.mouse.click(on.x, on.y);
-    await expect(app.toasts().filter({ hasText: cs("opening.overlap.title") })).toHaveCount(1);
-    expect((await loadProject(id)).windows).toHaveLength(1);
     await expect(refused(page)).toHaveCount(0);
+    expect((await loadProject(id)).windows).toHaveLength(1);
 
-    // Beside it the same tool places the window.
+    // Beside it the same tool places the window: an edit that waits for the
+    // refused one, so by now its notice would have come.
     await tool(page, "tool.window").click();
     await clickPlan(page, 2, 1.7);
     await waitForProject(id, (p) => p.windows.length === 2);
+    await expect(app.toasts()).toHaveCount(0);
   });
 }
 
@@ -203,10 +214,40 @@ test("a window with its middle on a dormer and a corner on the house is red, and
   const on = at(4.0, 1.3);
   await page.mouse.move(on.x, on.y, { steps: 3 });
   await expect(refused(page)).toHaveText(cs("opening.taken", { over: cs("tower.over.dormer"), m: 1 }));
+  await unsaid(page);
   await shot(page, "place-window-on-dormer-edge");
   await page.mouse.click(on.x, on.y);
-  await expect(app.toasts().filter({ hasText: cs("opening.overlap.title") })).toHaveCount(1);
+  await expect(refused(page)).toHaveCount(0);
   expect((await loadProject(id)).windows).toHaveLength(1);
+  // A window placed next waits for the refused one: by then its notice would have come.
+  await tool(page, "tool.window").click();
+  await clickPlan(page, 8, 1.5);
+  await waitForProject(id, (p) => p.windows.length === 2);
+  await expect(app.toasts()).toHaveCount(0);
+});
+
+test("a dormer dragged off the roof is only red, and its drop goes back without a notice", async ({ app, page }) => {
+  const id = await withDormer("Dormer off the roof");
+  const before = await loadProject(id);
+  await openEditor(app, "Dormer off the roof");
+  const at = await planMap(page);
+  const area = page.locator("g.dormer path.dormer-area").first();
+  await expect(area).toBeVisible();
+  const drawn = (await area.boundingBox())!;
+  const from = at(2.2, 1.15);
+  const below = at(2.2, -5);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(below.x, below.y, { steps: 8 });
+  await expect(page.locator("g.dormer.refused")).toHaveCount(1);
+  await expect(refused(page)).toHaveCount(1);
+  await unsaid(page);
+  await page.mouse.up();
+  // Back where it stood: the notice, were there one, comes with that.
+  await expect.poll(async () => Math.abs((await area.boundingBox())!.y - drawn.y)).toBeLessThan(4);
+  await expect(page.locator("g.dormer.refused")).toHaveCount(0);
+  expect((await loadProject(id)).dormers).toEqual(before.dormers);
+  await expect(app.toasts()).toHaveCount(0);
 });
 
 test("a dormer dragged, nudged, placed or copied takes the chimney and the window on its own roof along", async ({ app, page }) => {
