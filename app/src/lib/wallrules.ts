@@ -29,7 +29,7 @@ const REASON = new Map<string, string>(
 /** What cannot be a roof (core `edit::buildable`), with the key of its words: its own rules, then the job's problems no edit may add. */
 const BUILD = new Map<string, string>([
   ...["outline_too_thin", "walls_touch", "wall_past_opposite", "eave_range", "overhang_range", "height_range", "material_unknown", "priority_range", "direction_change"].map((c) => [c, `build.rule.${c}`] as const),
-  ...["too_few_edges", "walls_cross", "start_nan", "pitch_range", "eave_nan", "eave_negative", "overhang_negative", "overhang_nan", "direction_nan", "stacked_nan"].map((c) => [c, `prob.${c}`] as const),
+  ...["too_few_edges", "walls_cross", "zero_length_wall", "start_nan", "pitch_range", "eave_nan", "eave_negative", "overhang_negative", "overhang_nan", "direction_nan", "stacked_nan"].map((c) => [c, `prob.${c}`] as const),
 ]);
 
 /** True for a rule code of the core's wall rules. */
