@@ -86,7 +86,9 @@ in the user's language, e.g. "Pitch of the street side set to 42° per drawing".
 corner at the start of the eave; `width` along the eave, `height` up the
 slope) and chimneys (plan `corners` in order; an inward corner is cut out as
 drawn). A window deducts
-width × height and adds no lines; a chimney deducts its plan area / cos(pitch)
+what of it lies on its roof face (all of its width × height, unless it runs
+past the face: `window_past_face`) and adds no lines; a chimney deducts
+its plan area / cos(pitch)
 and adds WV (downhill), WH (uphill) and WS (sloped sides) abutment lines.
 Chimneys and roof openings may have inward corners; their outline must not
 cross itself. Draw one object as one outline, not as pieces. Corners within
@@ -512,7 +514,8 @@ The tools cover every operation of the Tectora editor:
   shows that you prepared one. You never give a path. Customer name and
   address are left out unless `include_customer` is true (only when the
   user agreed); left out, they are also replaced in the change-log
-  summaries, the job name and notes, and drawing file names are hidden,
+  summaries, the job name and notes, and the file names of drawings that
+  are not in the report are hidden (drawings sent with it keep theirs),
   but text that names the customer in other words stays - so never name
   the customer in your description. Drawings only with
   `include_files: true`, and only when the user agreed. `list_bug_reports`
@@ -794,7 +797,8 @@ heights), `objects_overlap` (`value` pairs of windows, chimneys,
 openings, towers or dormers on top of each other, `objects` the first two of
 them; a roof window is still deducted whole, chimneys, openings and shafts
 that overlap are cut out once),
-`dormer_above_roof` (a dormer `value` m higher than the roof it sits on),
+`dormer_above_roof` (a dormer `value` m higher than the highest point of
+its building's roof; its area and lines are as built),
 `hidden_under_neighbour` (joined buildings: `value` m² of this roof lies
 inside another building's walls under its roof, hidden yet counted; the
 overhang of the shared wall set to 0 removes it, ask the user first),
@@ -1253,11 +1257,11 @@ out if the offer does not price them; say which. Sheet-metal decks or
 terraces cut into a tiled slope (a low 3–8° roof from the eave inward, with
 a step up to the tiled roof behind) are wide shed dormers with material 2:
 `kind: shed`, `front_pitch_deg` the deck's pitch, and `depth` the drawn
-depth (the eave height then follows from the roof under the front). A dormer's front must run exactly along its eave: leave
+depth (the eave height then follows from the roof under the front). A dormer's front usually runs along its eave: leave
 `angle_deg` out and it takes the direction of the wall whose face is under
 `start`, or give the eave's direction from `trace_outline`
-(`edge_directions_deg`); a front a fraction
-of a degree off the eave makes the calculation fail. A roof that runs under
+(`edge_directions_deg`); a front turned aside is calculated as given,
+up to 45° off the fall line (`dormer_direction` beyond). A roof that runs under
 another roof's overhang up to its wall loses the part under the overhang
 (the roof core hides it); other calculators may count it, so mention it
 when the check against an offer is short by about that strip.

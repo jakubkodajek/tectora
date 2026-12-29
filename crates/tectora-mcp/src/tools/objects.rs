@@ -248,7 +248,7 @@ pub(crate) fn manual_line(
 pub(crate) fn set_openings_tool() -> Value {
     json!({
         "name": "set_openings",
-        "description": "Replace the roof windows, chimneys and/or roof openings of a design (omit a list to keep it). Windows deduct width × height from their roof face; a window larger than what is left of its face is refused (check cm vs m and width vs height). Chimneys deduct their plan area / cos(pitch) and add wall-abutment lines WV/WH/WS; roof openings (holes) deduct like chimneys but their sides become an eave (uphill), a Pult (downhill) and verges.",
+        "description": "Replace the roof windows, chimneys and/or roof openings of a design (omit a list to keep it). A window deducts what of it lies on its roof face (all of its width × height, unless it runs past the face); a window larger than what is left of its face is refused (check cm vs m and width vs height). Chimneys deduct their plan area / cos(pitch) and add wall-abutment lines WV/WH/WS; roof openings (holes) deduct like chimneys but their sides become an eave (uphill), a Pult (downhill) and verges.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "windows": {

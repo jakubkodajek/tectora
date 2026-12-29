@@ -526,6 +526,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/input_checks.rs::a_dormer_pitch_is_refused_from_where_it_is_a_gable`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_pitch_the_calculation_takes_for_a_gable_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_material_of_0_is_refused_as_for_a_wall`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_turned_off_the_eave_is_calculated_as_the_guide_says`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_shed_dormer_as_steep_as_its_roof_is_too_high`
 - Oracle: `crates/tectora-core/tests/object_values.rs::the_height_of_a_dormer_is_the_calculated_one`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_stored_fault_moves_turns_and_mirrors_with_its_building`

@@ -933,3 +933,76 @@ fn roof_area(s: &mut Server, id: &str) -> (f64, Value) {
     let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
     (r["total"]["roof_area_m2"].as_f64().unwrap(), r)
 }
+
+fn description(tool: &str) -> String {
+    let tools = crate::tools::tools();
+    let t = (tools.as_array().unwrap().iter()).find(|t| t["name"] == tool);
+    t.unwrap()["description"].as_str().unwrap().to_string()
+}
+
+/// The guide with its line breaks taken out.
+fn guide() -> String {
+    let words: Vec<&str> = crate::GUIDE.split_whitespace().collect();
+    words.join(" ")
+}
+
+/// UX-010 (issue #116, `MODEL-019`): a window of 2 x 2 m over the ridge of the
+/// 12 x 8 m house of 40 degrees, its foot 0.5 m before the ridge in plan, takes
+/// off the 1.31 m2 on its face, and the texts do not promise its 4 m2.
+#[test]
+fn a_window_over_the_ridge_deducts_what_the_guide_says() {
+    let mut s = server();
+    let id = house(&mut s);
+    let (bare, _) = roof_area(&mut s, &id);
+    let window = json!({ "windows": [{ "x": 5, "y": 3.5, "width": 2, "height": 2 }] });
+    call(&mut s, &id, "set_openings", window).unwrap();
+    let (less, r) = roof_area(&mut s, &id);
+    let on_face = 2.0 * 0.5 / 40f64.to_radians().cos();
+    assert!((bare - less - on_face).abs() < 0.011, "{bare} {less}");
+    assert!(r.to_string().contains("window_past_face"), "{r}");
+    for text in [guide(), description("set_openings")] {
+        assert!(!text.contains("deducts width × height"), "{text}");
+        assert!(!text.contains("deduct width × height"), "{text}");
+        assert!(text.contains("what of it lies on its roof face"), "{text}");
+    }
+}
+
+/// UX-011 (issue #116, `INP-007`): a front off the eave is calculated, up to
+/// 45 degrees off the fall line; the guide said that a fraction of a degree
+/// makes the calculation fail.
+#[test]
+fn a_dormer_turned_off_the_eave_is_calculated_as_the_guide_says() {
+    let mut s = server();
+    let id = house(&mut s);
+    let (bare, _) = roof_area(&mut s, &id);
+    for kind in ["gable", "shed"] {
+        for deg in [0.3, 15.0, 44.0] {
+            let d = json!({ "kind": kind, "start": [5, 1], "width": 1.5, "angle_deg": deg });
+            call(&mut s, &id, "add_dormer", d).unwrap_or_else(|e| panic!("{kind} {deg}: {e}"));
+            let (area, r) = roof_area(&mut s, &id);
+            assert!(r["parts"][0].get("error").is_none(), "{kind} {deg}: {r}");
+            assert!(
+                !r.to_string().contains("dormer_not_calculated"),
+                "{kind} {deg}: {r}"
+            );
+            assert!((area - bare).abs() > 0.05, "{kind} {deg}: {area} {bare}");
+            let gone = json!({ "items": [{ "kind": "dormer", "index": 0 }] });
+            call(&mut s, &id, "delete_items", gone).unwrap();
+        }
+    }
+    let guide = guide();
+    assert!(!guide.contains("off the eave makes the calculation fail"));
+    assert!(guide.contains("up to 45° off the fall line"));
+}
+
+/// UX-012 (issue #116, `MODEL-019`, `MODEL-020`): the core cuts an inward
+/// corner out as drawn and counts a dormer above the roof as built, so `calc`
+/// tells no one to split the one or that the other's figures are too large.
+#[test]
+fn the_calc_description_names_no_limit_of_the_former_core() {
+    let calc = description("calc");
+    assert!(!calc.contains("non_convex_opening"), "{calc}");
+    assert!(!calc.contains("split them"), "{calc}");
+    assert!(!calc.contains("area and lines too large"), "{calc}");
+    assert!(calc.contains("inward corner is cut out as drawn"), "{calc}");
+}
