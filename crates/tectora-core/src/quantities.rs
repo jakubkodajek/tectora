@@ -678,7 +678,9 @@ pub struct NormTotals {
 /// (cases C24–C38): an opening at or below the norm's area limit is not
 /// deducted; under DIN that also holds for the roof under a small dormer.
 /// A line piece removed by a chimney or dormer at or below the line limit
-/// is not deducted (DIN 1 m, ÖNORM 2 m, SIA none), where the roof lists it.
+/// is not deducted (DIN 1 m, ÖNORM 2 m, SIA none), where the roof lists it:
+/// the core lists none today (neither `cut_lines` nor `minus_lines`), so both
+/// branches do nothing and the lines are the plain ones.
 /// Hand-drawn faces and lines and the towers count as in the plain totals
 /// (`GEO-013`).
 pub fn norm_totals(project: &Project, norm: Norm) -> NormTotals {

@@ -422,7 +422,8 @@
     ],
     "status": "fixed",
     "issue": 120,
-    "class": "gap"
+    "class": "gap",
+    "closed_by": "e2ac5b1, 3c73dac"
   },
   {
     "id": "GAP-ARCH-010",

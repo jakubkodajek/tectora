@@ -257,6 +257,11 @@ fn a_norm_total_differs_from_the_plain_one_by_the_small_deductions_only() {
             let norm_after = norm_totals(after, norm);
             let plain = roof_totals_of(&geos, after).roof_area;
             assert_area(&norm_after, plain + window, 1e-9);
+            assert_eq!(
+                norm_after.lines_by_type,
+                dacad_line_totals_of(&geos, after),
+                "{norm:?} {name}"
+            );
             let grown = plain - roof_totals(&before).roof_area;
             assert_area(&norm_after, norm_before.roof_area + grown, 1e-9);
             let want = growth(&dacad_line_totals(&before), &dacad_line_totals(after));
