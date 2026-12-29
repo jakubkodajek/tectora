@@ -124,7 +124,7 @@ fn ai_change(store: &Store, id: &str, n: usize) -> u64 {
     store
         .save_as(Some(id.to_string()), &q, "claude", &format!("A{n}"))
         .unwrap();
-    store.activity(id).last().unwrap().ts_ms
+    store.activity(id).unwrap().last().unwrap().ts_ms
 }
 
 // ---- Round 18 (audit 2026-11-24): what a revert did ----
@@ -191,7 +191,7 @@ fn t1905_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
                 store.save(Some(id.clone()), &q).unwrap();
                 trace.push("u".into());
             }
-            let log = store.activity(&id);
+            let log = store.activity(&id).unwrap();
             let pick_ts = |k: usize| log[log.len() - 1 - k % log.len()].ts_ms;
             let op = rnd(8);
             let mut ai_op = false;
@@ -236,13 +236,13 @@ fn t1905_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
                     }
                 }
                 // Accept of everything the editor shows.
-                6 => match store.pending_review(&id) {
+                6 => match store.pending_review(&id).unwrap() {
                     Some(_) => store
                         .mark_reviewed(&id, log.last().unwrap().ts_ms)
                         .map(|_| ()),
                     None => Ok(()),
                 },
-                _ => match store.pending_review(&id) {
+                _ => match store.pending_review(&id).unwrap() {
                     Some(p) => store
                         .revert_to(&id, p.since_ts_ms, USER_ACTOR, None)
                         .map(|_| ()),
@@ -252,7 +252,7 @@ fn t1905_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
             trace.push(format!("{op}{}", if r.is_err() { "!" } else { "" }));
             let now = store.load(&id).unwrap();
             let logged = t1905_logged(&now);
-            let pending = store.pending_review(&id);
+            let pending = store.pending_review(&id).unwrap();
             let card = store.summarize(&id).unwrap();
             let listed = listed_by_ai(&store, &id);
             let ctx = || {
@@ -260,6 +260,7 @@ fn t1905_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
                     "seed {seed0} run {run} trace {trace:?} log {:#?}",
                     store
                         .activity(&id)
+                        .unwrap()
                         .iter()
                         .map(|e| (e.ts_ms, e.actor.clone(), e.summary.clone(), e.undid_from))
                         .collect::<Vec<_>>()

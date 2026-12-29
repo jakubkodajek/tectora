@@ -152,10 +152,10 @@ mod check_file {
         let (id, _) = job(&store, "Gate");
         write_check(&store, &id, &fresh_open());
         let bytes = job_bytes(&store, &id);
-        let log = store.activity(&id).len();
+        let log = store.activity(&id).unwrap().len();
         assert_refused(ai_save(&store, &id), "check_open", "AI save");
         assert_eq!(job_bytes(&store, &id), bytes, "the job file is unchanged");
-        assert_eq!(store.activity(&id).len(), log, "nothing logged");
+        assert_eq!(store.activity(&id).unwrap().len(), log, "nothing logged");
         cleanup(&store);
     }
 

@@ -175,7 +175,7 @@ fn a_revert_onto_what_the_user_placed_is_refused() {
     });
     tectora_core::commands::check_write(Some(&gone), &p).unwrap();
     s.store.save_checked(&id, &p, &gone).unwrap();
-    let ts = s.store.activity(&id).last().unwrap().ts_ms;
+    let ts = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     for (tool, args) in [
         ("revert_last_change", json!({ "id": id, "summary": "back" })),
         (
@@ -332,7 +332,7 @@ fn a_write_whose_check_fails_is_refused_and_saves_nothing() {
         let mut s = server();
         let id = job(&mut s);
         let before = s.store.load(&id).unwrap();
-        let entries = s.store.activity(&id).len();
+        let entries = s.store.activity(&id).unwrap().len();
         let window = json!({ "id": id, "kind": "window", "x": 4.5, "y": 1.5, "summary": "window" });
         let mut placed = before.clone();
         placed.windows.push(tectora_core::model::RoofWindow {
@@ -348,7 +348,7 @@ fn a_write_whose_check_fails_is_refused_and_saves_nothing() {
             s.call_tool("add_object", &window).unwrap_err();
         });
         assert_eq!(s.store.load(&id).unwrap(), before, "{fault:?}");
-        assert_eq!(s.store.activity(&id).len(), entries, "{fault:?}");
+        assert_eq!(s.store.activity(&id).unwrap().len(), entries, "{fault:?}");
 
         // Merged onto a version whose chimney another writer moved: the
         // window is judged against that one.

@@ -119,14 +119,14 @@ fn dacads_cases_with_a_direction_change_still_open_and_calculate() {
 fn the_editors_save_refuses_a_new_direction_change_and_writes_nothing() {
     let dir = scratch("save");
     let store = Store::new(dir.clone()).unwrap();
-    let e = save_project(&store, None, &marked(), None).expect_err("a new job");
+    let e = save_project(&store, None, &marked(), None, None).expect_err("a new job");
     assert_eq!(e.code, "not_buildable");
     assert!(e.detail.starts_with("direction_change: part 0, edge 1: "));
     assert!(store.list().is_empty(), "no job made");
-    let id = save_project(&store, None, &house(), None).unwrap();
+    let id = save_project(&store, None, &house(), None, None).unwrap();
     for e in [
-        save_project(&store, Some(id.clone()), &marked(), None).map(|_| ()),
-        save_project_checked(&store, &id, &marked(), &house(), None).map(|_| ()),
+        save_project(&store, Some(id.clone()), &marked(), None, None).map(|_| ()),
+        save_project_checked(&store, &id, &marked(), &house(), None, None).map(|_| ()),
     ] {
         let e = e.expect_err("over a job");
         assert_eq!(e.code, "not_buildable");
@@ -137,9 +137,9 @@ fn the_editors_save_refuses_a_new_direction_change_and_writes_nothing() {
     let id = store.save(None, &marked()).unwrap();
     let mut higher = marked();
     higher.parts[0].edges[3].eave_height = 3.5;
-    save_project_checked(&store, &id, &higher, &marked(), None).unwrap();
+    save_project_checked(&store, &id, &higher, &marked(), None, None).unwrap();
     assert_eq!(store.load(&id).unwrap().parts, higher.parts);
-    save_project_checked(&store, &id, &house(), &higher, None).unwrap();
+    save_project_checked(&store, &id, &house(), &higher, None, None).unwrap();
     assert_eq!(store.load(&id).unwrap().parts, house().parts);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -165,7 +165,7 @@ fn a_revert_to_a_recorded_state_brings_a_direction_change_back() {
         let store = Store::new(dir.clone()).unwrap();
         let id = (store.save_as(None, &marked(), USER_ACTOR, "create")).unwrap();
         (store.save_as(Some(id.clone()), &house(), "claude", "Deleted")).unwrap();
-        let step = store.activity(&id).last().unwrap().ts_ms;
+        let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
         back(&store, &id, step);
         assert_eq!(store.load(&id).unwrap(), marked(), "{what}");
         let _ = fs::remove_dir_all(&dir);
@@ -184,7 +184,7 @@ fn a_revert_after_a_later_edit_brings_a_deleted_direction_change_back() {
     (store.save_as(Some(id.clone()), &house(), "claude", "Deleted")).unwrap();
     let mut mine = house();
     mine.parts[0].height = Some(6.0);
-    save_project_checked(&store, &id, &mine, &house(), None).unwrap();
+    save_project_checked(&store, &id, &mine, &house(), None, None).unwrap();
     store.revert_last(&id, USER_ACTOR, None).unwrap();
     let got = store.load(&id).unwrap();
     assert_eq!(got.parts[0].edges, marked().parts[0].edges, "the wall");
@@ -219,7 +219,7 @@ fn a_revert_that_adds_up_two_direction_changes_is_refused() {
     );
     let id = store.save_as(None, &start, USER_ACTOR, "create").unwrap();
     (store.save_as(Some(id.clone()), &ai, "claude", "Taken away")).unwrap();
-    let step = store.activity(&id).last().unwrap().ts_ms;
+    let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.save_checked(&id, &mine, &ai).unwrap();
     for (what, answer) in [
         ("last", store.revert_last(&id, "claude", None).map(|_| ())),
@@ -270,7 +270,7 @@ fn a_job_with_a_direction_change_is_duplicated() {
     let base = store.load(&copy).unwrap();
     let mut next = base.clone();
     next.parts[0].edges[0].overhang = 0.7;
-    save_project_checked(&store, &copy, &next, &base, None).unwrap();
+    save_project_checked(&store, &copy, &next, &base, None, None).unwrap();
     let _ = fs::remove_dir_all(&dir);
 }
 

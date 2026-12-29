@@ -51,9 +51,9 @@ fn t2001_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
                 outside_write(&store, &id, |p| p.name = name.clone());
                 trace.push("o".into());
             }
-            let log = store.activity(&id);
+            let log = store.activity(&id).unwrap();
             let pick_ts = |k: usize| log[log.len() - 1 - k % log.len()].ts_ms;
-            let before_pending = store.pending_review(&id);
+            let before_pending = store.pending_review(&id).unwrap();
             let before_logged = t1905_logged(&store.load(&id).unwrap());
             // op 11 (a received sender's entry after an Accept) cannot happen:
             // received entries all lie below the import's Accept.
@@ -159,6 +159,7 @@ fn t2001_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
                     "seed {seed0} run {run} ai_created {ai_created} trace {trace:?} log {:#?}",
                     store
                         .activity(&id)
+                        .unwrap()
                         .iter()
                         .map(|e| (e.ts_ms, e.actor.clone(), e.summary.clone(), e.undid_from))
                         .collect::<Vec<_>>()
@@ -166,11 +167,11 @@ fn t2001_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
             };
             let after_revert_all = t1905_logged(&store.load(&id).unwrap());
             if let Some((steps0, job0)) = undo_check.take() {
-                let last = store.activity(&id).last().unwrap().clone();
+                let last = store.activity(&id).unwrap().last().unwrap().clone();
                 let res = store.take_back_revert(&id, last.ts_ms, last.ts_ms, USER_ACTOR);
                 trace.push(format!("undo{}", if res.is_err() { "!" } else { "" }));
                 let now = t1905_logged(&store.load(&id).unwrap());
-                let back = store.pending_review(&id);
+                let back = store.pending_review(&id).unwrap();
                 if res.is_ok() && after_revert_all != job0 {
                     if now != job0 {
                         failures.push(format!(
@@ -190,10 +191,10 @@ fn t2001_mix(seed0: u64, runs: usize, steps: usize) -> Vec<String> {
             }
             let now = store.load(&id).unwrap();
             let logged = t1905_logged(&now);
-            let pending = store.pending_review(&id);
+            let pending = store.pending_review(&id).unwrap();
             let card = store.summarize(&id).unwrap();
             let listed = listed_by_ai(&store, &id);
-            let log2 = store.activity(&id);
+            let log2 = store.activity(&id).unwrap();
             if let Some(p) = &pending {
                 if card.changed_by_ai.as_ref().map(|a| a.ts_ms) != p.steps.last().copied() {
                     failures.push(format!(
@@ -378,25 +379,26 @@ fn t2002_undo_of_revert_all_over_an_ais_revert_of_accepted_work_reopens_the_revi
     let id = users_job(&store);
     let a1 = ai_change(&store, &id, 1);
     store.mark_reviewed(&id, a1).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     store.revert_last(&id, "claude", None).unwrap();
     let open = store
         .pending_review(&id)
+        .unwrap()
         .expect("the AI's revert of accepted work waits");
     assert_eq!(store.load(&id).unwrap().notes, "");
     store
         .revert_to(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!(store.load(&id).unwrap().notes, "A1");
-    assert!(store.pending_review(&id).is_none());
-    let all = store.activity(&id).last().unwrap().ts_ms;
+    assert!(store.pending_review(&id).unwrap().is_none());
+    let all = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.take_back_revert(&id, all, all, USER_ACTOR).unwrap();
     assert_eq!(
         store.load(&id).unwrap().notes,
         "",
         "the Undo took A1 out again"
     );
-    let back = store.pending_review(&id);
+    let back = store.pending_review(&id).unwrap();
     let card = store.summarize(&id).unwrap();
     eprintln!(
         "T2002 pending={:?} card={:?}",
@@ -421,16 +423,16 @@ fn t2003_undo_of_revert_all_after_an_ais_own_take_out_reopens_the_review() {
     let id = users_job(&store);
     ai_change(&store, &id, 1);
     store.revert_last(&id, "claude", None).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     ai_change(&store, &id, 2);
-    let open = store.pending_review(&id).expect("A2 waits");
+    let open = store.pending_review(&id).unwrap().expect("A2 waits");
     store
         .revert_to(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
-    assert!(store.pending_review(&id).is_none());
-    let all = store.activity(&id).last().unwrap().ts_ms;
+    assert!(store.pending_review(&id).unwrap().is_none());
+    let all = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.take_back_revert(&id, all, all, USER_ACTOR).unwrap();
-    let back = store.pending_review(&id);
+    let back = store.pending_review(&id).unwrap();
     eprintln!(
         "T2003 pending={:?} open={:?}",
         back.as_ref().map(|p| p.steps.clone()),
@@ -452,7 +454,7 @@ fn t2004_falling_times_and_long_user_chains_stay_linear() {
     let store = temp_store("t2004");
     for shape in 0..2 {
         let id = users_job(&store);
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         let mut e = log[0].clone();
         e.before = None;
         e.after = None;
@@ -479,15 +481,15 @@ fn t2004_falling_times_and_long_user_chains_stay_linear() {
         let path = store.activity_path(&id).unwrap();
         let rest = fs::read_to_string(&path).unwrap();
         fs::write(&path, lines + &rest).unwrap();
-        let n = store.activity(&id).len();
+        let n = store.activity(&id).unwrap().len();
         let bound = PER_ENTRY * n;
-        let (_, w) = t19_work(|| store.pending_review(&id));
+        let (_, w) = t19_work(|| store.pending_review(&id).unwrap());
         eprintln!("T2004 shape {shape}: pending_review work {w} for {n} (bound {bound})");
         assert!(w < bound, "shape {shape}: pending_review {w} for {n}");
         // The same log of an older Tectora, without a baseline file: the
         // review is derived from the log once (ADR 0007), in linear work.
         fs::remove_file(store.baseline_path(&id).unwrap()).unwrap();
-        let (p, w) = t19_work(|| store.pending_review(&id));
+        let (p, w) = t19_work(|| store.pending_review(&id).unwrap());
         eprintln!("T2004 shape {shape} derived: work {w} for {n}");
         assert!(p.is_some(), "shape {shape}: the AI's change waits");
         assert!(
@@ -518,7 +520,7 @@ fn arch1901_shape1(n: usize) -> (String, String, bool) {
             )
             .unwrap();
     }
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     let oldest = log
         .iter()
         .find(|e| e.summary.starts_with("Customer") && e.undid_from.is_none())
@@ -531,7 +533,7 @@ fn arch1901_shape1(n: usize) -> (String, String, bool) {
         .map_or(oldest, |e| e.ts_ms);
     store.revert_to(&id, oldest, "claude", None).unwrap();
     let p = store.load(&id).unwrap();
-    let open = store.pending_review(&id);
+    let open = store.pending_review(&id).unwrap();
     let mut after_all = (String::new(), String::new());
     if let Some(o) = &open {
         store
@@ -546,7 +548,7 @@ fn arch1901_shape1(n: usize) -> (String, String, bool) {
         p.job.customer,
         open.is_some(),
         after_all,
-        store.pending_review(&id).is_some()
+        store.pending_review(&id).unwrap().is_some()
     );
     let _ = fs::remove_dir_all(&store.dir);
     (after_all.0, after_all.1, open.is_some())
@@ -572,15 +574,15 @@ fn arch1901_shape2_trim() {
         let store = temp_store(&format!("arch1901b-{n}"));
         let id = users_job(&store);
         ai_change(&store, &id, 1);
-        let open = store.pending_review(&id).unwrap();
+        let open = store.pending_review(&id).unwrap().unwrap();
         store
             .revert_to(&id, open.since_ts_ms, USER_ACTOR, None)
             .unwrap();
-        let r = store.activity(&id).last().unwrap().ts_ms;
+        let r = store.activity(&id).unwrap().last().unwrap().ts_ms;
         store.take_back_revert(&id, r, r, USER_ACTOR).unwrap();
         assert_eq!(store.load(&id).unwrap().notes, "A1");
         assert!(
-            store.pending_review(&id).is_some(),
+            store.pending_review(&id).unwrap().is_some(),
             "n={n}: Undo of Revert all reopens"
         );
         for i in 0..n {
@@ -595,7 +597,7 @@ fn arch1901_shape2_trim() {
                 )
                 .unwrap();
         }
-        let open = store.pending_review(&id).expect("open");
+        let open = store.pending_review(&id).unwrap().expect("open");
         store
             .revert_to(&id, open.since_ts_ms, USER_ACTOR, None)
             .unwrap();
@@ -604,14 +606,14 @@ fn arch1901_shape2_trim() {
             "ARCH1901-2 n={n}: notes={:?} customer={:?} open={}",
             q.notes,
             q.job.customer,
-            store.pending_review(&id).is_some()
+            store.pending_review(&id).unwrap().is_some()
         );
         assert_eq!(
             (q.notes.as_str(), q.job.customer.as_str()),
             ("", ""),
             "n={n}"
         );
-        assert!(store.pending_review(&id).is_none(), "n={n}");
+        assert!(store.pending_review(&id).unwrap().is_none(), "n={n}");
         let _ = fs::remove_dir_all(&store.dir);
     }
 }
@@ -628,8 +630,9 @@ fn hunt1901_shape() {
     store.revert_last(&id, "claude", None).unwrap();
     let open = store
         .pending_review(&id)
+        .unwrap()
         .expect("the removal of accepted work waits");
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     let names: Vec<_> = open
         .steps
         .iter()
@@ -673,7 +676,7 @@ fn y_revert_all_keeps_the_users_edit_of_a_value_the_ai_set() {
     store
         .save_as(Some(id.clone()), &q, "claude", "Pitch 41")
         .unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     // The user edits another value: in the baseline too.
     let mut u = store.load(&id).unwrap();
     u.job.number = "N-7".into();
@@ -694,9 +697,9 @@ fn y_revert_all_keeps_the_users_edit_of_a_value_the_ai_set() {
     assert!(e.detail().unwrap().contains("pitch_deg"), "{e}");
     assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), file);
     // Accept still ends it.
-    let last = store.activity(&id).last().unwrap().ts_ms;
+    let last = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.mark_reviewed(&id, last).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
 
     // Without the conflicting edit Revert all keeps the user's number.
     let id = users_job(&store);
@@ -708,14 +711,14 @@ fn y_revert_all_keeps_the_users_edit_of_a_value_the_ai_set() {
     let mut u = q.clone();
     u.job.number = "N-8".into();
     store.save(Some(id.clone()), &u).unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!(r.project.job.number, "N-8");
     assert_ne!(r.project.parts[0].edges[0].pitch_deg, 41.0);
     assert_eq!((r.undone, r.undone_ai), (1, 1));
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -733,24 +736,27 @@ fn y_undo_past_accepted_work_and_its_redo_keep_the_review_right() {
     // No review: the user's Undo of the accepted A1.
     let r = store.revert_to_counted(&id, a1, USER_ACTOR, None).unwrap();
     assert_eq!(r.project, created);
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let undo = r.entry_ts_ms.unwrap();
     // Redo: A1 is back, as accepted.
     store.take_back_revert(&id, undo, undo, USER_ACTOR).unwrap();
     assert_eq!(store.load(&id).unwrap().notes, "A1");
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
 
     // With a review open: A2 waits, the user undoes back past A1.
     let a2 = ai_change(&store, &id, 2);
-    assert_eq!(store.pending_review(&id).unwrap().steps, vec![a2]);
+    assert_eq!(store.pending_review(&id).unwrap().unwrap().steps, vec![a2]);
     let r = store.revert_to_counted(&id, a1, USER_ACTOR, None).unwrap();
     assert_eq!(r.project, created);
-    assert!(store.pending_review(&id).is_none(), "the user's decision");
+    assert!(
+        store.pending_review(&id).unwrap().is_none(),
+        "the user's decision"
+    );
     let undo = r.entry_ts_ms.unwrap();
     let redo = store.take_back_revert(&id, undo, undo, USER_ACTOR).unwrap();
     let p = store.load(&id).unwrap();
     assert_eq!((p.notes.as_str(), p.job.address.as_str()), ("A1", "A2"));
-    let back = store.pending_review(&id).expect("A2 waits again");
+    let back = store.pending_review(&id).unwrap().expect("A2 waits again");
     assert_eq!(back.before.unwrap().notes, "A1");
     // ARCH-2003: Undo, Redo, Undo, Redo again: R7 is a swap, so the
     // banner is none, 1, none, 1 and the baseline the accepted A1.
@@ -759,7 +765,7 @@ fn y_undo_past_accepted_work_and_its_redo_keep_the_review_right() {
         let r = store.take_back_revert(&id, last, last, USER_ACTOR).unwrap();
         last = r.entry_ts_ms.unwrap();
         let p = store.load(&id).unwrap();
-        let review = store.pending_review(&id);
+        let review = store.pending_review(&id).unwrap();
         assert_eq!(review.is_some(), waits, "round {round}");
         if waits {
             let review = review.unwrap();
@@ -771,7 +777,7 @@ fn y_undo_past_accepted_work_and_its_redo_keep_the_review_right() {
         }
     }
     // And the banner's Revert all then keeps the accepted A1.
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
@@ -790,16 +796,16 @@ fn y_revert_all_of_a_review_accepted_meanwhile_is_stale() {
     let store = temp_store("y-stale");
     let id = users_job(&store);
     let a1 = ai_change(&store, &id, 1);
-    let shown = store.pending_review(&id).unwrap();
+    let shown = store.pending_review(&id).unwrap().unwrap();
     store.mark_reviewed(&id, a1).unwrap();
     let file = fs::read(store.path(&id).unwrap()).unwrap();
-    let n = store.activity(&id).len();
+    let n = store.activity(&id).unwrap().len();
     let e = store
         .revert_review(&id, shown.since_ts_ms, USER_ACTOR, None)
         .unwrap_err();
     assert_eq!(e.code(), "revert_stale", "{e}");
     assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), file);
-    assert_eq!(store.activity(&id).len(), n);
+    assert_eq!(store.activity(&id).unwrap().len(), n);
     // A new review starts at A2: the old banner's start is stale too.
     let a2 = ai_change(&store, &id, 2);
     let e = store
@@ -808,7 +814,7 @@ fn y_revert_all_of_a_review_accepted_meanwhile_is_stale() {
     assert_eq!(e.code(), "revert_stale");
     let r = store.revert_review(&id, a2, USER_ACTOR, None).unwrap();
     assert_eq!(r.project.notes, "A1", "the accepted change stays");
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -819,12 +825,12 @@ fn y_the_review_survives_delete_and_restore() {
     let store = temp_store("y-trash");
     let id = users_job(&store);
     ai_change(&store, &id, 1);
-    let before = store.pending_review(&id).unwrap();
+    let before = store.pending_review(&id).unwrap().unwrap();
     let entry = store.delete(&id, USER_ACTOR, "gone").unwrap();
     assert!(!store.baseline_path(&id).unwrap().exists());
     let back = store.restore(&entry.entry).unwrap();
     assert_eq!(back, id);
-    assert_eq!(store.pending_review(&id), Some(before));
+    assert_eq!(store.pending_review(&id).unwrap(), Some(before));
     store.purge(&id).unwrap();
     assert!(!store.baseline_path(&id).unwrap().exists());
     let _ = fs::remove_dir_all(&store.dir);
@@ -842,7 +848,7 @@ fn y_a_copy_carries_the_waiting_review() {
     ai_change(&store, &id, 1);
     // The AI also set the customer the new job replaces.
     ai_change(&store, &id, 3);
-    let src = store.pending_review(&id).unwrap();
+    let src = store.pending_review(&id).unwrap().unwrap();
     let mut p = store.load(&id).unwrap();
     crate::library::prepare_copy(
         &mut p,
@@ -853,7 +859,10 @@ fn y_a_copy_carries_the_waiting_review() {
         }),
     );
     let copy = store.copy_job(&id, &p, false, None).unwrap();
-    let review = store.pending_review(&copy).expect("the copy waits too");
+    let review = store
+        .pending_review(&copy)
+        .unwrap()
+        .expect("the copy waits too");
     assert_eq!(review.steps, src.steps);
     let base = review.before.clone().unwrap();
     assert_eq!((base.name.as_str(), base.notes.as_str()), ("Copy", ""));
@@ -867,9 +876,9 @@ fn y_a_copy_carries_the_waiting_review() {
         (r.project.name.as_str(), r.project.job.customer.as_str()),
         ("Copy", "Other")
     );
-    assert!(store.pending_review(&copy).is_none());
+    assert!(store.pending_review(&copy).unwrap().is_none());
     assert_eq!(
-        store.pending_review(&id),
+        store.pending_review(&id).unwrap(),
         Some(src),
         "the source is untouched"
     );
@@ -877,8 +886,8 @@ fn y_a_copy_carries_the_waiting_review() {
     let plain = users_job(&store);
     let q = store.load(&plain).unwrap();
     let c2 = store.copy_job(&plain, &q, false, None).unwrap();
-    assert!(store.activity(&c2).is_empty());
-    assert!(store.pending_review(&c2).is_none());
+    assert!(store.activity(&c2).unwrap().is_empty());
+    assert!(store.pending_review(&c2).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -895,9 +904,9 @@ fn y_an_older_jobs_review_is_derived_once_and_written() {
     let mut u = store.load(&id).unwrap();
     u.job.number = "N-1".into();
     store.save(Some(id.clone()), &u).unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     fs::remove_file(store.baseline_path(&id).unwrap()).unwrap();
-    let derived = store.pending_review(&id).expect("still open");
+    let derived = store.pending_review(&id).unwrap().expect("still open");
     assert_eq!(derived.since_ts_ms, a1);
     assert_eq!(derived.steps, open.steps);
     let mut want = created.clone();
@@ -919,7 +928,7 @@ fn y_an_older_jobs_review_is_derived_once_and_written() {
     let a1 = ai_change(&store, &id, 1);
     fs::remove_file(store.baseline_path(&id).unwrap()).unwrap();
     store.mark_reviewed(&id, a1).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     assert!(baseline_json(&store, &id)["baseline"].is_null());
     let _ = fs::remove_dir_all(&store.dir);
 }
@@ -947,7 +956,10 @@ fn y_a_damaged_or_foreign_baseline_file_counts_as_missing() {
         many.to_string().into_bytes(),
     ] {
         fs::write(&path, &bad).unwrap();
-        let p = store.pending_review(&id).expect("derived from the log");
+        let p = store
+            .pending_review(&id)
+            .unwrap()
+            .expect("derived from the log");
         assert_eq!(p.since_ts_ms, a1);
     }
     #[cfg(unix)]
@@ -956,9 +968,9 @@ fn y_a_damaged_or_foreign_baseline_file_counts_as_missing() {
         fs::write(&outside, &good).unwrap();
         fs::remove_file(&path).unwrap();
         std::os::unix::fs::symlink(&outside, &path).unwrap();
-        assert_eq!(store.pending_review(&id).unwrap().since_ts_ms, a1);
+        assert_eq!(store.pending_review(&id).unwrap().unwrap().since_ts_ms, a1);
         store.mark_reviewed(&id, a1).unwrap();
-        assert!(store.pending_review(&id).is_none());
+        assert!(store.pending_review(&id).unwrap().is_none());
         assert_eq!(fs::read(&outside).unwrap(), good, "never written through");
         let _ = fs::remove_file(&outside);
     }
@@ -984,7 +996,7 @@ fn y_revert_all_keeps_another_programs_unlogged_save() {
         (r.project.notes.as_str(), r.project.job.number.as_str()),
         ("", "by an older Tectora")
     );
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     // The same with the Revert of the single step.
     let id = users_job(&store);
     let a1 = ai_change(&store, &id, 1);
@@ -996,7 +1008,7 @@ fn y_revert_all_keeps_another_programs_unlogged_save() {
         (p.notes.as_str(), p.job.number.as_str()),
         ("", "by an older Tectora")
     );
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -1018,7 +1030,7 @@ fn y_revert_all_keeps_a_put_back_and_counts_no_creation() {
     let mut q = store.load(&id).unwrap();
     q.job.address = "A2".into();
     store.save_as(Some(id.clone()), &q, "claude", "A2").unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(open.count, 2);
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
@@ -1036,7 +1048,7 @@ fn y_revert_all_keeps_a_put_back_and_counts_no_creation() {
     store
         .save_as(Some(id.clone()), &p, "claude", "Note")
         .unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(open.count, 2, "the creation and the note");
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
@@ -1044,7 +1056,7 @@ fn y_revert_all_keeps_a_put_back_and_counts_no_creation() {
     assert_eq!(r.undone_ai, 1, "the creation is no change taken out");
     assert_eq!(r.project.notes, "");
     assert!(
-        store.pending_review(&id).is_some(),
+        store.pending_review(&id).unwrap().is_some(),
         "the creation still waits"
     );
     let _ = fs::remove_dir_all(&store.dir);
@@ -1063,7 +1075,7 @@ fn y_an_out_of_order_log_lists_what_its_revert_left() {
     let _a2 = ai_change(&store, &id, 2);
     let a3 = ai_change(&store, &id, 3);
     let path = store.activity_path(&id).unwrap();
-    let mut log = store.activity(&id);
+    let mut log = store.activity(&id).unwrap();
     // A2 dated before A1; A3 turned into the AI's revert from a time
     // after A1 that no entry has. Read by time, it covers the entries
     // logged from then on: none, as A2 is dated earlier.
@@ -1079,7 +1091,7 @@ fn y_an_out_of_order_log_lists_what_its_revert_left() {
         .collect();
     fs::write(&path, text).unwrap();
     fs::write(store.path(&id).unwrap(), after.to_json().unwrap()).unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(
         open.steps,
         vec![a1, a1 - 5],
@@ -1099,6 +1111,6 @@ fn y_an_out_of_order_log_lists_what_its_revert_left() {
         .unwrap();
     assert_eq!(r.project, created);
     assert_eq!(r.undone_ai, 2);
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }

@@ -17,7 +17,7 @@ fn r10_an_outside_save_before_an_ai_step_survives_revert_all() {
     ai_change(&store, &id, 1);
     outside_write(&store, &id, colleague);
     ai_change(&store, &id, 2);
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     assert!(
         colleague_kept(open.before.as_ref().unwrap()),
         "folded into the baseline"
@@ -32,7 +32,7 @@ fn r10_an_outside_save_before_an_ai_step_survives_revert_all() {
         ("", "")
     );
     assert!(colleague_kept(&store.load(&id).unwrap()));
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -49,7 +49,7 @@ fn r10_an_outside_save_survives_a_step_revert_and_an_editor_save() {
     store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(a2))
         .unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
@@ -65,7 +65,7 @@ fn r10_an_outside_save_survives_a_step_revert_and_an_editor_save() {
     u.job.customer = "C-ed".into();
     store.save_checked(&id, &u, &cur).unwrap();
     ai_change(&store, &id, 2);
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
@@ -102,7 +102,7 @@ fn r10_an_outside_save_survives_a_step_revert_and_an_editor_save() {
         ("", "C-ed")
     );
     assert!(
-        store.pending_review(&id).is_none(),
+        store.pending_review(&id).unwrap().is_none(),
         "the job is its baseline"
     );
     assert_eq!(store.summarize(&id).unwrap().review_pending, None);
@@ -147,6 +147,7 @@ fn r10_an_outside_save_that_cannot_be_told_apart_is_refused_and_sticks() {
         .unwrap();
     let left = store
         .pending_review(&id)
+        .unwrap()
         .expect("the colleague's edit differs");
     assert!(!left.steps_stand, "no AI step stands: history only");
     let e = store.revert_review(&id, a1, USER_ACTOR, None).unwrap_err();
@@ -154,9 +155,9 @@ fn r10_an_outside_save_that_cannot_be_told_apart_is_refused_and_sticks() {
     let now = store.load(&id).unwrap();
     assert!(colleague_kept(&now));
     store
-        .mark_reviewed(&id, store.activity(&id).last().unwrap().ts_ms)
+        .mark_reviewed(&id, store.activity(&id).unwrap().last().unwrap().ts_ms)
         .unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     assert!(baseline_json(&store, &id)["baseline"].is_null());
     let _ = fs::remove_dir_all(&store.dir);
 }
@@ -190,7 +191,7 @@ fn arch2002_a_logged_ai_write_of_an_older_tectora_is_no_outside_save() {
     let old = fs::read(&path).unwrap();
     ai_change(&store, &id, 2);
     fs::write(&path, &old).unwrap();
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(open.count, 2);
     let r = store.revert_review(&id, a1, USER_ACTOR, None).unwrap();
     assert_eq!(r.project, created);
@@ -226,7 +227,7 @@ fn arch2001_an_older_tectoras_accept_ends_the_review() {
         serde_json::json!({ "accepted_ms": a1 }).to_string(),
     )
     .unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     assert!(store.review_status(&id).unwrap().is_none());
     assert_eq!(store.summarize(&id).unwrap().review_pending, None);
     let e = store.revert_review(&id, a1, USER_ACTOR, None).unwrap_err();
@@ -246,7 +247,10 @@ fn arch2001_an_older_tectoras_accept_ends_the_review() {
         serde_json::json!({ "accepted_ms": a1 }).to_string(),
     )
     .unwrap();
-    let open = store.pending_review(&id).expect("A2 was not accepted");
+    let open = store
+        .pending_review(&id)
+        .unwrap()
+        .expect("A2 was not accepted");
     assert_eq!(open.steps, vec![a2]);
     let before = open.before.clone().unwrap();
     assert_eq!(
@@ -273,7 +277,7 @@ fn arch2001_an_older_tectoras_accept_ends_the_review() {
     let open_file = fs::read(&path).unwrap();
     store.mark_reviewed(&id, a1).unwrap();
     fs::write(&path, &open_file).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -299,7 +303,7 @@ fn err2002_putting_the_ai_value_back_clears_the_conflict() {
         store
             .save_as(Some(id.clone()), &q, "claude", "Pitch 25")
             .unwrap();
-        let a1 = store.activity(&id).last().unwrap().ts_ms;
+        let a1 = store.activity(&id).unwrap().last().unwrap().ts_ms;
         set(&store, &id, &|p| p.parts[0].edges[0].pitch_deg = 30.0);
         let e = store.revert_review(&id, a1, USER_ACTOR, None).unwrap_err();
         assert_eq!(e.code(), "revert_conflict");
@@ -323,7 +327,7 @@ fn err2002_putting_the_ai_value_back_clears_the_conflict() {
     store
         .save_as(Some(id.clone()), &q, "claude", "Two")
         .unwrap();
-    let a1 = store.activity(&id).last().unwrap().ts_ms;
+    let a1 = store.activity(&id).unwrap().last().unwrap().ts_ms;
     set(&store, &id, &|p| {
         p.parts[0].edges[0].pitch_deg = 30.0;
         p.notes = "mine".into();
@@ -348,17 +352,17 @@ fn arch2005_revert_all_of_a_created_job_past_the_trim_counts_every_step() {
             .save_as(Some(id.clone()), &p, "claude", &format!("AI step {n}"))
             .unwrap();
     }
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     assert!(
         log.iter().all(|e| e.before.is_some()),
         "the creation was trimmed"
     );
-    let open = store.pending_review(&id).unwrap();
+    let open = store.pending_review(&id).unwrap().unwrap();
     let r = store
         .revert_review(&id, open.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!((r.undone, r.undone_ai), (log.len(), log.len()));
-    let last = store.activity(&id).last().unwrap().clone();
+    let last = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(last.undid_from, Some(log[0].ts_ms));
     assert!(last.summary.ends_with(&log[0].summary), "{}", last.summary);
     assert_eq!(r.project.notes, "");
@@ -387,7 +391,10 @@ fn arch2006_a_baseline_left_by_another_job_is_no_review() {
         };
         assert_eq!(again, id);
         fs::write(&path, &left).unwrap();
-        assert!(store.pending_review(&id).is_none(), "logged {logged}");
+        assert!(
+            store.pending_review(&id).unwrap().is_none(),
+            "logged {logged}"
+        );
         assert!(store.review_status(&id).unwrap().is_none());
         assert_eq!(store.summarize(&id).unwrap().review_pending, None);
         store.purge(&id).unwrap();
@@ -490,6 +497,7 @@ fn t2101_accept_up_to_a_shown_step_keeps_the_later_ai_step_waiting() {
     store.mark_reviewed(&id, a1).unwrap();
     let open = store
         .pending_review(&id)
+        .unwrap()
         .expect("A2 was never shown: it still waits");
     assert_eq!(open.steps, vec![a2]);
     let before = open.before.clone().unwrap();
@@ -514,7 +522,7 @@ fn t2101_accept_up_to_a_shown_step_keeps_the_later_ai_step_waiting() {
         ),
         ("A1", "", "N-1", "C-2")
     );
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -525,13 +533,13 @@ fn t2102_the_users_logged_change_settles_the_review() {
     let store = temp_store("t2102");
     let id = users_job(&store);
     ai_change(&store, &id, 1);
-    assert!(store.pending_review(&id).is_some());
+    assert!(store.pending_review(&id).unwrap().is_some());
     let mut q = store.load(&id).unwrap();
     q.job.number = "by the user".into();
     store
         .save_as(Some(id.clone()), &q, USER_ACTOR, "Number")
         .unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     assert!(baseline_json(&store, &id)["baseline"].is_null());
     let _ = fs::remove_dir_all(&store.dir);
 }
@@ -555,7 +563,7 @@ fn t2103_purge_and_restore_move_the_baseline_and_leave_nothing() {
     let p = examples::find("gable").unwrap().project();
     let again = store.save_as(None, &p, USER_ACTOR, "Created").unwrap();
     assert_eq!(again, id);
-    assert!(store.pending_review(&again).is_none());
+    assert!(store.pending_review(&again).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -574,7 +582,7 @@ fn t2104_a_stray_baseline_file_keeps_its_id_from_a_new_job() {
     let p = examples::find("gable").unwrap().project();
     let again = store.save_as(None, &p, USER_ACTOR, "Created").unwrap();
     assert_ne!(again, id, "the stray baseline is a leftover");
-    assert!(store.pending_review(&again).is_none());
+    assert!(store.pending_review(&again).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -600,7 +608,10 @@ fn t2105_a_hostile_baseline_is_not_used_even_when_it_parses() {
     long["baseline"]["conflicts"] = serde_json::json!(vec!["y".repeat(301)]);
     for (name, bad) in [("newer", newer), ("many", many), ("long", long)] {
         fs::write(&path, bad.to_string()).unwrap();
-        let p = store.pending_review(&id).expect("derived from the log");
+        let p = store
+            .pending_review(&id)
+            .unwrap()
+            .expect("derived from the log");
         assert_eq!(
             p.before.as_ref().map(|b| b.job.customer.as_str()),
             Some(created.job.customer.as_str()),
@@ -632,7 +643,7 @@ fn an_impossible_stored_result_in_the_log_is_no_edit_of_another_program() {
         store
             .save_as(Some(id.clone()), &ai, "claude", "A1")
             .unwrap();
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         let last = log.last().unwrap().after.as_ref().unwrap();
         assert_eq!(last.result_snapshot, ai.result_snapshot, "it is in the log");
         assert_eq!(baseline_json(&store, &id)["format"], 1);
@@ -642,7 +653,10 @@ fn an_impossible_stored_result_in_the_log_is_no_edit_of_another_program() {
             theirs.result_snapshot = None;
         }
         fs::write(store.path(&id).unwrap(), theirs.to_json().unwrap()).unwrap();
-        let review = store.pending_review(&id).expect("the AI's change waits");
+        let review = store
+            .pending_review(&id)
+            .unwrap()
+            .expect("the AI's change waits");
         let r = store
             .revert_review(&id, review.since_ts_ms, USER_ACTOR, None)
             .unwrap_or_else(|e| panic!("keeps {keeps}: {e:?}"));
@@ -652,7 +666,10 @@ fn an_impossible_stored_result_in_the_log_is_no_edit_of_another_program() {
         want.job.number = "OLD-TECTORA".into();
         assert_eq!(r.project, want, "keeps {keeps}");
         assert_eq!(store.load(&id).unwrap(), want, "keeps {keeps}");
-        assert!(store.pending_review(&id).is_none(), "keeps {keeps}");
+        assert!(
+            store.pending_review(&id).unwrap().is_none(),
+            "keeps {keeps}"
+        );
         let _ = fs::remove_dir_all(&store.dir);
     }
 }

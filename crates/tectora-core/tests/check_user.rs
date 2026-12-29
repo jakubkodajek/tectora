@@ -917,7 +917,7 @@ mod check_user {
         let id = job(&store);
         // The AI's change that Revert all takes out.
         ai_change(&store, &id).unwrap();
-        let since = store.pending_review(&id).unwrap().since_ts_ms;
+        let since = store.pending_review(&id).unwrap().unwrap().since_ts_ms;
         let c = store.start_check(&id, CHECKER, "Checking").unwrap();
         store
             .report_finding(&c.check.check_id, finding(ChecklistItem::Overhang, 0))

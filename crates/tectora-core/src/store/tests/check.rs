@@ -471,7 +471,7 @@ fn ai_change(store: &Store, id: &str) -> u64 {
     store
         .save_as(Some(id.to_string()), &p, "Claude", "AI change")
         .unwrap();
-    store.pending_review(id).unwrap().since_ts_ms
+    store.pending_review(id).unwrap().unwrap().since_ts_ms
 }
 
 /// G2 (ARCH-002, ARCH-003): Accept and Revert all do what the user asked
@@ -506,7 +506,7 @@ fn accept_and_revert_all_succeed_when_the_check_file_cannot_be_written() {
         .mark_reviewed(&other, ts)
         .expect("Accept answers success");
     assert!(store.reviewed_at(&other) > mark, "accepted");
-    assert!(store.pending_review(&other).is_none());
+    assert!(store.pending_review(&other).unwrap().is_none());
     assert!(says_check_not_reset(&store, &other));
     assert!(matches!(
         store.check_gate(&other, "Claude"),
@@ -1223,7 +1223,10 @@ fn a_job_created_with_the_clock_ahead_keeps_its_own_check() {
     let store = temp_store("m2-clock-ahead");
     let p = examples::find("gable").unwrap().project();
     let id = store.save_as(None, &p, "Claude", "New job").unwrap();
-    assert!(store.activity(&id)[0].before.is_none(), "a creation entry");
+    assert!(
+        store.activity(&id).unwrap()[0].before.is_none(),
+        "a creation entry"
+    );
     shift_log(&store, &id, 10 * 60 * 1000);
     let c = store.start_check(&id, CHECKER, "Checking").unwrap();
     store
@@ -1323,7 +1326,7 @@ fn check_with_open_finding(store: &Store, id: &str) {
 
 /// The user's Revert all of job `id`'s pending review: its log entry.
 fn revert_all(store: &Store, id: &str) -> u64 {
-    let since = store.pending_review(id).unwrap().since_ts_ms;
+    let since = store.pending_review(id).unwrap().unwrap().since_ts_ms;
     store
         .revert_review(id, since, USER_ACTOR, None)
         .unwrap()
@@ -1333,7 +1336,7 @@ fn revert_all(store: &Store, id: &str) -> u64 {
 
 /// The user's Undo of the revert logged at `ts` (the newest change).
 fn take_back(store: &Store, id: &str, ts: u64) {
-    let seen = store.activity(id).last().unwrap().ts_ms;
+    let seen = store.activity(id).unwrap().last().unwrap().ts_ms;
     store.take_back_revert(id, ts, seen, USER_ACTOR).unwrap();
 }
 

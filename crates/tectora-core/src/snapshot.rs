@@ -1081,7 +1081,7 @@ mod tests {
         ));
         let store = crate::store::Store::new(dir.clone()).unwrap();
         let id = store.save_as(None, &a, "claude", "Created").unwrap();
-        let ts = store.activity(&id)[0].ts_ms;
+        let ts = store.activity(&id).unwrap()[0].ts_ms;
         store.mark_reviewed(&id, ts).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(2));
         store

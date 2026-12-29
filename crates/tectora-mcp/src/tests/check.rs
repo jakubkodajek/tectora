@@ -197,7 +197,7 @@ fn the_synthetic_roof_plan_has_its_nine_lines() {
 fn check_roof_finds_the_roof_on_its_registered_roof_plan() {
     let mut s = server();
     let id = checked_job(&mut s, &pdf(&roof_plan(4.0)), 100.0);
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let before = s.store.load(&id).unwrap();
     let v = call(&mut s, "check_roof", json!({ "id": id }));
     assert_eq!(v["id"], id.as_str());
@@ -225,7 +225,7 @@ fn check_roof_finds_the_roof_on_its_registered_roof_plan() {
     assert_eq!(r[0]["status"], "ok", "{}", r[0]);
     assert!(v["design_digest"].is_string());
     // A pure read: nothing saved, nothing logged.
-    assert_eq!(s.store.activity(&id).len(), log);
+    assert_eq!(s.store.activity(&id).unwrap().len(), log);
     assert_eq!(s.store.load(&id).unwrap(), before);
 }
 
@@ -492,7 +492,7 @@ fn set_evidence_refusals_carry_their_code_and_change_nothing() {
         ),
     ];
     let before = s.store.load(&id).unwrap();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let mut wrong = Vec::new();
     for (what, sheets, readings, code) in cases {
         match s.call_tool(
@@ -511,14 +511,14 @@ fn set_evidence_refusals_carry_their_code_and_change_nothing() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert_eq!(s.store.load(&id).unwrap(), before, "nothing written");
-    assert_eq!(s.store.activity(&id).len(), log, "nothing logged");
+    assert_eq!(s.store.activity(&id).unwrap().len(), log, "nothing logged");
 }
 
 #[test]
 fn set_evidence_is_logged_reviewed_and_reverted_like_any_change() {
     let mut s = server();
     let id = hip_job(&mut s);
-    let ts = s.store.activity(&id).last().unwrap().ts_ms;
+    let ts = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     s.store.mark_reviewed(&id, ts).unwrap();
     let (sheets, readings) = valid_evidence();
     let r = call(

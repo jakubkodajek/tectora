@@ -45,7 +45,14 @@ fn length(walls: &[EdgeDef], i: usize) -> f64 {
 
 /// A call with a `summary` that is refused and saves nothing.
 fn refused(s: &mut Server, id: Option<&str>, tool: &str, mut args: Value) -> String {
-    let stored = |s: &Server| id.map(|id| (s.store.load(id).unwrap(), s.store.activity(id).len()));
+    let stored = |s: &Server| {
+        id.map(|id| {
+            (
+                s.store.load(id).unwrap(),
+                s.store.activity(id).unwrap().len(),
+            )
+        })
+    };
     let (before, jobs) = (stored(s), s.store.list().len());
     if let Some(id) = id {
         args["id"] = json!(id);

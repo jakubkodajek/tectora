@@ -37,12 +37,15 @@ fn walls(id: &str, operations: Value) -> Value {
 /// `call` is refused with a text that starts with `code:`, and the job and
 /// its log stay as they were.
 fn refused(s: &mut Server, id: &str, tool: &str, args: &Value, code: &str) {
-    let (before, log) = (s.store.load(id).unwrap(), s.store.activity(id).len());
+    let (before, log) = (
+        s.store.load(id).unwrap(),
+        s.store.activity(id).unwrap().len(),
+    );
     let e = s.call_tool(tool, args).expect_err(code);
     assert!(e.starts_with(&format!("{code}: ")), "{tool} {args}: {e}");
     assert_eq!(crate::protocol::error_code(&e), code);
     assert_eq!(s.store.load(id).unwrap(), before, "{code}");
-    assert_eq!(s.store.activity(id).len(), log, "{code}");
+    assert_eq!(s.store.activity(id).unwrap().len(), log, "{code}");
 }
 
 #[test]

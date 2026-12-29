@@ -543,7 +543,7 @@ fn delete_items_deletes_exactly_the_listed_items_in_any_order() {
     );
     assert_eq!(s.store.load(&id).unwrap().parts.len(), 1);
     // An item that does not exist saves nothing.
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     assert!(
         s.call_tool(
             "delete_items",
@@ -551,7 +551,7 @@ fn delete_items_deletes_exactly_the_listed_items_in_any_order() {
         )
         .is_err()
     );
-    assert_eq!(s.store.activity(&id).len(), log);
+    assert_eq!(s.store.activity(&id).unwrap().len(), log);
 }
 
 #[test]
@@ -811,7 +811,7 @@ fn a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures() {
     call(&mut s, "update_job", offer);
     let mut p = s.store.load(&id).unwrap();
     s.store.save_as(Some(id.clone()), &p, "user", "x").unwrap();
-    let last = s.store.activity(&id).last().unwrap().ts_ms;
+    let last = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     s.store.mark_reviewed(&id, last).unwrap();
     call(&mut s, "set_manual", args(2));
     p = s.store.load(&id).unwrap();
@@ -1093,7 +1093,7 @@ fn a_triangle_whose_three_measures_disagree_is_refused() {
 fn set_manual_refuses_a_face_whose_outline_crosses_itself_and_calc_warns_about_a_stored_one() {
     let (mut s, id) = setup();
     let before = s.store.load(&id).unwrap();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let err = s
         .call_tool(
             "set_manual",
@@ -1106,7 +1106,7 @@ fn set_manual_refuses_a_face_whose_outline_crosses_itself_and_calc_warns_about_a
         "{err}"
     );
     assert_eq!(s.store.load(&id).unwrap(), before);
-    assert_eq!(s.store.activity(&id).len(), log);
+    assert_eq!(s.store.activity(&id).unwrap().len(), log);
     // A file that already holds one (an older Tectora wrote it).
     let mut p = before.clone();
     p.manual_faces.push(tectora_core::model::ManualFace {
@@ -1169,7 +1169,7 @@ fn calc_warns_about_a_crossing_face_in_a_job_without_a_building() {
 fn set_manual_refuses_a_face_that_touches_or_folds_over_itself() {
     let (mut s, id) = setup();
     let before = s.store.load(&id).unwrap();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     for pts in [
         json!([[20, 0], [22, 2], [24, 4], [24, 0], [22, 2], [20, 4]]),
         json!([[20, 0], [22, 2], [24, 4], [24, 0], [22.0005, 2], [20, 4]]),
@@ -1200,7 +1200,7 @@ fn set_manual_refuses_a_face_that_touches_or_folds_over_itself() {
         );
     }
     assert_eq!(s.store.load(&id).unwrap(), before);
-    assert_eq!(s.store.activity(&id).len(), log);
+    assert_eq!(s.store.activity(&id).unwrap().len(), log);
 }
 
 #[test]
@@ -1218,7 +1218,7 @@ fn a_hand_drawn_face_becomes_a_building_in_one_save() {
         material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     call(
         &mut s,
         "face_to_part",
@@ -1228,7 +1228,7 @@ fn a_hand_drawn_face_becomes_a_building_in_one_save() {
     assert!(p.manual_faces.is_empty());
     assert_eq!(p.parts.len(), parts + 1);
     assert_eq!(p.parts[parts].name, format!("Part {}", parts + 1));
-    assert_eq!(s.store.activity(&id).len(), log + 1, "one change");
+    assert_eq!(s.store.activity(&id).unwrap().len(), log + 1, "one change");
     // Reverting it brings the face back and removes the part.
     s.call_tool(
         "revert_last_change",
@@ -1290,7 +1290,7 @@ fn a_roof_that_cannot_be_calculated_is_not_stored_as_an_offer() {
 fn a_misspelled_argument_is_refused_instead_of_saving_nothing() {
     // ERR-008: `pitch` for `pitch_deg` answered "Saved" with no change.
     let (mut s, id) = setup();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let err = s
         .call_tool(
             "update_edges",
@@ -1305,7 +1305,7 @@ fn a_misspelled_argument_is_refused_instead_of_saving_nothing() {
         )
         .unwrap_err();
     assert!(err.contains("`state`"), "{err}");
-    assert_eq!(s.store.activity(&id).len(), log, "nothing saved");
+    assert_eq!(s.store.activity(&id).unwrap().len(), log, "nothing saved");
 }
 
 #[test]
@@ -1505,7 +1505,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
     );
     let before = s.store.load(&id).unwrap();
     let roofs = tectora_core::calc::generate_project(&before);
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     call(
         &mut s,
         "set_part_height",
@@ -1514,7 +1514,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
     let p = s.store.load(&id).unwrap();
     assert!(p.parts[1].edges.iter().all(|e| e.eave_height == 1.8));
     assert_eq!(p.parts[0], before.parts[0]);
-    assert_eq!(s.store.activity(&id).len(), log + 1, "one change");
+    assert_eq!(s.store.activity(&id).unwrap().len(), log + 1, "one change");
     let after = tectora_core::calc::generate_project(&p);
     let area = |g: &tectora_core::roof::RoofGeometry| g.faces.iter().map(|f| f.area).sum::<f64>();
     assert!(
@@ -1531,7 +1531,7 @@ fn a_building_height_sets_every_wall_in_one_save_and_changes_the_join() {
         assert!(s.call_tool("set_part_height", &bad).is_err(), "{bad}");
     }
     assert_eq!(
-        s.store.activity(&id).len(),
+        s.store.activity(&id).unwrap().len(),
         log + 1,
         "refused calls save nothing"
     );
@@ -1820,7 +1820,7 @@ fn library_files_bundle_and_stored_result() {
     assert_eq!(history[0]["pending_review"], true);
     let review = call(&mut s, "get_review", json!({ "id": id }));
     assert!(review["pending"]["count"].as_u64().unwrap() >= 2);
-    let last = s.store.activity(&id).last().unwrap().ts_ms;
+    let last = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     s.store.mark_reviewed(&id, last).unwrap();
     let review = call(&mut s, "get_review", json!({ "id": id }));
     assert!(review["pending"].is_null());
@@ -1939,7 +1939,7 @@ fn an_empty_or_blank_summary_is_refused_by_every_write_tool() {
     // Re-check of ARCH-005: `"summary": ""` and `"  "` were accepted.
     let (mut s, id) = setup();
     let before = s.store.load(&id).unwrap();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let tools = crate::tools::tools();
     let writes: Vec<&str> = tools
         .as_array()
@@ -1972,7 +1972,7 @@ fn an_empty_or_blank_summary_is_refused_by_every_write_tool() {
         .unwrap_err();
     assert!(e.contains("summary"), "{e}");
     assert_eq!(s.store.load(&id).unwrap(), before, "nothing written");
-    assert_eq!(s.store.activity(&id).len(), log, "nothing logged");
+    assert_eq!(s.store.activity(&id).unwrap().len(), log, "nothing logged");
     // A real sentence still works.
     call(
         &mut s,
@@ -2031,7 +2031,10 @@ fn deleted_jobs_and_files_go_to_the_trash_and_come_back() {
     );
     assert_eq!(r["id"], id.as_str());
     assert!(s.store.exists(&id));
-    assert!(!s.store.activity(&id).is_empty(), "history comes back too");
+    assert!(
+        !s.store.activity(&id).unwrap().is_empty(),
+        "history comes back too"
+    );
     call(
         &mut s,
         "restore_project",

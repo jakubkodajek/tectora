@@ -1021,9 +1021,12 @@ mod tests {
         let new_id = import(&other, &file).unwrap();
         assert_eq!(other.load(&new_id).unwrap(), store.load(&id).unwrap());
         assert_eq!(other.attachments(&new_id).len(), 2);
-        assert_eq!(other.activity(&new_id).len(), store.activity(&id).len());
+        assert_eq!(
+            other.activity(&new_id).unwrap().len(),
+            store.activity(&id).unwrap().len()
+        );
         // The sender's AI change is history for the receiver, not a review.
-        assert!(other.pending_review(&new_id).is_none());
+        assert!(other.pending_review(&new_id).unwrap().is_none());
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1045,7 +1048,7 @@ mod tests {
         let other = Store::new(dir.join("other")).unwrap();
         let new_id = import(&other, &file).unwrap();
         assert_eq!(other.load(&new_id).unwrap().extra, p.extra);
-        let log = other.activity(&new_id);
+        let log = other.activity(&new_id).unwrap();
         assert_eq!(log[0].before.as_ref().unwrap().extra, p.extra);
         let _ = fs::remove_dir_all(dir);
     }
@@ -1088,7 +1091,7 @@ mod tests {
         let other = Store::new(dir.join("other")).unwrap();
         let new_id = import(&other, &file).unwrap();
         assert_eq!(other.load(&new_id).unwrap(), store.load(&id).unwrap());
-        let log = other.activity(&new_id);
+        let log = other.activity(&new_id).unwrap();
         assert!(!log.is_empty() && log.len() < 20, "{}", log.len());
         assert_eq!(log.last().unwrap().summary, format!("change {}", t0 + 19));
 
@@ -1105,7 +1108,7 @@ mod tests {
         zip.write_all(history.as_bytes()).unwrap();
         zip.finish().unwrap();
         let old_id = import(&other, &old).unwrap();
-        assert!(other.activity(&old_id).is_empty());
+        assert!(other.activity(&old_id).unwrap().is_empty());
 
         // A job whose own file is over what import reads is not exported.
         let mut huge = p.clone();
@@ -1202,10 +1205,10 @@ mod tests {
         let ahead = now_ms() + 86_400_000;
         let history = entry(&bad, ahead) + "\n" + &entry(&p, ahead + 1) + "\n";
         let id = import(&store, &write("h.tectorajob", &[], &history)).unwrap();
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         assert_eq!(log.len(), 1, "the entry with the bad version is left out");
         assert!(log[0].ts_ms <= now_ms());
-        assert!(store.pending_review(&id).is_none());
+        assert!(store.pending_review(&id).unwrap().is_none());
         for name in ["invoice.pdf.exe", "run.command"] {
             let err = import(&store, &write("x.tectorajob", &[name], "")).unwrap_err();
             assert_eq!(err.code, "unsupported_type", "{name}");
@@ -1290,7 +1293,7 @@ mod tests {
         };
         let id = import(&store, &path).unwrap();
         check(&store.load(&id).unwrap());
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         assert_eq!(log.len(), 1);
         assert_eq!(
             log[0].summary.chars().count(),
@@ -1438,7 +1441,7 @@ mod tests {
             got.result_snapshot.as_ref().unwrap().roof_area,
             good.roof_area
         );
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         assert_eq!(log.len(), 1);
         let fields: Vec<&str> = log[0].changes.iter().map(|c| c.field.as_str()).collect();
         assert_eq!(fields, ["name"], "{:?}", log[0].changes);
@@ -1481,7 +1484,7 @@ mod tests {
         let got = store.load(&id).unwrap();
         assert_eq!(got.result_snapshot, None);
         assert_eq!(got.parts, p.parts);
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         assert_eq!(log.len(), 1);
         assert_eq!(log[0].before.as_ref().unwrap().result_snapshot, None);
         let _ = fs::remove_dir_all(dir);
@@ -1665,7 +1668,7 @@ mod tests {
             "the import took {:?}",
             started.elapsed()
         );
-        assert!(store.activity(&id).is_empty());
+        assert!(store.activity(&id).unwrap().is_empty());
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1706,11 +1709,14 @@ mod tests {
             crate::store::ACTIVITY_KEEP,
             "only the kept entries are diffed"
         );
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         assert_eq!(log.len(), crate::store::ACTIVITY_KEEP);
         assert_eq!(log[0].summary, "change 951");
         assert_eq!(log.last().unwrap().summary, "change 1000");
-        assert!(store.pending_review(&id).is_none(), "received, not pending");
+        assert!(
+            store.pending_review(&id).unwrap().is_none(),
+            "received, not pending"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1754,7 +1760,7 @@ mod tests {
             !target.exists(),
             "the history was written outside the library"
         );
-        assert_eq!(store.activity(&id).len(), 1);
+        assert_eq!(store.activity(&id).unwrap().len(), 1);
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1790,12 +1796,12 @@ mod tests {
         store
             .save_as(Some(id.clone()), &q, "claude", "Note")
             .unwrap();
-        let noted = store.activity(&id).last().unwrap().ts_ms;
+        let noted = store.activity(&id).unwrap().last().unwrap().ts_ms;
         store.revert_last(&id, USER_ACTOR, None).unwrap();
         store
             .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
             .unwrap();
-        let sent = store.activity(&id);
+        let sent = store.activity(&id).unwrap();
         let (revert, put_back) = (sent[sent.len() - 2].clone(), sent[sent.len() - 1].clone());
         assert_eq!(revert.undid_from, Some(noted));
 
@@ -1803,7 +1809,7 @@ mod tests {
         export(&store, &id, &bundle).unwrap();
         let other = Store::new(dir.join("other")).unwrap();
         let got = import(&other, &bundle).unwrap();
-        let log = other.activity(&got);
+        let log = other.activity(&got).unwrap();
         let r = log
             .iter()
             .find(|e| e.ts_ms == revert.ts_ms)
@@ -1819,10 +1825,10 @@ mod tests {
         assert_eq!(b.restores, Some(done.entry_ts_ms));
         assert_eq!(b.actor, crate::store::RECEIVED_USER_ACTOR);
         assert_eq!(b.kind(), Some(EntryKind::Restore));
-        let items = other.activity_items(&got);
+        let items = other.activity_items(&got).unwrap();
         assert_eq!(items[0].kind, Some(EntryKind::Restore));
         assert_eq!(items[1].kind, Some(EntryKind::Revert));
-        assert!(other.pending_review(&got).is_none());
+        assert!(other.pending_review(&got).unwrap().is_none());
         // The importer's Undo of the sender's revert brings the AI's note
         // back, which this user never accepted: it waits for review (round
         // 19 design A, difference 4).
@@ -1832,7 +1838,7 @@ mod tests {
             .unwrap();
         assert_eq!(other.load(&got).unwrap().notes, "AI note");
         assert_eq!(
-            other.pending_review(&got).expect("waits").steps,
+            other.pending_review(&got).unwrap().expect("waits").steps,
             vec![noted]
         );
         let _ = fs::remove_dir_all(&dir);
@@ -1892,7 +1898,7 @@ mod tests {
         export(&store, &id, &bundle).unwrap();
         let other = Store::new(dir.join("other")).unwrap();
         let got = import(&other, &bundle).unwrap();
-        let log = other.activity(&got);
+        let log = other.activity(&got).unwrap();
         let links: Vec<u64> = log
             .iter()
             .flat_map(|e| e.undid_from.into_iter().chain(e.restores))
@@ -1924,7 +1930,7 @@ mod tests {
         let mut q = store.load(&id).unwrap();
         q.job.address = "A3".into();
         store.save_as(Some(id.clone()), &q, "claude", "A3").unwrap();
-        let sent = store.activity(&id);
+        let sent = store.activity(&id).unwrap();
         edit_log(&store, &id, |k, e| {
             if k == sent.len() - 1 {
                 e.ts_ms = 4_102_444_800_000;
@@ -1938,12 +1944,12 @@ mod tests {
                 })
                 .collect()
         };
-        let before = named(&store.activity(&id));
+        let before = named(&store.activity(&id).unwrap());
         let bundle = dir.join("far.tectorajob");
         export(&store, &id, &bundle).unwrap();
         let other = Store::new(dir.join("other")).unwrap();
         let got = import(&other, &bundle).unwrap();
-        let log = other.activity(&got);
+        let log = other.activity(&got).unwrap();
         assert_eq!(log.len(), sent.len(), "nothing dropped");
         assert!(log.windows(2).all(|w| w[0].ts_ms < w[1].ts_ms), "{log:#?}");
         assert!(log.last().unwrap().ts_ms <= now_ms() + log.len() as u64);
@@ -1986,7 +1992,7 @@ mod tests {
         q.job.address = "A3".into();
         store.save_as(Some(id.clone()), &q, "claude", "A3").unwrap();
         store.revert_last(&id, USER_ACTOR, None).unwrap();
-        let sent = store.activity(&id);
+        let sent = store.activity(&id).unwrap();
         let n = sent.len();
         let a3 = sent[n - 2].ts_ms;
         const DAY: u64 = 24 * 3600 * 1000;
@@ -2008,7 +2014,7 @@ mod tests {
         export(&store, &id, &bundle).unwrap();
         let other = Store::new(dir.join("other")).unwrap();
         let got = import(&other, &bundle).unwrap();
-        let log = other.activity(&got);
+        let log = other.activity(&got).unwrap();
         assert_eq!(log.len(), n, "nothing dropped");
         let last = log.last().unwrap();
         let link = last.undid_from.unwrap();
@@ -2050,7 +2056,7 @@ mod tests {
         export(&store, &id, &bundle).unwrap();
         let other = Store::new(dir.join("other")).unwrap();
         let got = import(&other, &bundle).unwrap();
-        let log = other.activity(&got);
+        let log = other.activity(&got).unwrap();
         assert!(!log.iter().any(|e| e.summary == "A2"), "left out: {log:#?}");
         let revert = log.last().unwrap();
         assert!(revert.undid_from.is_some(), "kept as a revert");
@@ -2087,13 +2093,13 @@ mod tests {
             .replace(crate::snapshot::ENGINE_VERSION, "0.0.1");
         fs::write(&origins, text).unwrap();
         let done = store.refresh_entry(&id).unwrap().expect("recalculated");
-        assert!(store.recalculation(&id).is_some());
+        assert!(store.recalculation(&id).unwrap().is_some());
 
         let bundle = dir.join("offer.tectorajob");
         export(&store, &id, &bundle).unwrap();
         let other = Store::new(dir.join("other")).unwrap();
         let got = import(&other, &bundle).unwrap();
-        let log = other.activity(&got);
+        let log = other.activity(&got).unwrap();
         assert!(!log.is_empty());
         assert!(log.iter().all(|e| e.actor != ENGINE_ACTOR), "{log:?}");
         let entry = log.iter().find(|e| e.ts_ms == done.entry_ts_ms).unwrap();
@@ -2101,10 +2107,11 @@ mod tests {
         assert!(
             other
                 .activity_items(&got)
+                .unwrap()
                 .iter()
                 .all(|a| a.refreshed.is_none())
         );
-        assert_eq!(other.recalculation(&got), None);
+        assert_eq!(other.recalculation(&got).unwrap(), None);
         let e = other
             .restore_offer_result(&got, done.entry_ts_ms, USER_ACTOR, None)
             .unwrap_err();

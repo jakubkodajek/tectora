@@ -81,7 +81,10 @@ fn a_damaged_baseline_never_blocks_the_users_save() {
         // The editor's autosave, then a logged save.
         store.save(Some(id.clone()), &p).unwrap();
         assert_eq!(store.load(&id).unwrap(), p, "{how:?}");
-        let review = store.pending_review(&id).expect("the AI's change waits");
+        let review = store
+            .pending_review(&id)
+            .unwrap()
+            .expect("the AI's change waits");
         assert_eq!(review.since_ts_ms, a1, "{how:?}");
         // The user's own edits are not what the review offers to undo.
         let mut settled = created.clone();
@@ -105,11 +108,14 @@ fn a_damaged_baseline_never_blocks_accept() {
         let (id, _, a1) = job_with_damaged_baseline(&store, how);
         let before = store.load(&id).unwrap();
         assert_eq!(store.mark_reviewed(&id, a1).unwrap(), a1, "{how:?}");
-        assert!(store.pending_review(&id).is_none(), "{how:?}: settled");
+        assert!(
+            store.pending_review(&id).unwrap().is_none(),
+            "{how:?}: settled"
+        );
         assert_eq!(store.load(&id).unwrap(), before, "{how:?}");
         // The next AI change is a review of its own, from the accepted job.
         let a2 = ai_change(&store, &id, 2);
-        let review = store.pending_review(&id).expect("a new review");
+        let review = store.pending_review(&id).unwrap().expect("a new review");
         assert_eq!(review.since_ts_ms, a2, "{how:?}");
         assert_eq!(review.before.as_ref(), Some(&before), "{how:?}");
         baseline_is_whole_or_foreign(&store, &id, how);
@@ -136,7 +142,10 @@ fn a_damaged_baseline_never_blocks_a_revert() {
             assert_eq!(r.project, want, "{how:?}, way {way}");
             assert_eq!((r.undone, r.undone_ai), (1, 1), "{how:?}, way {way}");
             assert_eq!(store.load(&id).unwrap(), want, "{how:?}, way {way}");
-            assert!(store.pending_review(&id).is_none(), "{how:?}, way {way}");
+            assert!(
+                store.pending_review(&id).unwrap().is_none(),
+                "{how:?}, way {way}"
+            );
             baseline_is_whole_or_foreign(&store, &id, how);
         }
         let _ = fs::remove_dir_all(&store.dir);
@@ -153,7 +162,7 @@ fn a_damaged_file_behind_the_library_card_never_hides_or_blocks_the_job() {
             let store = temp_store("sidecar-card");
             let (id, _) = old_offer(&store);
             store.refresh_stored_result(&id).unwrap();
-            let log = store.activity(&id);
+            let log = store.activity(&id).unwrap();
             store.mark_reviewed(&id, log.last().unwrap().ts_ms).unwrap();
             let a1 = ai_change(&store, &id, 1);
             let good = store.summarize(&id).unwrap();
@@ -291,7 +300,10 @@ fn a_baseline_that_cannot_be_written_is_told_beside_the_save() {
     assert!(told(&store, &id).is_some(), "{:?}", store.live());
     // The next read catches it up, and the next save that writes it says
     // nothing.
-    let review = store.pending_review(&id).expect("the AI's change waits");
+    let review = store
+        .pending_review(&id)
+        .unwrap()
+        .expect("the AI's change waits");
     assert_eq!(review.since_ts_ms, a1);
     assert_eq!(review.before.unwrap().job.customer, "Novák");
     let mut next = mine.clone();
@@ -381,14 +393,20 @@ fn a_baseline_that_is_written_tells_nothing() {
         let on = |f: &dyn Fn()| if lost { while_unwritable(f) } else { f() };
         let (id, a1) = reviewed_job(&store);
         on(&|| assert_eq!(store.mark_reviewed(&id, a1).unwrap(), a1));
-        assert!(store.pending_review(&id).is_none(), "accepted, {lost}");
+        assert!(
+            store.pending_review(&id).unwrap().is_none(),
+            "accepted, {lost}"
+        );
         let accepted = store.load(&id).unwrap();
         on(&|| assert!(ai_change(&store, &id, 2) > a1));
-        let review = store.pending_review(&id).expect("a new review");
+        let review = store.pending_review(&id).unwrap().expect("a new review");
         assert_eq!(review.before.as_ref(), Some(&accepted), "{lost}");
         let since = review.since_ts_ms;
         on(&|| drop(store.revert_review(&id, since, USER_ACTOR, None).unwrap()));
-        assert!(store.pending_review(&id).is_none(), "reverted, {lost}");
+        assert!(
+            store.pending_review(&id).unwrap().is_none(),
+            "reverted, {lost}"
+        );
         assert_eq!(store.load(&id).unwrap(), accepted, "{lost}");
     }
     let _ = fs::remove_dir_all(&store.dir);

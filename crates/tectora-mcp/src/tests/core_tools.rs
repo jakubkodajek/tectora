@@ -238,7 +238,7 @@ fn a_client_named_user_is_still_reviewed() {
             )
             .unwrap();
         let id = r["id"].as_str().unwrap();
-        let log = s.store.activity(id);
+        let log = s.store.activity(id).unwrap();
         assert!(!log.is_empty());
         assert!(
             log.iter()
@@ -381,7 +381,7 @@ fn create_update_and_revert() {
     assert_eq!(r["changes"][0]["field"], "pitch_deg");
     assert_eq!(r["parts"][0]["edges"][5]["type"], "gable");
 
-    let log = s.store.activity(&id);
+    let log = s.store.activity(&id).unwrap();
     assert_eq!(log.len(), 2);
     assert_eq!(log[1].actor, "test-agent");
     let live = s.store.live().unwrap();
@@ -402,7 +402,7 @@ fn create_update_and_revert() {
         &json!({ "id": id, "summary": "The west wall is not a gable" }),
     )
     .unwrap();
-    let last = s.store.activity(&id).pop().unwrap();
+    let last = s.store.activity(&id).unwrap().pop().unwrap();
     // The fixed sentence the app translates, then the AI's reason (UX-002).
     assert_eq!(
         last.summary,
@@ -516,7 +516,10 @@ fn a_tool_change_does_not_overwrite_a_user_edit_the_app_saved_meanwhile() {
     assert_eq!(saved.parts[0].edges[2].pitch_deg, 41.0, "AI change saved");
     // The reply and the log name only the AI's own change.
     assert_eq!(r["changes"].as_array().unwrap().len(), 1, "{r}");
-    assert_eq!(s.store.activity(&id)[0].before.as_ref(), Some(&user));
+    assert_eq!(
+        s.store.activity(&id).unwrap()[0].before.as_ref(),
+        Some(&user)
+    );
 
     // Both changed the same value: nothing saved, the AI is told why.
     let mut user2 = saved.clone();
@@ -527,7 +530,7 @@ fn a_tool_change_does_not_overwrite_a_user_edit_the_app_saved_meanwhile() {
     let e = s.commit(Some(&id), Some(&saved), &ai2, "AI C").unwrap_err();
     assert!(e.contains("changed in the app"), "{e}");
     assert_eq!(s.store.load(&id).unwrap(), user2);
-    assert_eq!(s.store.activity(&id).len(), 1);
+    assert_eq!(s.store.activity(&id).unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 

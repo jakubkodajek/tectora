@@ -338,6 +338,7 @@ fn all_of(p: &Project) -> RestoredObjects {
         manual_faces: p.manual_faces.clone(),
         parts: p.parts.clone(),
         jobs: vec![tectora_core::store::jobrules::JobState::of(p)],
+        states: Vec::new(),
     }
 }
 

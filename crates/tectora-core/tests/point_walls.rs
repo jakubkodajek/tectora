@@ -398,7 +398,7 @@ fn the_editors_save_after_undo_and_an_edit_is_in_the_file() {
     let stored = job(vec![marked(part(HOUSE))]);
     let id = store.save(None, &stored).unwrap();
     let plain = job(vec![part(HOUSE)]);
-    save_project_checked(&store, &id, &plain, &stored, None).unwrap();
+    save_project_checked(&store, &id, &plain, &stored, None, None).unwrap();
     let back = || RestoredObjects {
         parts: stored.parts.clone(),
         ..Default::default()
@@ -406,11 +406,11 @@ fn the_editors_save_after_undo_and_an_edit_is_in_the_file() {
     let mut next = stored.clone();
     EDITS[6].1(&mut next.parts[0]);
     let base = store.load(&id).unwrap();
-    save_project_checked(&store, &id, &next, &base, Some(back())).unwrap();
+    save_project_checked(&store, &id, &next, &base, Some(back()), None).unwrap();
     assert_eq!(store.load(&id).unwrap().parts, next.parts);
     let base = store.load(&id).unwrap();
     EDITS[2].1(&mut next.parts[0]);
-    save_project_checked(&store, &id, &next, &base, Some(back())).unwrap();
+    save_project_checked(&store, &id, &next, &base, Some(back()), None).unwrap();
     assert_eq!(store.load(&id).unwrap().parts, next.parts);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -421,11 +421,11 @@ fn the_editors_save_after_undo_and_an_edit_is_in_the_file() {
 fn the_editors_save_refuses_a_wall_without_length_and_writes_nothing() {
     let (store, dir) = library("save");
     let (plain, bad) = (job(vec![part(HOUSE)]), job(vec![doubled(part(HOUSE))]));
-    let new = save_project(&store, None, &bad, None).map(|_| ());
+    let new = save_project(&store, None, &bad, None, None).map(|_| ());
     let jobs = store.list().len();
-    let id = save_project(&store, None, &plain, None).unwrap();
-    let over = save_project(&store, Some(id.clone()), &bad, None).map(|_| ());
-    let checked = save_project_checked(&store, &id, &bad, &plain, None).map(|_| ());
+    let id = save_project(&store, None, &plain, None, None).unwrap();
+    let over = save_project(&store, Some(id.clone()), &bad, None, None).map(|_| ());
+    let checked = save_project_checked(&store, &id, &bad, &plain, None, None).map(|_| ());
     for (what, r) in [("new", new), ("over", over), ("checked", checked)] {
         let e = r.expect_err(what);
         assert_eq!(e.code, "not_buildable", "{what}");
@@ -451,7 +451,7 @@ fn a_revert_that_puts_two_corners_on_one_point_is_refused() {
     let (store, dir) = library("revert");
     let id = store.save_as(None, &start, USER_ACTOR, "create").unwrap();
     (store.save_as(Some(id.clone()), &ai, "claude", "Moved")).unwrap();
-    let step = store.activity(&id).last().unwrap().ts_ms;
+    let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.save_checked(&id, &mine, &ai).unwrap();
     for (what, answer) in [
         ("last", store.revert_last(&id, "claude", None).map(|_| ())),

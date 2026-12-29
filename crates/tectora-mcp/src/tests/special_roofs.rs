@@ -29,11 +29,14 @@ fn ok(s: &mut Server, id: &str, tool: &str, mut args: Value) -> Value {
 fn refused(s: &mut Server, id: &str, tool: &str, mut args: Value, code: &str) {
     args["id"] = json!(id);
     args["summary"] = json!("x");
-    let (before, log) = (s.store.load(id).unwrap(), s.store.activity(id).len());
+    let (before, log) = (
+        s.store.load(id).unwrap(),
+        s.store.activity(id).unwrap().len(),
+    );
     let e = s.call_tool(tool, &args).expect_err(code);
     assert!(e.contains(code), "{tool} {args}: {e}");
     assert_eq!(s.store.load(id).unwrap(), before, "{code}");
-    assert_eq!(s.store.activity(id).len(), log, "{code}");
+    assert_eq!(s.store.activity(id).unwrap().len(), log, "{code}");
 }
 
 fn tower(tiers: Value) -> Value {
