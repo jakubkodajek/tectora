@@ -190,5 +190,75 @@
     "oracle": [],
     "status": "other_thread",
     "issue": 126
+  },
+  {
+    "id": "R2-UI-001",
+    "title": "Switching a hand-drawn line's type T, F, T while the core answers stores F, and four quick edits drop the type",
+    "severity": "A",
+    "source": "GitHub issue #130",
+    "repro": "GitHub issue #130",
+    "decision": "fix",
+    "decision_text": "Every edit of a hand-drawn line and face from its bar goes through the edit queue as a patch of the fields typed; the bar shows the values still queued (PROD-002, PROD-006).",
+    "package": "ui",
+    "oracle": [
+      "issue 130: the type switched T, ${other}, T while the core answers ends as T with T's ends",
+      "issue 130: a type and four edits typed while the core answers are all stored, each with its line",
+      "issue 130: a value put back while the one before is not stored yet is the one stored",
+      "issue 130: four edits, one before each answer of the core, do not drop the type",
+      "issue 130: a face's values typed one after the other while an edit before them waits are all stored",
+      "shows the last value chosen of each field, also one put back",
+      "issue 130: a length typed, ${how} and typed again while the core answers is stored",
+      "issue 130: a line left and selected again shows the type still waiting, also after another line was deleted",
+      "shows the measured length when it is emptied while the typed one is out, and takes the same length again"
+    ],
+    "status": "fixed",
+    "issue": 130
+  },
+  {
+    "id": "R2-UI-002",
+    "title": "The reason of a refused place is a status element mounted on demand inside the plan's svg, so screen readers may not read it",
+    "severity": "C",
+    "source": "GitHub issue #131",
+    "repro": "GitHub issue #131",
+    "decision": "fix",
+    "decision_text": "One live region outside the svg, always mounted and empty while nothing is refused, carries the reason of a refused place and of a refused drawn wall; the svg texts are no status any more (INP-006).",
+    "package": "ui",
+    "oracle": [
+      "issue 131: there and empty before, the translated reason on a refused place, empty after (${locale})",
+      "issue 131: a wall drawn across another one is read too"
+    ],
+    "status": "fixed",
+    "issue": 131
+  },
+  {
+    "id": "R2-GAP-UI-003",
+    "title": "The Results legend leaves out a code that is 0 under the tiles and has a length under another covering",
+    "severity": "C",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133 (ui_legend_probe.tectora)",
+    "decision": "fix",
+    "decision_text": "The legend names every code with a length other than zero in any covering shown (PROD-007).",
+    "package": "ui",
+    "oracle": [
+      "names a code that is 0 under the tiles and has a length under another covering",
+      "issue 133: the legend names a code that is 0 under the tiles and has a length under another covering"
+    ],
+    "status": "fixed",
+    "issue": 133
+  },
+  {
+    "id": "R2-NOTE-UI-01",
+    "title": "A tower preview, preset or tier's pitch that fails after the dialog was closed shows an error toast",
+    "severity": "C",
+    "source": "GitHub issue #133 (minor notes)",
+    "repro": "GitHub issue #133",
+    "decision": "fix",
+    "decision_text": "Closing the dialog makes its open answers stale, as the Workings tab does since issue #111 (PROD-006).",
+    "package": "ui",
+    "oracle": [
+      "issue 133: a tower ${what} that fails after the dialog was closed says nothing"
+    ],
+    "status": "fixed",
+    "issue": 133
   }
 ]

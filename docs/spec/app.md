@@ -662,9 +662,11 @@ danger colour, the drop goes back, the dialog's field says why), at its save
 and in every MCP write. Off the roof or over another object (`INP-005`), the
 plan shows the place only in red: no words beside it, and a drop or click
 where it was red goes back with no notice (owner 2026-12-29: "it only turns
-red, people get it"); its reason is read to screen readers. While a drag is
-under way the Results list the warnings from before it, so the drawn place
-adds none. A drop or click
+red, people get it"); its reason is read to screen readers, from one live
+region that is always in the page, outside the drawing, and empty while no
+place is refused (it also reads why a wall being drawn is refused). While a
+drag is under way the Results list the warnings from before it, so the drawn
+place adds none. A drop or click
 the plan had not yet shown red, and every other way in (a field, a dialog,
 the arrow keys, MCP), still says why. Only what a write introduces is
 judged: a job stored with an object off the roof opens as it is, the
@@ -680,6 +682,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Status: enforced
 - Kind: decision
 - Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `app/e2e/no-overlap.e2e.ts`
@@ -989,7 +992,10 @@ Number fields go through `use:numeric`, never a native `type="number"`. The
 value is committed before the press that changes the selection, however the
 field is left (`.claude/skills/tectora-review/edge-cases.md`, class 1).
 A chimney's width and top typed one after the other both land, also while the
-core still answers for the first.
+core still answers for the first. So do the type, length, label and covering of
+a hand-drawn line and the values of a hand-drawn face: every edit from their bar
+goes through the queue of the other bars, none is dropped because the core
+answers slowly, and the type stored is the one chosen last.
 
 - Status: enforced
 - Kind: decision
@@ -997,6 +1003,8 @@ core still answers for the first.
 - Oracle: `app/src/lib/numeric.test.ts`
 - Oracle: `app/e2e/fields.e2e.ts`
 - Oracle: `app/e2e/audit-1229-ui.e2e.ts`
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
+- Oracle: `app/src/lib/manual.kind.test.ts`
 
 ### PROD-003 Colours only through the theme tokens, with contrast
 
@@ -1038,13 +1046,18 @@ No API, path or shortcut that works on only one of macOS and Windows;
   drawn. A field is marked refused only until it shows a value accepted
   since, and its tooltip says why it was refused.
 - Figures asked for by a panel that was closed meanwhile change nothing when
-  they come: the panel opened again shows the roof as it is now.
+  they come: the panel opened again shows the roof as it is now. Nor does a
+  closed tower dialog say that its preview, a preset or a tier's pitch failed.
+- The bar of a hand-drawn line or face shows the values chosen last, also while
+  they wait for the core and when it is left and selected again; one that is
+  refused goes back to the stored value.
 
 - Status: enforced
 - Kind: decision
 - Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
 - Oracle: `app/e2e/editor-honest.e2e.ts`
 - Oracle: `app/e2e/audit-1229-ui.e2e.ts`
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `app/src/lib/numeric.field.test.ts`
 
 ### PROD-007 On a roof of tiles and another covering, the line totals are the tiles'
@@ -1067,8 +1080,9 @@ Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
 area ("Taška: 152,74 m²"), as the sheet's "A =" is the area of every
-covering; the text list leaves them out. A roof of one covering keeps every
-line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
+covering; the text list leaves them out. The legend under the Results' rows
+names every code that has a length other than zero in any covering shown. A
+roof of one covering keeps every line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
 `covering_lines_m`, the CLI as `covering_lines`. The Calculation tab (MCP
 `calc_breakdown`) explains each line code's total of every covering; on such
 a roof it names each covering's share of the total, the figure of the

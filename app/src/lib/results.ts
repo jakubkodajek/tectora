@@ -487,6 +487,19 @@ export function otherCoverings(result: CalcResult | null): { material: number; c
 }
 
 /**
+ * The lengths by code the Results legend names its codes from (`linecodes`
+ * `legend`): `codes` are the ones of the main rows, `others` the other
+ * coverings'. Of a code that several coverings have, the longest: 0,00 m
+ * under the tiles does not hide the metal's 5,00 m (PROD-007).
+ */
+export function legendLengths(codes: { [code: string]: number }, others: { codes: { [code: string]: number } }[]): { [code: string]: number } {
+  const longest = new Map<string, number>();
+  for (const covering of [codes, ...others.map((o) => o.codes)])
+    for (const [code, v] of Object.entries(covering)) if (Math.abs(v) > Math.abs(longest.get(code) ?? 0) || !longest.has(code)) longest.set(code, v);
+  return Object.fromEntries(longest);
+}
+
+/**
  * "Taška 32,73 m · Plech 7,15 m": each covering's part of a line code's
  * total in the Calculation tab, the figures of the Results' line rows
  * (core `breakdown::LineGroup::coverings`, PROD-007). Empty on a roof of
