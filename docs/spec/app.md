@@ -245,9 +245,10 @@ it goes back to held it without a name on the same wall or tier. An eave that no
 can have does not become the building's height (`RoofPart::freeze_height`), so
 it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes
-back by Undo or a revert as it was; what a revert mixes from two states is
-judged as an edit. A stored job with such a value opens, calculates and stays
-editable.
+back by Undo or a revert as it was, also what was at fault only on the roof of
+the restored buildings and the remaining ones together; what a revert mixes from
+two states is judged as an edit. A stored job with such a value opens,
+calculates and stays editable.
 
 Three things are taken and only told, because captured roofs and existing
 tests hold them (the refusal is dropped, not the test):
@@ -570,6 +571,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_tower_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_dormer_is_not_copied_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/left_behind.rs`
+- Oracle: `crates/tectora-core/tests/left_behind.rs::undo_brings_back_a_window_too_large_only_on_the_joined_roof`
+- Oracle: `crates/tectora-core/tests/left_behind.rs::a_building_changed_after_undo_excuses_no_window`
 - Oracle: `crates/tectora-core/tests/hand_lines.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_brings_a_dormer_back_onto_a_flat_roof_and_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`

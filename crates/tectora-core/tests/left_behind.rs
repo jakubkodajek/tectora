@@ -866,3 +866,100 @@ fn undo_brings_back_buildings_with_a_window_larger_than_its_face() {
         assert!(e.detail.contains("roof window 0"), "{e:?}");
     }
 }
+
+/// A rectangular building of `pitch` degrees with its eave at `eave` m.
+fn roof_box([x0, y0, x1, y1]: [f64; 4], pitch: f64, eave: f64) -> RoofPart {
+    let at = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+    let edges = at.map(|(x, y)| plain_edge(Point2::new(x, y), pitch, eave, 0.5));
+    RoofPart::new("House", edges.to_vec())
+}
+
+/// Issue #113: two buildings in each other, and a roof window too large only
+/// for what the higher one leaves of its face.
+fn joined_with_a_large_window() -> Project {
+    let mut p = Project::new("House");
+    p.parts = vec![
+        roof_box([0.0, 0.0, 12.0, 8.0], 35.0, 3.0),
+        roof_box([2.5, 0.0, 12.0, 8.0], 40.0, 6.0),
+    ];
+    p.windows = vec![RoofWindow {
+        x: 0.2,
+        y: 0.2,
+        width: 1.7,
+        height: 7.5,
+    }];
+    p
+}
+
+/// What the editor sends after it went back over `states`: all they held, each
+/// thing once.
+fn gone_back_over(states: &[&Project]) -> RestoredObjects {
+    let mut all = RestoredObjects::default();
+    for s in states {
+        for p in &s.parts {
+            if !all.parts.contains(p) {
+                all.parts.push(p.clone());
+            }
+        }
+        let had = all.windows.clone();
+        all.windows
+            .extend(s.windows.iter().filter(|w| !had.contains(w)).cloned());
+    }
+    all
+}
+
+/// ERR-NEW-02 (issue #113, `INP-007`): Undo of a deleted building is saved
+/// when a window was too large only on the roof of both buildings, whichever
+/// was deleted and also when Undo went on over another version of it.
+#[test]
+fn undo_brings_back_a_window_too_large_only_on_the_joined_roof() {
+    let stored = joined_with_a_large_window();
+    let e = commands::check_write(None, &stored).unwrap_err();
+    assert!(e.detail.contains("roof window 0 (12.75 m2)"), "{e:?}");
+    for gone in [0, 1] {
+        let mut bare = stored.clone();
+        bare.parts.remove(gone);
+        commands::check_write(Some(&stored), &bare).expect("deleting it");
+        let sent = gone_back_over(&[&stored]);
+        commands::check_write_restoring(Some(&bare), &stored, &sent)
+            .unwrap_or_else(|e| panic!("Undo of {gone}: {e:?}"));
+        // Only the building and its own window sent: the others remained.
+        let only = RestoredObjects {
+            parts: vec![stored.parts[gone].clone()],
+            ..Default::default()
+        };
+        commands::check_write_restoring(Some(&bare), &stored, &only)
+            .unwrap_or_else(|e| panic!("only {gone}: {e:?}"));
+        // Over a second version of the building, a hair beside the first.
+        let mut moved = stored.clone();
+        for e in &mut moved.parts[gone].edges {
+            e.start.x += 0.3;
+        }
+        let sent = gone_back_over(&[&moved, &stored]);
+        commands::check_write_restoring(Some(&bare), &stored, &sent)
+            .unwrap_or_else(|e| panic!("Undo of {gone} over two versions: {e:?}"));
+        // The window excuses itself only.
+        let mut more = stored.clone();
+        more.windows.push(RoofWindow {
+            x: 0.25,
+            ..stored.windows[0].clone()
+        });
+        let e = commands::check_write_restoring(Some(&bare), &more, &sent).unwrap_err();
+        assert!(e.detail.contains("roof window 1"), "{gone}: {e:?}");
+    }
+}
+
+/// The other side of it: only buildings the job had excuse the window. One
+/// changed after Undo takes more of its face than any state did.
+#[test]
+fn a_building_changed_after_undo_excuses_no_window() {
+    let stored = joined_with_a_large_window();
+    let mut bare = stored.clone();
+    bare.parts.remove(1);
+    let mut after = stored.clone();
+    after.parts[1] = roof_box([2.2, 0.0, 12.0, 8.0], 40.0, 6.0);
+    let sent = gone_back_over(&[&stored]);
+    let e = commands::check_write_restoring(Some(&bare), &after, &sent).unwrap_err();
+    assert_eq!(e.code, "out_of_range");
+    assert!(e.detail.contains("roof window 0"), "{e:?}");
+}

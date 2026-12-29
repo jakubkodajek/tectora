@@ -482,18 +482,22 @@ fn check_windows_from(
 /// another object) and [`values::check_values_from`] (no dormer, chimney or
 /// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    check_object_from(before, before.as_slice(), after)
+    check_object_from(before, before.as_slice(), None, after)
 }
 
 /// [`check_object_write`] with the windows' sizes, the overlaps and the values
 /// judged against `states`: the job before the write and the states Undo or
-/// Redo went back to.
+/// Redo went back to. The windows' sizes also against `joined`, the buildings
+/// put back and those that remained on one roof, with the windows of both: for
+/// the other rules it would let two objects share a place that never did.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
+    joined: Option<&Project>,
     after: &Project,
 ) -> Result<(), String> {
-    check_windows_from(before, states, after)?;
+    let on: Vec<&Project> = states.iter().copied().chain(joined).collect();
+    check_windows_from(before, &on, after)?;
     onroof::check_objects_from(before, states, after)?;
     values::check_values_from(states, after)
 }

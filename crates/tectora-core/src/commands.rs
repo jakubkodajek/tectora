@@ -1553,12 +1553,17 @@ fn check_write_with(
     // other) or on the job's. Restored objects without buildings are no whole
     // state: what they stood with is not said, so they count as in the job.
     let whole = walls_before.filter(|_| !own.parts.is_empty());
-    let restored: Vec<Project> = (whole.iter())
+    let mut restored: Vec<Project> = (whole.iter())
         .flat_map(|b| {
             let each = own.parts.iter().map(|part| own.state(vec![part.clone()]));
             std::iter::once(own.state(b.parts.clone())).chain(each)
         })
         .collect();
+    // And together with the job's, where the roof of both makes the fault.
+    let joined = whole.and_then(|b| own.joined(b, after));
+    if let Some(parts) = joined.as_ref().map(|j| j.parts.clone()) {
+        restored.push(own.state(parts));
+    }
     let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
     let put_back = own.state(own.parts.clone());
     let w = crate::edit::Written {
@@ -1570,7 +1575,10 @@ fn check_write_with(
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
     let mut failed = None;
     let r = crate::edit::check_written_from(w, after, || {
-        match crate::work::calculate(|| crate::edit::check_object_from(before, &states, after)) {
+        let r = crate::work::calculate(|| {
+            crate::edit::check_object_from(before, &states, joined.as_ref(), after)
+        });
+        match r {
             Ok(r) => r.map(|()| true),
             Err(crate::work::Refusal::TooComplex) => Ok(false),
             Err(crate::work::Refusal::Failed(d)) => {
@@ -1628,6 +1636,29 @@ impl RestoredObjects {
             manual_faces: self.manual_faces.clone(),
             ..Project::new("")
         }
+    }
+
+    /// The restored buildings together with those that remained in the job
+    /// `before`, with the roof windows of both; `None` when no building comes
+    /// back. A building may be restored in several versions, or remain in one
+    /// and be restored in another, and must not stand in itself: those that
+    /// stand in the job `after` are taken, so none that was changed since.
+    fn joined(&self, before: &Project, after: &Project) -> Option<Project> {
+        let back = |p| self.parts.contains(p) && !before.parts.contains(p);
+        if !after.parts.iter().any(back) {
+            return None;
+        }
+        let known =
+            |p: &&crate::model::RoofPart| self.parts.contains(p) || before.parts.contains(p);
+        let mut joined = self.state(after.parts.iter().filter(known).cloned().collect());
+        // Each window one of the two held, as often as that one held it.
+        for w in &before.windows {
+            let count = |p: &[crate::model::RoofWindow]| p.iter().filter(|x| *x == w).count();
+            if count(&joined.windows) < count(&before.windows) {
+                joined.windows.push(w.clone());
+            }
+        }
+        Some(joined)
     }
 }
 
