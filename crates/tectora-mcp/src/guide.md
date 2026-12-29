@@ -143,7 +143,9 @@ building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved 
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
 `material_unknown` (also when `material_names` drops the name of a number in
-use), `priority_range` (0 or 1). The text names the building and
+use), `priority_range` (0 or 1), `direction_change` (a wall without
+length that says a direction, in a new building, a copy, or one more than the
+building had). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
@@ -154,14 +156,18 @@ hit the wrong wall.
 The tools cover every operation of the Tectora editor:
 
 - Walls: `edit_walls` (move, insert or delete a corner, set a wall length,
-  insert a direction change, shift a wall in parallel, rename the part;
-  a moved corner takes its direction changes along), `set_outline` (each wall
+  shift a wall in parallel, rename the part; a moved corner takes a stored
+  direction change along), `set_outline` (each wall
   keeps its roof when the footprint is moved, turned, scaled or corrected; the
-  same corners change nothing; with corners added or left out direction
-  changes are dropped, and walls that are new get the building's usual eave
+  same corners change nothing; with corners added or left out stored
+  direction changes are dropped, and walls that are new get the building's usual eave
   and are listed in `new_walls`: set their roof with `update_edges`),
-  `update_edges` (also `clad` for a clad gable and `direction_deg` to turn
-  or flip a direction change; with `all` a pitch leaves gables alone).
+  `update_edges` (also `clad` for a clad gable; with `all` a pitch leaves gables
+  alone). A direction change, a wall without length that says a direction,
+  cannot be made any more: draw a step in the eave as walls with a length. One
+  an older job was stored with (`direction_change` and `direction_deg` in
+  `get_project`) is calculated, goes with its corner and its building, and can
+  be deleted as a corner is; its building cannot be copied.
 - Parts: `add_part`, `add_shape_part` (standard roofs and regular polygons;
   with `replace_part` and no `at` the new roof takes the replaced part's
   place, its lowest corner x and y on the old part's),
@@ -296,6 +302,7 @@ The tools cover every operation of the Tectora editor:
   large values, also a hand-drawn line's length, a plane steeper than 75°
   `unusual_pitch`, an eave from 60° without a break `steep_pitch`: percent
   typed as degrees, a building under 1 m or over 200 m `unusual_size`, a
+  building stored with a direction change `direction_change_stored`, a
   half-hip or pitch break at or above the ridge, and of the objects on the
   roof, each with its
   `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
