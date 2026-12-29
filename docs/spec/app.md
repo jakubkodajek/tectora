@@ -617,6 +617,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
+- Oracle: `app/e2e/no-overlap.e2e.ts`
 
 ### DATA-001 Every model change raises the format version and migrates
 

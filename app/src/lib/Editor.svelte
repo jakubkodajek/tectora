@@ -4163,8 +4163,10 @@
       return { before: JSON.parse(before) as Project, next, item: null, outline };
     });
   }
+  // Another tool, or none: the red of the last one's place is not this one's.
   $effect(() => {
-    if (!placing) untrack(forgetPlace);
+    void placing;
+    untrack(forgetPlace);
   });
 
   /** One drag step; false when it changed nothing. */

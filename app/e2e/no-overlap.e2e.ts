@@ -114,12 +114,13 @@ for (const theme of THEMES) {
     await page.mouse.click(on.x, on.y);
     await expect(refused(page)).toHaveCount(0);
     expect((await loadProject(id)).windows).toHaveLength(1);
-    await expect(app.toasts()).toHaveCount(0);
 
-    // Beside it the same tool places the window.
+    // Beside it the same tool places the window: an edit that waits for the
+    // refused one, so by now its notice would have come.
     await tool(page, "tool.window").click();
     await clickPlan(page, 2, 1.7);
     await waitForProject(id, (p) => p.windows.length === 2);
+    await expect(app.toasts()).toHaveCount(0);
   });
 }
 
@@ -214,6 +215,34 @@ test("a window with its middle on a dormer and a corner on the house is red, and
   await page.mouse.click(on.x, on.y);
   await expect(refused(page)).toHaveCount(0);
   expect((await loadProject(id)).windows).toHaveLength(1);
+  // A window placed next waits for the refused one: by then its notice would have come.
+  await tool(page, "tool.window").click();
+  await clickPlan(page, 8, 1.5);
+  await waitForProject(id, (p) => p.windows.length === 2);
+  await expect(app.toasts()).toHaveCount(0);
+});
+
+test("a dormer dragged off the roof is only red, and its drop goes back without a notice", async ({ app, page }) => {
+  const id = await withDormer("Dormer off the roof");
+  const before = await loadProject(id);
+  await openEditor(app, "Dormer off the roof");
+  const at = await planMap(page);
+  const area = page.locator("g.dormer path.dormer-area").first();
+  await expect(area).toBeVisible();
+  const drawn = (await area.boundingBox())!;
+  const from = at(2.2, 1.15);
+  const below = at(2.2, -5);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(below.x, below.y, { steps: 8 });
+  await expect(page.locator("g.dormer.refused")).toHaveCount(1);
+  await expect(refused(page)).toHaveCount(1);
+  await unsaid(page);
+  await page.mouse.up();
+  // Back where it stood: the notice, were there one, comes with that.
+  await expect.poll(async () => Math.abs((await area.boundingBox())!.y - drawn.y)).toBeLessThan(4);
+  await expect(page.locator("g.dormer.refused")).toHaveCount(0);
+  expect((await loadProject(id)).dormers).toEqual(before.dormers);
   await expect(app.toasts()).toHaveCount(0);
 });
 

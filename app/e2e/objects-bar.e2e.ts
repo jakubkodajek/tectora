@@ -106,11 +106,11 @@ test.describe("placement off the roof beside a building with no roof", () => {
       await page.mouse.click(off.x, off.y);
       await expect(page.getByTestId("plan-refused")).toHaveCount(0);
       expect((await loadProject(id))[list] ?? []).toHaveLength(list === "chimneys" ? 1 : 0);
-      await expect(app.toasts().filter({ hasText: cs("opening.offRoof.title") })).toHaveCount(0);
-      // On the roof it is placed.
+      // On the roof it is placed, after the refused one: by then its notice would have come.
       await tool(page, toolKey).click();
       await clickPlan(page, 3, 1);
       await waitForProject(id, (p) => (p[list] ?? []).length === (list === "chimneys" ? 2 : 1));
+      await expect(app.toasts().filter({ hasText: cs("opening.offRoof.title") })).toHaveCount(0);
     });
   }
 });
