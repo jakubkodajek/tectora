@@ -58,3 +58,25 @@ describe("a direction change in the editor", () => {
     i18n.locale = "cs";
   });
 });
+
+describe("a wall without length and without a direction", () => {
+  it("is refused by the core with its building and wall named in every language (BAN-02)", () => {
+    const refusal = { owner: "part", index: 1, edge: 2, code: "zero_length_wall" } as const;
+    const text = "zero_length_wall: part 1, edge 2: …";
+    expect(parseWallRefusal(text)).toEqual(refusal);
+    expect(wallRefusalOf(refusal)).toEqual(refusal);
+    expect(wallRefusalOf({ code: "not_buildable", detail: text })).toEqual(refusal);
+    const p = { parts: [{ name: "Dům", edges: [] }, { name: "Garáž", edges: [] }] } as never;
+    const seen = new Set<string>();
+    for (const l of LOCALES) {
+      i18n.locale = l;
+      const said = wallRuleText(refusal, p);
+      expect(said, l).toContain("Garáž");
+      expect(said, l).toMatch(/ 3: .*1 cm/);
+      expect(said, l).not.toMatch(/rule\.|prob\.|_/);
+      seen.add(said);
+    }
+    expect(seen.size).toBe(4);
+    i18n.locale = "cs";
+  });
+});
