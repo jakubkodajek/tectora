@@ -5512,7 +5512,10 @@ everything after it is exact.
   both directions of the frame, each line goes to its whole number. This
   holds for every rounded frame, one rounded to centimetres too: whichever
   grid it was stored to, a drawing whose lines all lie so was drawn on whole
-  centimetres in nearly every case. Two lines that are kept apart never go to
+  centimetres in nearly every case. On a grid finer than a millimetre the
+  tolerance is as much smaller as the grid (0.15 mm on 0.1 mm): so much less
+  does that rounding move a line, and a long exact wall lies on so fine a
+  grid by chance. Two lines that are kept apart never go to
   one whole number: a frame with such a pair (a slot 2 mm wide) is drawn
   finer, and its lines stay. A corner between two walls of one line (a
   joint, with any wall without length stored at it, `MODEL-021`) then goes

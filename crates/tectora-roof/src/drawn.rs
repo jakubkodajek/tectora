@@ -184,7 +184,11 @@ fn on_lines(
                     normal: normal(frame.u, common.axis),
                     at,
                     walls: common.walls.len(),
-                    crossed: whole[across].map(|from| (normal(frame.u, across), from)),
+                    crossed: whole[across].map(|at| Crossed {
+                        normal: normal(frame.u, across),
+                        at,
+                        within: frame.whole(),
+                    }),
                 });
             }
         }
@@ -206,7 +210,7 @@ fn on_lines(
 /// Puts the lines `commons` of a rounded frame, which run `at` those places,
 /// on whole centimetres from each other, and says for each direction of the
 /// frame where one of these lies. Nothing moves and nothing is said where a
-/// line of either direction lies farther than [`MM_ALIGNED`] from its own, or
+/// line of either direction lies farther than [`Frame::whole`] from its own, or
 /// two lines would become one: the frame was not drawn on them.
 fn on_whole_centimetres(
     frame: &Frame,
@@ -224,8 +228,7 @@ fn on_whole_centimetres(
         let Some(first) = lines().find_map(|k| at[k]) else {
             continue;
         };
-        // Lines within `MM_ALIGNED` of their mean are within twice that of
-        // the first, so none is counted to the centimetre beside its own.
+        // Lines that near their mean are within 3 mm of the first, so none is counted to the centimetre beside its own.
         let steps = |v: f64| ((v - first) / MEANT_STEP).round() * MEANT_STEP;
         let (n, sum) = (lines().filter_map(|k| at[k]))
             .fold((0.0, 0.0), |(n, sum), v| (n + 1.0, sum + v - steps(v)));
@@ -237,7 +240,7 @@ fn on_whole_centimetres(
                 continue;
             };
             let there = mean + steps(v);
-            if (v - there).abs() > MM_ALIGNED || there - last < MEANT_STEP / 2.0 {
+            if (v - there).abs() > frame.whole() || there - last < MEANT_STEP / 2.0 {
                 return [None; 2];
             }
             (to[k], last) = (Some(there), there);
@@ -312,9 +315,19 @@ struct Line {
     normal: V2,
     at: f64,
     walls: usize,
-    /// The normal of the lines square to it and where one of them runs, in a
-    /// frame whose lines lie on whole centimetres from each other.
-    crossed: Option<(V2, f64)>,
+    /// The lines square to it, in a frame whose lines lie on whole centimetres
+    /// from each other.
+    crossed: Option<Crossed>,
+}
+
+/// Lines on whole centimetres from each other.
+#[derive(Debug, Clone, Copy)]
+struct Crossed {
+    normal: V2,
+    /// Where one of them runs.
+    at: f64,
+    /// How near its whole centimetre a corner is drawn ([`Frame::whole`]).
+    within: f64,
 }
 
 impl Line {
@@ -326,13 +339,13 @@ impl Line {
     /// whole centimetre of the lines square to it where it is drawn on one.
     fn joint(self, p: V2) -> V2 {
         let on = self.nearest(p);
-        let Some((along, from)) = self.crossed else {
+        let Some(Crossed { normal, at, within }) = self.crossed else {
             return on;
         };
-        let v = on.dot(along) - from;
+        let v = on.dot(normal) - at;
         let off = (v / MEANT_STEP).round() * MEANT_STEP - v;
-        if off.abs() <= MM_ALIGNED {
-            on + along * off
+        if off.abs() <= within {
+            on + normal * off
         } else {
             on
         }
@@ -828,6 +841,12 @@ struct Frame {
 }
 
 impl Frame {
+    /// A line drawn on a whole centimetre from the others is this near it: a
+    /// grid finer than a millimetre puts it as much nearer as it is finer.
+    fn whole(&self) -> f64 {
+        MM_ALIGNED * (self.step / MILLIMETRE).min(1.0)
+    }
+
     /// Two lines whose corners are nearer than this in the mean are one.
     fn one_line(&self) -> f64 {
         match self.rounding {
