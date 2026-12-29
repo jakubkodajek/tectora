@@ -5574,8 +5574,8 @@ everything after it is exact.
   building was found to be drawn to goes with it, for what still depends on
   it (`MODEL-027`).
 - **Its cost.** Every step is metered in the work bound of the calculation
-  (`INP-004`): about 3,000 steps for a house of 8 walls turned and rounded,
-  1.8 million for a comb of 2,000 walls, and no more than eight for each pair
+  (`INP-004`): about 3,300 steps for a house of 8 walls turned and rounded
+  (5,000 at the most), 2 million for a comb of 2,000 walls, and no more than eight for each pair
   of walls where no two run alike (32 million for a ring of 2,000).
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
