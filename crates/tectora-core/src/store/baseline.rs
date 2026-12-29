@@ -37,6 +37,8 @@
 use super::*;
 use std::collections::BTreeMap;
 
+use crate::snapshot::drop_impossible;
+
 /// The format of the baseline file.
 const BASELINE_FORMAT: u32 = 1;
 
@@ -155,11 +157,12 @@ fn settles(e: &ActivityEntry) -> bool {
 /// The baseline taken before the AI's entry `e` (R1); `None` when `e`
 /// holds no job.
 fn before_entry(e: &ActivityEntry) -> Option<Baseline> {
-    let (project, created) = match (&e.before, &e.after) {
+    let (mut project, created) = match (&e.before, &e.after) {
         (Some(b), _) => (b.clone(), false),
         (None, Some(a)) => (a.clone(), true),
         (None, None) => return None,
     };
+    drop_impossible(&mut project);
     Some(Baseline {
         since_ts_ms: e.ts_ms,
         project,
@@ -437,11 +440,16 @@ impl Store {
                 log_ts_ms: f.log_ts_ms,
                 accepted_ms: f.accepted_ms,
             },
-            Some(b) if b.plausible() => Stored::Open {
-                log_ts_ms: f.log_ts_ms,
-                baseline: Box::new(b),
-                accepted_ms: f.accepted_ms,
-            },
+            Some(mut b) if b.plausible() => {
+                // As the job file it is compared with is read (INP-003): a
+                // review whose baseline kept such a result never ended.
+                drop_impossible(&mut b.project);
+                Stored::Open {
+                    log_ts_ms: f.log_ts_ms,
+                    baseline: Box::new(b),
+                    accepted_ms: f.accepted_ms,
+                }
+            }
             Some(_) => Stored::Missing,
         }
     }
@@ -1180,5 +1188,9 @@ pub(super) fn undo_onto(
         current = Some(undone.clone());
         target = Some(undone);
     }
-    target.ok_or_else(|| StoreError::NothingToRevert(id.to_string()))
+    let mut target = target.ok_or_else(|| StoreError::NothingToRevert(id.to_string()))?;
+    // The log is a file like the job: a stored result no roof has is left
+    // out of its versions too, never written back into the job (INP-003).
+    drop_impossible(&mut target);
+    Ok(target)
 }

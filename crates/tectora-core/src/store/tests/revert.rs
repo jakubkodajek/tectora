@@ -1381,3 +1381,77 @@ fn a_revert_brings_back_a_stored_number_without_a_name() {
     tier.towers[0].tiers[0].material = 8;
     run("8 on a tier", &named, &tier, None);
 }
+
+/// A user's offer with one AI change of its notes on it, and the stored
+/// roof area `bad` where the change log and, with `baseline`, the review's
+/// baseline keep the job before that change (a hand-edited file).
+fn offer_logged_with(store: &Store, bad: &serde_json::Value, baseline: bool) -> (String, Project) {
+    let (id, p) = old_offer(store);
+    let mut q = p.clone();
+    q.notes = "AI note".into();
+    store
+        .save_as(Some(id.clone()), &q, "claude", "Note")
+        .unwrap();
+    let log = store.activity_path(&id).unwrap();
+    let mut entry: serde_json::Value =
+        serde_json::from_str(fs::read_to_string(&log).unwrap().trim()).unwrap();
+    entry["before"]["result_snapshot"]["roof_area"] = bad.clone();
+    fs::write(&log, format!("{entry}\n")).unwrap();
+    let path = store.baseline_path(&id).unwrap();
+    if baseline {
+        let mut b = baseline_json(store, &id);
+        b["baseline"]["project"]["result_snapshot"]["roof_area"] = bad.clone();
+        fs::write(&path, b.to_string()).unwrap();
+    } else {
+        fs::remove_file(&path).unwrap();
+    }
+    (id, p)
+}
+
+/// The reverted job is `p` without its stored result, in the answer and in
+/// the file, and no review waits.
+fn reverted_without_its_result(store: &Store, id: &str, p: &Project, back: &Project, what: &str) {
+    let mut want = p.clone();
+    want.result_snapshot = None;
+    assert_eq!(back, &want, "{what}");
+    let file = Project::from_json(&fs::read_to_string(store.path(id).unwrap()).unwrap()).unwrap();
+    assert_eq!(file, want, "{what}");
+    let after = store.activity(id).last().unwrap().after.clone();
+    assert_eq!(after, Some(want), "{what}");
+    assert!(store.pending_review(id).is_none(), "{what}");
+}
+
+/// `INP-003`, issue #108: a revert to a version whose stored result has a
+/// figure no roof has leaves that result out, as reading a job does.
+#[test]
+fn a_revert_leaves_an_impossible_stored_result_of_the_log_out() {
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        for baseline in [true, false] {
+            let what = format!("{bad}, baseline file: {baseline}");
+            let store = temp_store("revert-bad-figure");
+            let (id, p) = offer_logged_with(&store, &bad, baseline);
+            let r = store
+                .revert_last_reported(&id, USER_ACTOR, None, None)
+                .unwrap();
+            reverted_without_its_result(&store, &id, &p, &r.project, &what);
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    }
+}
+
+/// The same for Revert all, whose version comes from the review's baseline
+/// file or, without one, from the change log.
+#[test]
+fn revert_all_leaves_an_impossible_stored_result_of_the_baseline_out() {
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        for baseline in [true, false] {
+            let what = format!("{bad}, baseline file: {baseline}");
+            let store = temp_store("revert-all-bad-figure");
+            let (id, p) = offer_logged_with(&store, &bad, baseline);
+            let since = store.pending_review(&id).unwrap().since_ts_ms;
+            let r = store.revert_review(&id, since, USER_ACTOR, None).unwrap();
+            reverted_without_its_result(&store, &id, &p, &r.project, &what);
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    }
+}

@@ -40,7 +40,8 @@ limits on their counts only (of a stored result: its line codes, their text
 together, and its materials). Their values never stop a job from opening or
 calculating. A stored result with a value no result has (a figure that is no
 number or over 10⁹, a code that is no line code, a time no calendar shows) is
-left out when the job is read, and the reader says so (`result_dropped`); one
+left out when the job is read, and the reader says so (`result_dropped`); a
+revert leaves it out of the version it puts back; one
 that is only old or differs from the roof stays.
 
 - Status: enforced
@@ -48,6 +49,8 @@ that is only old or differs from the roof stays.
 - Source: lessons 2026-11-03 and 2026-12-05
 - Oracle: `crates/tectora-core/tests/evidence_cases.rs`
 - Oracle: `crates/tectora-core/tests/stored_result_values.rs`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
