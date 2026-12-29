@@ -121,7 +121,9 @@ fn revert_summary(log: &[ActivityEntry], out: &[usize], back: &[usize]) -> Optio
 /// roof objects in one place (`INP-005`). What the job `now` or
 /// the version `earlier` the revert goes back to had is not refused. A job
 /// file that cannot be read (`now` `None`) judges nothing, a roof too complex
-/// to calculate no objects (`INP-004`).
+/// to calculate no objects (`INP-004`). A check that fails refuses, as in
+/// `commands::check_write`; what a stored state held is not measured again,
+/// so that state comes back all the same.
 pub(super) fn refuse_broken(
     id: &str,
     now: Option<&Project>,
@@ -136,10 +138,23 @@ pub(super) fn refuse_broken(
         earlier,
         restored: None,
     };
+    let mut failed = None;
     let refused = crate::edit::check_written_from(w, target, || {
-        let check = || crate::edit::check_reverted_objects(now, earlier, target);
-        crate::work::calculate(check).map_or(Ok(false), |r| r.map(|()| true))
+        match crate::work::calculate(|| crate::edit::check_reverted_objects(now, earlier, target)) {
+            Ok(r) => r.map(|()| true),
+            Err(crate::work::Refusal::TooComplex) => Ok(false),
+            Err(crate::work::Refusal::Failed(d)) => {
+                failed = Some(d);
+                Ok(false)
+            }
+        }
     });
+    if let Some(detail) = failed {
+        return Err(StoreError::CheckFailed {
+            id: id.to_string(),
+            detail,
+        });
+    }
     let (id, e) = match refused {
         Ok(_) => return Ok(()),
         Err(e) => (id.to_string(), e),

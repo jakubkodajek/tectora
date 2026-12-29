@@ -73,6 +73,13 @@ struct DormerPlace {
     roof: MultiPolygon<f64>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Working out what two objects share panics on this test thread, as a
+    /// fault of the clipper would (issue #118).
+    pub(crate) static FAIL_SHARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The objects of a job with the places they claim, each worked out when it
 /// is first asked for.
 pub(crate) struct Places<'a> {
@@ -175,6 +182,8 @@ impl<'a> Places<'a> {
 
     /// [`Places::shared`] with a strip up to `eps` m wide let pass.
     pub(crate) fn shared_over(&self, a: ItemRef, b: ItemRef, eps: f64) -> Option<Shared> {
+        #[cfg(test)]
+        assert!(!FAIL_SHARED.with(|f| f.get()), "test: the check fails");
         match (a.kind, b.kind) {
             (ItemKind::Dormer, ItemKind::Dormer) => None,
             (ItemKind::Dormer, _) => self.in_dormer(b, a.index, eps),

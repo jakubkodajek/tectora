@@ -98,6 +98,10 @@ pub enum StoreError {
     /// edit that does the same (`edit::check_written`).
     #[error("{detail}; nothing was reverted")]
     NotBuildable { id: String, detail: String },
+    /// The check of what the revert would write failed inside (a panic in the
+    /// calculation): nothing is done, as a save is refused then (`INP-007`).
+    #[error("{id}: the result could not be checked ({detail}); nothing was reverted")]
+    CheckFailed { id: String, detail: String },
     /// Revert all of a review while another program (an older Tectora on
     /// the same folder) saved the job without a log entry since the AI's
     /// changes began: what is the user's and what the AI's can no longer be
@@ -174,6 +178,7 @@ impl StoreError {
             StoreError::RevertOutOfLimitsDamaged { .. } => "revert_out_of_limits_damaged",
             StoreError::ObjectsOverlap { .. } => "objects_overlap",
             StoreError::NotBuildable { .. } => "not_buildable",
+            StoreError::CheckFailed { .. } => "internal",
             StoreError::RevertOutside { .. } => "revert_outside",
             StoreError::CheckOpen { .. } => "check_open",
             StoreError::FixRoundsUsed(_) => "fix_rounds_used",
@@ -200,6 +205,7 @@ impl StoreError {
             | StoreError::RevertOutOfLimitsDamaged { id, .. }
             | StoreError::ObjectsOverlap { id, .. }
             | StoreError::NotBuildable { id, .. }
+            | StoreError::CheckFailed { id, .. }
             | StoreError::RevertOutside { id, .. }
             | StoreError::CheckOpen { id, .. }
             | StoreError::CheckFileLimit { id, .. } => Some(id),
@@ -219,6 +225,7 @@ impl StoreError {
             | StoreError::RevertOutOfLimitsDamaged { detail, .. }
             | StoreError::ObjectsOverlap { detail, .. }
             | StoreError::NotBuildable { detail, .. }
+            | StoreError::CheckFailed { detail, .. }
             | StoreError::RevertOutside { detail, .. }
             | StoreError::CheckFileLimit { detail, .. } => Some(detail),
             _ => None,

@@ -355,7 +355,10 @@ or in the editor's bar and dialog, takes that record along with its front
 it names no wall any more and the dormer is calculated as one made there.
 
 A rule is skipped only for a job too complex to calculate (`INP-004`): one that
-finds another calculation still running waits for it to end.
+finds another calculation still running waits for it to end. A check that fails
+inside refuses the write on every route (the app answers `internal`), a revert
+too: nothing is reverted. What a stored state held is not measured again, so a revert to that
+state passes also then.
 
 `dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
 above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
@@ -512,6 +515,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/src/notices.rs::a_building_far_too_small_or_large_is_a_notice`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_mixes_no_roof_an_edit_could_not_make`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_whose_check_fails_is_refused`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_stored_state_comes_back_though_its_check_would_fail`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::corners_and_direction_changes_in_the_same_list_hide_nothing`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_no_material_without_its_name`
