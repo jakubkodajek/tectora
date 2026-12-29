@@ -567,8 +567,9 @@ const MIN_PIECE: f64 = 0.01;
 /// Height difference below which two faces count as touching, m.
 const Z_TOL: f64 = 0.02;
 
-/// `z = a x + b y + c` of a face, from its Newell normal.
-fn plane_of(poly: &[[f64; 3]]) -> Option<[f64; 3]> {
+/// `z = a x + b y + c` of a face, from its Newell normal; none for one
+/// steeper than about 89.9°.
+pub(crate) fn plane_of(poly: &[[f64; 3]]) -> Option<[f64; 3]> {
     let n = poly.len();
     let mut nv = [0.0; 3];
     let mut c = [0.0; 3];

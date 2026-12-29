@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R2-MATH-002",
+    "title": "A shallow metal lean-to whose top meets a tile house's eave gets the house's eave as its own",
+    "severity": "A",
+    "source": "GitHub issue #127",
+    "repro": "GitHub issue #127",
+    "decision": "fix",
+    "decision_text": "PROD-007: an eave is shared only by faces that rise from it and a shed top by faces that fall from it, told by the way the face's plane falls beside its own side there, not by its mean height within 2 cm.",
+    "package": "linecover",
+    "oracle": [
+      "a_shallow_lean_to_gets_no_eave_from_the_house_above_it",
+      "the_split_is_the_one_derived_line_by_line",
+      "a_shed_top_two_coverings_share_counts_for_both_at_any_pitch",
+      "a_lean_to_falling_to_the_house_keeps_its_foot",
+      "a_faces_foot_and_top_are_told_at_any_pitch_and_depth",
+      "a_level_faces_sides_are_eaves_and_tops"
+    ],
+    "status": "fixed",
+    "issue": 127
+  }
+]
