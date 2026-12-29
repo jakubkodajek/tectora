@@ -137,6 +137,7 @@ fn the_card_of_a_too_complex_job_with_a_face_has_no_area() {
         ],
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     let id = store.save(None, &p).unwrap();
     let s = within(120, move || {

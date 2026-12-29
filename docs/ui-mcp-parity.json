@@ -124,7 +124,7 @@
     "lib/LanguagePicker.svelte": { "mcp": ["update_settings"] },
     "lib/LineInfo.svelte": { "mcp": ["line_details"], "checks": ["line_details:lines.0.kind", "line_details:lines.0.code", "line_details:lines.0.length", "line_details:lines.0.faces"] },
     "lib/Logo.svelte": { "no_data": "the logo" },
-    "lib/ManualBar.svelte": { "mcp": ["set_manual", "get_project", "calc", "face_to_part", "delete_items"], "checks": ["calc:manual_faces.0.area_m2", "get_project:manual_faces.0.pitch_deg"] },
+    "lib/ManualBar.svelte": { "mcp": ["set_manual", "get_project", "calc", "face_to_part", "delete_items"], "checks": ["calc:manual_faces.0.area_m2", "calc:manual_faces.0.material", "get_project:manual_faces.0.pitch_deg"] },
     "lib/Modal.svelte": { "no_data": "dialog frame" },
     "lib/NewJob.svelte": { "mcp": ["create_standard_roof", "create_from_example", "create_project", "duplicate_project", "list_projects"] },
     "lib/OpeningBar.svelte": { "mcp": ["get_project", "update_opening", "set_openings", "add_object", "place_item", "delete_items"],

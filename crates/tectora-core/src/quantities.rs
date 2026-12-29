@@ -576,10 +576,11 @@ pub fn manual_quantities(project: &Project) -> crate::result::RoofQuantities {
         roof_area: project.manual_faces.iter().map(|f| f.area()).sum(),
         ..Default::default()
     };
-    if q.roof_area != 0.0 {
-        // DACAD gives a new face no wall, so it takes the first material.
-        q.area_by_material
-            .push((crate::model::DEFAULT_MATERIAL, q.roof_area));
+    for f in &project.manual_faces {
+        let area = f.area();
+        if area != 0.0 {
+            crate::result::add_material_area(&mut q.area_by_material, f.material, area);
+        }
     }
     for line in project.manual_lines.iter().filter(|l| l.counted()) {
         let len = line.length();
@@ -723,6 +724,7 @@ mod manual_tests {
             code: "G".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         p.manual_lines.push(ManualLine {
             a: [0.0, 0.0, 0.0],
@@ -730,6 +732,7 @@ mod manual_tests {
             code: "M".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         let after = dacad_line_totals(&p);
         assert_eq!(
@@ -751,6 +754,7 @@ mod manual_tests {
             ],
             pitch_deg: 60.0,
             label: String::new(),
+            material: 1,
         };
         assert!((f.area() - 6.0).abs() < 1e-9);
         // A near-vertical pitch gives no area instead of millions of m².
@@ -900,6 +904,7 @@ mod audit_tests {
             code: code.into(),
             length: None,
             label: String::new(),
+            material: 1,
         }
     }
 

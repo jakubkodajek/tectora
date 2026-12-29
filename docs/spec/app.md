@@ -903,8 +903,7 @@ heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
 area ("Taška: 152,74 m²"), as the sheet's "A =" is the area of every
 covering; the text list leaves them out. A roof of one covering keeps every
-line in its totals and gets no split. A hand-drawn line or face carries no
-covering and counts with the tiles. MCP `calc` gives the split as
+line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
 `covering_lines_m`, the CLI as `covering_lines`. The Calculation tab (MCP
 `calc_breakdown`) explains each line code's total of every covering; on such
 a roof it names each covering's share of the total, the figure of the
@@ -927,3 +926,28 @@ Results' row, and each covering's length of every line (`coverings`).
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::an_edge_a_centimetre_above_another_roof_is_not_its_edge`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
 - Oracle: `app/src/lib/covering.test.ts`
+
+### PROD-008 A hand-drawn line or face has a covering of its own
+
+A face or line drawn by hand has a roof material, numbered as on walls
+(`material`; tiles when it is not given, as every one in an older job). The
+face's area counts in that material's area and in the Calculation tab's sum
+of it; a counted line's length counts in that covering's line rows
+(`PROD-007`). On a roof of tiles, one line or face of another covering is
+enough for the split, so the text list leaves it out; its area stays in the
+list's material rows. On a roof without tiles nothing is split, whatever
+hand-drawn lines count with. The editor's bar of the selected line or face
+sets it (a line that does not count has none to set), MCP `set_manual` takes
+`material` and keeps the stored one of a line or face sent back unmoved
+without it. A face made into a building gives its covering to every wall.
+The format version is 6: older releases refuse the file, as they would count
+the sheet metal as tiles.
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-12-29 ("tu volbu krytiny udelej podle
+  doporuceni"), after the bug report of the same day (Batelov 134, a job with
+  faces drawn by hand and a sheet-metal lean-to)
+- Oracle: `crates/tectora-core/tests/hand_covering.rs`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::set_manual_sets_and_keeps_the_covering`
+- Oracle: `app/e2e/covering.e2e.ts`

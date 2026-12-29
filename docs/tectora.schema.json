@@ -267,6 +267,13 @@
         "label": {
           "type": "string"
         },
+        "material": {
+          "description": "Roof material of the face, numbered as on walls (1 tiles, 2 sheet\nmetal, …; `PROD-008`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
         "pitch_deg": {
           "format": "double",
           "type": "number"
@@ -319,6 +326,13 @@
             "number",
             "null"
           ]
+        },
+        "material": {
+          "description": "Roof material whose lines this one counts with, numbered as on walls\n(1 tiles, 2 sheet metal, …; `PROD-008`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [

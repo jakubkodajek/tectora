@@ -236,7 +236,9 @@ The tools cover every operation of the Tectora editor:
 - Lines and faces drawn by hand on the roof: `set_manual`. A hand-drawn
   face only adds its area: it is no building and calculates no roof. When a
   footprint was traced as a face, `face_to_part` turns it into a building
-  in one change. A face pitch is 0 to 89.9 degrees and a typed line length
+  in one change. A line or face has a `material` as walls have (default 1
+  tiles; 2 for sheet metal): its length or area counts with that covering.
+  A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
   anything else is refused. A line's end given as `[x, y]` lies on the roof
@@ -786,7 +788,7 @@ come off its material too, so with one material they equal the totals);
 the hand-drawn lines are only in the totals.
 With tiles and another covering, `covering_lines_m` gives the line rows the
 app shows: `tiles` as the price list has them (hand-drawn lines count
-here, they carry no covering) and each `other` covering apart; `groups` are
+here when their `material` is 1) and each `other` covering apart; `groups` are
 the O (verges) and W (abutments) rows.
 `heights_m` gives each part's level eave heights, pitch-break heights and
 highest point.

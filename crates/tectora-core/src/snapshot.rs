@@ -558,6 +558,7 @@ mod tests {
             ],
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         });
         assert!(p.check_limits().is_ok());
         assert!(take(&p).roof_area > MAX_FIGURE, "the core calculates it");

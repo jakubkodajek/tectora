@@ -1141,6 +1141,7 @@ fn the_calculation_section_carries_warnings_errors_and_job_warnings() {
             .collect(),
         pitch_deg: 30.0,
         label: "bow".into(),
+        material: 1,
     });
     let id = store.save(None, &bow).unwrap();
     let z = make(&store, &request(Some(&id)), &out);

@@ -208,6 +208,8 @@ export interface ManualLine {
   /** Length typed in instead of the measured one. */
   length?: number | null;
   label?: string;
+  /** Roof material the line counts with (1 tiles, left out; PROD-008). */
+  material?: number;
 }
 
 /** A roof face added by hand: plan polygon and pitch. */
@@ -215,6 +217,8 @@ export interface ManualFace {
   points: Point2[];
   pitch_deg: number;
   label?: string;
+  /** Roof material of the face (1 tiles, left out; PROD-008). */
+  material?: number;
 }
 
 /** A dormer as DACAD stores it: an open wall chain (cheek, front, cheek). */
@@ -1125,6 +1129,8 @@ export interface BreakdownManualFace {
   digits: number;
   /** The pitch gives no area (outside 0–90° or near vertical): 0 m². */
   pitch_out_of_range?: boolean;
+  /** Roof material number (PROD-008). */
+  material: number;
 }
 
 /** A tower in the breakdown (core `breakdown::TowerStep`). */

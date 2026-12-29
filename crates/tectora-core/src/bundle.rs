@@ -1211,6 +1211,7 @@ mod tests {
             code: "\u{202e}T\u{7}".to_string() + &"X".repeat(20_000),
             length: None,
             label: "F\u{202e}\u{0}".into(),
+            material: 1,
         });
         p.manual_faces.push(crate::model::ManualFace {
             points: vec![
@@ -1220,6 +1221,7 @@ mod tests {
             ],
             pitch_deg: 30.0,
             label: "F\u{202e}\u{0}".into(),
+            material: 1,
         });
         // TEST-303: the version before the change is cleaned too.
         let mut older = p.clone();

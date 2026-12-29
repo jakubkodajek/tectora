@@ -777,6 +777,59 @@ fn set_manual_refuses_a_negative_length_and_a_near_vertical_face() {
     );
 }
 
+/// `PROD-008`: the covering of a hand-drawn line or face; one sent back
+/// unmoved without it keeps the one it has, a new one is of tiles.
+#[test]
+fn set_manual_sets_and_keeps_the_covering() {
+    let (mut s, id) = setup();
+    let corners = json!([[20, 0], [24, 0], [24, 3], [20, 3]]);
+    let eave = json!({ "a": [20, 0, 0], "b": [24, 0, 0], "code": "T" });
+    let with = |v: &Value, m: Value| {
+        let mut v = v.clone();
+        v["material"] = m;
+        v
+    };
+    let face = json!({ "points": corners, "pitch_deg": 0 });
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Metal.", "faces": [with(&face, json!(2))], "lines": [with(&eave, json!(2))] }),
+    );
+    let c = call(&mut s, "calc", json!({ "id": id }));
+    assert_eq!(c["manual_faces"][0]["material"], 2, "{c}");
+    let metal = &c["total"]["covering_lines_m"]["other"][0];
+    assert_eq!(
+        (&metal["material"], &metal["codes"]["T"]),
+        (&json!(2), &json!(4.0)),
+        "{c}"
+    );
+
+    let moved = json!({ "points": [[30, 0], [34, 0], [34, 3], [30, 3]], "pitch_deg": 0 });
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Same again.", "faces": [face, moved], "lines": [eave] }),
+    );
+    let p = s.store.load(&id).unwrap();
+    assert_eq!(
+        [p.manual_faces[0].material, p.manual_faces[1].material],
+        [2, 1]
+    );
+    assert_eq!(p.manual_lines[0].material, 2);
+
+    call(
+        &mut s,
+        "set_manual",
+        json!({ "id": id, "summary": "Tiles.", "lines": [with(&eave, json!(1))] }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().manual_lines[0].material, 1);
+    for bad in [json!(0), json!(300), json!("metal")] {
+        let args = json!({ "id": id, "summary": "x", "lines": [with(&eave, bad)] });
+        let err = s.call_tool("set_manual", &args).unwrap_err();
+        assert!(err.contains("material"), "{err}");
+    }
+}
+
 /// `GEO-012`: an end given as [x, y] lies on the roof under it, as a click in
 /// the editor does and as `roof_at` tells, so 3.5 m of ridge count 3.5 m.
 #[test]
@@ -931,6 +984,7 @@ fn set_manual_refuses_a_face_whose_outline_crosses_itself_and_calc_warns_about_a
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
     let r = call(&mut s, "calc", json!({ "id": id }));
@@ -964,6 +1018,7 @@ fn calc_warns_about_a_crossing_face_in_a_job_without_a_building() {
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     }];
     s.store.save(Some(id.clone()), &p).unwrap();
     let r = call(&mut s, "calc", json!({ "id": id }));
@@ -1028,6 +1083,7 @@ fn a_hand_drawn_face_becomes_a_building_in_one_save() {
             .collect(),
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
     let log = s.store.activity(&id).len();
@@ -2123,6 +2179,7 @@ fn a_hand_drawn_line_without_length_is_refused_unless_the_job_has_it() {
         code: "M".into(),
         length: None,
         label: String::new(),
+        material: 1,
     });
     s.store.save(Some(id.clone()), &p).unwrap();
     call(

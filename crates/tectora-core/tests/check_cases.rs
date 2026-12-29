@@ -427,6 +427,7 @@ mod manual_face_crossing {
             points: pts.iter().map(|&(x, y)| Point2::new(x, y)).collect(),
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         }
     }
 
@@ -692,6 +693,7 @@ mod manual_faces_overlap {
                 .collect(),
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         }
     }
 
@@ -808,6 +810,7 @@ mod manual_faces_overlap {
                 .collect(),
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         }];
         let geos = generate_project(&p);
         let w: Vec<_> = geos
@@ -843,6 +846,7 @@ mod manual_faces_overlap {
                 .collect(),
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         };
         let p = faces_only(vec![square(0.0, 0.0, 10.0), bow]);
         let kinds: Vec<_> = job(&p).iter().map(|w| w.kind).collect();
@@ -1016,6 +1020,7 @@ fn a_stored_face_of_two_corners_is_said() {
         points: vec![Point2::new(20.0, 0.0), Point2::new(24.0, 0.0)],
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     };
     let mut p = plain_gable();
     p.manual_faces.push(face.clone());
