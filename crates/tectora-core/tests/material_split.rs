@@ -897,3 +897,234 @@ fn a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof() {
     assert_eq!((&told.edges[..], told.item), (&[0][..], Some(0)));
     assert!((told.value - spill).abs() < 1e-6, "{told:?} {spill}");
 }
+
+/// A gable house 12 x 8 m at 40 degrees, overhang 0.5 m, its ridge at y = 4;
+/// the front wall is tiles up to x = 6 and sheet metal beyond, the rear sheet
+/// metal and stone. On the tiles a shed dormer in slate from (2, 0.8) to
+/// (4, 0.8), 15 degrees, its eave at 5.09 m. Four windows of 0.8 x 1.0 m, in
+/// the order `order`: on the dormer, on the front sheet metal, on the rear
+/// sheet metal and on the stone (issue #126).
+fn twin_windows(order: [usize; 4]) -> Project {
+    const STONE: u8 = 3;
+    const SLATE: u8 = 4;
+    let edge = |x: f64, y: f64, pitch: f64, eave: f64, overhang: f64, material: u8| {
+        serde_json::from_value(serde_json::json!({
+            "start": { "x": x, "y": y }, "pitch_deg": pitch,
+            "eave_height": eave, "overhang": overhang, "material": material,
+        }))
+        .unwrap()
+    };
+    let mut p = Project::new("twin windows");
+    p.parts.push(tectora_core::RoofPart::new(
+        "A",
+        vec![
+            edge(0.0, 0.0, 40.0, 3.0, 0.5, TILES),
+            edge(6.0, 0.0, 40.0, 3.0, 0.5, SHEET),
+            edge(12.0, 0.0, 90.0, 3.0, 0.5, TILES),
+            edge(12.0, 8.0, 40.0, 3.0, 0.5, SHEET),
+            edge(6.0, 8.0, 40.0, 3.0, 0.5, STONE),
+            edge(0.0, 8.0, 90.0, 3.0, 0.5, TILES),
+        ],
+    ));
+    let mut dormer = default_params(
+        tectora_core::edit::dormers::DormerKind::Shed,
+        Point2::new(2.0, 0.8),
+        0.0,
+        5.09,
+    );
+    dormer.width = 2.0;
+    dormer.pitch_deg = 15.0;
+    dormer.overhang = 0.0;
+    dormer.side_overhang = 0.0;
+    let mut dormer = build_dormer(&dormer);
+    for e in &mut dormer.edges {
+        e.material = SLATE;
+    }
+    p.dormers.push(dormer);
+    let places = [(2.5, 1.3), (8.5, 0.5), (8.5, 6.5), (2.5, 6.5)];
+    p.windows = (order.iter())
+        .map(|&i| RoofWindow {
+            x: places[i].0,
+            y: places[i].1,
+            width: 0.8,
+            height: 1.0,
+        })
+        .collect();
+    p
+}
+
+/// Every order of four things.
+fn orders() -> Vec<[usize; 4]> {
+    let mut out = Vec::new();
+    for n in 0..256 {
+        let of = [n / 64, n / 16 % 4, n / 4 % 4, n % 4];
+        if (0..4).all(|i| of.contains(&i)) {
+            out.push(of);
+        }
+    }
+    assert_eq!(out.len(), 24);
+    out
+}
+
+/// GEO-005, GEO-009, DEP-003: a window comes off the part it lies on,
+/// whichever of the job's windows of its size stands first (issue #126: with
+/// the dormer's window first the 0.80 m2 of the one on the front sheet metal
+/// came off the tiles). By hand, every one of the four front and rear parts
+/// is `6.5 * 4.5 / cos 40` = 38.183 m2:
+///
+/// * tiles: the dormer covers 2 m of width from y = 0.8 to where its plane
+///   meets the house's, `5.09 + t tan 15 = 3 + (1.3 + t) tan 40`, `t` =
+///   1.7494 m: `2 t / cos 40` = 4.567 m2 less, 33.616 m2, no window;
+/// * sheet metal: two parts, each with the window that lies on it: the one
+///   from (8.5, 0.5) is on wall 1's, x from 6 on: 74.766 m2;
+/// * stone: one window, 37.383 m2;
+/// * slate: the dormer's `2 t / cos 15` = 3.622 m2 less its own window,
+///   2.822 m2.
+#[test]
+fn a_window_on_a_split_plane_is_not_taken_for_one_of_its_size_on_a_dormer() {
+    let (tan, cos) = (
+        |deg: f64| deg.to_radians().tan(),
+        |deg: f64| deg.to_radians().cos(),
+    );
+    let part = 6.5 * 4.5 / cos(40.0);
+    let deep = (5.09 - 3.0 - 1.3 * tan(40.0)) / (tan(40.0) - tan(15.0));
+    let tiles = part - 2.0 * deep / cos(40.0);
+    let want = [
+        (TILES, tiles, 33.616),
+        (SHEET, 2.0 * (part - 0.8), 74.766),
+        (3, part - 0.8, 37.383),
+        (4, 2.0 * deep / cos(15.0) - 0.8, 2.822),
+    ];
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    for (what, order) in [
+        ("dormer first", [0, 1, 2, 3]),
+        ("split first", [1, 0, 3, 2]),
+    ] {
+        let p = twin_windows(order);
+        let g = generate_project(&p);
+        let q = roof_totals_of(&g, &p);
+        let steps = tectora_core::breakdown::from_geometry(&p, &g).materials;
+        let list = list_summary(&p, &options).materials;
+        for (m, area, shown) in want {
+            assert!((area - shown).abs() < 0.00051, "{m}: {area}");
+            let got = by(&q, m);
+            assert!((got - area).abs() < 1e-6, "{what}, {m}: {got}, not {area}");
+            let step = steps.iter().find(|x| x.material == m).unwrap().area;
+            assert!((step - area).abs() < 0.00501, "{what}, {m}: {step}");
+            let listed = list.iter().find(|x| x.material == m).unwrap().area;
+            assert!((listed - area).abs() < 1.1e-3, "{what}, {m}: {listed}");
+        }
+        let off = |wall: usize| {
+            let of = g[0].faces.iter().find(|f| f.edge == wall).unwrap();
+            of.deducted
+        };
+        assert!((off(0) - 2.0 * deep / cos(40.0)).abs() < 1e-6, "{what}");
+        assert!((off(1) - 0.8).abs() < 1e-6, "{what}: {}", off(1));
+    }
+}
+
+/// GEO-005: the order of the job's windows changes no face, no material, no
+/// row of the price-sheet list and no text of the plan sheet.
+#[test]
+fn the_order_of_the_windows_changes_no_figure() {
+    use tectora_core::export::{Shape, SheetInfo, dacad_list, plan_sheet};
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    let info = SheetInfo {
+        stamp: "21.11.2026 13:00".into(),
+        decimals: 2,
+    };
+    let shown = |p: &Project| {
+        let mut labels: Vec<String> = (plan_sheet(p, &info).into_iter())
+            .filter_map(|s| match s {
+                Shape::Text { text, .. } => Some(text),
+                Shape::Line { .. } => None,
+            })
+            .collect();
+        labels.sort();
+        (generate_project(p), dacad_list(p, &options), labels)
+    };
+    let (first, list, labels) = shown(&twin_windows([0, 1, 2, 3]));
+    for order in orders() {
+        let (g, l, texts) = shown(&twin_windows(order));
+        assert_eq!(l, list, "{order:?}");
+        assert_eq!(texts, labels, "{order:?}");
+        assert_eq!(g[0].faces.len(), first[0].faces.len());
+        for (a, b) in g[0].faces.iter().zip(&first[0].faces) {
+            assert_eq!((a.edge, a.material), (b.edge, b.material), "{order:?}");
+            let same = (a.area - b.area).abs() < 1e-9 && (a.deducted - b.deducted).abs() < 1e-9;
+            assert!(same, "{order:?}: {a:?}, not {b:?}");
+        }
+    }
+}
+
+/// GEO-005, GEO-009: a window of 1.0 x 0.84 m whose foot lies a hair under the
+/// ridge at y = 4 takes next to nothing off the plane, and is booked on the
+/// part its corner lies on: from x = 7 on the sheet metal, from the cut on on
+/// the sheet metal that holds it, from x = 4.75 on the tiles. The plane stays
+/// split: `3 · 35.002` = 105.005 m² of tiles and 35.002 of sheet metal. The
+/// list takes the whole 0.84 m² off that part, for the sheet metal 34.162.
+#[test]
+fn a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner() {
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    for below in [2e-6, 9e-7, 5e-7, 2e-7] {
+        for (x, wall) in [(7.0, 1), (5.0, 1), (4.75, 0)] {
+            let what = format!("{below} m below the ridge at x = {x}");
+            let p = halved_front(&[(x, 4.0 - below, 1.0, 0.84)]);
+            let (g, lost) = strips_lose(&p);
+            assert!(lost[0].abs() < 3e-6 && lost[1].abs() < 3e-6, "{what}");
+            assert_eq!(g.window_cuts.len(), 1, "{what}");
+            assert_eq!(g.faces[g.window_cuts[0].face].edge, wall, "{what}");
+            let q = roof_totals_of(std::slice::from_ref(&g), &p);
+            let list = list_summary(&p, &options).materials;
+            for (m, area, on) in [(TILES, 3.0 * STRIP, 0), (SHEET, STRIP, 1)] {
+                assert!((by(&q, m) - area).abs() < 3e-6, "{what}, {m}: {q:?}");
+                let booked = area - if on == wall { 0.84 } else { 0.0 };
+                let listed = list.iter().find(|x| x.material == m).unwrap().area;
+                assert!((listed - booked).abs() < 1.1e-3, "{what}, {m}: {listed}");
+            }
+            let text = tectora_core::export::dacad_list(&p, &options);
+            let row = format!("Fenster1.0{}/1", wall + 1);
+            assert!(text.contains(&row), "{what}: {text}");
+        }
+    }
+}
+
+/// With its foot on the ridge, 1e-7 m from it (`MODEL-013`), a window lies on
+/// no face: no row in the list, as without a second covering, and the warning
+/// tells its whole size. The plane stays split.
+#[test]
+fn a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told() {
+    let p = halved_front(&[(7.0, 4.0 - 1e-7, 1.0, 0.84)]);
+    let (g, lost) = strips_lose(&p);
+    assert_eq!((lost, g.window_cuts.len()), ([0.0; 2], 0));
+    let told: Vec<_> = g.warnings.iter().map(|w| (w.kind, w.item)).collect();
+    assert_eq!(told, [(WarningKind::WindowPastFace, Some(0))]);
+}
+
+/// GEO-005: a window without a size, left out of the calculation, before the
+/// others of [`twin_windows`] changes no figure and no row.
+#[test]
+fn a_window_without_a_size_before_the_others_changes_no_figure() {
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    for order in orders() {
+        let p = twin_windows(order);
+        let mut with = p.clone();
+        let empty = RoofWindow {
+            x: 8.0,
+            y: 1.0,
+            width: 0.0,
+            height: 1.0,
+        };
+        with.windows.insert(0, empty);
+        let (a, b) = (
+            generate_project(&p).remove(0),
+            generate_project(&with).remove(0),
+        );
+        assert_eq!(a.faces, b.faces, "{order:?}");
+        let list = |p: &Project| tectora_core::export::dacad_list(p, &options);
+        assert_eq!(list(&p), list(&with), "{order:?}");
+        for (a, b) in a.window_cuts.iter().zip(&b.window_cuts) {
+            assert_eq!((a.window + 1, a.face), (b.window, b.face), "{order:?}");
+        }
+    }
+}

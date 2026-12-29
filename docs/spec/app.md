@@ -640,6 +640,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/lines_go_along.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_corner_turret_goes_with_its_house`
 - Oracle: `crates/tectora-core/tests/same_place.rs::a_flatter_wall_that_pushes_one_window_into_another_is_refused`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_window_past_its_face_is_named_in_a_building_of_two_rooms`
 
 ## DATA: job files and the library
 
