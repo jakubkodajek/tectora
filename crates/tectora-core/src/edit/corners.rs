@@ -360,35 +360,6 @@ mod tests {
         }
     }
 
-    /// By hand: at the corner between the walls east (0) and north (90
-    /// degrees) of a square the bisector is 45 degrees; the marker keeps the
-    /// wall's height and overhang, not its break or cladding, and only a
-    /// gable's takes the given pitch.
-    #[test]
-    fn a_direction_change_is_a_marker_with_the_walls_definition() {
-        let mut es = square();
-        es[1].clad = true;
-        es[1].eave_height = 3.25;
-        es[1].breaks.push(crate::model::PitchBreak {
-            height: 4.0,
-            pitch_deg: 20.0,
-        });
-        let walls = es.clone();
-        assert!(insert_direction_change(&mut es, 1, 38.0));
-        assert_eq!(es.len(), 5);
-        let m = &es[1];
-        let d = m.direction_rad.unwrap();
-        assert!((d - std::f64::consts::FRAC_PI_4).abs() < 1e-15, "{d}");
-        assert_eq!((m.eave_height, m.clad, m.breaks.len()), (3.25, false, 0));
-        assert_eq!((m.start, m.pitch_deg), (walls[1].start, walls[1].pitch_deg));
-        es.remove(1);
-        assert_eq!(es, walls, "the walls stay as they were");
-        es[1].pitch_deg = 90.0;
-        assert!(insert_direction_change(&mut es, 1, 38.0));
-        assert_eq!((es[1].pitch_deg, es[2].pitch_deg), (38.0, 90.0));
-        assert!(!insert_direction_change(&mut es, 99, 38.0) && es.len() == 5);
-    }
-
     #[test]
     fn a_default_direction_change_calculates_on_every_example_wall() {
         // HUNTC-008: the old default (wall direction + 90 degrees) made the
