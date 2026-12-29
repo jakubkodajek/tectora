@@ -831,3 +831,69 @@ fn windows_over_each_other_take_no_strip_below_zero() {
     let over = 2.0 * w.2 * w.3 - STRIP;
     assert!((told[0].value - over).abs() < 1e-6, "{told:?} {over}");
 }
+
+/// GEO-005, GEO-009: a window of 3 x 3 m from (-0.4, 0.5) on the gable house
+/// of [`halved_front`] cut at x = 0.3 instead: the tiles' strip is 0.8 m wide,
+/// `0.8 · 4.5 · √2` = 5.091 m², less than the window's 9 m². The roof takes
+/// the strip down to nothing and the other 3.909 m² off the sheet metal, so
+/// its total is right. The list books the 9 m² on the strip, which is below
+/// zero there, and the sheet metal's spill as a row without a name: it is
+/// short of the roof by those 3.909 m². The warning tells the user.
+#[test]
+fn a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof() {
+    let mut p = halved_front(&[(-0.4, 0.5, 3.0, 3.0)]);
+    p.parts[0].edges[1].start.x = 0.3;
+    let plane = 11.0 * 4.5 * 2f64.sqrt();
+    let strip = 0.8 * 4.5 * 2f64.sqrt();
+    let spill = 9.0 - strip;
+    let g = generate_project(&p);
+    let q = roof_totals_of(&g, &p);
+    let sheet = plane - strip - spill;
+    for (area, want, shown) in [
+        (by(&q, TILES), plane, 70.004),
+        (by(&q, SHEET), sheet, 61.004),
+        (q.roof_area, 2.0 * plane - 9.0, 131.007),
+    ] {
+        assert!((area - want).abs() < 1e-6, "{area} {want}");
+        assert!((area - shown).abs() < 0.00051, "{area} {shown}");
+    }
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    let list = list_summary(&p, &options).materials;
+    let of = |m: u8| list.iter().find(|x| x.material == m).unwrap().area;
+    for (area, want, shown) in [
+        (of(TILES), plane - spill, 66.095),
+        (of(SHEET), sheet, 61.004),
+        (of(TILES) + of(SHEET), 2.0 * plane - 9.0 - spill, 127.099),
+    ] {
+        assert!((area - want).abs() < 1e-3, "{area} {want}");
+        assert!((area - shown).abs() < 1.1e-3, "{area} {shown}");
+    }
+    let text = tectora_core::export::dacad_list(&p, &options);
+    // The rows of building 1's face `n`: `Z1.0n <pitch> <area>m²`.
+    let rows = |text: &str, n: usize| -> Vec<String> {
+        (text.lines())
+            .filter(|r| r.starts_with(&format!("Z1.0{n}")))
+            .map(|r| {
+                r.split(' ')
+                    .step_by(2)
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    };
+    assert_eq!(rows(&text, 1), ["Z1.01 5,091m˛", "Z1.01/1 -9,000m˛"]);
+    // The coverings swapped, so that the list shows the wide strip and what
+    // spills onto it, in a cut row that names no object.
+    let mut swapped = p.clone();
+    swapped.parts[0].edges[0].material = SHEET;
+    swapped.parts[0].edges[1].material = TILES;
+    let text = tectora_core::export::dacad_list(&swapped, &options);
+    let wide = ["Z1.02 64,912m˛", "Z1.02:1 -3,909m˛"];
+    assert_eq!(rows(&text, 2), wide);
+    let told = (g[0].warnings.iter())
+        .find(|w| w.kind == WarningKind::CutExceedsFace)
+        .unwrap();
+    assert_eq!((&told.edges[..], told.item), (&[0][..], Some(0)));
+    assert!((told.value - spill).abs() < 1e-6, "{told:?} {spill}");
+}

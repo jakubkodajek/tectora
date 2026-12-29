@@ -125,7 +125,8 @@ the warning says 0.070.
 On a plane split between two coverings (`DEP-003`) a window is taken off the
 part it is booked on, all that the plane loses to it, also where it reaches
 over the cut, so that each covering has the area the price-sheet list gives it
-(`GEO-009`). That is the part its corner lies on; where the corner lies on the
+(`GEO-009`), unless that part has less area than the window (below). That is
+the part its corner lies on; where the corner lies on the
 cut, the part that holds most of the window. No part loses more than it has:
 only what that part does not have comes off the others, first off those the
 window lies on, and the part carries the warning, measured by itself. A window
@@ -135,6 +136,15 @@ a window of 1 x 2 m from (2, 3) over the ridge takes `√2` = 1.414 m² off the
 tiles (33.588 m²) and nothing off the sheet metal (35.002 m²); one of 1 x 1 m
 from (4.5, 1), half over each, takes its 1 m² off the tiles: 104.005 m² of
 tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
+
+Where the part a window is booked on has less area than the window, the window
+takes that part down to nothing and the rest off the neighbouring part of the
+same plane, so the roof's total stays right. The list books the window whole on
+its part, so there the list is short of the roof by what spills over
+(`GEO-009`), and the warning tells the user. With the same house cut at x = 0.3,
+tiles then sheet metal, a window of 3 x 3 m from (-0.4, 0.5) is booked on a
+strip of 5.091 m²: the tiles are 70.004 m², the sheet metal 61.004 m², the roof
+131.007 m², and the warning says 3.909.
 
 - Status: enforced
 - Kind: invariant
@@ -150,6 +160,7 @@ tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_over_the_ridge_takes_what_lies_on_its_own_strip`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_the_plane_leaves_the_plane_split`
 - Oracle: `crates/tectora-core/tests/material_split.rs::windows_over_each_other_take_no_strip_below_zero`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on`
 - Oracle: `crates/tectora-core/src/material_split.rs::a_window_booked_beside_the_split_plane_keeps_what_the_plane_is_short_of`
 
@@ -221,6 +232,15 @@ not changed for it. Nor for a window that is larger than what its face has
 face is short of, 0.070 m² for the shed dormer there. In both cases a chimney's row
 on that face is that much short (below).
 
+The same on a plane split between two coverings, where the window is larger
+than the part it is booked on (`GEO-005`): the list books it whole on that
+part, whose rows may then add up to less than nothing, and the neighbouring
+part carries what spills over as a cut row without a name. The list is short of
+the roof by the spill, and the warning `CutExceedsFace` tells the user. In the
+example of `GEO-005` the tiles' strip has the rows `Z1.01` 5.091 and `Z1.01/1`
+-9.000 m²; the list has 66.095 m² of tiles and 61.004 m² of sheet metal,
+127.099 m² in all, 3.909 m² less than the roof.
+
 A window that lies in a chimney or an opening, partly or as a whole, or runs
 under a dormer is deducted there once more (`MODEL-019`), so
 the chimney's or the dormer's row is its own cut and the list of such a stored
@@ -270,6 +290,7 @@ list is the one it was before a window was cut to the roof there (decided
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::the_list_of_a_flat_roof_books_a_window_whole_and_the_chimney_as_it_is`
 - Oracle: `crates/tectora-core/tests/own_list.rs::windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`

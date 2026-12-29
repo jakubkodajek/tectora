@@ -333,7 +333,9 @@ pub struct WindowCut {
     pub height: f64,
     /// What of it was taken off that face, m²: what lies on the face (on a
     /// flat roof beside its chimneys and openings), or on all the faces a
-    /// window on a dormer is seen over (MODEL-019).
+    /// window on a dormer is seen over (MODEL-019). On a plane split between
+    /// two coverings it is all the plane loses to the window, at most what
+    /// this piece has (GEO-005).
     pub taken: f64,
     /// The faces that had less left than lies on them of the window, and by
     /// how much, m²: that is not taken off (GEO-005).
