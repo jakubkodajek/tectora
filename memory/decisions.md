@@ -79,6 +79,7 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-29: A check that fails inside refuses the write with `internal` on every route; only "too complex" skips a rule. Cost: a panic in an object check blocks saving that job until it is fixed, where it was saved unchecked - orchestrator (INP-007; 53b61b5, 5f53c70)
 - 2026-12-29: A stored result with an impossible value is left out and the job opens; one over its counts refuses the job: 64 line codes, their text 256 bytes together, 256 materials, 1024 further figures. Cost: a foreign job over a count does not open instead of losing its stored result - orchestrator (INP-003, DATA-009; 8c41efd, 1343a22, 4bd55ed)
 - 2026-12-29: INP-004 bounds reading the lines of a drawing, not rendering it. Cost: a hostile PDF can keep one worker busy until its time limit when viewed - orchestrator (4b4fad9)
+- 2026-12-29: Norm totals (DIN, ÖNORM, SIA) count a tower's roof and hand-drawn faces and lines in full; a tower's shaft stays a chimney under the norm's limit - Jakub ("as DACAD exported it"), orchestrator for the tower, which DACAD does not have. The hand-drawn part is read from DACAD's program and waits for a run of it; no norm setting and no "-Norm" row (GEO-013, GAP-MATH-007)
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 
