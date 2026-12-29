@@ -826,8 +826,20 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
         // An outline of fewer walls is not fitted: what is askew by no more
         // than a surface is thick is exact there.
         let noise = if meant { EXACT_EPS } else { SURFACE_EPS };
+        let strayed =
+            (grid.as_ref()).map_or(Vec::new(), |g| beside_strays(drawing, &near, g, &askew));
+        let along = |u: V2, rounding: Rounding| -> Vec<(usize, Side)> {
+            (near.iter().chain(&strayed).copied())
+                .filter(|(_, s)| s.off(u) <= rounding.aligned() && s.len > rounding.aligned())
+                .collect()
+        };
         let (u, rounding, step) = if let Some(u) = exact_direction(&near, grid.as_ref(), noise) {
-            (u, Rounding::Exact, 0.0)
+            // Turned by a hair and stored, most walls lie along the axes and
+            // some a step aside.
+            let turned = (grid.as_ref()).and_then(|g| turned_by_a_hair(drawing, u, g, along));
+            turned.map_or((u, Rounding::Exact, 0.0), |(u, step)| {
+                (u, Rounding::Millimetre, step)
+            })
         } else if meant {
             fitted_direction(drawing, &near, grid.as_ref())
         } else if let Some((u, step)) = few_on_whole_centimetres(drawing, &near, grid.as_ref()) {
@@ -836,12 +848,7 @@ fn frames(drawing: &Drawing) -> Vec<Frame> {
             left.remove(0);
             continue;
         };
-        let strayed =
-            (grid.as_ref()).map_or(Vec::new(), |g| beside_strays(drawing, &near, g, &askew));
-        let mut walls: Vec<usize> = (near.iter().chain(&strayed))
-            .filter(|(_, s)| s.off(u) <= rounding.aligned() && s.len > rounding.aligned())
-            .map(|&(i, _)| i)
-            .collect();
+        let mut walls: Vec<usize> = along(u, rounding).iter().map(|&(i, _)| i).collect();
         if walls.is_empty() {
             left.remove(0);
             continue;
@@ -884,13 +891,55 @@ fn few_on_whole_centimetres(
     grid: Option<&Grid>,
 ) -> Option<(V2, f64)> {
     let &(_, longest) = near.first()?;
-    let mut walls: Vec<usize> = near.iter().map(|&(w, _)| w).collect();
+    let u = fitted(drawing, near, longest.dir);
+    let step = grid.map_or(MILLIMETRE, |g| g.step.min(MILLIMETRE));
+    let whole = on_whole_centimetres(drawing, u, near, step)?;
+    whole.every.then_some((u, step))
+}
+
+/// The same for a drawing on a `grid` whose walls lie exactly along `u` but for
+/// some that are a step aside: the direction of those `along` it, and the step they
+/// are drawn to. `None` where the drawing is as it was drawn.
+fn turned_by_a_hair(
+    drawing: &Drawing,
+    u: V2,
+    grid: &Grid,
+    along: impl Fn(V2, Rounding) -> Vec<(usize, Side)>,
+) -> Option<(V2, f64)> {
+    let walls = along(u, Rounding::Millimetre);
+    work::tick(walls.len());
+    // Where every wall lies exactly along `u` one outline is as it was drawn.
+    // Two may still lie a part of a step off each other, but only where `u` is no
+    // direction of the grid: along it every distance is whole steps.
+    let aside = walls.iter().any(|(_, s)| s.off(u) > SURFACE_EPS);
+    let along_grid = u.dot(grid.u).abs().min(u.cross(grid.u).abs()) <= PARALLEL_EPS;
+    let of = |&(w, _): &(usize, Side)| drawing.ring[w];
+    let several = walls.iter().any(|w| of(w) != of(&walls[0]));
+    if !aside && (along_grid || !several) {
+        return None;
+    }
+    let u = fitted(drawing, &walls, u);
+    let walls = along(u, Rounding::Millimetre);
+    let step = grid.step.min(MILLIMETRE);
+    let whole = on_whole_centimetres(drawing, u, &walls, step)?;
+    (whole.every || walls.len() >= FRAME_WALLS).then_some((u, step))
+}
+
+/// The whole centimetres the `walls` along `u` or square to it were drawn on,
+/// were they turned and stored to `step`; some run each way.
+fn on_whole_centimetres(
+    drawing: &Drawing,
+    u: V2,
+    walls: &[(usize, Side)],
+    step: f64,
+) -> Option<Whole> {
+    let mut walls: Vec<usize> = walls.iter().map(|&(w, _)| w).collect();
     walls.sort_unstable();
     let frame = Frame {
-        u: fitted(drawing, near, longest.dir),
+        u,
         walls,
         rounding: Rounding::Millimetre,
-        step: grid.map_or(MILLIMETRE, |g| g.step.min(MILLIMETRE)),
+        step,
         perhaps: None,
         stray: Vec::new(),
     };
@@ -899,8 +948,7 @@ fn few_on_whole_centimetres(
         return None;
     }
     let at: Vec<Option<f64>> = (commons.iter()).map(|c| c.place(frame.rounding)).collect();
-    let whole = Whole::of(drawing, &frame, &commons, &at)?;
-    whole.every.then_some((frame.u, frame.step))
+    Whole::of(drawing, &frame, &commons, &at)
 }
 
 /// Those of the walls `askew` that end at a corner of one of the walls `near`
