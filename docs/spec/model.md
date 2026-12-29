@@ -1013,16 +1013,15 @@ puts the lines of the walls:
   no second face comes of a top a hair before or behind that wall line
   (`MODEL-011`).
 
-A drawing on whole centimetres, stored to the millimetre, is given back
-whole (`MODEL-026`, whole centimetres) where all its walls are in rounded
-frames: turned and rounded it has the figures it has as drawn, to 1e-6. The
-bounds above are for what is not given back. That is also an outline of fewer
-than `FRAME_WALLS` walls, which is not fitted, and the end of a wall drawn
-askew to the frame. Open: a drawing that is not given back (lengths typed to the
-millimetre, or rounded coarser) still gets other codes where a wall or a joint lies
-exactly under a ridge or on another line that is no wall line; nothing
-says it. A line that went to a whole centimetre by chance lies up to
-`r + MM_ALIGNED` from where it was meant.
+A drawing on whole centimetres, turned and stored once to the millimetre, is
+given back whole (`MODEL-026`, whole centimetres): it has the figures it has
+as drawn, to 1e-6. The bounds above are for what is not given back. Open: a
+drawing that is not given back (lengths typed to the millimetre, one rounded
+coarser, one turned and stored twice, whose corners are up to `2r` off) still
+gets other codes where a wall or a joint lies exactly under a ridge or on
+another line that is no wall line; nothing says it. A corner that went to a
+whole centimetre by chance lies up to `2r` from where it was meant, the two
+drawings laid on each other: `r` by its rounding and `r` by the move.
 
 The rounded drawing itself is a drawing like any other: moved, also by less
 than its grid, turned back by the exact angle, mirrored or drawn from
@@ -1108,8 +1107,8 @@ Every geometric decision of the own core's kernel is made in
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); and a line of a rounded frame is this near the whole centimetre it is meant on (`MODEL-026`; 0.98 mm measured) |
-| `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the lines of a turned and rounded drawing go back to them (`MODEL-026`) |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); and the line of a corner that lies on no whole centimetre along it is this near the one it is on (`MODEL-026`) |
+| `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within `√2/2` of its grid of them (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
 | `FITTED_STEPS` | 0.1 | so many steps of the grid the error of the fitted frame puts between two lines over the length of a building: `ONE_LINE_STEPS` lies that far on the side of one line (`MODEL-026`) |
@@ -1131,6 +1130,7 @@ each for one step it takes outside the kernel:
 | name | value | decides |
 | --- | --- | --- |
 | `TOGETHER` | 2e-2 m | buildings whose boxes in plan are this near, or that stand this near once √2 times the two largest overhangs of the two buildings are taken off the distance, are put on common lines together: two corners rounded to centimetres that were one are up to 1.42 cm apart (`MODEL-026`) |
+| `IN_LINE` (`check::planes`) | 1e-2 m + `LEVEL_SLACK` | two walls lie on one line, and two parallel walls are not two planes one before the other (`MODEL-027`): a step of a whole centimetre is on this limit in every pose |
 | `MARKER_EPS` | 1e-7 m | a wall of a dormer, or a record of the wall it was placed on, has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
 | `KEEP_EPS` | 1e-9 m | a point lies on the border of the plan a dormer's roof is kept in, and a corner of that plan on a line cut by it (`MODEL-020`); the point a dormer's host is looked for lies on a face's border, and two faces are as high there (`MODEL-020`) |
 | `HOST_PROBE` | 1e-3 m | how far behind the middle of its front a dormer's host is looked for (`MODEL-020`) |
@@ -5506,24 +5506,34 @@ everything after it is exact.
   drawn before it was turned, and what is drawn lies on whole centimetres:
   the editor's grid, a length typed to the centimetre. Rounding takes that
   from it: two lines 8 m apart are drawn a part of a millimetre nearer or
-  farther. So where every line of a rounded frame lies within `MM_ALIGNED`
-  of a whole number of `MEANT_STEP` (1 cm) from the others of its
-  direction, counted from the mean of what they are off it, and that in
-  both directions of the frame, each line goes to its whole number. This
-  holds for every rounded frame, one rounded to centimetres too: whichever
-  grid it was stored to, a drawing whose lines all lie so was drawn on whole
-  centimetres in nearly every case. On a grid finer than a millimetre the
-  tolerance is as much smaller as the grid (0.15 mm on 0.1 mm): so much less
-  does that rounding move a line, and a long exact wall lies on so fine a
-  grid by chance. Two lines that are kept apart never go to
-  one whole number: a frame with such a pair (a slot 2 mm wide) is drawn
-  finer, and its lines stay. A corner between two walls of one line (a
-  joint, with any wall without length stored at it, `MODEL-021`) then goes
-  along its line to the whole number of the lines square to it, where it
-  lies within `MM_ALIGNED` of one; elsewhere, and in a frame without such
-  whole numbers, it stays where it is drawn along its line. This is read from
-  the lines relative to each other and never from where the drawing lies
-  (`MODEL-012`). It is not asked of an exact frame, which is as it is drawn.
+  farther. Turning a drawing and storing it once to a grid of `g` moves each
+  corner by at most `r = g·√2/2` and does nothing else. So a drawing stored
+  to 1 mm or finer is taken as drawn on whole centimetres exactly when there
+  is an outline whose corners lie on whole numbers of `MEANT_STEP` (1 cm)
+  from each other along the two directions of its frame and that, laid on the
+  stored drawing by a turn and a move, has every stored corner within `r` of
+  its own: 0.71 mm at 1 mm, less on a finer grid, and `EXACT_EPS` for the
+  arithmetic. Then every corner goes to its whole centimetre, a joint
+  in line (with any wall without length stored at it, `MODEL-021`) and the end
+  of an oblique wall too. How many walls the outline has does not matter:
+  one of fewer than `FRAME_WALLS` walls, two of them square to each other, has
+  a frame when it is such an outline.
+  - Where a frame of `FRAME_WALLS` walls or more has corners that lie on no
+    whole centimetre along their line (a joint typed 4.375 m, the end of a
+    wall drawn at an angle, an arc), the others say it: every corner where two
+    of its lines meet, two of them at the least, lies within `r`, and the
+    line of every other corner within `MM_ALIGNED`. The lines go to whole
+    centimetres then, and a corner along its line where it lies within `r`
+    of one; else it stays where it is drawn along its line.
+  - Two lines that are kept apart never go to one whole number: a drawing
+    with such a pair (a slot 2 mm wide) is drawn finer, and its lines stay.
+  - A drawing rounded to more than a millimetre is not asked: it is put on
+    common lines and no more. One whose corners lie within 0.71 mm of a
+    centimetre outline is one stored to the millimetre, whatever coarser grid
+    they happen to lie on too. Nor is an exact frame asked, which is as it is
+    drawn.
+  - All this is read from the corners relative to each other and never from
+    where the drawing lies (`MODEL-012`).
 
   What it gives back is every distance of the drawing to the last digit,
   and with it what the kernel tells at a micrometre: a joint of a gable
@@ -5535,18 +5545,15 @@ everything after it is exact.
   335.44 m2; review 2026-12-27, HUNT-001, HUNT-002).
 
   It does not give back a distance that was not whole centimetres (a wall
-  typed 8.123 m), nor one of a drawing rounded so coarsely that its lines
-  lie farther than `MM_ALIGNED` off (most drawings to centimetres or to
-  2.5 mm): nothing says there what the distance was. A millimetre lattice is
-  not looked for: a line fitted to corners rounded to a millimetre is up to
-  0.98 mm off (61,132 turns of the fixtures), and half a step would be
-  0.5 mm; tried, it left 191 of the 1,503. A frame whose lines lie on whole
-  centimetres by chance (three in ten lines do) has each line moved by at
-  most `MM_ALIGNED`, so two lines by at most 3 mm against each other. Of
+  typed 8.123 m). A millimetre lattice is not looked for: a line fitted to
+  corners rounded to a millimetre is up to 0.98 mm off (61,132 turns of the
+  fixtures), and half a step would be 0.5 mm; tried, it left 191 of the 1,503.
+  Nor is one told that lies within `r` of a centimetre outline by chance: of
   20,000 random houses of each shape with every length typed to the
-  millimetre, turned and stored to the millimetre, that is 3.8 % of the L,
-  1.5 % of the T and 1.2 % of the U houses, and 36 % of the houses of four
-  sides and five walls.
+  millimetre, turned by any angle and stored to the millimetre, 4.8 % of the
+  rectangles, 4.7 % of the four sides in five walls, 0.09 % of the L houses,
+  1 of the U houses and none of the T houses, and no wall came out more than
+  2.0 mm longer or shorter than typed.
 - **A direction that is said.** A wall without length stored in a building
   says its direction (`MODEL-021`), and the editor turns it exactly, while
   the frame is fitted to rounded walls and is turned from it by up to
