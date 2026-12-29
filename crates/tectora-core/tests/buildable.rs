@@ -562,7 +562,7 @@ fn a_wall_pushed_through_the_opposite_corner_is_refused() {
     for d in [-8.5, -9.0, -20.0] {
         assert_eq!(code(Some(&was), &shifted(was.clone(), 0, d)), past, "{d}");
         let m = marked(was.clone(), 2);
-        assert_eq!(code(Some(&was), &shifted(m, 0, d)), past, "{d}");
+        assert_eq!(code(Some(&m), &shifted(m.clone(), 0, d)), past, "{d}");
         let more = corner(shifted(was.clone(), 0, d), 1, 5.0, -d);
         assert_eq!(code(Some(&was), &more), past, "{d}, a corner on the wall");
         assert!(commands::offset_wall(&was, 0, 0, d).is_err());
@@ -623,7 +623,7 @@ fn a_building_beside_another_is_not_taken_for_it_turned_over() {
 }
 
 /// WALL-02, WALL-05, WALL-06: a direction change does not hide what the
-/// calculation takes.
+/// calculation takes, in a job stored with one.
 #[test]
 fn an_outline_with_a_direction_change_is_judged_too() {
     let was = marked(job(&[&HOUSE]), 2);
