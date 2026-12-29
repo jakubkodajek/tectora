@@ -24,7 +24,8 @@ app, restart the AI app, and try again.
    height, overhang); say when you used one. Do not change them with
    `update_settings` for one roof: the user sees every settings change and
    may revert it. `drawing_info` says per page whether it has a text layer, is a
-   vector plot with outlined text, or a scan.
+   vector plot with outlined text, or a scan. A page with an `error` instead
+   of a size has no usable size and cannot be read; the others can.
 3. Read it with `view_drawing`: the whole page first (turn sideways sheets
    with `rotate` until the text is upright), then sharp crops (about 300 dpi)
    of the dimensions, pitch and height labels, title block. Do not read
