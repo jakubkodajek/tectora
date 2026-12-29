@@ -195,6 +195,60 @@ pub(crate) fn apply_dormer_fields(p: &mut DormerParams, args: &Value) -> Result<
     Ok(())
 }
 
+/// The `material` of a hand-drawn line or face, `None` when it is not given.
+fn manual_material(v: &Value) -> Result<Option<u8>, String> {
+    match v.get("material") {
+        None | Some(Value::Null) => Ok(None),
+        Some(m) => crate::args::material_arg(m).map(Some),
+    }
+}
+
+/// Gives each hand-drawn item sent without a covering the one it is stored
+/// with (`PROD-008`): the list is replaced as a whole. Every stored item is
+/// used once, as two may lie in one place: first by the item without a
+/// covering that is alike and at its index, then by one sent with that very
+/// covering, then by the others without one, the most alike first. An item
+/// sent with another covering uses none. `given`: whether the item of `now`
+/// came with a covering.
+fn keep_coverings<T>(
+    stored: &[T],
+    now: &mut [T],
+    given: &[bool],
+    same_place: impl Fn(&T, &T) -> bool,
+    alike: impl Fn(&T, &T) -> bool,
+    material: impl Fn(&mut T) -> &mut u8,
+    covering: impl Fn(&T) -> u8,
+) {
+    let mut free = vec![true; stored.len()];
+    let mut open = vec![true; now.len()];
+    for pass in 0..5 {
+        for (i, item) in now.iter_mut().enumerate() {
+            if !open[i] {
+                continue;
+            }
+            let given = given.get(i).copied().unwrap_or(false);
+            let at = (0..stored.len()).find(|&j| {
+                let old = &stored[j];
+                free[j]
+                    && same_place(old, item)
+                    && match pass {
+                        0 => !given && i == j && alike(old, item),
+                        1 => given && alike(old, item) && covering(old) == covering(item),
+                        2 => !given && alike(old, item),
+                        3 => !given && i == j,
+                        _ => !given,
+                    }
+            });
+            if let Some(j) = at {
+                (free[j], open[i]) = (false, false);
+                if !given {
+                    *material(item) = covering(&stored[j]);
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn manual_line(
     v: &Value,
     geos: &[tectora_core::roof::RoofGeometry],
@@ -242,6 +296,7 @@ pub(crate) fn manual_line(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
+        material: manual_material(v)?.unwrap_or(tectora_core::model::DEFAULT_MATERIAL),
     })
 }
 
@@ -468,7 +523,7 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; a line whose two ends are given so along one calculated line (within 5 cm), a tower's too or one under a higher roof, lies on that line, of several in one place on the one of its `code` (an abutment on a tower's foot, an eave on its eave); [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
+        "description": "Replace the lines and/or faces drawn by hand on the calculated roof (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; a line whose two ends are given so along one calculated line (within 5 cm), a tower's too or one under a higher roof, lies on that line, of several in one place on the one of its `code` (an abutment on a tower's foot, an eave on its eave); [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area to its `material`; a line or face sent back unmoved without `material` keeps the one it has; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {
@@ -476,11 +531,13 @@ pub(crate) fn set_manual_tool() -> Value {
                 "b": { "type": "array", "items": { "type": "number" } },
                 "code": { "type": "string", "enum": ["M", "T", "F", "G", "K", "P", "OL", "OR", "OS", "c", "S", "WV", "WH", "WS", "X"] },
                 "length": { "type": "number", "minimum": 0, "description": "Length to count instead of the measured one (0 or more)." },
-                "label": { "type": "string" }
+                "label": { "type": "string" },
+                "material": { "type": "integer", "minimum": 1, "description": "Covering the line counts with, as on walls: 1 tiles (default), 2 sheet metal, 3 stone, 4 slate, 5 solar panels." }
             }, "required": ["a", "b"] } },
             "faces": { "type": "array", "items": { "type": "object", "properties": {
                 "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
-                "pitch_deg": { "type": "number", "minimum": 0, "maximum": 89.9 }, "label": { "type": "string" }
+                "pitch_deg": { "type": "number", "minimum": 0, "maximum": 89.9 }, "label": { "type": "string" },
+                "material": { "type": "integer", "minimum": 1, "description": "Covering of the face, numbered as a line's; 1 tiles by default." }
             }, "required": ["points"] } },
             "summary": summary_prop(),
         }), &["id", "summary"]),
@@ -1530,7 +1587,9 @@ impl Server {
     pub(crate) fn set_manual(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        if let Some(faces) = opt::<Vec<Value>>(args, "faces")? {
+        let given = |v: &Value| manual_material(v).map(|m| m.is_some());
+        let faces = opt::<Vec<Value>>(args, "faces")?;
+        if let Some(faces) = &faces {
             p.manual_faces = faces
                 .iter()
                 .enumerate()
@@ -1548,6 +1607,9 @@ impl Server {
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_string(),
+                        material: manual_material(v)
+                            .map_err(|m| format!("face {i}: {m}"))?
+                            .unwrap_or(tectora_core::model::DEFAULT_MATERIAL),
                     };
                     // Corners out of order (a bow tie) are refused (HUNT-1801).
                     tectora_core::edit::check_manual_face(&face)
@@ -1587,13 +1649,36 @@ impl Server {
                 on_roof.push(i);
             }
         }
-        if lines.is_some() {
+        // Once the faces lie where they are stored.
+        if let Some(faces) = &faces {
+            let given = faces.iter().map(given).collect::<Result<Vec<_>, _>>()?;
+            keep_coverings(
+                &before.manual_faces,
+                &mut p.manual_faces,
+                &given,
+                |a, b| a.points == b.points,
+                |a, b| a.pitch_deg == b.pitch_deg && a.label == b.label,
+                |f| &mut f.material,
+                |f| f.material,
+            );
+        }
+        if let Some(sent) = &lines {
             let on = if unsnapped {
                 Vec::new()
             } else {
                 calculated_lines(&p, &geos)
             };
             p.manual_lines = parse(&geos, &on)?;
+            let given = sent.iter().map(given).collect::<Result<Vec<_>, _>>()?;
+            keep_coverings(
+                &before.manual_lines,
+                &mut p.manual_lines,
+                &given,
+                |a, b| a.a == b.a && a.b == b.b,
+                |a, b| a.code == b.code && a.length == b.length && a.label == b.label,
+                |l| &mut l.material,
+                |l| l.material,
+            );
             // A line without length, which the editor cannot draw, is
             // refused (toolbar check C7); one the job already holds as it
             // is stays, so a job with one remains editable.

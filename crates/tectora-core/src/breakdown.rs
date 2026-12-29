@@ -318,6 +318,8 @@ pub struct ManualFaceStep {
     /// face counts 0 m² (see `ManualFace::area`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub pitch_out_of_range: bool,
+    /// Roof material number (`PROD-008`).
+    pub material: u8,
 }
 
 /// One material's area: the faces (`"part.face"`, `"clad"`, `"manual.n"`)
@@ -414,8 +416,8 @@ pub struct LineStep {
     pub typed: bool,
     /// On a roof of tiles and another covering, the length each covering's
     /// line row counts of this line: along the faces of that covering
-    /// (`linecover`); a hand-drawn line, which carries no covering,
-    /// counts with the tiles (`PROD-007`). Empty on a roof of one covering.
+    /// (`linecover`); a hand-drawn line counts with its own
+    /// material (`PROD-007`, `PROD-008`). Empty on a roof of one covering.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coverings: Vec<CoveringShare>,
 }
@@ -863,11 +865,11 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
             area,
             digits: area_digits(area, 0.0, area),
             pitch_out_of_range: f.points.len() >= 3 && !f.pitch_counts(),
+            material: crate::result::counted_material(f.material),
         });
         if area != 0.0 {
-            // A hand-added face takes the first material (see `manual_quantities`).
             materials
-                .entry(crate::model::DEFAULT_MATERIAL)
+                .entry(crate::result::counted_material(f.material))
                 .or_default()
                 .push(AreaItem {
                     tower: None,
@@ -979,8 +981,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
     for l in project.manual_lines.iter().filter(|l| l.counted()) {
         let mut step = line_step(None, l.a, l.b, l.length(), l.length.is_some());
         if covering.is_some() {
-            step.coverings =
-                coverings_of([(crate::model::DEFAULT_MATERIAL, l.length())].into_iter());
+            step.coverings = coverings_of([(l.material, l.length())].into_iter());
         }
         add_line(&mut lines, &l.code, step, l.length());
     }
@@ -1162,6 +1163,7 @@ mod tests {
             code: "T".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         p
     }
@@ -1276,6 +1278,7 @@ mod tests {
             code: "G".into(),
             length: None,
             label: String::new(),
+            material: 1,
         });
         p.manual_lines.push(ManualLine {
             a: [0.0, 0.0, 0.0],
@@ -1283,6 +1286,7 @@ mod tests {
             code: "T".into(),
             length: Some(2.5),
             label: String::new(),
+            material: 1,
         });
         p.manual_faces.push(ManualFace {
             points: vec![
@@ -1292,6 +1296,7 @@ mod tests {
             ],
             pitch_deg: 60.0,
             label: "Stříška".into(),
+            material: 1,
         });
         let b = breakdown(&p);
         let hip = b.lines.iter().find(|g| g.code == "G").unwrap();
@@ -1327,6 +1332,7 @@ mod tests {
                     code: "F".into(),
                     length: Some(l),
                     label: String::new(),
+                    material: 1,
                 });
             }
             let b = breakdown(&p);
@@ -1358,6 +1364,7 @@ mod tests {
                 code: "F".into(),
                 length: Some(l),
                 label: String::new(),
+                material: 1,
             });
         }
         let b = breakdown(&p);

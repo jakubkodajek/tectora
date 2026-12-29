@@ -2409,6 +2409,7 @@ mod tests {
                 .collect(),
             pitch_deg: 30.0,
             label: String::new(),
+            material: 1,
         });
         let s = take_snapshot(&p).unwrap();
         let want = 16.0 / 30f64.to_radians().cos();

@@ -24,10 +24,6 @@ export function exportPreview(project: Project, title: string, stamp = stampNow(
 
 /**
  * Whether the core left the faces and lines of other coverings out of the
- * list (`export::list::tiles_only`), read from its area rows, which hold
- * every covering: material 1 is the tiles (UX-002).
+ * list (UX-002).
  */
-export function listsTilesOnly(summary: ListSummary | null): boolean {
-  const rows = summary?.materials ?? [];
-  return rows.some((r) => r.material === 1) && rows.some((r) => r.material !== 1);
-}
+export const listsTilesOnly = (summary: ListSummary | null): boolean => summary?.tiles_only ?? false;

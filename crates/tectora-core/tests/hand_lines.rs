@@ -43,6 +43,7 @@ fn line(code: &str, a: [f64; 3], b: [f64; 3]) -> ManualLine {
         code: code.into(),
         length: None,
         label: String::new(),
+        material: 1,
     }
 }
 
@@ -390,6 +391,7 @@ fn a_strip_past_a_house_corner_keeps_its_corners() {
                             points: points.clone(),
                             pitch_deg: 0.0,
                             label: String::new(),
+                            material: 1,
                         };
                         let clicked = ask(json!({
                             "op": "face_corners", "project": p, "points": points, "clicked": points,
@@ -422,6 +424,7 @@ fn a_strip_past_a_house_corner_keeps_its_corners() {
         ],
         pitch_deg: 0.0,
         label: String::new(),
+        material: 1,
     };
     let geos = generate_project(&house(35.0));
     assert_eq!(face_on_roof(&geos, strip.clone(), &[]), strip);

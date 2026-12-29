@@ -385,6 +385,7 @@ pub fn face_corners_at(
         points,
         pitch_deg: 0.0,
         label: String::new(),
+        material: 1,
     };
     let (drawn, on) = (face(points.to_vec()), face(laid.collect()));
     if folds(&drawn, &on) {

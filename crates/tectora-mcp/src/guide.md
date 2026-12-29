@@ -142,8 +142,8 @@ let through, and `calc` then says that the building has no roof), `outline_too_t
 building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved beyond the opposite one or
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
-`material_unknown` (also when `material_names` drops the name of a number in
-use), `priority_range` (0 or 1). The text names the building and
+`material_unknown` (also of a hand-drawn line or face, and when
+`material_names` drops the name of a number in use), `priority_range` (0 or 1). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
@@ -236,7 +236,9 @@ The tools cover every operation of the Tectora editor:
 - Lines and faces drawn by hand on the roof: `set_manual`. A hand-drawn
   face only adds its area: it is no building and calculates no roof. When a
   footprint was traced as a face, `face_to_part` turns it into a building
-  in one change. A face pitch is 0 to 89.9 degrees and a typed line length
+  in one change. A line or face has a `material` as walls have (default 1
+  tiles; 2 for sheet metal): its length or area counts with that covering.
+  A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
   anything else is refused. A line's end given as `[x, y]` lies on the roof
@@ -677,7 +679,9 @@ The tools cover every operation of the Tectora editor:
 When a job leaves the draft status (`update_job` with `status`), its result
 is stored with the engine version: the figures the offer was made with.
 `calc` and `get_project` report `stored_result` with every difference to the
-current result; tell the user when there are differences. A write to a job
+current result; tell the user when there are differences. A difference
+`covering:<n>:line:<code>` is a line row of one covering (1 the tiles, as in
+the price list); an offer stored by an older Tectora has no such rows. A write to a job
 past the draft whose roof figures then differ from the stored ones says so
 in its `note` and carries `stored_result.differences`: tell the user that
 the offer's figures no longer match. `store_result` replaces the stored
@@ -786,7 +790,7 @@ come off its material too, so with one material they equal the totals);
 the hand-drawn lines are only in the totals.
 With tiles and another covering, `covering_lines_m` gives the line rows the
 app shows: `tiles` as the price list has them (hand-drawn lines count
-here, they carry no covering) and each `other` covering apart; `groups` are
+here when their `material` is 1) and each `other` covering apart; `groups` are
 the O (verges) and W (abutments) rows.
 `heights_m` gives each part's level eave heights, pitch-break heights and
 highest point.

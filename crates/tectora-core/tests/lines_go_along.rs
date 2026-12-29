@@ -61,6 +61,7 @@ fn line(code: &str, a: [f64; 3], b: [f64; 3]) -> ManualLine {
         code: code.into(),
         length: None,
         label: String::new(),
+        material: 1,
     }
 }
 
@@ -215,6 +216,7 @@ fn a_face_on_the_roof_goes_with_its_building() {
             points: c.map(|(x, y)| turned(x, y, deg)).to_vec(),
             pitch_deg: 35.0,
             label: String::new(),
+            material: 1,
         };
         p.manual_faces = vec![
             face([(2.0, -0.5), (6.0, -0.5), (6.0, -0.1), (2.0, -0.1)]),

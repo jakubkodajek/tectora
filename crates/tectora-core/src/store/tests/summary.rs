@@ -23,6 +23,7 @@ fn the_card_of_a_job_of_faces_only_has_a_thumbnail() {
         ],
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     let id = store.save(None, &p).unwrap();
     let s = store.summarize(&id).unwrap();
@@ -93,6 +94,7 @@ fn the_card_of_a_job_at_the_face_and_corner_limits_is_bounded() {
                 points: ring(i as f64 * 30.0, 0.0, 10.0, corners),
                 pitch_deg: 30.0,
                 label: String::new(),
+                material: 1,
             });
         }
         let id = store.save(Some(name.into()), &p).unwrap();
@@ -432,6 +434,7 @@ fn the_card_of_a_job_out_of_the_limits_with_a_face_has_no_roof() {
         ],
         pitch_deg: 30.0,
         label: String::new(),
+        material: 1,
     });
     let id = store.save(None, &p).unwrap();
     let s = store.summarize(&id).unwrap();

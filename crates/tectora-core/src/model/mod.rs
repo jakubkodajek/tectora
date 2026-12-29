@@ -34,7 +34,13 @@ pub use problems::*;
 /// - 5: `evidence`, what the builder read from the drawings (the roof
 ///   check, ADR 0010). Releases that read up to 4 refuse a version 5 file
 ///   (they would drop the evidence on their next save).
-pub const SCHEMA_VERSION: u32 = 5;
+/// - 6: `manual_faces[].material` and `manual_lines[].material`. Releases
+///   that read up to 5 refuse a version 6 file (they would count sheet
+///   metal drawn by hand as tiles, and drop it on their next save). With
+///   it `result_snapshot.figures`, an open map (`DATA-009`).
+///
+/// What needs a new format and what does not: `DATA-008`, ADR-0016.
+pub const SCHEMA_VERSION: u32 = 6;
 
 /// Pitch at or above this value (degrees) means a vertical gable wall.
 pub const GABLE_PITCH_DEG: f64 = 89.999;
@@ -114,6 +120,13 @@ pub struct ManualLine {
     pub length: Option<f64>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Roof material whose lines this one counts with, numbered as on walls
+    /// (1 tiles, 2 sheet metal, …; `PROD-008`).
+    #[serde(
+        default = "default_material",
+        skip_serializing_if = "is_default_material"
+    )]
+    pub material: u8,
 }
 
 /// DACAD line codes that count in the line totals.
@@ -162,6 +175,13 @@ pub struct ManualFace {
     pub pitch_deg: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Roof material of the face, numbered as on walls (1 tiles, 2 sheet
+    /// metal, …; `PROD-008`).
+    #[serde(
+        default = "default_material",
+        skip_serializing_if = "is_default_material"
+    )]
+    pub material: u8,
 }
 
 impl ManualFace {

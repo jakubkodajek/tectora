@@ -1009,6 +1009,7 @@ fn random_project(seed: u64) -> Project {
             code: r.pick(&["T", "F", "WS", "M"]).to_string(),
             length: if r.chance(0.3) { Some(1.5) } else { None },
             label: String::new(),
+            material: 1,
         });
     }
     if r.chance(0.06) {
@@ -1020,6 +1021,7 @@ fn random_project(seed: u64) -> Project {
             ],
             pitch_deg: r.pick(&[0.0, 20.0, 45.0]),
             label: String::new(),
+            material: 1,
         });
     }
     if r.chance(0.03) {

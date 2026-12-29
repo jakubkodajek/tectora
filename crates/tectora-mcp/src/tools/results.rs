@@ -162,7 +162,7 @@ impl Server {
                 .manual_faces
                 .iter()
                 .enumerate()
-                .map(|(i, f)| json!({ "index": i, "label": f.label, "pitch_deg": f.pitch_deg, "area_m2": round(f.area(), 2) }))
+                .map(|(i, f)| json!({ "index": i, "label": f.label, "pitch_deg": f.pitch_deg, "area_m2": round(f.area(), 2), "material": tectora_core::result::counted_material(f.material) }))
                 .collect();
         }
         out["objects"] = object_counts(&p, &geos);

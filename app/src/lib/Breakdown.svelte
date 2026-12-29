@@ -270,6 +270,7 @@
             <div class="face-head">
               <span class="no">{faceRef(null, f.no)}</span>
               <span>{f.label || t("manual.faceN", { n: f.no })}</span>
+              {#if multiMaterial}<span class="mat">{materialName(project, f.material)}</span>{/if}
               <b>{a2(f.area)}</b>
             </div>
             <div class="calc">

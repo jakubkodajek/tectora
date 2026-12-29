@@ -267,6 +267,13 @@
         "label": {
           "type": "string"
         },
+        "material": {
+          "description": "Roof material of the face, numbered as on walls (1 tiles, 2 sheet\nmetal, …; `PROD-008`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
         "pitch_deg": {
           "format": "double",
           "type": "number"
@@ -319,6 +326,13 @@
             "number",
             "null"
           ]
+        },
+        "material": {
+          "description": "Roof material whose lines this one counts with, numbered as on walls\n(1 tiles, 2 sheet metal, …; `PROD-008`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -536,6 +550,17 @@
         "engine_version": {
           "description": "Roof engine version that calculated the result.",
           "type": "string"
+        },
+        "figures": {
+          "additionalProperties": {
+            "format": "double",
+            "type": "number"
+          },
+          "description": "Further figures by key (`DATA-009`): `covering:<material>:line:<code>`,\nthe line rows by covering, m. Absent in a result an older Tectora\nstored; a key of a family this one does not know is kept.",
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "lines_by_code": {
           "additionalProperties": {

@@ -10,6 +10,9 @@ use super::*;
 pub struct ListSummary {
     /// Decimals of lengths and areas in the list.
     pub decimals: usize,
+    /// Whether the face and line rows hold the tiles only: the roof has
+    /// another covering too (`PROD-007`, `PROD-008`).
+    pub tiles_only: bool,
     pub windows: Vec<SummaryWindow>,
     pub faces: Vec<SummaryFace>,
     /// Wall area (`Stena : 1`), m².
@@ -106,6 +109,7 @@ pub fn list_summary_of(
     }
     ListSummary {
         decimals: opts.decimals.min(6),
+        tiles_only: c.mixed,
         windows,
         faces: face_rows,
         wall_area: crate::calc::wall_area(project).filter(|w| *w > 1e-9),
