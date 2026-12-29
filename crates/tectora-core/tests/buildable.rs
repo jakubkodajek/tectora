@@ -627,14 +627,15 @@ fn a_building_beside_another_is_not_taken_for_it_turned_over() {
 #[test]
 fn an_outline_with_a_direction_change_is_judged_too() {
     let was = marked(job(&[&HOUSE]), 2);
-    assert_eq!(code(None, &was), None);
+    assert_eq!(code(None, &was), Some("direction_change"));
     let thin = Some("outline_too_thin");
     for i in 0..=7 {
         let spike = job(&[&north(&[(5.04, 8.0), (5.02, 48.0), (5.0, 8.0)])]);
         let n = spike.parts[0].edges.len();
         let p = marked(spike, i % n);
         assert_eq!(code(Some(&was), &p), thin, "{i}");
-        assert_eq!(code(None, &p), thin, "{i}");
+        // New, it breaks two rules: refused, whichever is named.
+        assert!(code(None, &p).is_some(), "{i}");
     }
     assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.97)), thin);
     assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.9)), None);
@@ -646,8 +647,8 @@ fn an_outline_with_a_direction_change_is_judged_too() {
     // A direction change drawn a few millimetres long is a point too.
     let mut p = was.clone();
     p.parts[0].edges[3].start.x += 0.004;
-    assert_eq!(code(None, &p), None);
-    // The step it is made for.
+    assert_eq!(code(Some(&was), &p), None);
+    // The step it was made for.
     let step = [
         (0.0, 0.0),
         (5.0, 0.0),
@@ -656,7 +657,7 @@ fn an_outline_with_a_direction_change_is_judged_too() {
         (10.0, 8.0),
         (0.0, 8.0),
     ];
-    assert_eq!(code(None, &marked(job(&[&step]), 1)), None);
+    assert_eq!(code(Some(&was), &marked(job(&[&step]), 1)), None);
 }
 
 /// Walls cut into short pieces are the walls they lie along.
