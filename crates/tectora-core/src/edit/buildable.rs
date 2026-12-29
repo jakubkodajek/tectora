@@ -707,10 +707,11 @@ impl Likeness {
 
 /// The building of `state` each building of `after` was, one for one: the very
 /// same, else the best by [`Likeness`], else one that is left, its own place
-/// first. Buildings have no name of their own, so what looks alike goes to the
+/// first. A deleted building moves those after it up and a tool adds at the
+/// end, so one from further up the list is taken last: only Undo puts a
+/// building in between. Buildings have no name of their own, so what looks alike goes to the
 /// one it leaves with no more of `walls` than it had. None for a new
-/// building: every tool adds at the end of the list, so a building with no
-/// likeness was never one from before its place.
+/// building.
 fn origins<'a>(state: &'a Project, after: &Project, walls: Walls) -> Vec<Option<&'a RoofPart>> {
     let (old, new) = (&state.parts, &after.parts);
     let had: Vec<usize> = old.iter().map(|p| walls(p).len()).collect();
@@ -728,13 +729,14 @@ fn origins<'a>(state: &'a Project, after: &Project, walls: Walls) -> Vec<Option<
         for k in (0..old.len()).filter(|&k| taken[k].is_none()) {
             let like = Likeness::of(&old[k], &new[i]);
             if like.any() {
-                pairs.push(((like, fits(k, i), k == i), k, i));
+                let rank = (like.stands, k >= i, like, fits(k, i), k == i);
+                pairs.push((rank, k, i));
             }
         }
     }
     pairs.sort_by_key(|p| Reverse(p.0));
     let mut likes: Vec<Option<Likeness>> = vec![None; new.len()];
-    for ((like, ..), k, i) in pairs {
+    for ((_, _, like, ..), k, i) in pairs {
         if from[i].is_none() && taken[k].is_none() {
             (from[i], taken[k], likes[i]) = (Some(k), Some(i), Some(like));
         }
@@ -747,20 +749,31 @@ fn origins<'a>(state: &'a Project, after: &Project, walls: Walls) -> Vec<Option<
             from[i].inspect(|&k| taken[k] = Some(i));
         }
     }
-    // One with more than its origin, which it does not stand on, may have been
-    // another: one that is left, or that went to a building by its looks alone.
+    // One with more than its origin may have been another: one that is left, or
+    // that went to a building by its looks alone or to one further down the
+    // list, which was added. One that stands where it stood was another only
+    // if that is the same moved, its `walls` at the same corners: two houses
+    // of one size may have changed places.
     for i in 0..new.len() {
-        let own = from[i].map_or(0, |k| had[k]);
-        if has[i] <= own || likes[i].is_some_and(|l| l.stands) {
+        let back = from[i];
+        let own = back.map_or(0, |k| had[k]);
+        if has[i] <= own {
             continue;
         }
+        let stands = likes[i].is_some_and(|l| l.stands);
+        let moved = |k: usize, i: usize| {
+            turned::congruent(&old[k], &new[i]) && walls(&old[k]) == walls(&new[i])
+        };
         let other = (i..old.len()).filter(|&k| had[k] >= has[i]).find(|&k| {
-            taken[k].is_none_or(|j| {
-                old[k] != new[j] && likes[j].is_none_or(|l| l.shared == 0) && has[j] <= own
-            })
+            (!stands || moved(k, i))
+                && taken[k].is_none_or(|j| {
+                    has[j] <= own
+                        && (k < j
+                            || old[k] != new[j] && likes[j].is_none_or(|l| l.shared == 0)
+                            || moved(k, i) && back.is_some_and(|b| moved(b, j)))
+                })
         });
         let Some(k) = other else { continue };
-        let back = from[i];
         if let Some(j) = taken[k] {
             from[j] = back;
         }
