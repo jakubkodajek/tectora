@@ -129,3 +129,22 @@ test.describe("UI-002: a chimney's top and its box typed one after the other bot
     await bothLand(page, app, id, { width, top });
   });
 });
+
+test("issue 120: OK of the round roof with a segment count out of range shows the mistake and changes no wall", async ({ app, page }) => {
+  const id = await createExample("gable", "Oblá mimo rozsah");
+  const before = (await loadProject(id)).parts;
+  await openEditor(app, "Oblá mimo rozsah");
+  await selectWall(page, 0);
+  await bar(page, "def.title").getByRole("button", { name: cs("round.button") }).click();
+  const dlg = page.getByRole("dialog", { name: cs("round.title") });
+  const ok = dlg.getByRole("button", { name: cs("common.ok"), exact: true });
+  await expect(ok).toBeEnabled();
+  await dlg.getByTestId("round-segments").locator("input").fill("5000");
+  // The real mouse: the press itself commits the field.
+  const at = (await ok.boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator(".err")).toBeVisible();
+  await app.saved();
+  expect((await loadProject(id)).parts).toEqual(before);
+});
