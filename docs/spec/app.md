@@ -37,12 +37,16 @@ warns, and Undo or a revert back to it is never refused.
 
 Fields that are not roof input (evidence, stored results, timestamps) have
 limits on their counts only (of a stored result: its line codes, their text
-together, and its materials). Their values never stop a job from opening or
-calculating. A stored result with a value no result has (a figure that is no
-number or over 10⁹, a code that is no line code, a time no calendar shows) is
+together, its materials, and its further figures, at most 1024, `DATA-009`).
+Their values never stop a job from opening or calculating. A stored result
+with a value no result has (a figure that is no number or over 10⁹, a code that
+is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`); a
 revert leaves it out of the version it puts back; one
-that is only old or differs from the roof stays.
+that is only old or differs from the roof stays. `null` is what a writer makes
+of a figure that is no number and is read as one; a value of another JSON type
+(a string, an object) or a number too large for a 64-bit float (`1e400`) is a
+damaged file, which does not open.
 
 - Status: enforced
 - Kind: decision
@@ -51,6 +55,7 @@ that is only old or differs from the roof stays.
 - Oracle: `crates/tectora-core/tests/stored_result_values.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
@@ -842,8 +847,9 @@ are the line totals and are not told twice. A result without
 compared, and it is not completed on open or save. A key of a family this
 Tectora does not know is kept and never compared. `figures` holds at most
 1024 keys of at most 40 characters (`A-Z a-z 0-9 : _`, a letter first), each a finite
-number of at most 1e9; another one is a damaged stored result, as its
-other fields. The review's figure differences (`get_review`) use the same
+number of at most 1e9. Another key or value is a damaged stored result, which
+is left out as one with any other impossible value; more than 1024 keys refuse
+the job (`INP-003`). The review's figure differences (`get_review`) use the same
 comparison.
 
 - Status: enforced
@@ -852,6 +858,8 @@ comparison.
 - Oracle: `crates/tectora-core/tests/hand_covering.rs`
 - Oracle: `crates/tectora-core/src/snapshot.rs::a_result_of_an_older_tectora_is_not_compared_by_covering`
 - Oracle: `crates/tectora-core/src/snapshot.rs::figures_out_of_their_bounds_are_a_damaged_result`
+- Oracle: `crates/tectora-core/tests/stored_result_values.rs::a_stored_result_with_an_impossible_value_is_left_out_and_the_job_opens`
+- Oracle: `crates/tectora-core/tests/stored_result_values.rs::a_stored_result_over_its_counts_still_refuses_the_job`
 - Oracle: `crates/tectora-core/src/snapshot.rs::figures_of_an_unknown_family_are_kept_and_not_compared`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures`
 - Oracle: `app/src/lib/changes.test.ts`

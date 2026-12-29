@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 use tectora_core::Project;
 use tectora_core::commands;
-use tectora_core::snapshot::{self, MAX_STORED_CODES, MAX_TAKEN_MS};
+use tectora_core::snapshot::{self, MAX_STORED_CODES, MAX_STORED_FIGURES, MAX_TAKEN_MS};
 use tectora_core::store::Store;
 
 fn temp_store(name: &str) -> Store {
@@ -88,6 +88,10 @@ fn a_stored_result_with_an_impossible_value_is_left_out_and_the_job_opens() {
             json!([{ "material": 300, "area": 1.0 }]),
         ),
         ("area_by_material", json!([{ "material": -1, "area": 1.0 }])),
+        ("figures", json!({ "covering:1:line:T": null })),
+        ("figures", json!({ "covering:1:line:T": 1e10 })),
+        ("figures", json!({ "no key": 1.0 })),
+        ("figures", json!({ "1:line:T": 1.0 })),
         ("engine_version", json!("0.9\n0")),
         ("engine_version", json!("9".repeat(20_000))),
     ] {
@@ -159,11 +163,15 @@ fn a_stored_result_over_its_counts_still_refuses_the_job() {
         .map(|i| (format!("C{i}"), json!(1e10)))
         .collect();
     let materials = vec![json!({ "material": 0, "area": 1e10 }); 257];
+    let figures: serde_json::Map<String, Value> = (0..=MAX_STORED_FIGURES)
+        .map(|i| (format!("covering:1:line:{i}"), Value::Null))
+        .collect();
     for (key, value) in [
         ("lines_by_code", Value::Object(codes)),
         // One code that alone is longer than all the codes may be together.
         ("lines_by_code", json!({ "T".repeat(5000): 1.0 })),
         ("area_by_material", Value::Array(materials)),
+        ("figures", Value::Object(figures)),
     ] {
         let store = temp_store("counts");
         let file = with(key, value).to_string();
@@ -174,6 +182,33 @@ fn a_stored_result_over_its_counts_still_refuses_the_job() {
             .check_input()
             .unwrap_err();
         assert_eq!(e.code, "too_many", "{key}");
+        let _ = std::fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// `INP-003`: a value of another JSON type than the field's is no figure but
+/// a damaged file, as anywhere else in the job, and so is a number beyond
+/// what a 64-bit float holds: the file does not open.
+#[test]
+fn a_stored_result_with_a_value_of_another_type_is_a_damaged_file() {
+    let good = job().to_string();
+    assert!(Project::from_json(&good).is_ok());
+    for (key, value) in [
+        ("roof_area", r#""12""#),
+        ("roof_area", "{}"),
+        ("roof_area", "1e400"),
+        ("taken_ms", r#""12""#),
+        ("lines_by_code", r#"{"T":"12"}"#),
+        ("figures", r#"{"covering:1:line:T":"12"}"#),
+        ("figures", r#"{"covering:1:line:T":{}}"#),
+        ("figures", r#"{"covering:1:line:T":1e400}"#),
+    ] {
+        let store = temp_store("types");
+        let file = with(key, json!("PLACE")).to_string();
+        let file = file.replacen(r#""PLACE""#, value, 1);
+        std::fs::write(store.dir.join("j.tectora"), &file).unwrap();
+        let e = store.load("j").unwrap_err();
+        assert_eq!(e.code(), "unreadable", "{key} = {value}: {e}");
         let _ = std::fs::remove_dir_all(&store.dir);
     }
 }

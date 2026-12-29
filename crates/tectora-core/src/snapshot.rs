@@ -51,11 +51,23 @@ fn figure<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
 
 /// [`figure`] for the line lengths.
 fn figures<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, f64>, D::Error> {
-    let read = BTreeMap::<String, Option<f64>>::deserialize(d)?;
-    Ok(read
-        .into_iter()
+    BTreeMap::deserialize(d).map(numbers)
+}
+
+/// [`figures`] for the further figures, which a result of an older Tectora
+/// has none of.
+fn further_figures<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, f64>>, D::Error> {
+    let read = Option::<BTreeMap<String, Option<f64>>>::deserialize(d)?;
+    Ok(read.map(numbers))
+}
+
+/// Each `null` as not a number ([`figure`]).
+fn numbers(read: BTreeMap<String, Option<f64>>) -> BTreeMap<String, f64> {
+    read.into_iter()
         .map(|(k, v)| (k, v.unwrap_or(f64::NAN)))
-        .collect())
+        .collect()
 }
 
 /// The time of a stored result: a number that is no time (below zero, a
@@ -87,7 +99,11 @@ pub struct ResultSnapshot {
     /// Further figures by key (`DATA-009`): `covering:<material>:line:<code>`,
     /// the line rows by covering, m. Absent in a result an older Tectora
     /// stored; a key of a family this one does not know is kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "further_figures"
+    )]
     pub figures: Option<BTreeMap<String, f64>>,
 }
 
@@ -153,8 +169,9 @@ impl ResultSnapshot {
     }
 
     /// Why the job of this stored result is refused (`Project::check_limits`),
-    /// or `None`: too many line codes or materials. A job from outside (a
-    /// received bundle, a file copied into the library) is held to it:
+    /// or `None`: too many line codes, materials or further figures. A job
+    /// from outside (a received bundle, a file copied into the library) is
+    /// held to it:
     /// 200 000 codes froze the editor and made every MCP read of the job
     /// 23 MB (ARCH-303). Its values never refuse the job (`INP-003`):
     /// [`drop_impossible`].
