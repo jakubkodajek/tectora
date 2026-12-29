@@ -1828,6 +1828,43 @@ mod tests {
         assert!(s.ai_changes.iter().any(|c| c.summary == "AI change"));
     }
 
+    /// `DATA-011` (review 2026-12-27 ARCH-001): the wait for the settings lock
+    /// ends. Another Tectora that never lets go of it held every settings
+    /// change of the app and of the MCP servers for good.
+    #[test]
+    fn a_change_ends_with_busy_when_the_lock_is_held_too_long() {
+        let d = tmp("busy");
+        let path = d.join(SETTINGS_FILE);
+        Settings::default().save_to(&path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let held = fs::File::create(path.with_extension("json.lock")).unwrap();
+        held.lock().expect("a file system with locks");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let p = path.clone();
+        std::thread::spawn(move || {
+            let mut asked = false;
+            let r = Settings::update_at(&p, |s| {
+                asked = true;
+                s.patched(&serde_json::json!({ "locale": "de" }))
+            });
+            let _ = tx.send((r.map(|_| ()), asked));
+        });
+        // 3 s and one for a busy machine.
+        let (r, asked) = rx
+            .recv_timeout(std::time::Duration::from_secs(4))
+            .expect("the change still waits for the lock after 4 s");
+        let e = r.expect_err("the lock is held");
+        assert_eq!(e.code(), "busy", "{e:?}");
+        assert!(e.explain().contains("nothing was changed"), "{e:?}");
+        assert!(!asked, "nothing was read or changed");
+        assert!(fs::read(&path).unwrap() == before, "the file was written");
+        // And once it is free the same change is made.
+        drop(held);
+        Settings::update_at(&path, |s| s.patched(&serde_json::json!({ "locale": "de" }))).unwrap();
+        assert_eq!(Settings::load_from(&path).locale.as_deref(), Some("de"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
     /// TEST-403: every settings writer of the app, the preview bridge and
     /// the MCP server changes the file through `Settings::update`, never by
     /// a `load` and a `save` of its own (which drops the other's change).
