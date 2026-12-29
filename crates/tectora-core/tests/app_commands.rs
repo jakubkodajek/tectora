@@ -1005,31 +1005,35 @@ fn a_damaged_settings_file_seen_by_the_watcher_keeps_the_library_and_is_said() {
 
 /// Round 4 TEST-402: the user's own save in Settings is the one settings
 /// write that may replace a damaged file (round 3 ERR-301); an AI's
-/// answer commands and the MCP server must not.
+/// answer commands and the MCP server must not. Two functions of `Settings`
+/// can: `update_over_damaged` and, given the folder in use,
+/// `update_patched` (`DATA-011`), which the user's own save calls.
 #[test]
 fn the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own() {
     let lib = read("app/src-tauri/src/lib.rs");
     assert!(
-        code_only(&fn_text(&lib, "update_settings")).contains("Settings::update_over_damaged("),
+        code_only(&fn_text(&lib, "update_settings"))
+            .contains("Settings::update_patched(Some(&in_use),"),
         "the app's update_settings no longer writes over a damaged file"
     );
     let bridge = read("crates/tectora-core/examples/ui_bridge.rs");
     let arms = bridge_arms(&bridge);
     assert!(
-        code_only(&arms["update_settings"]).contains("Settings::update_over_damaged("),
+        code_only(&arms["update_settings"]).contains("Settings::update_patched(Some(&store.dir),"),
         "the bridge's update_settings no longer writes over a damaged file"
     );
+    let may = |text: &str| text.contains("update_over_damaged") || text.contains("update_patched");
     for cmd in [
         "answer_folder_request",
         "answer_file_request",
         "answer_ai_change",
     ] {
         assert!(
-            !fn_text(&lib, cmd).contains("update_over_damaged"),
+            !may(&fn_text(&lib, cmd)),
             "the app's {cmd} writes over a damaged settings file"
         );
         assert!(
-            !arms[cmd].contains("update_over_damaged"),
+            !may(&arms[cmd]),
             "the bridge's {cmd} writes over a damaged settings file"
         );
     }
@@ -1041,7 +1045,7 @@ fn the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own() {
         }
         let text = std::fs::read_to_string(&f).unwrap();
         assert!(
-            !text.contains("update_over_damaged"),
+            !may(&text),
             "{} writes over a damaged settings file",
             f.display()
         );

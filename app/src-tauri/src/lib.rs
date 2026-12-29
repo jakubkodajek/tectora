@@ -1042,10 +1042,11 @@ fn update_settings(app: tauri::AppHandle, patch: Value) -> Result<Value, String>
     // The user's own save: the one change that may write over a damaged
     // settings file, which the app has said is damaged (audit r3 ERR-301).
     // Over a damaged file a save that names no folder keeps the library in
-    // use, not the defaults' (review r4 CODE-001).
+    // use, not the defaults' (review r4 CODE-001). Its folder is checked
+    // before the lock is taken (`DATA-011`).
     let in_use = app.state::<AppState>().store().dir.clone();
-    let (_, next) = Settings::update_over_damaged(&in_use, |s| s.patched(&patch))
-        .map_err(|e| e.code().to_string())?;
+    let (_, next) =
+        Settings::update_patched(Some(&in_use), &patch).map_err(|e| e.code().to_string())?;
     switch_library(&app, &next).map_err(|_| "not_writable".to_string())?;
     Ok(next.describe())
 }
@@ -1060,8 +1061,8 @@ fn answer_folder_request(
 ) -> Result<Value, String> {
     // `changes` is what the dialog showed; a request replaced meanwhile is
     // not answered (ARCH-005).
-    let (_, next) = Settings::update(|s| s.answer_folder_request(&changes, allow))
-        .map_err(|e| e.code().to_string())?;
+    let (_, next) =
+        Settings::update_folder_answer(&changes, allow).map_err(|e| e.code().to_string())?;
     switch_library(&app, &next).map_err(|_| "not_writable".to_string())?;
     Ok(next.describe())
 }

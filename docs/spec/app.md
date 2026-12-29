@@ -888,6 +888,28 @@ comparison.
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures`
 - Oracle: `app/src/lib/changes.test.ts`
 
+### DATA-011 A change of the settings waits a bounded time and checks folders first
+
+A change of the settings file, in the app and in every MCP server, waits
+for the file's lock at most 3 s (`settings::LOCK_WAIT`). Then it ends with
+`busy`, changes nothing and can be tried again. A folder the change names
+is checked and made (absolute, a folder, writable) before the lock is
+taken, so a drive that answers slowly or not at all holds nobody else's
+change; under the lock the change is applied to the file as it is then,
+and a folder is only compared there (`DATA-007`), not made or written to.
+A change refused for its folder takes no lock.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-29 (review 2026-12-27 ARCH-001,
+  GAP-ARCH-002); owner decision 2026-11-23 (the settings commands stay sync)
+- Oracle: `crates/tectora-core/src/settings.rs::a_change_ends_with_busy_when_the_lock_is_held_too_long`
+- Oracle: `crates/tectora-core/src/settings.rs::a_change_made_while_another_waits_inside_update_is_kept`
+- Oracle: `crates/tectora-core/tests/settings_lock.rs::a_folder_is_checked_before_the_lock_is_taken`
+- Oracle: `crates/tectora-core/tests/settings_lock.rs::a_change_refused_for_its_folder_takes_no_lock`
+- Oracle: `crates/tectora-core/tests/settings_lock.rs::the_folders_are_judged_again_under_the_lock`
+- Oracle: `crates/tectora-mcp/src/tests/core_tools.rs::update_settings_says_busy_when_the_settings_are_held`
+
 ## PAR: MCP parity
 
 ### PAR-001 Everything the editor can do, an MCP tool can do

@@ -1669,7 +1669,9 @@ change in its Settings writes a new file (the damaged one is kept as
 folder that is not an absolute path (`rel_lib`, `~/Tectora`) is such an
 error too. The drawings inbox cannot be a whole drive, and neither folder
 can lie in the library's own ones (`.files`, `.trash`, `.activity`); both are
-judged as they would be after the change (`folder_not_allowed`). When
+judged as they would be after the change (`folder_not_allowed`). An answer
+that another Tectora is changing the settings right now means that nothing
+was changed: send the same call again. When
 `effective.drawings_dir_refused` names a folder, the settings hold such an
 inbox and it is not used: tell the user to choose another one.
 

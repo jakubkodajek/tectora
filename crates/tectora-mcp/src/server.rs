@@ -465,6 +465,13 @@ impl Server {
                     path.display()
                 ));
             }
+            Err(e @ tectora_core::settings::SettingsError::Busy) => {
+                return Err(format!(
+                    "{} is outside the jobs folder and the drawings inbox, and the user could not be asked to allow it: {}",
+                    path.display(),
+                    e.explain()
+                ));
+            }
             Err(_) => false,
         };
         // A settings change: the app reads the settings again and asks.

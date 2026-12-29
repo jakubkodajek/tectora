@@ -659,7 +659,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             // the user's own save may write over a damaged file (ERR-301).
             // Over a damaged file a save that names no folder keeps the
             // library in use (review r4 CODE-001).
-            let (_, next) = Settings::update_over_damaged(&store.dir, |s| s.patched(&patch))
+            let (_, next) = Settings::update_patched(Some(&store.dir), &patch)
                 .map_err(|e| e.code().to_string())?;
             Ok(next.describe())
         }
@@ -670,8 +670,8 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            let (_, next) = Settings::update(|s| s.answer_folder_request(&shown, allow))
-                .map_err(|e| e.code().to_string())?;
+            let (_, next) =
+                Settings::update_folder_answer(&shown, allow).map_err(|e| e.code().to_string())?;
             Ok(next.describe())
         }
         "answer_file_request" => {
