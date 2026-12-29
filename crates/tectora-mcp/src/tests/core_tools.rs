@@ -2575,6 +2575,58 @@ fn update_settings_over_a_damaged_settings_file_is_refused() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// `DATA-011` (review 2026-12-27 ARCH-001): another Tectora that holds the
+/// settings for long keeps a call waiting a few seconds, not for good. The
+/// answer says that nothing was changed and that the call may be sent again.
+#[test]
+fn update_settings_says_busy_when_the_settings_are_held() {
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let base = settings_sandbox("held");
+    let lib = base.join("jobs");
+    set_jobs_dir(&lib);
+    let path = tectora_core::settings::settings_path();
+    let before = std::fs::read(&path).unwrap();
+    let held = std::fs::File::create(path.with_extension("json.lock")).unwrap();
+    held.lock().expect("a file system with locks");
+    // Each on a thread of its own: a call that waits for good fails the test.
+    let asked = |tool: &'static str, args: Value| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(Server::from_settings().call_tool(tool, &args));
+        });
+        rx
+    };
+    let theme = json!({ "theme": "dark", "summary": "Dark theme." });
+    let outside = base.join("plan.pdf");
+    std::fs::write(&outside, b"%PDF").unwrap();
+    let calls = [
+        ("update_settings", theme.clone()),
+        // A file outside the job folders: the user cannot be asked now.
+        ("list_drawing_pages", json!({ "path": outside })),
+    ];
+    let answers = calls.map(|(tool, args)| (tool, asked(tool, args)));
+    let mut said = Vec::new();
+    for (tool, rx) in answers {
+        let wait = std::time::Duration::from_secs(5);
+        said.push((tool, rx.recv_timeout(wait).ok()));
+    }
+    let now = std::fs::read(&path).unwrap();
+    // Let a thread that still waits go before the test fails.
+    drop(held);
+    for (tool, answer) in said {
+        let answer = answer.unwrap_or_else(|| panic!("{tool} still waits after 5 s"));
+        let e = answer.expect_err(tool);
+        assert!(e.contains("changing the settings right now"), "{tool}: {e}");
+        assert!(e.contains("nothing was changed"), "{tool}: {e}");
+        assert!(e.contains("call again"), "{tool}: {e}");
+    }
+    assert!(now == before, "the settings were changed");
+    let mut s = Server::from_settings();
+    let r = s.call_tool("update_settings", &theme).unwrap();
+    assert_eq!(r["settings"]["theme"], "dark");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// ARCH-101 (2026-12-13 r2): after the jobs folder changes, the first
 /// library call by id is refused with both folders named, so a job of the
 /// same id in the new folder is never changed by surprise; a call without
