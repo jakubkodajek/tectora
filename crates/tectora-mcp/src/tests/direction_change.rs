@@ -203,7 +203,7 @@ fn a_stored_direction_change_is_edited_deleted_and_not_copied() {
             "update_edges",
             json!({ "changes": [{ "all": true, "eave_height": 4, "overhang": 0.8 }] }),
         ),
-        ("set_part_height", json!({ "height": 6 })),
+        ("set_part_height", json!({ "part": 0, "height": 6 })),
         (
             "add_dormer",
             json!({ "kind": "gable", "start": [4, 1.5], "width": 1.5 }),
