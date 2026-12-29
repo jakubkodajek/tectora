@@ -330,6 +330,8 @@ fn a_window_cut_names_its_window_by_its_number_in_the_job() {
         // Larger than its face of 10 x 5.657 m.
         of(0.1, 0.1, 9.0, 8.0),
         of(9.3, 0.5, 0.5, 0.6),
+        // On the rear face, 0.5 m of plan under the ridge at y = 4.
+        of(5.0, 4.5, 0.5, 1.0),
     ];
     let mut refused = plain.clone();
     let four_gables = [(40.0, 0.0), (46.0, 0.0), (46.0, 6.0), (40.0, 6.0)];
@@ -356,6 +358,8 @@ fn a_window_cut_names_its_window_by_its_number_in_the_job() {
         of(2.3, 0.2, 0.4, 0.5),
         of(7.0, 5.1, 4.0, 4.0),
         of(2.0, 0.2, 0.25, 0.35),
+        // Under the peak (7.5, 7.5), partly past the hips.
+        of(7.3, 7.2, 0.4, 0.55),
     ];
     let mut far = plain.clone();
     for e in &mut far.parts[0].edges {
@@ -364,12 +368,13 @@ fn a_window_cut_names_its_window_by_its_number_in_the_job() {
     for w in &mut far.windows {
         w.x += 40_000.0;
     }
-    for (what, p, cuts, too_large) in [
-        ("plain", plain, vec![2, 3], 2),
-        ("a building refused", refused, vec![2, 3], 2),
-        ("flat", flat, vec![2, 3], 2),
-        ("two rooms", rooms, vec![2, 3, 4], 3),
-        ("far", far, vec![2, 3], 2),
+    // The windows with a cut, the one too large and the one past its face.
+    for (what, p, cuts, too_large, past) in [
+        ("plain", plain, vec![2, 3, 4], 2, Some(4)),
+        ("a building refused", refused, vec![2, 3, 4], 2, Some(4)),
+        ("flat", flat, vec![2, 3, 4], 2, None),
+        ("two rooms", rooms, vec![2, 3, 4, 5], 3, Some(5)),
+        ("far", far, vec![2, 3, 4], 2, Some(4)),
     ] {
         let geos = generate_project(&p);
         let found: Vec<_> = geos.iter().flat_map(|g| &g.window_cuts).collect();
@@ -379,10 +384,14 @@ fn a_window_cut_names_its_window_by_its_number_in_the_job() {
             let w = &p.windows[c.window];
             assert_eq!((c.width, c.height), (w.width, w.height), "{what}");
         }
-        let told: Vec<_> = (geos.iter().flat_map(|g| &g.warnings))
-            .filter(|w| w.kind == WarningKind::CutExceedsFace)
-            .map(|w| w.item)
-            .collect();
-        assert_eq!(told, [Some(too_large)], "{what}");
+        let told = |kind: WarningKind| -> Vec<usize> {
+            (geos.iter().flat_map(|g| &g.warnings))
+                .filter(|w| w.kind == kind)
+                .filter_map(|w| w.item)
+                .collect()
+        };
+        assert_eq!(told(WarningKind::CutExceedsFace), [too_large], "{what}");
+        let past: Vec<usize> = past.into_iter().collect();
+        assert_eq!(told(WarningKind::WindowPastFace), past, "{what}");
     }
 }

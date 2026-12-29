@@ -47,5 +47,49 @@
     ],
     "status": "fixed",
     "issue": 126
+  },
+  {
+    "id": "R2-MATH-001C",
+    "title": "A window with its foot a hair under the ridge of a split plane is listed on the wrong covering, or the split is given up and 35 m2 of sheet metal become tiles",
+    "severity": "A",
+    "source": "math review of c908dc4 (issue #126)",
+    "repro": "a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner",
+    "decision": "fix",
+    "decision_text": "The window is booked on the part its corner lies on, as GEO-005 says, and what it takes is counted however little it is.",
+    "package": "split",
+    "oracle": [
+      "a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner",
+      "a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told"
+    ],
+    "status": "fixed",
+    "issue": 126
+  },
+  {
+    "id": "R2-MATH-001D",
+    "title": "With a window without a size stored first, window_past_face is told of the wrong window or missing",
+    "severity": "B",
+    "source": "math review of c908dc4 (issue #126)",
+    "repro": "target/work/mathrev/jobs/told.tectora",
+    "decision": "fix",
+    "decision_text": "The warnings already told are compared by the windows' numbers in the cleaned job (INP-007).",
+    "package": "split",
+    "oracle": [
+      "a_window_cut_names_its_window_by_its_number_in_the_job"
+    ],
+    "status": "fixed",
+    "issue": 126
+  },
+  {
+    "id": "R2-MATH-001E",
+    "title": "A window on a dormer is refused as larger than what is left of the house's face under it, though the job calculates without a warning",
+    "severity": "B",
+    "source": "math review of c908dc4 (issue #126)",
+    "repro": "target/work/mathrev/jobs/dw0.tectora",
+    "decision": "other_thread",
+    "decision_text": "edit::check_windows / oversize_windows (edit/mod.rs) judge a window by the first face under it in plan, the house's. On a gable of 3 x 4 m at 40 degrees with a shed dormer the second window of 1.0 x 1.6 m is refused (1.54 m2 left). crates/tectora-core/src/edit is another thread's area.",
+    "package": "split",
+    "oracle": [],
+    "status": "other_thread",
+    "issue": 126
   }
 ]

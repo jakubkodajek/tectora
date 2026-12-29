@@ -115,7 +115,8 @@ other cuts, on a house as on a dormer: no window takes a face below zero. What
 is beyond that is not taken off. The face carries the same warning where its
 windows, each at its whole `width x height` (one on a dormer less what other
 faces than the one it is booked on lose to it), are larger than what the face has beside its other cuts, by the area by which they
-are, and the warning names the largest of those windows; the price-sheet list
+are, and the warning names the largest of those windows, the first in the job of equal
+ones; the price-sheet list
 books it whole (`GEO-009`). Such a window is a typing error, or lies on a dormer
 much flatter than its house, where its size is more than the dormer's roof under
 it: on a house of 55 degrees a shed dormer of 10 degrees, 1.2 m wide from (4, 1), its
@@ -176,6 +177,9 @@ strip of 5.091 m²: the tiles are 70.004 m², the sheet metal 61.004 m², the ro
 - Oracle: `crates/tectora-core/src/material_split.rs::a_window_booked_beside_the_split_plane_keeps_what_the_plane_is_short_of`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_on_a_split_plane_is_not_taken_for_one_of_its_size_on_a_dormer`
 - Oracle: `crates/tectora-core/tests/material_split.rs::the_order_of_the_windows_changes_no_figure`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_without_a_size_before_the_others_changes_no_figure`
 - Oracle: `crates/tectora-core/tests/own_list.rs::the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it`
 - Oracle: `crates/tectora-core/src/calc/tests.rs::a_window_cut_names_its_window_by_its_number_in_the_job`
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_window_too_large_for_the_second_room_is_told_of_its_own_face`

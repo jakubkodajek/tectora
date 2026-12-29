@@ -272,12 +272,26 @@ fn split_run(
             if !here && !one_plane(&plane, &on.plane, on.corner) {
                 continue;
             }
+            // Also what is too little to share out counts as taken.
             let over: Vec<f64> = built
                 .iter()
-                .map(|b| shared(&plan(b), &on.outline))
+                .map(|b| overlap(&plan(b), &on.outline))
                 .collect();
+            let lying: f64 = over.iter().sum();
+            let over: Vec<f64> = over.into_iter().map(worth_sharing).collect();
             let all: f64 = over.iter().sum();
-            let home = here.then(|| piece_at(&built, &over, on.corner));
+            let home = here.then(|| {
+                if all > 0.0 {
+                    return piece_at(&built, &over, on.corner);
+                }
+                // Next to nothing of it lies on the face: it is held by the
+                // strips, however far they reach past the face.
+                let held: Vec<f64> = (cut.pieces.iter())
+                    .map(|(si, _)| &strips[*si])
+                    .map(|s| overlap(&band(s.lo, s.hi), &on.outline))
+                    .collect();
+                piece_at(&built, &held, on.corner)
+            });
             let lacks: f64 = (wc.short.iter())
                 .filter(|(k, _)| *k == cut.face)
                 .map(|(_, a)| a)
@@ -297,7 +311,7 @@ fn split_run(
             let taken = if here {
                 wc.taken
             } else {
-                (all * sec - lacks).max(0.0)
+                (lying * sec - lacks).max(0.0)
             };
             taking.push((on.cut, taken, home, over));
         }
@@ -429,29 +443,32 @@ fn one_plane(a: &Plane, b: &Plane, p: Point2) -> bool {
 }
 
 /// The windows whose cuts are booked on one of `faces` of `geo`, each the one
-/// its cut names ([`crate::result::WindowCut::window`]). One with next to
-/// nothing on its face, its foot on the ridge, is left out: it takes nothing.
+/// its cut names ([`crate::result::WindowCut::window`]), also one with next to
+/// nothing on its face, its foot a hair under the ridge.
 fn windows_on(project: &Project, geo: &RoofGeometry, faces: &[usize]) -> Vec<OnPlane> {
     (geo.window_cuts.iter().enumerate())
         .filter(|(_, wc)| faces.contains(&wc.face))
         .filter_map(|(cut, wc)| {
             let face = geo.faces.get(wc.face)?;
             let w = project.windows.get(wc.window)?;
-            let outline = window_laid_on(Some(face), w);
-            (shared(&plan(face), &outline) > 0.0).then(|| OnPlane {
+            Some(OnPlane {
                 cut,
                 plane: Plane::of(face),
                 corner: Point2::new(w.x, w.y),
-                outline,
+                outline: window_laid_on(Some(face), w),
             })
         })
         .collect()
 }
 
-/// The plan area two outlines share, m²; none below [`MIN_PIECE`].
-fn shared(a: &[Point2], b: &[Point2]) -> f64 {
+/// The plan area two outlines share, m².
+fn overlap(a: &[Point2], b: &[Point2]) -> f64 {
     let one = |p: &[Point2]| MultiPolygon::new(vec![to_geo(p)]);
-    let area = one(a).intersection(&one(b)).unsigned_area();
+    one(a).intersection(&one(b)).unsigned_area()
+}
+
+/// `area`, none below [`MIN_PIECE`].
+fn worth_sharing(area: f64) -> f64 {
     if area > MIN_PIECE { area } else { 0.0 }
 }
 

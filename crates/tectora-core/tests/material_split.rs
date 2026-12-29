@@ -1056,3 +1056,75 @@ fn the_order_of_the_windows_changes_no_figure() {
         }
     }
 }
+
+/// GEO-005, GEO-009: a window of 1.0 x 0.84 m whose foot lies a hair under the
+/// ridge at y = 4 takes next to nothing off the plane, and is booked on the
+/// part its corner lies on: from x = 7 on the sheet metal, from the cut on on
+/// the sheet metal that holds it, from x = 4.75 on the tiles. The plane stays
+/// split: `3 · 35.002` = 105.005 m² of tiles and 35.002 of sheet metal. The
+/// list takes the whole 0.84 m² off that part, for the sheet metal 34.162.
+#[test]
+fn a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner() {
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    for below in [2e-6, 9e-7, 5e-7, 2e-7] {
+        for (x, wall) in [(7.0, 1), (5.0, 1), (4.75, 0)] {
+            let what = format!("{below} m below the ridge at x = {x}");
+            let p = halved_front(&[(x, 4.0 - below, 1.0, 0.84)]);
+            let (g, lost) = strips_lose(&p);
+            assert!(lost[0].abs() < 3e-6 && lost[1].abs() < 3e-6, "{what}");
+            assert_eq!(g.window_cuts.len(), 1, "{what}");
+            assert_eq!(g.faces[g.window_cuts[0].face].edge, wall, "{what}");
+            let q = roof_totals_of(std::slice::from_ref(&g), &p);
+            let list = list_summary(&p, &options).materials;
+            for (m, area, on) in [(TILES, 3.0 * STRIP, 0), (SHEET, STRIP, 1)] {
+                assert!((by(&q, m) - area).abs() < 3e-6, "{what}, {m}: {q:?}");
+                let booked = area - if on == wall { 0.84 } else { 0.0 };
+                let listed = list.iter().find(|x| x.material == m).unwrap().area;
+                assert!((listed - booked).abs() < 1.1e-3, "{what}, {m}: {listed}");
+            }
+            let text = tectora_core::export::dacad_list(&p, &options);
+            let row = format!("Fenster1.0{}/1", wall + 1);
+            assert!(text.contains(&row), "{what}: {text}");
+        }
+    }
+}
+
+/// With its foot on the ridge, 1e-7 m from it (`MODEL-013`), a window lies on
+/// no face: no row in the list, as without a second covering, and the warning
+/// tells its whole size. The plane stays split.
+#[test]
+fn a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told() {
+    let p = halved_front(&[(7.0, 4.0 - 1e-7, 1.0, 0.84)]);
+    let (g, lost) = strips_lose(&p);
+    assert_eq!((lost, g.window_cuts.len()), ([0.0; 2], 0));
+    let told: Vec<_> = g.warnings.iter().map(|w| (w.kind, w.item)).collect();
+    assert_eq!(told, [(WarningKind::WindowPastFace, Some(0))]);
+}
+
+/// GEO-005: a window without a size, left out of the calculation, before the
+/// others of [`twin_windows`] changes no figure and no row.
+#[test]
+fn a_window_without_a_size_before_the_others_changes_no_figure() {
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    for order in orders() {
+        let p = twin_windows(order);
+        let mut with = p.clone();
+        let empty = RoofWindow {
+            x: 8.0,
+            y: 1.0,
+            width: 0.0,
+            height: 1.0,
+        };
+        with.windows.insert(0, empty);
+        let (a, b) = (
+            generate_project(&p).remove(0),
+            generate_project(&with).remove(0),
+        );
+        assert_eq!(a.faces, b.faces, "{order:?}");
+        let list = |p: &Project| tectora_core::export::dacad_list(p, &options);
+        assert_eq!(list(&p), list(&with), "{order:?}");
+        for (a, b) in a.window_cuts.iter().zip(&b.window_cuts) {
+            assert_eq!((a.window + 1, a.face), (b.window, b.face), "{order:?}");
+        }
+    }
+}

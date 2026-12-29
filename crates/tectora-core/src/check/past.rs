@@ -97,7 +97,8 @@ fn wider_than(m: &MultiPolygon<f64>, width: f64) -> f64 {
 /// edit of the walls or as placed; also one nothing is deducted for, its foot
 /// on the ridge itself. The face loses what lies on it (`MODEL-019`), the
 /// price-sheet list books the whole window (`GEO-005`). Not those `told` has
-/// already: a window larger than its face, off the roof or partly so.
+/// already: a window larger than its face, off the roof or partly so, by its
+/// number in `project`.
 pub(crate) fn windows_past_faces(
     project: &crate::Project,
     geos: &[RoofGeometry],
