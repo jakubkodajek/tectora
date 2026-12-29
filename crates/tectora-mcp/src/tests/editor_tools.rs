@@ -153,14 +153,21 @@ fn huge_counts_are_refused_before_anything_is_built() {
     assert_eq!((p.parts.len(), p.dormers.len()), (1, 0));
 }
 
+/// Stores a direction change in the first building at the start of wall
+/// `index`, straight in the library: no tool makes one (`INP-007`, owner
+/// decision 2026-12-29).
+fn store_direction_change(s: &Server, id: &str, index: usize, deg: f64) {
+    let mut p = s.store.load(id).unwrap();
+    let mut wall = p.parts[0].edges[index].clone();
+    wall.direction_rad = Some(f64::to_radians(deg));
+    p.parts[0].edges.insert(index, wall);
+    s.store.save(Some(id.to_string()), &p).unwrap();
+}
+
 #[test]
-fn a_direction_change_moves_with_its_corner_and_can_be_turned() {
+fn a_stored_direction_change_moves_with_its_corner() {
     let (mut s, id) = setup();
-    call(
-        &mut s,
-        "edit_walls",
-        json!({ "id": id, "summary": "m", "operations": [{ "op": "insert_direction_change", "index": 0 }] }),
-    );
+    store_direction_change(&s, &id, 0, 315.0);
     let p = s.store.load(&id).unwrap();
     let (marker, wall) = (&p.parts[0].edges[0], &p.parts[0].edges[1]);
     assert!(marker.direction_rad.is_some() && wall.direction_rad.is_none());
@@ -178,22 +185,8 @@ fn a_direction_change_moves_with_its_corner_and_can_be_turned() {
         "the marker follows its corner"
     );
     assert_eq!(p.parts[0].edges[1].start, Point2::new(-1.0, -0.5));
-    call(
-        &mut s,
-        "update_edges",
-        json!({ "id": id, "summary": "d", "changes": [{ "index": 0, "direction_deg": 450 }] }),
-    );
-    let d = s.store.load(&id).unwrap().parts[0].edges[0]
-        .direction_rad
-        .unwrap();
-    assert!((d - std::f64::consts::FRAC_PI_2).abs() < 1e-12, "{d}");
-    let err = s
-        .call_tool(
-            "update_edges",
-            &json!({ "id": id, "summary": "d", "changes": [{ "index": 1, "direction_deg": 90 }] }),
-        )
-        .unwrap_err();
-    assert!(err.contains("direction change"), "{err}");
+    let d = p.parts[0].edges[0].direction_rad;
+    assert_eq!(d, Some(f64::to_radians(315.0)), "its direction stays");
 }
 
 #[test]
