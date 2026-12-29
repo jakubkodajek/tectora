@@ -542,10 +542,15 @@ fn a_wall_pushed_through_is_refused_whatever_the_number_of_corners() {
         // The side with a corner on it runs back over itself.
         assert!(code(Some(&was), &over).is_some(), "{d}");
         for i in 0..4 {
-            // Stored with one: a write that brings it in is refused for that.
             let m = marked(was.clone(), i);
             // One the direction change is not a neighbour of.
             let wall = (i + 2) % 5;
+            // Brought in by the same write too: the outline is named first.
+            assert_eq!(
+                code(Some(&was), &shifted(m.clone(), wall, d - 2.0)),
+                past,
+                "{i}"
+            );
             assert_eq!(
                 code(Some(&m), &shifted(m.clone(), wall, d - 2.0)),
                 past,
@@ -653,8 +658,8 @@ fn an_outline_with_a_direction_change_is_judged_too() {
         let n = spike.parts[0].edges.len();
         let p = marked(spike, i % n);
         assert_eq!(code(Some(&was), &p), thin, "{i}");
-        // New, it breaks two rules: refused, whichever is named.
-        assert!(code(None, &p).is_some(), "{i}");
+        // New, it breaks two rules: the outline is named before the decision.
+        assert_eq!(code(None, &p), thin, "{i}");
     }
     assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.97)), thin);
     assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.9)), None);
