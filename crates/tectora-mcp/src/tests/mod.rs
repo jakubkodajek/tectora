@@ -29,6 +29,7 @@ mod session;
 mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
+mod unread_log;
 mod write_answers;
 
 /// Tests that read or write the settings file (through
