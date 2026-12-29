@@ -20,6 +20,7 @@ mod object_shapes;
 mod object_values;
 mod own_consumers;
 mod parity;
+mod point_walls;
 mod present;
 mod relay;
 mod same_place;
