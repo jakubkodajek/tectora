@@ -18,7 +18,13 @@
 //! 4. an accepted write adds no input problem ([`Project::problems`]) the
 //!    job did not have;
 //! 5. the saved job loads again and is within the input limits;
-//! 6. every call answers within [`SLOW`].
+//! 6. every call answers within [`SLOW`];
+//! 7. an accepted `revert_to` gives the job as it was before the entry it
+//!    names, and an accepted Revert all of the review (`revert_review`, what
+//!    the app's button runs) the job as the user last settled it. Rules 3
+//!    and 4 held when that job was first saved and are not asked again: a
+//!    revert back to a stored state is never refused (`INP-007`), so a roof
+//!    opening an edit of the walls left past the eave comes back with it.
 //!
 //! A failure prints its seed, case and the whole sequence as JSON. Replay it
 //! with `TECTORA_FUZZ_REPLAY=<file with that JSON> cargo test -p tectora-mcp
@@ -32,6 +38,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
+use tectora_core::jobcommands;
 use tectora_core::model::Project;
 use tectora_core::store::{Store, now_ms};
 
@@ -45,8 +52,8 @@ const SLOW: Duration = Duration::from_secs(30);
 /// The MCP writes that edit one job's roof: what the fuzzer calls. Library,
 /// file, export, settings, check and bug-report tools are left out (their
 /// own tests cover them; they touch more than one job or the disk outside
-/// the library). `revert_to` needs a version time and is covered by
-/// `revert_last_change`.
+/// the library). [`REVERT_TO`] and [`REVERT_REVIEW`] are drawn beside them:
+/// they name a change by its time, which no schema can generate.
 const WRITES: &[&str] = &[
     "update_edges",
     "set_outline",
@@ -70,6 +77,20 @@ const WRITES: &[&str] = &[
     "set_roof_options",
     "roof_helper",
 ];
+
+/// The MCP tool `revert_to`. Its step holds `entry`, the change to revert
+/// from counted from the newest (0) and round again past the oldest, instead
+/// of `ts_ms`: a replayed job has other times. [`NO_ENTRY`] is a time no
+/// change has.
+const REVERT_TO: &str = "revert_to";
+const NO_ENTRY: usize = 99;
+
+/// The app's Revert all of the waiting review
+/// ([`jobcommands::revert_changes`] with `review`): no MCP tool, for only the
+/// user settles a review. Its step holds `stale`: the review of another time.
+const REVERT_REVIEW: &str = "revert_review";
+
+const REVERTS: &[&str] = &[REVERT_TO, REVERT_REVIEW];
 
 /// Input problems ([`Project::problems`]) a write may still introduce: ones
 /// accepted with a warning by decision, and known findings of a hunt ledger
@@ -323,6 +344,69 @@ struct Step {
     args: Value,
 }
 
+/// The arguments of a [`REVERTS`] step.
+fn revert_args(rng: &mut Rng, tool: &str, id: &str) -> Value {
+    if tool == REVERT_TO {
+        // Mostly one of the last few changes, now and then one that is not there.
+        let entry = if rng.chance(0.05) {
+            NO_ENTRY
+        } else {
+            rng.below(5)
+        };
+        json!({ "id": id, "entry": entry, "summary": "fuzz" })
+    } else {
+        json!({ "id": id, "stale": rng.chance(0.05) })
+    }
+}
+
+/// Makes the call of `step` on job `id`. A revert also gives the job it has
+/// to end as, where that is known: `was` holds the job before each logged
+/// change by its time, `created` the job as the AI made it.
+fn call(
+    s: &mut Server,
+    step: &Step,
+    id: &str,
+    was: &BTreeMap<u64, Project>,
+    created: &Project,
+) -> (Result<(), String>, Option<Project>) {
+    match step.tool.as_str() {
+        REVERT_TO => {
+            let entry = step.args["entry"].as_u64().unwrap_or(0) as usize;
+            let log = s.store.activity(id);
+            // The oldest entry made the job and cannot be reverted: named only
+            // while it is the only one.
+            let changes = log.len().saturating_sub(1).max(1);
+            let ts = (entry != NO_ENTRY)
+                .then(|| log.iter().rev().nth(entry % changes))
+                .flatten()
+                .map_or(1, |e| e.ts_ms);
+            let args = json!({ "id": id, "ts_ms": ts, "summary": "fuzz" });
+            let answer = s.call_tool(REVERT_TO, &args).map(|_| ());
+            (answer, was.get(&ts).cloned())
+        }
+        REVERT_REVIEW => {
+            let review = s.store.pending_review(id);
+            let since = match &review {
+                Some(r) if step.args["stale"] != json!(true) => r.since_ts_ms,
+                _ => 1,
+            };
+            let store = &s.store;
+            let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                jobcommands::revert_changes(store, id, since, None, Some(true))
+            }));
+            let answer = match answer {
+                Ok(Ok(_)) => Ok(()),
+                Ok(Err(e)) => Err(format!("{}: {}", e.code, e.detail)),
+                Err(_) => Err("roof calculation failed: Revert all panicked".into()),
+            };
+            // The user settles nothing in these sequences: every review goes
+            // back to the job as the AI made it.
+            (answer, Some(created.clone()))
+        }
+        _ => (s.call_tool(&step.tool, &step.args).map(|_| ()), None),
+    }
+}
+
 /// Runs `steps` on a new job made from `example`; returns the first broken
 /// rule with the steps up to it.
 fn run(
@@ -337,6 +421,11 @@ fn run(
         )
         .map_err(|e| (format!("create_from_example {example}: {e}"), vec![]))?;
     let id = r["id"].as_str().unwrap().to_string();
+    let created = s
+        .store
+        .load(&id)
+        .map_err(|e| (format!("load the new job: {e}"), vec![]))?;
+    let mut was = BTreeMap::new();
     let mut done = Vec::new();
     let mut accepted = 0;
     for n in 0.. {
@@ -356,7 +445,7 @@ fn run(
             .load(&id)
             .map_err(|e| (format!("load before: {e}"), done.clone()))?;
         let t0 = Instant::now();
-        let answer = s.call_tool(&step.tool, &step.args);
+        let (answer, wanted) = call(&mut s, &step, &id, &was, &created);
         let took = t0.elapsed();
         if std::env::var_os("TECTORA_FUZZ_VERBOSE").is_some() {
             let said = match &answer {
@@ -376,9 +465,13 @@ fn run(
             .store
             .load(&id)
             .map_err(|e| fail(format!("the job no longer loads after {}: {e}", step.tool)))?;
+        if let Some(e) = s.store.activity(&id).last() {
+            was.entry(e.ts_ms).or_insert_with(|| before.clone());
+        }
         match answer {
             Err(e) => {
-                if e.starts_with("roof calculation failed") {
+                // `internal`: a check of the write itself failed.
+                if e.starts_with("roof calculation failed") || e.starts_with("internal") {
                     return Err(fail(format!("{} panicked: {e}", step.tool)));
                 }
                 if after != before {
@@ -388,25 +481,34 @@ fn run(
                     )));
                 }
             }
-            Ok(_) => {
+            Ok(()) => {
+                let came_back = wanted.is_some();
+                if wanted.is_some_and(|w| w != after) {
+                    return Err(fail(format!(
+                        "{} did not bring back the job it goes back to",
+                        step.tool
+                    )));
+                }
                 if after == before {
                     continue;
                 }
                 accepted += 1;
-                if let Err(e) = tectora_core::edit::check_written(Some(&before), &after) {
-                    return Err(fail(format!(
-                        "{} saved a job the editor refuses to save: {} ({})",
-                        step.tool, e.code, e.detail
-                    )));
-                }
-                let (old, new) = (problem_counts(&before), problem_counts(&after));
-                for (code, count) in &new {
-                    let allowed = PROBLEMS_A_WRITE_MAY_ADD.iter().any(|(c, _)| c == code);
-                    if !allowed && count > old.get(code).unwrap_or(&0) {
+                if !came_back {
+                    if let Err(e) = tectora_core::edit::check_written(Some(&before), &after) {
                         return Err(fail(format!(
-                            "{} added the input problem {code}",
-                            step.tool
+                            "{} saved a job the editor refuses to save: {} ({})",
+                            step.tool, e.code, e.detail
                         )));
+                    }
+                    let (old, new) = (problem_counts(&before), problem_counts(&after));
+                    for (code, count) in &new {
+                        let allowed = PROBLEMS_A_WRITE_MAY_ADD.iter().any(|(c, _)| c == code);
+                        if !allowed && count > old.get(code).unwrap_or(&0) {
+                            return Err(fail(format!(
+                                "{} added the input problem {code}",
+                                step.tool
+                            )));
+                        }
                     }
                 }
                 if let Err(e) = after.check_limits() {
@@ -479,6 +581,7 @@ fn random_edit_sequences_keep_the_write_rules() {
         WRITES.len(),
         "a tool of WRITES is no longer offered: update the list"
     );
+    let drawn: Vec<&str> = WRITES.iter().chain(REVERTS).copied().collect();
     let mut accepted = 0;
     let mut failures = Vec::new();
     for case in 0..cases {
@@ -490,10 +593,16 @@ fn random_edit_sequences_keep_the_write_rules() {
             }
             let tool = if n < length / 2 && rng.chance(0.5) {
                 *rng.pick(ADDS)
+            } else if n >= length / 2 && rng.chance(0.15) {
+                // Once there is something to revert.
+                *rng.pick(REVERTS)
             } else {
-                *rng.pick(WRITES)
+                *rng.pick(&drawn)
             };
-            let args = value(&mut rng, "", &schemas[tool], id, 0);
+            let args = match schemas.get(tool) {
+                Some(schema) => value(&mut rng, "", schema, id, 0),
+                None => revert_args(&mut rng, tool, id),
+            };
             Some(Step {
                 tool: tool.into(),
                 args,
@@ -514,6 +623,35 @@ fn random_edit_sequences_keep_the_write_rules() {
         "edit fuzzer: seed {seed}, {cases} sequences of {length} steps, {accepted} writes accepted and checked"
     );
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Both reverts do their work in the fuzzer's own runner: without this they
+/// could be refused every time and the fuzzer would pass while testing none.
+#[test]
+fn the_edit_fuzzer_reverts_to_a_change_and_the_whole_review() {
+    let step = |tool: &str, args: Value| Step {
+        tool: tool.into(),
+        args,
+    };
+    let height = |h: f64| {
+        let args = json!({ "id": "", "part": 0, "height": h, "summary": "fuzz" });
+        step("set_part_height", args)
+    };
+    let to = |entry: usize| step(REVERT_TO, json!({ "id": "", "entry": entry }));
+    let all = |stale: bool| step(REVERT_REVIEW, json!({ "id": "", "stale": stale }));
+    let count = |steps: Vec<Step>| {
+        let mut it = steps.into_iter();
+        run("gable", &mut |_, _| it.next()).unwrap_or_else(|(why, _)| panic!("{why}"))
+    };
+    // Two changes, both reverted in one step, that revert taken back.
+    assert_eq!(count(vec![height(4.0), height(5.0), to(1), to(0)]), 4);
+    // Refused: a time no change has, a review of another time.
+    assert_eq!(count(vec![height(4.0), to(NO_ENTRY), all(true)]), 1);
+    // Revert all, and a second one with nothing left to revert.
+    assert_eq!(
+        count(vec![height(4.0), height(5.0), all(false), all(false)]),
+        3
+    );
 }
 
 /// The generator reaches past the schema check: without this a fuzzer whose
