@@ -5601,7 +5601,7 @@
         <div class="dock" role="tabpanel" id={dockIds.panel} aria-labelledby={dockIds.tab(dock)} bind:this={dockEl}>
           <button class="icon-btn dock-close" onclick={() => (dockOpen = false)} aria-label={t("common.close")} title={t("common.close")}><Icon name="x" size={16} /></button>
           {#if dock === "results"}
-            <Results {result} {project} {id} bind:check={roofCheck} onselect={showWall} recalculated={recalculatedResult} received={receivedResult} onrestore={restoreOffer} restoring={reviewBusy} onstore={storeResult} storing={acting.store} blocked={blockedReason} failure={calcFailure} pending={calcPending} {calculating} />
+            <Results {result} {project} {id} held={dragState !== "idle"} bind:check={roofCheck} onselect={showWall} recalculated={recalculatedResult} received={receivedResult} onrestore={restoreOffer} restoring={reviewBusy} onstore={storeResult} storing={acting.store} blocked={blockedReason} failure={calcFailure} pending={calcPending} {calculating} />
           {:else if dock === "breakdown"}
             <Breakdown {project} {result} {calculating} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
           {:else if dock === "ai"}

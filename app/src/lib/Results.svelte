@@ -20,6 +20,7 @@
   let {
     result,
     project = null,
+    held = false,
     onstore,
     storing = false,
     blocked = null,
@@ -36,6 +37,8 @@
   }: {
     result: CalcResult | null;
     project?: Project | null;
+    /** A drag is under way: the warnings stay as they were before it (owner 2026-12-29: a refused place is only red). */
+    held?: boolean;
     onstore?: () => void | Promise<void>;
     /** The result is being stored: the button is off. */
     storing?: boolean;
@@ -161,14 +164,19 @@
   /** No figures to show at all. */
   const none = $derived(failed || missing !== null);
 
+  /** The warnings shown before the drag under way (`held`), which says nothing of its own place. */
+  let before: ReturnType<typeof resultWarnings> = [];
   /** Plausibility warnings of every part, with the part's name when there are several. */
-  const warnings = $derived(
-    resultWarnings(result).concat(
+  const warnings = $derived.by(() => {
+    const now = resultWarnings(result).concat(
       // Typed values that are allowed but unlikely (a lost decimal comma,
       // UX-009) and half-hips or breaks above the ridge (UX-003).
       inputWarnings(project, result),
-    ),
-  );
+    );
+    if (held) return before;
+    before = now;
+    return now;
+  });
   /** The core's lengths by code (OL, OR, WV, …), for the parts of the O and W rows and the legend. */
   const codes = $derived(result?.codes ?? {});
   const rows = $derived(

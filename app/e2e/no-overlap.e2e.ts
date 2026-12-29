@@ -76,6 +76,10 @@ for (const theme of THEMES) {
     await expect(refused(page)).toHaveText(cs("opening.taken", { over: cs("opening.chimney").toLowerCase(), m: 1 }));
     await unsaid(page);
     await expect(page.locator("path.opening.window.refused")).toHaveCount(1);
+    // Nor do the Results say it: their warnings are those from before the drag
+    // (the drawn place is calculated meanwhile, which had listed the overlap).
+    await page.waitForTimeout(600);
+    await expect(page.locator(".results .warn")).toHaveCount(0);
     expect(await stroke(page, "path.opening.window.refused")).toBe(await danger(page));
     await shot(page, `drag-window-on-chimney-${theme}`);
     // Free again beside it, red again over it: the answer follows the pointer.

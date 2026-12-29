@@ -599,7 +599,9 @@ danger colour, the drop goes back, the dialog's field says why), at its save
 and in every MCP write. Off the roof or over another object (`INP-005`), the
 plan shows the place only in red: no words beside it, and a drop or click
 where it was red goes back with no notice (owner 2026-12-29: "it only turns
-red, people get it"); its reason is read to screen readers. A drop or click
+red, people get it"); its reason is read to screen readers. While a drag is
+under way the Results list the warnings from before it, so the drawn place
+adds none. A drop or click
 the plan had not yet shown red, and every other way in (a field, a dialog,
 the arrow keys, MCP), still says why. Only what a write introduces is
 judged: a job stored with an object off the roof opens as it is, the
