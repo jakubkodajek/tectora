@@ -73,7 +73,7 @@
       "a_write_of_legitimate_steps_is_accepted_and_one_more_point_wall_is_not"
     ],
     "status": "fixed",
-    "closed_by": "INP-007; ed8684ae"
+    "closed_by": "INP-007; ed8684ae, 154c796f"
   },
   {
     "id": "BAN-05",
