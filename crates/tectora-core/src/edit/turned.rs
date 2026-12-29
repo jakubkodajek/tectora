@@ -1,7 +1,7 @@
 //! Whether an edit pushed a wall through its building, so that it lies turned
 //! over (`wall_past_opposite`, `INP-007`). Judged on the two outlines, as the
-//! calculation takes them, however many corners were put in, deleted or
-//! turned into direction changes on the way.
+//! calculation takes them, however many corners were put in or deleted on the
+//! way.
 
 use crate::check::coincide::{Side, straight_walls};
 use crate::geom::{Point2, signed_area};
