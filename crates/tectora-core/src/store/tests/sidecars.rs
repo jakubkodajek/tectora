@@ -225,3 +225,171 @@ fn listing_the_library_writes_no_file() {
     assert_eq!(files(&store.dir), before);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+// ---- a baseline that cannot be written (DATA-004) ----
+
+/// Runs `f` while the baseline file cannot be written.
+fn while_unwritable<T>(f: impl FnOnce() -> T) -> T {
+    FAIL_BASELINE_WRITE.with(|k| k.set(true));
+    let out = f();
+    FAIL_BASELINE_WRITE.with(|k| k.set(false));
+    out
+}
+
+/// The live line says that the baseline of `id` was not written, and names
+/// the file; `None` when it says anything else.
+fn told(store: &Store, id: &str) -> Option<LiveStatus> {
+    let l = store.live()?;
+    (l.kind.as_deref() == Some("baseline_not_written")).then(|| {
+        assert_eq!(l.actor, ENGINE_ACTOR);
+        assert_eq!(l.project_id.as_deref(), Some(id));
+        let file = format!(".activity/{id}.baseline.json");
+        assert_eq!(l.name.as_deref(), Some(file.as_str()));
+        assert!(!l.message.is_empty());
+        assert!(!l.follow, "it opens no job");
+        l
+    })
+}
+
+fn quiet(store: &Store) {
+    let status: LiveStatus = serde_json::from_value(serde_json::json!({
+        "ts_ms": 1, "actor": "claude", "message": "m", "project_id": null
+    }))
+    .unwrap();
+    store.set_live(&status);
+}
+
+/// What the save answers the app with, its field for the baseline.
+fn not_written(saved: &CheckedSave) -> Option<bool> {
+    let answer = serde_json::to_value(saved).unwrap();
+    assert_eq!(answer["status"], "saved", "{answer}");
+    answer.get("review_not_written").and_then(|v| v.as_bool())
+}
+
+/// A job of the user with an AI's change waiting, and nothing told yet.
+fn reviewed_job(store: &Store) -> (String, u64) {
+    let id = users_job(store);
+    let a1 = ai_change(store, &id, 1);
+    quiet(store);
+    (id, a1)
+}
+
+#[test]
+fn a_baseline_that_cannot_be_written_is_told_beside_the_save() {
+    let store = temp_store("sidecar-unwritten");
+    let (id, a1) = reviewed_job(&store);
+    let good = fs::read(store.baseline_path(&id).unwrap()).unwrap();
+    let was = store.load(&id).unwrap();
+    let mut mine = was.clone();
+    mine.job.customer = "Novák".into();
+    let saved = while_unwritable(|| store.save_checked(&id, &mine, &was).unwrap());
+    // The act is done, the file is as it was, and the app is told.
+    assert_eq!(store.load(&id).unwrap(), mine);
+    let now = fs::read(store.baseline_path(&id).unwrap()).unwrap();
+    assert!(now == good, "it was written all the same");
+    assert_eq!(not_written(&saved), Some(true), "{saved:?}");
+    assert!(told(&store, &id).is_some(), "{:?}", store.live());
+    // The next read catches it up, and the next save that writes it says
+    // nothing.
+    let review = store.pending_review(&id).expect("the AI's change waits");
+    assert_eq!(review.since_ts_ms, a1);
+    assert_eq!(review.before.unwrap().job.customer, "Novák");
+    let mut next = mine.clone();
+    next.job.address = "Brno".into();
+    let saved = store.save_checked(&id, &next, &mine).unwrap();
+    assert_eq!(not_written(&saved), None, "{saved:?}");
+    let r = store.revert_review(&id, a1, USER_ACTOR, None).unwrap();
+    assert_eq!(r.project.job.customer, "Novák");
+    assert_eq!(r.project.job.address, "Brno");
+    // The app and AI clients know the kind.
+    assert!(LIVE_KINDS.contains(&"baseline_not_written"));
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// The acts that are logged: done as with a file that is written, and told.
+#[test]
+fn a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert() {
+    type Act = fn(&Store, &str, u64);
+    let acts: [(&str, Act); 5] = [
+        ("an AI's save", |s, id, _| {
+            ai_change(s, id, 2);
+            assert_eq!(s.load(id).unwrap().job.address, "A2");
+        }),
+        ("the user's logged save", |s, id, _| {
+            let mut p = s.load(id).unwrap();
+            p.job.customer = "Novák".into();
+            s.save_as(Some(id.into()), &p, USER_ACTOR, "Mine").unwrap();
+            assert_eq!(s.load(id).unwrap(), p);
+        }),
+        ("Accept", |s, id, a1| {
+            assert_eq!(s.mark_reviewed(id, a1).unwrap(), a1);
+            assert_eq!(s.load(id).unwrap().notes, "A1");
+        }),
+        ("Revert all", |s, id, a1| {
+            let r = s.revert_review(id, a1, USER_ACTOR, None).unwrap();
+            assert_eq!((r.undone, r.undone_ai), (1, 1));
+            assert_ne!(s.load(id).unwrap().notes, "A1");
+        }),
+        ("a revert", |s, id, a1| {
+            s.revert_last_reported(id, USER_ACTOR, None, Some(a1))
+                .unwrap();
+            assert_ne!(s.load(id).unwrap().notes, "A1");
+        }),
+    ];
+    for (name, act) in acts {
+        // Also with a folder of another program in its place: what is there
+        // cannot be written over.
+        for foreign in [false, true] {
+            let store = temp_store("sidecar-unwritten-act");
+            let (id, a1) = reviewed_job(&store);
+            if foreign {
+                damage(&store.baseline_path(&id).unwrap(), Damage::Folder);
+                act(&store, &id, a1);
+                baseline_is_whole_or_foreign(&store, &id, Damage::Folder);
+            } else {
+                while_unwritable(|| act(&store, &id, a1));
+            }
+            assert!(
+                told(&store, &id).is_some(),
+                "{name}, folder {foreign}: {:?}",
+                store.live()
+            );
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    }
+}
+
+/// What the switch left behind is caught up from the log and the job, and a
+/// baseline that is written tells nothing.
+#[test]
+fn a_baseline_that_is_written_tells_nothing() {
+    let store = temp_store("sidecar-written");
+    let (id, a1) = reviewed_job(&store);
+    let was = store.load(&id).unwrap();
+    let mut mine = was.clone();
+    mine.job.customer = "Novák".into();
+    let saved = store.save_checked(&id, &mine, &was).unwrap();
+    let answer = serde_json::to_value(&saved).unwrap();
+    assert!(answer.get("review_not_written").is_none(), "{answer}");
+    ai_change(&store, &id, 2);
+    store.mark_reviewed(&id, a1).unwrap();
+    store.revert_last(&id, USER_ACTOR, None).unwrap();
+    assert!(told(&store, &id).is_none(), "{:?}", store.live());
+    // An Accept, an AI's first change and Revert all whose baseline was not
+    // written are what the next read finds.
+    for lost in [true, false] {
+        let on = |f: &dyn Fn()| if lost { while_unwritable(f) } else { f() };
+        let (id, a1) = reviewed_job(&store);
+        on(&|| assert_eq!(store.mark_reviewed(&id, a1).unwrap(), a1));
+        assert!(store.pending_review(&id).is_none(), "accepted, {lost}");
+        let accepted = store.load(&id).unwrap();
+        on(&|| assert!(ai_change(&store, &id, 2) > a1));
+        let review = store.pending_review(&id).expect("a new review");
+        assert_eq!(review.before.as_ref(), Some(&accepted), "{lost}");
+        let since = review.since_ts_ms;
+        on(&|| drop(store.revert_review(&id, since, USER_ACTOR, None).unwrap()));
+        assert!(store.pending_review(&id).is_none(), "reverted, {lost}");
+        assert_eq!(store.load(&id).unwrap(), accepted, "{lost}");
+    }
+    let _ = fs::remove_dir_all(&store.dir);
+}
