@@ -42,9 +42,10 @@ pub(crate) fn flat_roof(
     out
 }
 
-/// The objects a flat roof takes nothing off for though they lie on it: with
-/// a side on its very edge. They are not in the result, as one off the roof;
-/// one partly off it, or wholly, is in `told`.
+/// The objects a flat roof takes nothing off for though a corner of theirs is
+/// on its very edge: they lie beside it, or are a window whose foot is on that
+/// edge. They are not in the result, as one off the roof; one partly off it,
+/// or wholly, is in `told`.
 fn not_taken(
     project: &crate::Project,
     geos: &[RoofGeometry],
