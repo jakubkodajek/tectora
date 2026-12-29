@@ -34,7 +34,7 @@
 use geo::{Area, BooleanOps, MultiPolygon};
 
 use crate::geom::{Point2, signed_area};
-use crate::model::{Project, RoofPart, RoofWindow};
+use crate::model::{Project, RoofPart};
 use crate::planar::{Plane, from_geo, on_or_inside, plan, to_geo, window_laid_on};
 use crate::result::{RoofFace, RoofGeometry, RoofLine, counted_material};
 
@@ -428,45 +428,24 @@ fn one_plane(a: &Plane, b: &Plane, p: Point2) -> bool {
     (a.z(p) - b.z(p)).abs() < 1e-6 && (a.a - b.a).hypot(a.b - b.b) < 1e-6
 }
 
-/// The windows whose cuts are booked on one of `faces` of `geo`. A cut does
-/// not say which window it is, and one nothing is deducted for has none: a
-/// cut's window is the first of its size that lies on its face, with its
-/// corner before any other. A cut without one (next to nothing of it lies on
-/// the face) is left out.
+/// The windows whose cuts are booked on one of `faces` of `geo`, each the one
+/// its cut names ([`crate::result::WindowCut::window`]). One with next to
+/// nothing on its face, its foot on the ridge, is left out: it takes nothing.
 fn windows_on(project: &Project, geo: &RoofGeometry, faces: &[usize]) -> Vec<OnPlane> {
-    let mut used = vec![false; project.windows.len()];
-    let mut out = Vec::new();
-    for (cut, wc) in geo.window_cuts.iter().enumerate() {
-        if !faces.contains(&wc.face) {
-            continue;
-        }
-        let Some(face) = geo.faces.get(wc.face) else {
-            continue;
-        };
-        let on = plan(face);
-        let corner = |w: &RoofWindow| Point2::new(w.x, w.y);
-        let find = |by_corner: bool| {
-            crate::work::tick(project.windows.len());
-            project.windows.iter().enumerate().find(|(i, w)| {
-                !used[*i]
-                    && w.width == wc.width
-                    && w.height == wc.height
-                    && (!by_corner || on_or_inside(&on, corner(w), ON_CORNER))
-                    && shared(&on, &window_laid_on(Some(face), w)) > 0.0
+    (geo.window_cuts.iter().enumerate())
+        .filter(|(_, wc)| faces.contains(&wc.face))
+        .filter_map(|(cut, wc)| {
+            let face = geo.faces.get(wc.face)?;
+            let w = project.windows.get(wc.window)?;
+            let outline = window_laid_on(Some(face), w);
+            (shared(&plan(face), &outline) > 0.0).then(|| OnPlane {
+                cut,
+                plane: Plane::of(face),
+                corner: Point2::new(w.x, w.y),
+                outline,
             })
-        };
-        let Some((i, w)) = find(true).or_else(|| find(false)) else {
-            continue;
-        };
-        used[i] = true;
-        out.push(OnPlane {
-            cut,
-            plane: Plane::of(face),
-            corner: corner(w),
-            outline: window_laid_on(Some(face), w),
-        });
-    }
-    out
+        })
+        .collect()
 }
 
 /// The plan area two outlines share, m²; none below [`MIN_PIECE`].
@@ -574,10 +553,12 @@ mod tests {
         let of = |g: &RoofGeometry, wall: usize| g.faces.iter().position(|f| f.edge == wall);
         let (front, rear) = (of(&geos[0], 0).unwrap(), of(&geos[0], 3).unwrap());
         geos[0].window_cuts.push(WindowCut {
+            window: 0,
             face: rear,
             width: 1.0,
             height: 1.0,
             taken: 0.0,
+            lost: 0.0,
             short: vec![(front, 0.25), (rear, 0.75)],
         });
         split(&p, &mut geos);

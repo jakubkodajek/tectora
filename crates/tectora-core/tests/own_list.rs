@@ -395,6 +395,22 @@ fn a_window_takes_no_more_than_its_face_has() {
     }
 }
 
+/// GEO-005: the warning names the window that is too large for its dormer,
+/// not one of the same size on the house that stands before it in the job.
+#[test]
+fn the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it() {
+    let shed = (DormerKind::Shed, 1.2, 10.0, 6.0, 0.0);
+    let (house, dormer) = ((8.0, 1.1, 1.0, 1.6), (4.1, 1.1, 1.0, 1.6));
+    for (windows, named) in [([house, dormer], 1), ([dormer, house], 0)] {
+        let geos = generate_project(&dormer_job(55.0, shed, &windows));
+        let told: Vec<_> = (geos[0].warnings.iter())
+            .filter(|w| w.kind == WarningKind::CutExceedsFace)
+            .map(|w| w.item)
+            .collect();
+        assert_eq!(told, [Some(named)], "{windows:?}");
+    }
+}
+
 /// GEO-005: a window over a dormer's ridge is taken off both slopes and is no
 /// larger than they are: of 1.4 x 1.0 m about the ridge at `x = 5` each has
 /// 0.7 m² less, and more than that left.

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "R2-MATH-001",
+    "title": "A window on a split plane is taken for an earlier one of its size on a dormer, so its area comes off the wrong covering",
+    "severity": "A",
+    "source": "GitHub issue #126",
+    "repro": "GitHub issue #126",
+    "decision": "fix",
+    "decision_text": "A WindowCut carries the number of its window in the job; the windows of a split plane are looked up by it (GEO-005, GEO-009, DEP-003).",
+    "package": "split",
+    "oracle": [
+      "a_window_on_a_split_plane_is_not_taken_for_one_of_its_size_on_a_dormer",
+      "the_order_of_the_windows_changes_no_figure",
+      "a_window_cut_names_its_window_by_its_number_in_the_job"
+    ],
+    "status": "fixed",
+    "issue": 126,
+    "class": "S1"
+  },
+  {
+    "id": "R2-MATH-001A",
+    "title": "cut_exceeds_face names a window of the same size on the house, not the one too large for its dormer",
+    "severity": "B",
+    "source": "found while fixing GitHub issue #126",
+    "repro": "the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it",
+    "decision": "fix",
+    "decision_text": "The warning names the window by the number its cut carries (GEO-005).",
+    "package": "split",
+    "oracle": [
+      "the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it"
+    ],
+    "status": "fixed",
+    "issue": 126
+  },
+  {
+    "id": "R2-MATH-001B",
+    "title": "In a building of two rooms window_past_face names the wrong window, and what a face of the second room is short of counts on a face of the first",
+    "severity": "B",
+    "source": "found while fixing GitHub issue #126",
+    "repro": "a_window_past_its_face_is_named_in_a_building_of_two_rooms",
+    "decision": "fix",
+    "decision_text": "A cut carries what the roof lost to its window, and the faces it is short on are renumbered with its own face when the rooms are put together (GEO-005, INP-007).",
+    "package": "split",
+    "oracle": [
+      "a_window_past_its_face_is_named_in_a_building_of_two_rooms",
+      "a_window_too_large_for_the_second_room_is_told_of_its_own_face"
+    ],
+    "status": "fixed",
+    "issue": 126
+  }
+]

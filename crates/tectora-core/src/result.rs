@@ -155,6 +155,14 @@ pub struct RoofGeometry {
 }
 
 impl RoofGeometry {
+    /// Gives the window cuts the numbers `of` has for their windows: from the
+    /// windows of a part of a project to those of the whole one.
+    pub(crate) fn renumber_windows(&mut self, of: impl Fn(usize) -> usize) {
+        for cut in &mut self.window_cuts {
+            cut.window = of(cut.window);
+        }
+    }
+
     /// Pads [`RoofGeometry::minus_at`] to one entry per `minus_lines`
     /// entry: entries pushed without a place get none.
     pub(crate) fn align_minus(&mut self) {
@@ -328,6 +336,10 @@ pub struct Opening {
 /// A roof window deducted from a face: `width × height` in the roof plane.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowCut {
+    /// Which window it is: its index in the `windows` of the project the roof
+    /// is of. Size and place do not tell it: two windows may share a size, and
+    /// a dormer's lies over a face of the house too (GEO-005).
+    pub window: usize,
     /// Index in [`RoofGeometry::faces`].
     pub face: usize,
     pub width: f64,
@@ -338,6 +350,9 @@ pub struct WindowCut {
     /// two coverings it is all the plane loses to the window, at most what
     /// this piece has (GEO-005).
     pub taken: f64,
+    /// What the roof lost to it in all its faces, m²: the area of its
+    /// [`Opening`].
+    pub lost: f64,
     /// The faces that had less left than lies on them of the window, and by
     /// how much, m²: that is not taken off (GEO-005).
     pub short: Vec<(usize, f64)>,

@@ -88,7 +88,14 @@ fn say_flat(project: &Project, geos: &mut [RoofGeometry]) {
     let (mut clean, _, ids) = cleaned(project);
     // The flat roof is that of every building as it is drawn.
     clean.parts = project.parts.clone();
-    for (part, mut w) in crate::check::flat_roof(&clean, geos) {
+    // The roof is that of `project`, the checks have the windows of `clean`.
+    let mut checked = geos.to_vec();
+    for g in &mut checked {
+        g.window_cuts
+            .retain(|c| ids.windows.binary_search(&c.window).is_ok());
+        g.renumber_windows(|w| ids.windows.binary_search(&w).unwrap_or(w));
+    }
+    for (part, mut w) in crate::check::flat_roof(&clean, &checked) {
         ids.restore(&mut w);
         geos[part].warnings.push(w);
     }
@@ -181,7 +188,7 @@ pub(crate) fn generate_project_by(
     }
     // Windows larger than their face, which are cut to it
     // (GEO-005): said, the result unchanged.
-    for (part, mut w) in crate::check::windows_over_faces(&clean, &geos) {
+    for (part, mut w) in crate::check::windows_over_faces(&geos) {
         ids.restore(&mut w);
         // A face below zero (MODEL-019, a window in a chimney) has the
         // same warning already, without the window's name.
@@ -223,6 +230,7 @@ pub(crate) fn generate_project_by(
             None => RoofGeometry::default(),
             Some((i, reversed)) => {
                 let mut g = std::mem::take(&mut geos[i]);
+                g.renumber_windows(|w| ids.windows.get(w).copied().unwrap_or(w));
                 for j in g.joined_with.iter_mut() {
                     *j = ids.parts.get(*j).copied().unwrap_or(*j);
                 }

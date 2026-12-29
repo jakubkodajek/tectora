@@ -137,6 +137,17 @@ tiles (33.588 m²) and nothing off the sheet metal (35.002 m²); one of 1 x 1 m
 from (4.5, 1), half over each, takes its 1 m² off the tiles: 104.005 m² of
 tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
 
+The result does not depend on the order of the job's windows (where two of them
+want more than a part has, the first in the job is taken first): every window is
+followed by its number in the job, never found again by its size or where it
+lies, and one on a dormer's own roof over the split plane stays booked on the
+dormer. On a gable house of 12 x 8 m at 40 degrees with overhangs of 0.5 m, the
+front tiles up to x = 6 and sheet metal beyond, a shed dormer from (2, 0.8) to
+(4, 0.8) with a window of 0.8 x 1 m, and one of the same size from (8.5, 0.5)
+on the sheet metal: the front sheet metal is 37.383 m² and the tiles, which
+only the dormer cuts, 33.616 m², whichever of the two windows stands first
+(issue #126). A warning about a window names that window for the same reason.
+
 Where the part a window is booked on has less area than the window, the window
 takes that part down to nothing and the rest off the neighbouring part of the
 same plane, so the roof's total stays right. The list books the window whole on
@@ -163,6 +174,11 @@ strip of 5.091 m²: the tiles are 70.004 m², the sheet metal 61.004 m², the ro
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on`
 - Oracle: `crates/tectora-core/src/material_split.rs::a_window_booked_beside_the_split_plane_keeps_what_the_plane_is_short_of`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_on_a_split_plane_is_not_taken_for_one_of_its_size_on_a_dormer`
+- Oracle: `crates/tectora-core/tests/material_split.rs::the_order_of_the_windows_changes_no_figure`
+- Oracle: `crates/tectora-core/tests/own_list.rs::the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it`
+- Oracle: `crates/tectora-core/src/calc/tests.rs::a_window_cut_names_its_window_by_its_number_in_the_job`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_window_too_large_for_the_second_room_is_told_of_its_own_face`
 
 ### GEO-006 Objects only remove area
 

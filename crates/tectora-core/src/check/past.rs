@@ -115,17 +115,6 @@ pub(crate) fn windows_past_faces(
             _ => false,
         })
     };
-    // The face each window sits on, and how much of it lies there, m².
-    let held: Vec<Option<((usize, usize), f64)>> = (project.windows.iter())
-        .map(|w| {
-            let (g, k) = crate::planar::window_face(geos, w)?;
-            let face = &geos[g].faces[k];
-            let own = clip::one(to_geo(&crate::planar::window_outline(geos, w)));
-            let on = clip::intersection(&own, &clip::one(to_geo(&plan(face)))).unsigned_area();
-            let cos = face.pitch_deg.to_radians().cos();
-            Some(((g, k), if cos > 1e-6 { on / cos } else { 0.0 }))
-        })
-        .collect();
     let mut out = Vec::new();
     let mut say = |part: usize, i: usize, past: f64| {
         if past > PAST_TOL && !known(part, i) {
@@ -138,43 +127,20 @@ pub(crate) fn windows_past_faces(
     };
     let mut used = vec![false; project.windows.len()];
     for (part, geo) in geos.iter().enumerate() {
-        // What of each window the roof lost in all its faces, in the order of
-        // the cuts.
-        let lost = (geo.openings.iter())
-            .filter(|o| o.kind == crate::result::OpeningKind::Window)
-            .map(|o| o.area);
-        for (cut, lost) in geo.window_cuts.iter().zip(lost) {
+        for cut in &geo.window_cuts {
             let short: f64 = cut.short.iter().map(|(_, a)| a).sum();
-            // A cut does not say which window it is: of those of its size on
-            // its face that no other cut is, the one that lies there by as
-            // much, the first of equal ones, as both keep the order of the
-            // job.
-            crate::work::tick(project.windows.len());
-            let fits = |i: usize| {
-                let w = &project.windows[i];
-                let of_size = !used[i] && w.width == cut.width && w.height == cut.height;
-                of_size.then(|| match held[i] {
-                    Some((at, on)) => (at != (part, cut.face), (on - lost - short).abs()),
-                    None => (true, f64::INFINITY),
-                })
-            };
-            let best = (0..project.windows.len())
-                .filter_map(|i| Some((i, fits(i)?)))
-                .min_by(|(_, a), (_, b)| {
-                    // Closer by less than a rounding is no closer.
-                    let near = |v: f64| (v / PAST_TOL).round();
-                    a.0.cmp(&b.0).then(near(a.1).total_cmp(&near(b.1)))
-                });
-            let Some((i, _)) = best else {
-                continue;
-            };
-            used[i] = true;
-            say(part, i, cut.width * cut.height - lost - short);
+            if let Some(used) = used.get_mut(cut.window) {
+                *used = true;
+            }
+            say(part, cut.window, cut.width * cut.height - cut.lost - short);
         }
     }
     for (i, w) in project.windows.iter().enumerate() {
+        if used[i] {
+            continue;
+        }
         // One on a building without a roof is not judged: that has its error.
-        if let (false, Some(((part, _), _))) = (used[i], held[i])
+        if let Some((part, _)) = crate::planar::window_face(geos, w)
             && geos[part].error.is_none()
         {
             say(part, i, w.width * w.height);
