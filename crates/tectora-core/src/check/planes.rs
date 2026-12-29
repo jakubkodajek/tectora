@@ -356,7 +356,9 @@ pub fn merged_materials(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning>
 /// Whether walls `j` and `k` of `part` (neighbours) are roofed as one
 /// plane by the core's merge of walls in line: both eaves, on one line,
 /// with the same eave height, overhang and cladding (pitch and material
-/// are not compared).
+/// are not compared). Heights and overhangs are typed and no turn changes
+/// their digits, so they need no slack as [`near_line`] does; eaves a whole
+/// centimetre apart are two planes in the core (`DRAWN_EPS`), not one.
 pub(crate) fn one_plane(part: &RoofPart, j: usize, k: usize) -> bool {
     let (Some(a), Some(b)) = (part.edges.get(j), part.edges.get(k)) else {
         return false;
