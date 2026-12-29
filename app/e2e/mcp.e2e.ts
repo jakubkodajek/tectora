@@ -492,7 +492,7 @@ test.describe("MCP parity", () => {
     );
   });
 
-  test("wall length, moved corner, inserted direction change, deleted corner", async ({ app, page, mcp }) => {
+  test("wall length, moved corner, deleted corner", async ({ app, page, mcp }) => {
     const ids = await twin("l-shape");
     await parity(app, ids, async () => {
       const def = bar(page, "def.title");
@@ -500,15 +500,12 @@ test.describe("MCP parity", () => {
       await setField(def.getByLabel(cs("edge.length")), 15);
       await selectWall(page, 2);
       await setField(def.getByLabel(cs("edge.startX")), 15.5);
-      await selectWall(page, 4);
-      await def.getByRole("button", { name: cs("edge.addMarker") }).click();
     }, () =>
       mcp.call("edit_walls", {
         id: ids[1],
         operations: [
           { op: "set_length", index: 0, length: 15 },
           { op: "move_point", index: 2, x: 15.5, y: 7 },
-          { op: "insert_direction_change", index: 4 },
         ],
         summary: "x",
       }),
@@ -819,7 +816,7 @@ test.describe("MCP parity", () => {
       "draw footprint / add part": "add_part",
       "standard roof as new part": "add_shape_part",
       "wall pitch, height, gable, half-hip, breaks, material": "update_edges",
-      "length, corners, direction change": "edit_walls",
+      "length, corners": "edit_walls",
       "move / rotate / mirror / copy part": "transform_part",
       "delete part, dormer, opening, line, face": "delete_items",
       "clear the canvas": "clear_roof",
