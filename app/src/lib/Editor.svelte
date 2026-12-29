@@ -2940,38 +2940,6 @@
     commit();
   }
 
-  /**
-   * Inserts a direction change (DACAD: Richtungswechsel) at the start of the
-   * selected wall: the core's operation, the MCP `insert_direction_change`.
-   */
-  function insertMarker() {
-    if (!project || !selection || !project.parts[selection.part]) return;
-    // The part it is inserted in, held now (jobedits.ts).
-    return pendingEdits.track(insertMarkerNow(jobEdits.hold("parts", selection.part), selection.edge));
-  }
-  async function insertMarkerNow(hold: Hold, edge: number) {
-    try {
-      const o = await jobEdits.run(
-        hold,
-        async (job, part) => {
-          const before = plain(job);
-          const next = await api.insertDirectionChange(before.parts[part], edge, presets.pitch_deg);
-          const refused = await refusedOutline(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
-          if (refused) throw refused;
-          return next;
-        },
-        (next, part) => {
-          if (!project?.parts[part]) return;
-          project.parts[part].edges = next.edges;
-          commit();
-        },
-      );
-      notMade(o);
-    } catch (e) {
-      if (outlineNotMade(e) === null) notifyError(e, "calc");
-    }
-  }
-
   /** Places a gable dormer with its front's left corner at the click (DACAD: Gaube plazieren). */
   const placeDormer = (x: number, y: number) => pendingEdits.track(placeDormerNow(x, y));
   async function placeDormerNow(x: number, y: number) {
@@ -4639,7 +4607,6 @@
             ? { label: t("menu.makeEave"), icon: "roof", action: () => project?.parts[part] && patchEdge({ pitch_deg: eavePitchFor(part, project.parts[part].edges, edge, presets.pitch_deg), half_hip: null }) }
             : { label: t("menu.makeGable"), icon: "house", action: () => { const w = project?.parts[part]?.edges[edge]; if (w) rememberEavePitch(part, w); patchEdge(gablePatch()); } },
           { label: t("menu.insertPoint"), icon: "plus", action: () => insertVertex(part, edge, on.x, on.y) },
-          { label: t("edge.addMarker"), icon: "right", action: insertMarker },
           // Asked of the core as the menu opens: "Straighten" only on a wall of an arc (audit r3 UI-005).
           ...arcEntries(part, edge, run),
         ]),
@@ -5578,7 +5545,6 @@
             onlength={setLength}
             onpoint={(x, y) => (selection ? setCorner(selection.part, selection.edge, x, y) : undefined)}
             ondelete={deleteVertex}
-            onmarker={insertMarker}
             onround={opposite !== null ? openRound : undefined}
             oncalc={() => selection && openCalc(selection.part, selection.edge)}
             inarc={!!(selection && arcOf(selection.part, selection.edge))}
