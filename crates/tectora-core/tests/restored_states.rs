@@ -387,9 +387,9 @@ fn a_building_put_back_keeps_its_wall_when_edited_since() {
     cut.edges[4].start.x -= 1.0;
     for (file, stored) in files_under_undo(&m) {
         let before = job_of(&[stored]);
-        let back = gone_over(&[&job_of(&[m.clone()])]);
+        let back = gone_over(&[&job_of(std::slice::from_ref(&m))]);
         for now in [&m, &away, &cut] {
-            check_write_restoring(Some(&before), &job_of(&[now.clone()]), &back)
+            check_write_restoring(Some(&before), &job_of(std::slice::from_ref(now)), &back)
                 .unwrap_or_else(|e| panic!("{file}: {e:?}"));
         }
     }

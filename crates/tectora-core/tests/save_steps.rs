@@ -147,7 +147,7 @@ fn a_step_no_single_save_takes_is_still_refused() {
     let got = check_write_stepwise(Some(&job), &[renamed(&job, "Other")], &after, &none());
     assert_eq!(got, Err(as_one(&job, &after)));
     // Nor does a new job have steps.
-    let got = check_write_stepwise(None, &[after.clone()], &after, &none());
+    let got = check_write_stepwise(None, std::slice::from_ref(&after), &after, &none());
     assert_eq!(got, check_write_restoring(None, &after, &none()));
     assert!(got.is_err());
 }
@@ -350,7 +350,7 @@ fn a_wall_put_back_is_no_excuse_for_another_building_in_the_steps() {
         let file = with_parts(&[plain(0.0, 0.0), other.clone()]);
         let undone = with_parts(&[marked.clone(), other.clone()]);
         let back = back_with(&[&undone]);
-        let copy = moved(&with_parts(&[marked.clone()]), 0.0, 30.0)
+        let copy = moved(&with_parts(std::slice::from_ref(&marked)), 0.0, 30.0)
             .parts
             .remove(0);
         for bad in [
