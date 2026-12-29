@@ -397,8 +397,8 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             |version| json!({ "version": version, "notes": "- Preview release notes" }),
         )),
         "update_install" => Err("updates are not installed in the preview".into()),
-        "project_activity" => to_json(store.activity_items(&id()?)),
-        "result_recalculation" => to_json(store.recalculation(&id()?)),
+        "project_activity" => to_json(store.activity_items(&id()?)?),
+        "result_recalculation" => to_json(store.recalculation(&id()?)?),
         "review_status" => to_json(store.review_status(&id()?)?),
         "accept_changes" => to_json(store.mark_reviewed(&id()?, arg(a, "tsMs")?)?),
         // The findings panel, as the app (`Store::check_status` and the

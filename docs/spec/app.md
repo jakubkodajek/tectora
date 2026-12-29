@@ -768,12 +768,19 @@ Save, Accept and Revert happen first; the sidecar (check file, baseline,
 summary) is updated best effort and its failure is reported beside the
 success. Tectora never writes a file its own reader would refuse.
 
-- Status: partial (that a damaged file blocks nothing is tested for the check
-  file and the baseline; the summary, the library card, is kept in memory and
-  has no file, tested too. A baseline that could not be written is caught up
-  from the change log and not reported beside the success)
+A baseline file that could not be written is told as the check file is: by
+the live line `baseline_not_written`, which names the file, and in the answer
+of the editor's save (`review_not_written`). The act itself is done, and the
+baseline is caught up at the next read (ADR-0007, R1, R4, R10). The summary,
+the library card, is kept in memory and has no file.
+
+- Status: enforced
 - Kind: decision
-- Source: lessons 2026-12-05
+- Source: lessons 2026-12-05; Fable decision 2026-12-29 (audit 2026-12-29,
+  GAP-TEST-001: the baseline write is reported)
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_the_save`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_is_written_tells_nothing`
 - Oracle: `crates/tectora-core/tests/check_file.rs`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_the_users_save`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_accept`
@@ -919,6 +926,40 @@ comparison.
 - Oracle: `crates/tectora-core/src/snapshot.rs::figures_of_an_unknown_family_are_kept_and_not_compared`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures`
 - Oracle: `app/src/lib/changes.test.ts`
+
+### DATA-010 A change log that cannot be read is not an empty one
+
+Only a job without a change log has an empty one. A log that is there but
+cannot be read now (no permission, another program's lock, a link, a folder
+or a pipe in its place, a read that fails) is an error of the read, with
+the operating system's reason, and is never taken for "no changes". The
+history (`project_activity`, MCP `get_history`) and the review
+(`review_status`, MCP `get_review`) answer with that error; the library
+card says that the review is not known (`review_unread`) and never that
+nothing waits; the editor keeps the banner it had, says once that it could
+not find out and reads again. While it lasts, nothing that needs the log is
+written: an MCP write, a revert, Revert all, Accept, the recalculation of a
+stored result, an export and a copy of the job with its review end with the
+error and change no file. The editor's own save is written (`DATA-002`) and
+leaves the review's baseline file as it is, so the review is open or closed
+as before once the log can be read again, with that save in it as the user's
+edit (ADR-0007, R10). A line of the log that is torn or no entry costs that
+line only.
+
+The same holds for the review's baseline file that is there and cannot be
+read now: the review answers with the error, an MCP write and Revert all end
+with it; the user's save and Accept go on and leave the file alone. A
+baseline that is damaged or of another format is still taken as missing and
+blocks nothing (`DATA-004`).
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
+  ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
+  than the user)
+- Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
+- Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
+- Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_write_while_the_log_cannot_be_read_saves_nothing`
 
 ### DATA-011 A change of the settings waits a bounded time and checks folders first
 

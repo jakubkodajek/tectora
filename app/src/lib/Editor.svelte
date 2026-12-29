@@ -718,6 +718,10 @@
 
   /** The last read of the history went through: `activity` is the log as it is (for `seenTs`, design B). */
   let activityOk = false;
+  /** The last read of the history failed: the AI tab says so beside the entries known before (DATA-010). */
+  let activityUnread = $state(false);
+  /** A save answered that the review state beside the job was not written (`review_not_written`, DATA-004), and the user was told; said again only after a save that wrote it. */
+  let reviewNotWrittenSaid = false;
   /** The last read of the review status succeeded (a failed one keeps the banner as it was, ERR-1903). */
   let reviewRead = true;
   /**
@@ -847,6 +851,7 @@
     // A failed read never replaces what is known: the banner, Accept and
     // Revert stay, only marked unchecked, and the read is tried once more
     // (ERR-1903).
+    activityUnread = activityFailed;
     if (activityFailed) activityOk = false;
     else {
       activity = a;
@@ -1095,6 +1100,8 @@
             continue;
           }
           repaired = !!r.repaired;
+          if (r.review_not_written && !reviewNotWrittenSaid) notify({ kind: "warning", title: t("ai.live.baseline_not_written", { name: `.activity/${id}.baseline.json` }) });
+          reviewNotWrittenSaid = !!r.review_not_written;
         } else {
           await withSteps(sent, (steps) => api.saveProject(id, written, restored, steps));
         }
@@ -5601,7 +5608,7 @@
           {:else if dock === "breakdown"}
             <Breakdown {project} {result} {calculating} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
           {:else if dock === "ai"}
-            <AiPanel {id} {project} {activity} recalculation={recalculatedResult} bind:shown={shownEntry} onrevert={(ts) => revert(false, ts)} onrestore={restoreOffer} busy={reviewBusy} {onconnect} onfocus={(c) => (focusChange = c)} check={checkState} {checkError} {checkBusy} {checkPick} oncheck={checkHandlers} />
+            <AiPanel {id} {project} {activity} unread={activityUnread} recalculation={recalculatedResult} bind:shown={shownEntry} onrevert={(ts) => revert(false, ts)} onrestore={restoreOffer} busy={reviewBusy} {onconnect} onfocus={(c) => (focusChange = c)} check={checkState} {checkError} {checkBusy} {checkPick} oncheck={checkHandlers} />
           {:else}
             <JobPanel {id} {project} current={() => (destroyed ? null : project)} onchange={commit} onsave={save} blocked={blockedReason} recalculated={!!recalculatedResult} edits={jobEdits} track={(p) => pendingEdits.track(p)} onresulttoast={resultToast} />
           {/if}

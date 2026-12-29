@@ -56,7 +56,9 @@ app, restart the AI app, and try again.
    (`["+", "°"]`) lists every height and pitch label at once.
 5. Search with `list_projects` (customer, address, job number) so you edit the
    existing job instead of creating a duplicate (`review_pending` on a job
-   says how many of an AI's changes still wait for the user's review;
+   says how many of an AI's changes still wait for the user's review,
+   `review_unread` that its change log cannot be read now and saves of it
+   are refused until it can: tell the user;
    `review_pending: true` lists those jobs). A similar roof made before
    can be the starting point: `duplicate_project` with the new `job` data and
    `with_files: false`. Jobs listed under `broken` cannot be read (damaged or

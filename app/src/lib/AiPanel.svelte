@@ -19,6 +19,7 @@
     id,
     project,
     activity,
+    unread = false,
     recalculation = null,
     onrevert,
     onrestore,
@@ -35,6 +36,8 @@
     id: string;
     project: Project;
     activity: ActivityItem[];
+    /** The last read of the history failed: `activity` is what was known before (DATA-010). */
+    unread?: boolean;
     /** The engine's recalculation the job's stored result still is (core `Store::recalculation`), if any. */
     recalculation?: Recalculation | null;
     /** Reverts the latest change, the entry at `ts` (the one the button is drawn on). */
@@ -151,7 +154,9 @@
 
   <h4>{t("ai.history")}</h4>
   <!-- Empty only when neither a change nor a check event is drawn. -->
-  {#if drawn.length === 0}
+  {#if unread}
+    <p class="empty" data-testid="history-unread">{t("history.unread")}</p>
+  {:else if drawn.length === 0}
     <p class="empty">{t("ai.noHistory")}</p>
   {/if}
   <ol bind:this={list} class="history" tabindex="-1" aria-label={t("ai.history")}>

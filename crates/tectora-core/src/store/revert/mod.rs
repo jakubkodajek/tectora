@@ -218,7 +218,7 @@ impl Store {
             return Err(StoreError::NothingToRevert(id.to_string()));
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         let pos = latest_undone(&log).ok_or_else(|| StoreError::NothingToRevert(id.to_string()))?;
         if expect_ts_ms.is_some_and(|ts| ts != log[pos].ts_ms) {
             return Err(StoreError::RevertStale {
@@ -291,7 +291,7 @@ impl Store {
             });
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         // From the review's start (`since_ts_ms`, the banner's Revert all
         // and an AI's revert of its whole review): the review's baseline is
         // written, also when the log no longer holds that entry (ADR 0007).
@@ -304,7 +304,7 @@ impl Store {
                 &log,
                 read.as_ref().map(|(p, _)| p),
                 read.as_ref().map(|(_, d)| d.as_str()),
-            ) && b.since_ts_ms == ts_ms
+            )? && b.since_ts_ms == ts_ms
                 && !b.created
             {
                 return self.revert_to_baseline(id, &log, &b, actor, reason);
@@ -391,7 +391,7 @@ impl Store {
             return Err(stale("the job has no such revert"));
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         if log.last().is_none_or(|e| e.ts_ms != seen_ts) {
             return Err(stale("another change is the latest one by now"));
         }
@@ -486,10 +486,11 @@ impl Store {
             };
             // R8: the user's revert that puts back an AI change which did
             // not stand at the last Accept opens a review (ADR 0007).
+            let mut put_back = Ok(());
             if actor == USER_ACTOR
                 && let Some(job) = before.as_ref()
             {
-                self.baseline_on_put_back(id, log, pos, job);
+                put_back = self.baseline_on_put_back(id, log, pos, job)?;
             }
             wrote = Some(self.log_and_write(
                 id,
@@ -502,6 +503,7 @@ impl Store {
                 None,
                 None,
             )?);
+            self.baseline_written_or_notice(id, put_back);
         }
         self.pin_restored(id, &log[pos..], &target);
         Ok((target, wrote, wrote.is_some() && damaged))

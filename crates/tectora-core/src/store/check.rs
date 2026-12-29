@@ -73,8 +73,17 @@ impl Store {
     /// and reads as none; the first write keeps it aside (fix-m1
     /// ARCH-001, fix-m2 NEW-1).
     pub fn read_check(&self, id: &str) -> CheckRead {
-        match self.read_check_file(id) {
-            CheckRead::File(file) if self.stray_check(id, &file) => CheckRead::Missing,
+        let read = self.read_check_file(id);
+        if let CheckRead::File(file) = &read {
+            match self.stray_check(id, file) {
+                Ok(true) => return CheckRead::Missing,
+                Ok(false) => {}
+                // Whose check it is cannot be told now: as a check file that
+                // cannot be read, it frees no AI (`DATA-010`).
+                Err(e) => return CheckRead::Unreadable(e.to_string()),
+            }
+        }
+        match read {
             CheckRead::File(mut file) if file.open.is_some() => {
                 let now = now_ms();
                 for n in self.check_notices(id).iter().filter(|n| n.ended()) {
@@ -97,34 +106,35 @@ impl Store {
     /// starts with the creation of a job after every event of the file (as
     /// the baseline's `stray`, ARCH-2006). A log that does not start with
     /// a creation (an older or trimmed one, or none) tells nothing: the
-    /// file is the job's.
-    fn stray_check(&self, id: &str, file: &CheckFile) -> bool {
+    /// file is the job's. A log that cannot be read now is an error.
+    fn stray_check(&self, id: &str, file: &CheckFile) -> Result<bool, StoreError> {
         if self
             .path(id)
             .is_ok_and(|p| fs::symlink_metadata(p).is_err())
         {
-            return true;
+            return Ok(true);
         }
-        let created = self.job_created_ms(id);
+        let created = self.job_created_ms(id)?;
         if let Some(stored) = file.job_created_ms {
-            return created.is_some_and(|c| c != stored);
+            return Ok(created.is_some_and(|c| c != stored));
         }
         // Every event of the file came before the job's creation: the
         // newest event, as times in the file are moved by tests and
         // other clocks but events are stamped when they happen.
         let Some(newest) = file.events.iter().map(|e| e.ts_ms).max() else {
-            return false;
+            return Ok(false);
         };
-        created.is_some_and(|c| c > newest)
+        Ok(created.is_some_and(|c| c > newest))
     }
 
     /// The time of job `id`'s creation entry, when its change log starts
     /// with one (an entry without a `before`); `None` otherwise.
-    fn job_created_ms(&self, id: &str) -> Option<u64> {
-        self.activity(id)
+    fn job_created_ms(&self, id: &str) -> Result<Option<u64>, StoreError> {
+        Ok(self
+            .activity(id)?
             .first()
             .filter(|e| e.before.is_none())
-            .map(|e| e.ts_ms)
+            .map(|e| e.ts_ms))
     }
 
     /// The job's check file as it is on disk ([`Store::read_check`]
@@ -196,7 +206,7 @@ impl Store {
     pub(super) fn write_check(&self, id: &str, file: &CheckFile) -> Result<(), StoreError> {
         let stamped;
         let file = match file.job_created_ms {
-            None => match self.job_created_ms(id) {
+            None => match self.job_created_ms(id)? {
                 Some(c) => {
                     stamped = CheckFile {
                         job_created_ms: Some(c),
@@ -249,7 +259,7 @@ impl Store {
         if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file()) {
             let why = match self.read_check_file(id) {
                 CheckRead::Bad(_) => Some("it could not be read"),
-                CheckRead::File(f) if self.stray_check(id, &f) => {
+                CheckRead::File(f) if self.stray_check(id, &f)? => {
                     Some("it was left by an earlier job of this id")
                 }
                 _ => None,

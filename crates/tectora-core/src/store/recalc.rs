@@ -297,7 +297,7 @@ impl Store {
             // stay for good.
             || origin.pinned
             || origin.input != crate::snapshot::input_digest(&before)
-            || self.pending_review(id).is_some()
+            || self.pending_review(id)?.is_some()
             // Only a design small enough to have got its origin (audit
             // ERR-101).
             || design_items(&before) > ORIGIN_MAX_ITEMS
@@ -314,21 +314,29 @@ impl Store {
     /// ARCH-802). The result card's "recalculated" line and the history's
     /// "put the offer's figures back" show for this alone, at whatever
     /// position the entry has in the change log by now, in a job of any
-    /// status.
-    pub fn recalculation(&self, id: &str) -> Option<Recalculation> {
-        let project = self.load(id).ok()?;
+    /// status. An error when the log it needs cannot be read now
+    /// (`DATA-010`).
+    pub fn recalculation(&self, id: &str) -> Result<Option<Recalculation>, StoreError> {
+        let Ok(project) = self.load(id) else {
+            return Ok(None);
+        };
         // The change log only for a record a round-9 build wrote without
         // the figures: a job without a recalculated stored result answers
         // without reading it (audit 2026-11-23 ARCH-1002, a large log
         // cost every MCP get_project a second).
-        let stored = project.result_snapshot.as_ref()?;
-        let from = self.result_origin(id, stored.taken_ms)?.refreshed?;
+        let Some(from) = project
+            .result_snapshot
+            .as_ref()
+            .and_then(|stored| self.result_origin(id, stored.taken_ms)?.refreshed)
+        else {
+            return Ok(None);
+        };
         let log = if from.offer.is_some() && from.result.is_some() {
             Vec::new()
         } else {
-            self.activity(id)
+            self.activity(id)?
         };
-        self.recalculation_of(id, &project, &log)
+        Ok(self.recalculation_of(id, &project, &log))
     }
 
     /// [`Store::recalculation`] of the job as read, with its change log.
@@ -443,7 +451,7 @@ impl Store {
         // A short action of the user: never waits long (ERR-1002).
         let _lock = self.lock_briefly(id)?;
         let current = self.load(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         let stale = || StoreError::RevertStale {
             id: id.to_string(),
             detail: "the stored result is not that recalculation".into(),

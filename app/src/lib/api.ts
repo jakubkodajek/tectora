@@ -87,8 +87,8 @@ export interface ListSummary {
 export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[]; states: RestoredState[] };
 /** One state Undo or Redo went back to: what stood together, and its names of materials (`INP-005`, `INP-007`). */
 export type RestoredState = Pick<Project, "parts"> & Partial<Pick<Project, "material_names" | "windows" | "chimneys" | "roof_openings" | "dormers" | "towers" | "manual_lines" | "manual_faces">>;
-/** What a checked save did (`Store::save_checked`). `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
-export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
+/** What a checked save did (`Store::save_checked`). `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). `review_not_written`: the job is saved, the review state beside it could not be written (DATA-004). */
+export type CheckedSave = { status: "saved"; id: string; repaired?: boolean; review_not_written?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
 export interface RevertedChanges {
   project: Project;

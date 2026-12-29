@@ -396,7 +396,9 @@ fn write_bundle(
     }
     put("project.tectora", text.as_bytes())?;
     // Bounded, and never blocked by a pipe in its place (ARCH-301).
-    if let Ok(history) = crate::store::read_newest_lines(&store.activity_path(id)?, MAX_TEXT_ENTRY)
+    // Only a job without a log goes without one (`DATA-010`): the receiver
+    // would else take a job with AI changes for one without any.
+    if let Some(history) = crate::store::read_log_bytes(&store.activity_path(id)?, MAX_TEXT_ENTRY)?
     {
         let newest = newest_lines(&history, MAX_TEXT_ENTRY as usize);
         if !newest.is_empty() {

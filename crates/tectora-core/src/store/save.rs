@@ -42,14 +42,20 @@ pub enum CheckedSave {
         /// caller's copy, as decided (ARCH-1302): the app says so (audit
         /// 2026-11-23 ERR-1502). False for a missing file.
         repaired: bool,
+        /// The job is saved, the review's baseline beside it could not be
+        /// written (`DATA-004`): the app says so, as the live line
+        /// `baseline_not_written` lies in the same folder and may fail with
+        /// it. Absent when false; a logged save tells by the live line only.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        review_not_written: bool,
     },
     /// Someone else saved the job after the base was read: `current` is the
     /// file now, to merge with and save again.
     Conflict { current: Box<Project> },
 }
 
-/// The operating system's refusal `e` to read the file of job `id`.
-fn not_read(id: &str, e: FileError) -> StoreError {
+/// The operating system's refusal `e` to read a file of job `id`.
+pub(super) fn not_read(id: &str, e: FileError) -> StoreError {
     StoreError::Io {
         id: Some(id.to_string()),
         kind: match e.code {
@@ -237,12 +243,14 @@ impl Store {
         let _lock = self.lock(&id)?;
         // R3: the user's edit goes into an open review's baseline too
         // (after R10 for the file as it is).
-        let undo = self.baseline_on_unlogged(&id, None, project);
+        let baseline::UnloggedBaseline { undo, written } =
+            self.baseline_on_unlogged(&id, None, project);
         self.write(&id, project, false).inspect_err(|_| {
             if let Some(raw) = undo {
                 self.restore_baseline_file(&id, raw);
             }
         })?;
+        self.baseline_written_or_notice(&id, written);
         // The user's own edit takes a handed-over job over (ADR 0011):
         // after the job is written (a save refused `newer_format` changes
         // nothing), best effort (ARCH-001).
@@ -295,11 +303,12 @@ impl Store {
         };
         // R3, with the file read above (one read per save, ARCH-504). A
         // file that could not be read gives the baseline nothing to merge.
-        let undo = match &file {
+        let (undo, written) = match &file {
             Some((old, digest)) => {
-                self.baseline_on_unlogged(id, Some((old, digest.as_str())), project)
+                let b = self.baseline_on_unlogged(id, Some((old, digest.as_str())), project);
+                (b.undo, b.written)
             }
-            None => None,
+            None => (None, Ok(())),
         };
         // `load` above refused a newer file.
         self.write(id, project, true).inspect_err(|_| {
@@ -307,12 +316,14 @@ impl Store {
                 self.restore_baseline_file(id, raw);
             }
         })?;
+        let review_not_written = self.baseline_written_or_notice(id, written);
         // The user's own edit takes a handed-over job over (ADR 0011),
         // once the job is saved and best effort (ARCH-001).
         self.check_reset_or_notice(id, "saved", self.check_on_user_edit(id));
         Ok(CheckedSave::Saved {
             id: id.to_string(),
             repaired,
+            review_not_written,
         })
     }
 
@@ -462,6 +473,7 @@ impl Store {
         Ok(CheckedSave::Saved {
             id: id.to_string(),
             repaired: wrote && damaged,
+            review_not_written: false,
         })
     }
 
@@ -496,6 +508,12 @@ impl Store {
         // in the history and the review (audit 2026-11-15 ERR-008).
         // The log is read once per save (ARCH-401).
         let log = self.read_log(id)?;
+        // The review's baseline before this entry (ADR 0007), from the log
+        // read here, and the file to put back if the job write fails. Read
+        // before anything is written: while the log or the baseline cannot
+        // be read nothing is (`DATA-010`).
+        let (prior, baseline_raw) =
+            self.baseline_before_write(id, &log.entries, before.as_ref())?;
         // Before this entry may push the engine's out of the log.
         self.keep_offer_figures(id, &log.entries);
         // Entries are found and accepted by their time, so each one is later
@@ -506,9 +524,6 @@ impl Store {
         // too (HUNTIO-005).
         let last_ts = log.entries.last().map_or(0, |e| e.ts_ms);
         let ts_ms = now_ms().max(last_ts.saturating_add(1));
-        // The review's baseline before this entry (ADR 0007), from the log
-        // read here, and the file to put back if the job write fails.
-        let (prior, baseline_raw) = self.baseline_before_write(id, &log.entries, before.as_ref());
         let before_job = prior.is_some() || !RESERVED_ACTORS.contains(&actor);
         let before_kept = before_job.then(|| before.clone()).flatten();
         let (undo, trim) = self.append_activity(
@@ -532,7 +547,7 @@ impl Store {
         if let Some(r) = known.as_mut().and_then(|o| o.refreshed.as_mut()) {
             r.entry_ts_ms = ts_ms;
         }
-        self.baseline_on_logged(
+        let written = self.baseline_on_logged(
             id,
             prior,
             before_kept.as_ref(),
@@ -547,6 +562,7 @@ impl Store {
                 let _ = undo.apply();
                 self.restore_baseline_file(id, baseline_raw);
             })?;
+        self.baseline_written_or_notice(id, written);
         // Trimmed only once the change is saved, so a failed write takes
         // the entry out by cutting the file back and never loses an older
         // entry (ARCH-401). A trim that fails is tried again next save.

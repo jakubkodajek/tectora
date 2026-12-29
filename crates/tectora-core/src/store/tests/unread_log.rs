@@ -565,3 +565,53 @@ fn save_and_accept_go_on_while_the_baseline_cannot_be_read() {
         let _ = fs::remove_dir_all(&store.dir);
     }
 }
+
+/// What takes the review or the history along ends with the error too: a
+/// copy or a bundle without them would call the AI's change settled.
+#[test]
+fn a_copy_and_an_export_are_not_made_while_the_log_cannot_be_read() {
+    for &how in BLOCKS {
+        let store = temp_store("unread-log-out");
+        let (id, _) = waiting(&store);
+        let out = std::env::temp_dir().join(format!("tectora-unread-{}.tectorajob", now_ms()));
+        let copy = store.load(&id).unwrap();
+        let done = while_unread(&store, &id, how, || {
+            let copied = store.copy_job(&id, &copy, false, None);
+            assert!(copied.is_err(), "{how:?}: {copied:?}");
+            assert_eq!(store.scan().unwrap().0.len(), 1, "{how:?}: a copy is left");
+            assert!(crate::bundle::export(&store, &id, &out).is_err(), "{how:?}");
+            assert!(!out.exists(), "{how:?}: a bundle is left");
+        });
+        if done.is_some() {
+            let new = store.copy_job(&id, &copy, false, None).unwrap();
+            assert!(
+                since(&store, &new).is_some(),
+                "{how:?}: the review came along"
+            );
+            crate::bundle::export(&store, &id, &out).unwrap();
+            let _ = fs::remove_file(&out);
+        }
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// A card whose review is not known is read again on every listing, its roof
+/// is not calculated again.
+#[test]
+fn a_card_with_an_unknown_review_keeps_its_figures() {
+    let store = temp_store("unread-log-figures");
+    let (id, _) = waiting(&store);
+    let how = Block::Switch(ErrorKind::Other);
+    let unread = || while_unread(&store, &id, how, || store.summarize(&id).unwrap()).unwrap();
+    let first = unread();
+    assert!(first.review_unread && first.roof_area > 0.0);
+    let again = unread();
+    assert!(again.review_unread && again.review_pending.is_none());
+    assert_eq!(again.roof_area, first.roof_area);
+    assert_eq!(again.lines, first.lines);
+    let now = store.summarize(&id).unwrap();
+    assert_eq!(now.review_pending, Some(1));
+    assert!(!now.review_unread);
+    assert_eq!(now.roof_area, first.roof_area);
+    let _ = fs::remove_dir_all(&store.dir);
+}

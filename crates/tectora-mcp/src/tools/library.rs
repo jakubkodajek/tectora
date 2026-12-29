@@ -48,12 +48,12 @@ pub(crate) fn new_job_props() -> (Value, Value) {
 pub(crate) fn list_projects_tool() -> Value {
     json!({
         "name": "list_projects",
-        "description": "Search the user's library of roofs made so far (newest first by default): `projects` with id, name, job, roof area, pitch range, dormers, attached files, stored offer result, last change, `review_pending` (how many AI steps wait for the user's review, null when nothing waits), and `broken`: job files the library cannot read (code `unreadable`: damaged, `newer_format`: saved by a newer Tectora, or a file system error), which you cannot open; tell the user about them. As the library cards: `stored_area_m2` (the offer's area, which the library lists; null without a stored result), `result_differs` (the roof changed since the offer), `changed_by_ai` (the last AI change: ts_ms, actor, summary), `notes`. `foreign`: entries in the library folder that block saving (tell the user). Sorting by area uses the offer's area where one is stored, as the app does. Use it to find a past roof to start a new job from (duplicate_project with `job`).",
+        "description": "Search the user's library of roofs made so far (newest first by default): `projects` with id, name, job, roof area, pitch range, dormers, attached files, stored offer result, last change, `review_pending` (how many AI steps wait for the user's review, null when nothing waits), `review_unread` (true: the job's change log or review file cannot be read now, so it is not known whether anything waits), and `broken`: job files the library cannot read (code `unreadable`: damaged, `newer_format`: saved by a newer Tectora, or a file system error), which you cannot open; tell the user about them. As the library cards: `stored_area_m2` (the offer's area, which the library lists; null without a stored result), `result_differs` (the roof changed since the offer), `changed_by_ai` (the last AI change: ts_ms, actor, summary), `notes`. `foreign`: entries in the library folder that block saving (tell the user). Sorting by area uses the offer's area where one is stored, as the app does. Use it to find a past roof to start a new job from (duplicate_project with `job`).",
         "inputSchema": schema(json!({
             "query": { "type": "string", "description": "Words that must all appear in the name, job number, customer, address or notes (case and accents ignored)." },
             "status": { "type": "string", "enum": ["draft", "offer", "ordered", "done"] },
             "by_ai": { "type": "boolean", "description": "Only jobs last changed by an AI client." },
-            "review_pending": { "type": "boolean", "description": "Only jobs whose AI changes wait for the user's review (Accept or Revert in the app)." },
+            "review_pending": { "type": "boolean", "description": "Only jobs whose AI changes wait for the user's review (Accept or Revert in the app), and jobs whose review cannot be read now (`review_unread`)." },
             "modified_from": { "type": "string", "description": "Last changed on or after this day, YYYY-MM-DD." },
             "modified_to": { "type": "string", "description": "Last changed on or before this day, YYYY-MM-DD." },
             "min_area": { "type": "number", "description": "Roof area at least, m²." },
@@ -239,6 +239,7 @@ impl Server {
                     "dormers": p.dormers, "files": p.files, "has_result": p.has_result,
                     "modified_ms": p.modified_ms, "last_change": p.last_activity,
                     "review_pending": p.review_pending,
+                    "review_unread": p.review_unread,
                     // The library card's offer figures and AI tag.
                     "stored_area_m2": p.stored_area.filter(|_| p.has_result).map(|a| round(a, 2)),
                     "result_differs": p.has_result && p.result_differs,
@@ -355,7 +356,7 @@ impl Server {
             // The recalculation the stored result is (its entry
             // for restore_offer_result), also once the change log
             // no longer holds the entry (audit 2026-11-23 HUNT-902).
-            "result_recalculation": self.store.recalculation(&id),
+            "result_recalculation": self.store.recalculation(&id).map_err(crate::present::coded)?,
         });
         // What reading the job left out, as the app says it on
         // open (audit 2026-11-23 ARCH-902).

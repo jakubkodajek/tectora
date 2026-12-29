@@ -158,7 +158,10 @@ impl Server {
         };
         let path = bundle::export_path(&self.store, &name).map_err(crate::present::coded_file)?;
         // Asked before the bundle is written, of the same file.
-        let recalculated = self.store.recalculation(&id);
+        let recalculated = self
+            .store
+            .recalculation(&id)
+            .map_err(crate::present::coded)?;
         let m = bundle::export(&self.store, &id, &path).map_err(crate::present::coded_file)?;
         self.live(
             "exported",

@@ -392,6 +392,8 @@ export interface ProjectSummary {
   changed_by_ai?: ActivityInfo | null;
   /** How many AI steps wait for the user's review (the banner's check, store/summary.rs `ProjectSummary::review_pending`); absent when nothing waits (UX-2003). */
   review_pending?: number | null;
+  /** The job's change log or review state could not be read, so whether AI changes wait is not known (`ProjectSummary::review_unread`, DATA-010). */
+  review_unread?: boolean;
   modified_ms: number;
   roof_area: number;
   parts: number;

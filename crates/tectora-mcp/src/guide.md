@@ -413,8 +413,13 @@ The tools cover every operation of the Tectora editor:
   number, customer, address or notes, accents ignored; filters by status,
   AI change, waiting review, date range and roof area; sort and limit).
   Each job's `review_pending` is the number of AI steps that wait for the
-  user's Accept or Revert (null when nothing waits); `review_pending: true`
-  lists only those jobs, the app's "waits for review" filter. `list_examples`,
+  user's Accept or Revert (null when nothing waits); `review_unread: true`
+  means that the job's change log or review file cannot be read now: whether
+  anything waits is not known, and `get_history`, `get_review`, a revert and
+  every save of the job end with that error and write nothing. Tell the user
+  which file it names, and try again later. `review_pending: true`
+  lists only the jobs that wait or whose review is not known, the app's
+  "waits for review" filter. `list_examples`,
   `create_from_example`, `duplicate_project` (with `job` it starts a new job
   for another customer from a past roof, without the old files when
   `with_files` is false), `delete_project` (only when the user asks).

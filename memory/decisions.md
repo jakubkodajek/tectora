@@ -79,11 +79,11 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-29: A check that fails inside refuses the write with `internal` on every route; only "too complex" skips a rule. Cost: a panic in an object check blocks saving that job until it is fixed, where it was saved unchecked - orchestrator (INP-007; 53b61b5, 5f53c70)
 - 2026-12-29: A stored result with an impossible value is left out and the job opens; one over its counts refuses the job: 64 line codes, their text 256 bytes together, 256 materials, 1024 further figures. Cost: a foreign job over a count does not open instead of losing its stored result - orchestrator (INP-003, DATA-009; 8c41efd, 1343a22, 4bd55ed)
 - 2026-12-29: INP-004 bounds reading the lines of a drawing, not rendering it. Cost: a hostile PDF can keep one worker busy until its time limit when viewed - orchestrator (4b4fad9)
-<<<<<<< HEAD
 - 2026-12-29: No wall without length in a building: no write adds a direction change (`direction_change`) or a wall under 1 cm (`zero_length_wall`), also not in a new building or a copy; one stored before opens, is calculated or told as before, can be edited and deleted, and goes with its corner. Jakub: "a zero length wall proste zakaz". Replaces the part of the 2026-12-26 decision that told `zero_length_wall` only. Buildings have no id, so one with such a wall replaced at its place by another with one is not noticed; the count does not rise (INP-007, MODEL-021)
-=======
 - 2026-12-29: Norm totals (DIN, ÖNORM, SIA) count a tower's roof and hand-drawn faces and lines in full; a tower's shaft stays a chimney under the norm's limit - Jakub ("as DACAD exported it"), orchestrator for the tower, which DACAD does not have. The hand-drawn part is read from DACAD's program and waits for a run of it; no norm setting and no "-Norm" row (GEO-013, GAP-MATH-007)
->>>>>>> origin/main
+- 2026-12-29: While a job's change log or review baseline cannot be read, every logged write, revert, Accept, export and the recalculation are refused and only the editor's own save goes through; the review stays as it was. Cost: a lasting permission fault on the log stops an AI and the user's Accept until it is cured - orchestrator (DATA-010, ERR-002)
+- 2026-12-29: A save that carries several edits is judged as one write and, where that is refused, edit by edit on the states the editor went through (at most 32); MCP gets no such list - orchestrator (INP-007, ERR-007)
+- 2026-12-29: A change of the settings waits at most 3 s for the file's lock and ends with `busy`; the commands stay sync - orchestrator (DATA-011, ARCH-001)
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 

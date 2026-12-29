@@ -349,6 +349,14 @@ fn fold_outside(
         return;
     }
     let ours = |p: &Project| digest_of(p).as_deref() == Some(want.as_str());
+    // As the job file `now` was read (INP-003): a logged version is told by
+    // its digest as it was written, then compared without a stored result no
+    // roof has, which would else stand as the other program's edit.
+    let clean = |p: &Project| {
+        let mut p = p.clone();
+        drop_impossible(&mut p);
+        p
+    };
     let saved = b.last_saved.as_deref().filter(|p| ours(p)).cloned();
     let mut known: Option<Project> = saved.or_else(|| {
         log.iter()
@@ -358,16 +366,18 @@ fn fold_outside(
             .filter(|p| ours(p))
             .cloned()
     });
+    if let Some(k) = known.as_mut() {
+        drop_impossible(k);
+    }
     let mut told_apart = true;
     for e in log.iter().filter(|e| e.ts_ms > log_ts_ms) {
         work(1);
         match (&known, &e.before) {
-            (Some(k), Some(before)) if k != before => b.rebase(k, before),
-            (Some(_), Some(_)) => {}
+            (Some(k), Some(before)) => b.rebase(k, &clean(before)),
             (None, Some(before)) if ours(before) => {}
             _ => told_apart = false,
         }
-        known = e.after.clone();
+        known = e.after.as_ref().map(clean);
     }
     match known {
         Some(k) if told_apart => b.rebase(&k, now),
@@ -408,6 +418,19 @@ enum Stored {
     },
 }
 
+/// An open review ([`Store::open_review`]): its baseline, the job (`None`
+/// when the file cannot be read) and the change log.
+pub(super) type OpenReview = (Baseline, Option<Project>, Vec<ActivityEntry>);
+
+/// What the editor's own save did to the baseline file
+/// ([`Store::baseline_on_unlogged`]).
+pub(super) struct UnloggedBaseline {
+    /// The raw file to put back if the job write fails (`Some(None)`: there
+    /// was none); `None` when the file was left as it is.
+    pub(super) undo: Option<Option<Vec<u8>>>,
+    pub(super) written: Result<(), StoreError>,
+}
+
 impl Store {
     pub(super) fn baseline_path(&self, id: &str) -> Result<PathBuf, StoreError> {
         self.path(id)?;
@@ -416,26 +439,40 @@ impl Store {
 
     /// The baseline file of `id` as it is: a link, a folder, a pipe, a file
     /// over [`MAX_BASELINE_FILE`], one that does not parse, one of a newer
-    /// format or with an implausible shape is [`Stored::Missing`].
-    fn stored_baseline(&self, id: &str) -> Stored {
+    /// format or with an implausible shape is [`Stored::Missing`]. A file the
+    /// operating system does not give now is an error (`DATA-010`).
+    fn stored_baseline(&self, id: &str) -> Result<Stored, StoreError> {
         let Ok(path) = self.baseline_path(id) else {
-            return Stored::Missing;
+            return Ok(Stored::Missing);
         };
-        if !is_own_folder(&self.activity_dir())
-            || !fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file())
-        {
-            return Stored::Missing;
+        if !is_own_folder(&self.activity_dir()) {
+            return Ok(Stored::Missing);
         }
-        let Some(f) = read_regular(&path, MAX_BASELINE_FILE)
-            .ok()
-            .and_then(|t| serde_json::from_slice::<BaselineFile>(&t).ok())
-        else {
-            return Stored::Missing;
+        match fs::symlink_metadata(&path) {
+            Ok(m) if m.file_type().is_file() => {}
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(save::not_read(id, FileError::io(&path, e)));
+            }
+            _ => return Ok(Stored::Missing),
+        }
+        #[cfg(test)]
+        if let Some(kind) = FAIL_BASELINE_READ.with(std::cell::Cell::get) {
+            return Err(save::not_read(id, FileError::io(&path, kind.into())));
+        }
+        let bytes = match read_regular(&path, MAX_BASELINE_FILE) {
+            Ok(bytes) => bytes,
+            Err(e) if ["io", "permission_denied", "disk_full"].contains(&e.code) => {
+                return Err(save::not_read(id, e));
+            }
+            Err(_) => return Ok(Stored::Missing),
+        };
+        let Ok(f) = serde_json::from_slice::<BaselineFile>(&bytes) else {
+            return Ok(Stored::Missing);
         };
         if f.format != BASELINE_FORMAT {
-            return Stored::Missing;
+            return Ok(Stored::Missing);
         }
-        match f.baseline {
+        Ok(match f.baseline {
             None => Stored::Settled {
                 log_ts_ms: f.log_ts_ms,
                 accepted_ms: f.accepted_ms,
@@ -451,30 +488,71 @@ impl Store {
                 }
             }
             Some(_) => Stored::Missing,
-        }
+        })
     }
 
     /// Writes the baseline state of `id` (`None`: settled) after the
-    /// change-log entry `log_ts_ms`. Best effort: a state that could not
-    /// be written is caught up from the log on the next read where the
-    /// log tells (R1, R4).
-    fn write_baseline(&self, id: &str, log_ts_ms: u64, baseline: Option<&Baseline>) {
-        let Ok(path) = self.baseline_path(id) else {
-            return;
-        };
+    /// change-log entry `log_ts_ms`. A state that could not be written is
+    /// caught up from the log on the next read where the log tells (R1, R4);
+    /// it never fails the act, which tells it
+    /// ([`Store::baseline_written_or_notice`], `DATA-004`). With the library
+    /// folder gone nothing was to be written: the job's own write says that.
+    #[must_use = "a baseline that was not written is told (DATA-004)"]
+    fn write_baseline(
+        &self,
+        id: &str,
+        log_ts_ms: u64,
+        baseline: Option<&Baseline>,
+    ) -> Result<(), StoreError> {
+        let path = self.baseline_path(id)?;
+        if !self.dir.is_dir() {
+            return Ok(());
+        }
         let file = BaselineFile {
             format: BASELINE_FORMAT,
             log_ts_ms,
             baseline: baseline.cloned(),
             accepted_ms: Some(self.reviewed_at(id)),
         };
-        if self.dir.is_dir()
-            && own_folder(&self.activity_dir()).is_ok()
-            && missing_or_regular(&path).is_ok()
-            && let Ok(text) = serde_json::to_string(&file)
-        {
-            let _ = write_atomic(&path, &text);
+        let io = |e| StoreError::io(Some(id), e);
+        own_folder(&self.activity_dir()).map_err(io)?;
+        missing_or_regular(&path).map_err(io)?;
+        let text = serde_json::to_string(&file).map_err(|e| io(e.into()))?;
+        #[cfg(test)]
+        if FAIL_BASELINE_WRITE.with(std::cell::Cell::get) {
+            return Err(io(std::io::Error::new(
+                std::io::ErrorKind::StorageFull,
+                "no space left on device (test)",
+            )));
         }
+        write_atomic(&path, &text).map_err(io)
+    }
+
+    /// The end of an act that wrote the job, on its baseline file: a write
+    /// that failed is told in the live status (`baseline_not_written`, naming
+    /// the file), as the check file's ([`Store::check_reset_or_notice`]).
+    /// Whether it was told.
+    pub(super) fn baseline_written_or_notice(
+        &self,
+        id: &str,
+        written: Result<(), StoreError>,
+    ) -> bool {
+        let Err(e) = written else {
+            return false;
+        };
+        let file = format!(".activity/{id}.baseline.json");
+        self.set_live(&LiveStatus {
+            ts_ms: now_ms(),
+            actor: ENGINE_ACTOR.to_string(),
+            message: format!(
+                "The change of the job `{id}` went through, but its review state could not be written ({file}): {e}; it is caught up at the next read"
+            ),
+            project_id: Some(id.to_string()),
+            follow: false,
+            kind: Some("baseline_not_written".into()),
+            name: Some(file),
+        });
+        true
     }
 
     /// The raw baseline file, to put it back when the job write it went
@@ -519,7 +597,7 @@ impl Store {
         id: &str,
         log: &[ActivityEntry],
         now: Option<&Project>,
-    ) -> Option<Baseline> {
+    ) -> Result<Option<Baseline>, StoreError> {
         self.review_baseline_at(id, log, now, None)
     }
 
@@ -531,15 +609,15 @@ impl Store {
         log: &[ActivityEntry],
         now: Option<&Project>,
         file: Option<&str>,
-    ) -> Option<Baseline> {
-        let (b, newer_than, accepted_ms) = match self.stored_baseline(id) {
-            Stored::Missing => return self.derived_baseline(id, log, now),
+    ) -> Result<Option<Baseline>, StoreError> {
+        let (b, newer_than, accepted_ms) = match self.stored_baseline(id)? {
+            Stored::Missing => return Ok(self.derived_baseline(id, log, now)),
             Stored::Settled {
                 log_ts_ms,
                 accepted_ms,
             } => (None, log_ts_ms, accepted_ms),
             Stored::Open { baseline, .. } if stray(&baseline, log) => {
-                return self.derived_baseline(id, log, now);
+                return Ok(self.derived_baseline(id, log, now));
             }
             Stored::Open {
                 log_ts_ms,
@@ -547,7 +625,9 @@ impl Store {
                 accepted_ms,
             } => (Some(*baseline), log_ts_ms, accepted_ms),
         };
-        let mut b = self.caught_up_logged(log, b, newer_than, now)?;
+        let Some(mut b) = self.caught_up_logged(log, b, newer_than, now) else {
+            return Ok(None);
+        };
         if b.job_digest.is_some() {
             let read;
             let file = match file {
@@ -571,9 +651,9 @@ impl Store {
         if let (Some(at), Some(mark)) = (accepted_ms, mark)
             && mark > at
         {
-            return self.accepted(id, log, now, b, mark);
+            return Ok(self.accepted(id, log, now, b, mark));
         }
-        Some(b)
+        Ok(Some(b))
     }
 
     /// Catches up the entries another program logged after the file's
@@ -655,18 +735,18 @@ impl Store {
     }
 
     /// The open review of `id`: its baseline, the job (`None` when the
-    /// file cannot be read) and the log. `None` when nothing waits.
-    pub(super) fn open_review(
-        &self,
-        id: &str,
-    ) -> Option<(Baseline, Option<Project>, Vec<ActivityEntry>)> {
-        let log = self.activity(id);
+    /// file cannot be read) and the log. `None` when nothing waits; an error
+    /// when the log or the baseline cannot be read now (`DATA-010`).
+    pub(super) fn open_review(&self, id: &str) -> Result<Option<OpenReview>, StoreError> {
+        let log = self.activity(id)?;
         let (now, file) = match self.load_with_digest(id) {
             Ok((p, d)) => (Some(p), Some(d)),
             Err(_) => (None, None),
         };
-        let b = self.review_baseline_at(id, &log, now.as_ref(), file.as_deref())?;
-        is_open(&b, now.as_ref()).then_some((b, now, log))
+        Ok(self
+            .review_baseline_at(id, &log, now.as_ref(), file.as_deref())?
+            .filter(|b| is_open(b, now.as_ref()))
+            .map(|b| (b, now, log)))
     }
 
     /// The baseline state before a logged write of `id` whose log was read
@@ -677,14 +757,15 @@ impl Store {
         id: &str,
         log: &[ActivityEntry],
         before: Option<&Project>,
-    ) -> (Option<Baseline>, Option<Vec<u8>>) {
+    ) -> Result<(Option<Baseline>, Option<Vec<u8>>), StoreError> {
         let raw = self.baseline_file_bytes(id);
-        (self.review_baseline(id, log, before), raw)
+        Ok((self.review_baseline(id, log, before)?, raw))
     }
 
     /// Applies the rules to the logged write of `after` over `before` by
     /// `actor` at `ts_ms` (R1 to R7) given the state `prior`, and writes
-    /// the new state. Called before the job is written.
+    /// the new state. Called before the job is written; what it returns is
+    /// told once that is done ([`Store::baseline_written_or_notice`]).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn baseline_on_logged(
         &self,
@@ -696,7 +777,7 @@ impl Store {
         undid_from: Option<u64>,
         restores: Option<u64>,
         ts_ms: u64,
-    ) {
+    ) -> Result<(), StoreError> {
         let digest = || digest_of(after);
         let ai = !RESERVED_ACTORS.contains(&actor);
         let next = match prior {
@@ -718,8 +799,7 @@ impl Store {
                     // R2 (also a received entry, which never settles).
                 } else if actor == ENGINE_ACTOR {
                     // R4: the engine's recalculation settles.
-                    self.write_baseline(id, ts_ms, None);
-                    return;
+                    return self.write_baseline(id, ts_ms, None);
                 } else {
                     match undid_from {
                         // R3: the user's put-back of the offer's figures.
@@ -730,8 +810,7 @@ impl Store {
                         }
                         // R4: the user's own change settles.
                         None => {
-                            self.write_baseline(id, ts_ms, None);
-                            return;
+                            return self.write_baseline(id, ts_ms, None);
                         }
                         // R7: the take-back of the revert that replaced it.
                         // A swap, so the take-back of this take-back is R7
@@ -771,7 +850,7 @@ impl Store {
             b.last_saved = None;
             b
         });
-        self.write_baseline(id, ts_ms, next.as_ref());
+        self.write_baseline(id, ts_ms, next.as_ref())
     }
 
     /// R3 for the editor's own save of `new` over `old` (the file under
@@ -784,19 +863,27 @@ impl Store {
     /// before the digest moves on (ERR-2001); the entries another program
     /// logged and an Accept without a baseline are caught up the same way,
     /// and the file is written as of the newest entry.
+    ///
+    /// While the log or the baseline cannot be read, the file is left as it
+    /// is (`DATA-010`): the next read folds this save in as one no baseline
+    /// saw (R10).
     pub(super) fn baseline_on_unlogged(
         &self,
         id: &str,
         old: Option<(&Project, &str)>,
         new: &Project,
-    ) -> Option<Option<Vec<u8>>> {
-        let Stored::Open {
+    ) -> UnloggedBaseline {
+        let left = UnloggedBaseline {
+            undo: None,
+            written: Ok(()),
+        };
+        let Ok(Stored::Open {
             log_ts_ms: stored_ts,
             baseline: stored,
             ..
-        } = self.stored_baseline(id)
+        }) = self.stored_baseline(id)
         else {
-            return None;
+            return left;
         };
         let raw = self.baseline_file_bytes(id);
         let read;
@@ -810,11 +897,18 @@ impl Store {
                 )
             }
         };
-        let log = self.activity(id);
+        let Ok(log) = self.activity(id) else {
+            return left;
+        };
         let newest = log.last().map_or(0, |e| e.ts_ms);
-        let Some(mut b) = self.review_baseline_at(id, &log, old, file) else {
-            self.write_baseline(id, newest, None);
-            return Some(raw);
+        let Ok(b) = self.review_baseline_at(id, &log, old, file) else {
+            return left;
+        };
+        let Some(mut b) = b else {
+            return UnloggedBaseline {
+                undo: Some(raw),
+                written: self.write_baseline(id, newest, None),
+            };
         };
         if let Some(old) = old {
             b.rebase(old, new);
@@ -823,35 +917,48 @@ impl Store {
         b.last_saved = Some(Box::new(new.clone()));
         // Nothing to write when the file says this already (an autosave
         // of the same job).
-        if *stored != b || stored_ts != newest {
-            self.write_baseline(id, newest, Some(&b));
+        let written = if *stored != b || stored_ts != newest {
+            self.write_baseline(id, newest, Some(&b))
+        } else {
+            Ok(())
+        };
+        UnloggedBaseline {
+            undo: Some(raw),
+            written,
         }
-        Some(raw)
     }
 
     /// R9: the user accepted every entry up to `accepted_ms`. The caller
-    /// holds the job's lock and wrote the review mark.
-    pub(super) fn baseline_on_accept(&self, id: &str, accepted_ms: u64) {
+    /// holds the job's lock, read `log` under it and wrote the review mark.
+    pub(super) fn baseline_on_accept(
+        &self,
+        id: &str,
+        log: &[ActivityEntry],
+        accepted_ms: u64,
+    ) -> Result<(), StoreError> {
         // While the job cannot be read, the baseline would lose the user's
         // edits saved without a log entry: it stays as it is and the review
         // mark says the rest ([`Store::review_baseline_at`]).
         let Ok((read, _)) = self.load_to_replace(id) else {
-            return;
+            return Ok(());
         };
-        let log = self.activity(id);
         let now = read.as_ref().map(|(p, _)| p);
         let file = read.as_ref().map(|(_, d)| d.as_str());
         let newest = log.last().map_or(0, |e| e.ts_ms);
-        let Some(prior) = self.review_baseline_at(id, &log, now, file) else {
+        // The same while the baseline cannot be read (`DATA-010`).
+        let Ok(prior) = self.review_baseline_at(id, log, now, file) else {
+            return Ok(());
+        };
+        let Some(prior) = prior else {
             // Settled already (written, so an older Tectora's log is
             // never read for it again).
-            if !matches!(self.stored_baseline(id), Stored::Settled { .. }) {
-                self.write_baseline(id, newest, None);
-            }
-            return;
+            return match self.stored_baseline(id) {
+                Ok(Stored::Settled { .. }) | Err(_) => Ok(()),
+                Ok(_) => self.write_baseline(id, newest, None),
+            };
         };
-        let next = self.accepted(id, &log, now, prior, accepted_ms);
-        self.write_baseline(id, newest, next.as_ref());
+        let next = self.accepted(id, log, now, prior, accepted_ms);
+        self.write_baseline(id, newest, next.as_ref())
     }
 
     /// R9 on the baseline `prior`, in memory: every entry up to
@@ -915,10 +1022,10 @@ impl Store {
             return Err(stale());
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         let (now, file) = self.load_to_replace(id)?.0.unzip();
         let b = self
-            .review_baseline_at(id, &log, now.as_ref(), file.as_deref())
+            .review_baseline_at(id, &log, now.as_ref(), file.as_deref())?
             .filter(|b| b.since_ts_ms == since_ts_ms)
             .ok_or_else(stale)?;
         let reverted = self.revert_to_baseline(id, &log, &b, actor, reason)?;
@@ -1047,20 +1154,21 @@ impl Store {
     /// `before` with no baseline: when it puts back an AI change that did
     /// not stand at the last Accept (the sender of a received job had
     /// reverted it, the user had accepted its removal), the job before
-    /// this revert is the baseline.
+    /// this revert is the baseline. The write's result is told once the
+    /// revert is done.
     pub(super) fn baseline_on_put_back(
         &self,
         id: &str,
         log: &[ActivityEntry],
         pos: usize,
         before: &Project,
-    ) {
-        if self.review_baseline(id, log, Some(before)).is_some() {
-            return;
+    ) -> Result<Result<(), StoreError>, StoreError> {
+        if self.review_baseline(id, log, Some(before))?.is_some() {
+            return Ok(Ok(()));
         }
         let (_, back) = revert_effect(log, pos, log.len(), true);
         if back.is_empty() {
-            return;
+            return Ok(Ok(()));
         }
         let accepted = self.reviewed_at(id);
         let k = log.partition_point(|e| e.ts_ms <= accepted);
@@ -1081,18 +1189,19 @@ impl Store {
                 last_saved: None,
                 outside: false,
             };
-            self.write_baseline(id, log.last().map_or(0, |e| e.ts_ms), Some(&b));
+            return Ok(self.write_baseline(id, log.last().map_or(0, |e| e.ts_ms), Some(&b)));
         }
+        Ok(Ok(()))
     }
 
-    /// Copies the open review of job `from` to its copy `to`, whose job is
-    /// `copy` (owner decision 2 of round 20, UX-1905): the copy's log gets
+    /// Copies `review`, the open review of a job read before it was copied
+    /// ([`Store::open_review`]), to its copy `to`, whose job is `copy` (owner decision 2 of round 20, UX-1905): the copy's log gets
     /// the source's entries from the review's start and its baseline is the
     /// source's with the copy's own changes (name, job, status) applied, so
     /// it shows the same banner and Revert all. Best effort: a copy whose
     /// review could not be written opens without it.
-    pub(super) fn copy_review(&self, from: &str, to: &str, copy: &Project) {
-        let Some((mut b, Some(src), log)) = self.open_review(from) else {
+    pub(super) fn copy_review(&self, review: Option<OpenReview>, to: &str, copy: &Project) {
+        let Some((mut b, Some(src), log)) = review else {
             return;
         };
         // The copy's own changes (name, job data, draft status, no stored
@@ -1131,7 +1240,8 @@ impl Store {
             let _ = fs::remove_file(&path);
             return;
         }
-        self.write_baseline(to, log.last().map_or(0, |e| e.ts_ms), Some(&b));
+        let written = self.write_baseline(to, log.last().map_or(0, |e| e.ts_ms), Some(&b));
+        self.baseline_written_or_notice(to, written);
     }
 }
 

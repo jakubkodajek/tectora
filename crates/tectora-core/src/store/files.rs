@@ -303,6 +303,13 @@ impl Store {
         if with_files {
             self.try_attachments(from)?;
         }
+        // The source's waiting review is read before the copy is saved: one
+        // that cannot be read now is an error, never a copy that lost it
+        // (`DATA-010`).
+        let review = match logged {
+            Some(_) => None,
+            None => self.open_review(from)?,
+        };
         let id = match logged {
             Some((actor, summary)) => self.save_as(None, project, actor, summary)?,
             None => {
@@ -311,7 +318,7 @@ impl Store {
                 // source's waiting AI changes with the same banner (owner
                 // decision 2 of round 20, UX-1905). An AI's copy is its own
                 // new job and waits as one.
-                self.copy_review(from, &id, project);
+                self.copy_review(review, &id, project);
                 id
             }
         };

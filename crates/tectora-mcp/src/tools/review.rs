@@ -79,7 +79,7 @@ impl Server {
     }
 
     pub(crate) fn get_history(&self, args: &Value) -> ToolResult {
-        self.load(args).map(|(id, _)| {
+        self.load(args).and_then(|(id, _)| {
             // The steps the banner lists: an AI step a standing revert
             // undid waits no more (audit 2026-11-23 UX-1501). Built
             // from the history the app shows, with its marks: an entry
@@ -88,12 +88,18 @@ impl Server {
             let steps = self
                 .store
                 .pending_review(&id)
+                .map_err(coded)?
                 .map(|r| r.steps)
                 .unwrap_or_default();
-            let recalculation = self.store.recalculation(&id).map(|r| r.entry_ts_ms);
-            json!(
+            let recalculation = self
+                .store
+                .recalculation(&id)
+                .map_err(coded)?
+                .map(|r| r.entry_ts_ms);
+            Ok(json!(
                 self.store
                     .activity_items(&id)
+                    .map_err(coded)?
                     .iter()
                     .map(|e| {
                         let mut v = json!({
@@ -142,13 +148,13 @@ impl Server {
                         v
                     })
                     .collect::<Vec<_>>()
-            )
+            ))
         })
     }
 
     pub(crate) fn get_review(&self, args: &Value) -> ToolResult {
         let (id, current) = self.load(args)?;
-        let pending = self.store.pending_review(&id);
+        let pending = self.store.pending_review(&id).map_err(coded)?;
         // The figures of `Store::review_status`, within the bound of
         // a heavy job too: a job too complex to calculate gives
         // `differences: null` ("not available") in seconds instead
@@ -195,7 +201,10 @@ impl Server {
         let p = &r.project;
         // A revert of a revert that only put changes back says so
         // (audit 2026-11-24 UX-1903).
-        if tectora_core::store::only_put_back(&self.store.activity(&id), r.entry_ts_ms) {
+        // The revert is done: a log that cannot be read now only costs the
+        // live line this word.
+        let log = self.store.activity(&id).unwrap_or_default();
+        if tectora_core::store::only_put_back(&log, r.entry_ts_ms) {
             self.live_follow(
                 "put_back",
                 Some(&p.name),
@@ -221,6 +230,7 @@ impl Server {
             None => self
                 .store
                 .recalculation(&id)
+                .map_err(coded)?
                 .map(|r| r.entry_ts_ms)
                 .ok_or("the job's stored result is not a recalculation by Tectora: there are no offer figures to put back (see get_history)")?,
         };

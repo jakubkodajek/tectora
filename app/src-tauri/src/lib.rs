@@ -125,8 +125,8 @@ fn startup_warnings(state: State<AppState>) -> Vec<AppError> {
 /// (`Store::activity_items`: the engine's recalculation with its figures
 /// old -> new).
 #[tauri::command(async)]
-fn project_activity(state: State<AppState>, id: String) -> Vec<store::ActivityItem> {
-    state.store().activity_items(&id)
+fn project_activity(state: State<AppState>, id: String) -> CmdResult<Vec<store::ActivityItem>> {
+    guard(|| Ok(state.store().activity_items(&id)?))
 }
 
 /// The engine's recalculation the job's stored result is, if it still is
@@ -134,8 +134,11 @@ fn project_activity(state: State<AppState>, id: String) -> Vec<store::ActivityIt
 /// the history's "put the offer's figures back" show for this alone
 /// (audit 2026-11-22 ERR-802, ARCH-802).
 #[tauri::command(async)]
-fn result_recalculation(state: State<AppState>, id: String) -> Option<store::Recalculation> {
-    state.store().recalculation(&id)
+fn result_recalculation(
+    state: State<AppState>,
+    id: String,
+) -> CmdResult<Option<store::Recalculation>> {
+    guard(|| Ok(state.store().recalculation(&id)?))
 }
 
 /// Puts the offer's own stored result back in place of the engine's
