@@ -1139,3 +1139,35 @@ fn the_bridge_answers_with_the_core_functions_the_app_calls() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(same > 50, "the scan found only {same} commands");
 }
+
+/// `INP-007` (review 2026-12-27 ERR-007): both saves of the editor take the
+/// states it went through, in the app and in the bridge (whose arguments the
+/// test of all commands compares), and the UI sends them by that name.
+#[test]
+fn the_saves_of_the_editor_take_its_steps() {
+    let lib = read("app/src-tauri/src/lib.rs");
+    let api = read("app/src/lib/api.ts");
+    let arms = bridge_arms(&read("crates/tectora-core/examples/ui_bridge.rs"));
+    for c in ["save_project", "save_project_checked"] {
+        let params = ui_params(&lib, c);
+        assert!(params.contains(&"steps".to_string()), "{c}: {params:?}");
+        assert!(arms[c].contains(r#"arg(a, "steps")?"#), "{c}: the bridge");
+        let call = format!("(\"{c}\", {{");
+        let at = api.find(&call).unwrap_or_else(|| panic!("{c} in api.ts"));
+        let sent = api[at..].split('}').next().unwrap();
+        assert!(sent.contains("steps"), "{c}: api.ts sends {sent}");
+    }
+}
+
+/// `DATA-010` (review 2026-12-27 ERR-002): the history that could not be read
+/// comes to the UI as the error, not as an empty one.
+#[test]
+fn the_history_command_answers_with_its_error() {
+    let lib = read("app/src-tauri/src/lib.rs");
+    let text = fn_text(&lib, "project_activity");
+    let head = text.split('{').next().unwrap();
+    assert!(head.contains("-> CmdResult<"), "the app: {head}");
+    let arms = bridge_arms(&read("crates/tectora-core/examples/ui_bridge.rs"));
+    let arm = &arms["project_activity"];
+    assert!(arm.contains("activity_items(&id()?)?"), "the bridge: {arm}");
+}
