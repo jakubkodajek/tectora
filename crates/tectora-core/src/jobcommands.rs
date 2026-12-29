@@ -75,7 +75,11 @@ pub fn save_project(
     project: &Project,
     restored: Option<RestoredObjects>,
 ) -> Answer<String> {
-    let before = id.as_deref().and_then(|i| store.load(i).ok());
+    // A file that cannot be read now is not judged as a new job (`DATA-002`).
+    let before = match &id {
+        Some(i) => store.load_to_replace(i)?.0.map(|(p, _)| p),
+        None => None,
+    };
     check_write_restoring(before.as_ref(), project, &restored.unwrap_or_default())?;
     Ok(store.save(id, project)?)
 }

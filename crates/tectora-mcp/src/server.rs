@@ -318,7 +318,7 @@ impl Server {
         };
         match self.bounded(project, check) {
             Some(Ok(r)) => r,
-            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(d),
+            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(format!("internal: {d}")),
             Some(Err(tectora_core::work::Refusal::TooComplex)) | None => Ok(()),
         }
     }
@@ -558,7 +558,7 @@ impl Server {
 
     /// [`Store::load_warnings`] of `id` as the tools give them: what
     /// reading the job left out or cut (`result_dropped`: a stored result
-    /// with an impossible date; `labels_cut`: names over 200 characters).
+    /// with an impossible date or figure; `labels_cut`: names over 200 characters).
     pub(crate) fn load_warnings(&self, id: &str) -> Vec<Value> {
         self.store
             .load_warnings(id)
@@ -671,7 +671,7 @@ impl Server {
                     "this save wrote the job without it: tell the user, and call store_result if they want the current figures stored as the offer's."
                 };
                 note.push_str(&format!(
-                    " The job's stored offer result had an impossible date, so it was left out when the job was read, and {what}"
+                    " The job's stored offer result had an impossible date or figure, so it was left out when the job was read, and {what}"
                 ));
             }
             if has("labels_cut") {
@@ -707,7 +707,16 @@ impl Server {
             before,
             ..Default::default()
         };
-        let judged = || self.check_objects(before, project).map(|skipped| !skipped);
+        let judged = || {
+            let skipped = self.check_objects(before, project);
+            // Text for the client: its code stands in it already.
+            skipped
+                .map(|skipped| !skipped)
+                .map_err(|detail| tectora_core::edit::EditError {
+                    code: "out_of_range",
+                    detail,
+                })
+        };
         tectora_core::edit::check_written_from(w, project, judged)
             .map(|judged| !judged)
             .map_err(|e| e.detail)
@@ -747,7 +756,8 @@ impl Server {
         }
         match self.bounded(project, check) {
             Some(Ok(r)) => r.map(|()| false),
-            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(d),
+            // The check itself failed: refused with its code (`INP-007`).
+            Some(Err(tectora_core::work::Refusal::Failed(d))) => Err(format!("internal: {d}")),
             Some(Err(tectora_core::work::Refusal::TooComplex)) | None => Ok(true),
         }
     }

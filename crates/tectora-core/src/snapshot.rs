@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::model::Project;
 
@@ -15,11 +15,67 @@ pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Values closer than this count as equal (results are kept to centimetres).
 const TOLERANCE: f64 = 0.005;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct MaterialArea {
     pub material: u8,
     /// m²
     pub area: f64,
+}
+
+/// A number no material has makes the area not a number, so that the result
+/// is dropped like one with any other impossible figure ([`figure`]).
+impl<'de> Deserialize<'de> for MaterialArea {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Read {
+            material: serde_json::Number,
+            #[serde(deserialize_with = "figure")]
+            area: f64,
+        }
+        let r = Read::deserialize(d)?;
+        let material = r.material.as_u64().and_then(|m| u8::try_from(m).ok());
+        Ok(MaterialArea {
+            material: material.unwrap_or_default(),
+            area: material.map_or(f64::NAN, |_| r.area),
+        })
+    }
+}
+
+/// A figure of a stored result: `null`, which is how NaN and infinity are
+/// written in JSON, reads as not a number. The value of a stored result
+/// never stops the job from opening (`INP-003`); [`drop_impossible`] leaves
+/// such a result out.
+fn figure<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.unwrap_or(f64::NAN))
+}
+
+/// [`figure`] for the line lengths.
+fn figures<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, f64>, D::Error> {
+    BTreeMap::deserialize(d).map(numbers)
+}
+
+/// [`figures`] for the further figures, which a result of an older Tectora
+/// has none of.
+fn further_figures<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, f64>>, D::Error> {
+    let read = Option::<BTreeMap<String, Option<f64>>>::deserialize(d)?;
+    Ok(read.map(numbers))
+}
+
+/// Each `null` as not a number ([`figure`]).
+fn numbers(read: BTreeMap<String, Option<f64>>) -> BTreeMap<String, f64> {
+    read.into_iter()
+        .map(|(k, v)| (k, v.unwrap_or(f64::NAN)))
+        .collect()
+}
+
+/// The time of a stored result: a number that is no time (below zero, a
+/// fraction, `null`, beyond `u64`) reads as the latest one, which
+/// [`ResultSnapshot::impossible_time`] names (`INP-003`).
+fn time<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    let n = Option::<serde_json::Number>::deserialize(d)?;
+    Ok(n.and_then(|n| n.as_u64()).unwrap_or(u64::MAX))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -27,19 +83,27 @@ pub struct ResultSnapshot {
     /// Roof engine version that calculated the result.
     pub engine_version: String,
     /// When it was stored, ms since the Unix epoch.
+    #[serde(deserialize_with = "time")]
     pub taken_ms: u64,
     /// Roof area, m².
+    #[serde(deserialize_with = "figure")]
     pub roof_area: f64,
     /// Ridge height, m.
+    #[serde(deserialize_with = "figure")]
     pub ridge_height: f64,
     /// Line lengths by line code, m.
+    #[serde(deserialize_with = "figures")]
     pub lines_by_code: BTreeMap<String, f64>,
     #[serde(default)]
     pub area_by_material: Vec<MaterialArea>,
     /// Further figures by key (`DATA-009`): `covering:<material>:line:<code>`,
     /// the line rows by covering, m. Absent in a result an older Tectora
     /// stored; a key of a family this one does not know is kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "further_figures"
+    )]
     pub figures: Option<BTreeMap<String, f64>>,
 }
 
@@ -53,6 +117,10 @@ pub const MAX_STORED_CODES: usize = 64;
 /// Longest line code of a stored result, in characters (the core's are
 /// one or two letters).
 pub const MAX_CODE_CHARS: usize = 4;
+/// Most bytes the line codes of a stored result may hold together: as many
+/// as [`MAX_STORED_CODES`] codes of [`MAX_CODE_CHARS`] letters. Their size is
+/// limited like their count (ARCH-303), whatever they say.
+const MAX_CODES_BYTES: usize = MAX_STORED_CODES * MAX_CODE_CHARS;
 /// Longest engine version of a stored result, in characters.
 pub const MAX_ENGINE_VERSION_CHARS: usize = 40;
 /// Most material figures of a stored result (materials are 0 to 255).
@@ -92,35 +160,61 @@ fn covering_of(key: &str) -> Option<u8> {
 }
 
 impl ResultSnapshot {
-    /// Why this stored result is not one Tectora wrote, or `None`: too many
-    /// line codes or materials, a code that is no line code, an engine
-    /// version that is not one short line, a figure that is not a finite
-    /// number of a real roof. A job from outside (a received bundle, a file
-    /// copied into the library) is held to it: 200 000 codes froze the
-    /// editor and made every MCP read of the job 23 MB (ARCH-303).
+    /// Why this stored result is not one Tectora wrote, or `None`: over its
+    /// counts ([`ResultSnapshot::count_problem`]), or a value no real result
+    /// has: a code that is no line code, an engine version that is not one
+    /// short line, a figure that is not a finite number of a real roof.
     pub fn problem(&self) -> Option<String> {
-        self.out_of_bounds()
-            .map(|why| format!("the stored result is damaged: {why}"))
+        self.out_of_bounds().map(damaged)
+    }
+
+    /// Why the job of this stored result is refused (`Project::check_limits`),
+    /// or `None`: too many line codes, materials or further figures. A job
+    /// from outside (a received bundle, a file copied into the library) is
+    /// held to it:
+    /// 200 000 codes froze the editor and made every MCP read of the job
+    /// 23 MB (ARCH-303). Its values never refuse the job (`INP-003`):
+    /// [`drop_impossible`].
+    pub fn count_problem(&self) -> Option<String> {
+        self.over_counts().map(damaged)
     }
 
     /// What of this result is outside the bounds [`ResultSnapshot::problem`]
     /// holds a stored result to, or `None`.
     fn out_of_bounds(&self) -> Option<String> {
-        let why = if self.lines_by_code.len() > MAX_STORED_CODES {
-            format!(
+        self.over_counts().or_else(|| self.impossible_value())
+    }
+
+    fn over_counts(&self) -> Option<String> {
+        let code_bytes: usize = self.lines_by_code.keys().map(String::len).sum();
+        if self.lines_by_code.len() > MAX_STORED_CODES {
+            Some(format!(
                 "too many line codes: {} (at most {MAX_STORED_CODES})",
                 self.lines_by_code.len()
-            )
-        } else if let Some(k) = self.lines_by_code.keys().find(|k| !is_line_code(k)) {
-            let shown: String = k.chars().take(8).collect();
-            format!("{shown:?} is not a line code")
+            ))
+        } else if code_bytes > MAX_CODES_BYTES {
+            Some(format!(
+                "the line codes are too long: {code_bytes} bytes together (at most {MAX_CODES_BYTES})"
+            ))
         } else if self.area_by_material.len() > MAX_STORED_MATERIALS {
-            format!(
+            Some(format!(
                 "too many materials: {} (at most {MAX_STORED_MATERIALS})",
                 self.area_by_material.len()
-            )
+            ))
         } else if self.figures.iter().any(|f| f.len() > MAX_STORED_FIGURES) {
-            format!("too many further figures (at most {MAX_STORED_FIGURES})")
+            Some(format!(
+                "too many further figures (at most {MAX_STORED_FIGURES})"
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// The value of this result that no real one has, or `None`.
+    fn impossible_value(&self) -> Option<String> {
+        let why = if let Some(k) = self.lines_by_code.keys().find(|k| !is_line_code(k)) {
+            let shown: String = k.chars().take(8).collect();
+            format!("{shown:?} is not a line code")
         } else if let Some(k) = (self.figures.iter().flatten()).find(|(k, _)| !is_figure_key(k)) {
             let shown: String = k.0.chars().take(MAX_FIGURE_KEY_CHARS).collect();
             format!("{shown:?} is not the key of a figure")
@@ -153,7 +247,7 @@ impl ResultSnapshot {
     pub fn impossible_time(&self) -> Option<String> {
         (self.taken_ms > MAX_TAKEN_MS).then(|| {
             format!(
-                "the stored result is dated {} ms after 1970, later than any calendar date (at most {MAX_TAKEN_MS}); it was left out",
+                "the stored result has no date a calendar shows (read as {} ms after 1970, at most {MAX_TAKEN_MS}); it was left out",
                 self.taken_ms
             )
         })
@@ -179,13 +273,26 @@ impl ResultSnapshot {
     }
 }
 
-/// Drops the stored result of `project` when its time cannot be a real
-/// one ([`ResultSnapshot::impossible_time`]) and says why; the job opens
-/// without it. The app could neither show nor send back such a time, so
-/// the job could never be saved from the app (audit 2026-11-22 HUNT-802;
-/// owner decision: open the job, drop the result, warn).
+fn damaged(why: String) -> String {
+    format!("the stored result is damaged: {why}")
+}
+
+/// Drops the stored result of `project` when its time or another value of
+/// it cannot be a real one ([`ResultSnapshot::impossible_time`], `INP-003`)
+/// and says why; the job opens without it. The app could neither show nor
+/// send back such a time, so the job could never be saved from the app
+/// (audit 2026-11-22 HUNT-802; owner decision: open the job, drop the
+/// result, warn). One over its counts stays, for the reader to refuse
+/// ([`ResultSnapshot::count_problem`]).
 pub fn drop_impossible(project: &mut Project) -> Option<String> {
-    let why = project.result_snapshot.as_ref()?.impossible_time()?;
+    let stored = project.result_snapshot.as_ref()?;
+    let why = stored.impossible_time().or_else(|| {
+        if stored.over_counts().is_some() {
+            return None;
+        }
+        let why = stored.impossible_value()?;
+        Some(format!("{}; it was left out", damaged(why)))
+    })?;
     project.result_snapshot = None;
     Some(why)
 }

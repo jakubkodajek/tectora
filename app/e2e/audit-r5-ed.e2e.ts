@@ -14,6 +14,7 @@ import type { Locator, Page, Route } from "@playwright/test";
 import { bar, clickPlan, openEditor, planXY, selectWall, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject, type App } from "./fixtures";
 import { cs } from "./i18n";
+import { hold } from "./review";
 
 const square = (x: number, y: number, s: number) => [
   { x, y },
@@ -54,6 +55,9 @@ async function slow(page: Page, cmd: string, ms: number, on: () => boolean = () 
     await r.continue();
   });
 }
+
+/** What the status bar says of the save: "saving" also while an edit is with the core (UX-502). */
+const saveState = (page: Page) => page.locator(".statusbar .save");
 
 /**
  * Holds the bridge's answers to `cmd` until `gate()` is true (the pointer
@@ -226,7 +230,7 @@ test.describe("round-5 audit: a field reused for the next item", () => {
     await withItems(id, (p) => (p.chimneys = [{ corners: square(3, 1.5, 1.4), height: 8 }, { corners: square(8, 1.5, 0.6), height: 8 }]));
     await openEditor(app, "Dva komíny");
     const ob = await selectChimney(page, 1);
-    await slow(page, "item_geometry", 1500);
+    const answers = await hold(page, "item_geometry");
     await typeInto(page, ob.getByLabel(cs("opening.width")), "0,9");
     await page.keyboard.press("Enter");
     await page.keyboard.press("PageDown");
@@ -234,6 +238,9 @@ test.describe("round-5 audit: a field reused for the next item", () => {
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("0,9");
     await page.keyboard.press("Enter");
+    // The second value is typed while the first is still with the core.
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
+    answers.release();
     await waitForProject(id, (p) => extent(p.chimneys[0], "x") === 0.9 && extent(p.chimneys[1], "x") === 0.9, 12_000);
   });
 
@@ -262,7 +269,7 @@ test.describe("round-5 audit: a field reused for the next item", () => {
     await openEditor(app, "Dvě délky");
     const def = bar(page, "def.title");
     await selectWall(page, 0);
-    await slow(page, "item_geometry", 1500);
+    const answers = await hold(page, "item_geometry", (b) => b.request?.op === "set_wall_length");
     await typeInto(page, def.getByLabel(cs("edge.length")), "9");
     await page.keyboard.press("Enter");
     await page.keyboard.press("PageDown");
@@ -270,6 +277,9 @@ test.describe("round-5 audit: a field reused for the next item", () => {
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("9");
     await page.keyboard.press("Enter");
+    // The second value is typed while the first is still with the core.
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
+    answers.release();
     await waitForProject(id, (p) => wallLength(p, 0, 0) === 9 && wallLength(p, 0, 1) === 9, 12_000);
   });
 
@@ -278,7 +288,7 @@ test.describe("round-5 audit: a field reused for the next item", () => {
     await withItems(id, (p) => (p.chimneys = [{ corners: square(3, 1.5, 0.6), height: 8 }, { corners: square(8, 1, 0.6), height: 8 }]));
     await openEditor(app, "Dvě vzdálenosti");
     const ob = await selectChimney(page, 1);
-    await slow(page, "place_item", 1500);
+    const answers = await hold(page, "place_item");
     await typeInto(page, ob.getByTestId("place-eave"), "1,5");
     await page.keyboard.press("Enter");
     await page.keyboard.press("PageDown");
@@ -286,6 +296,9 @@ test.describe("round-5 audit: a field reused for the next item", () => {
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("1,5");
     await page.keyboard.press("Enter");
+    // The second value is typed while the first is still with the core.
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
+    answers.release();
     await expect
       .poll(async () => [+(await placement(id, "chimney", 0)).from_eave.toFixed(3), +(await placement(id, "chimney", 1)).from_eave.toFixed(3)], { timeout: 12_000 })
       .toEqual([1.5, 1.5]);
@@ -321,12 +334,17 @@ test.describe("round-5 audit: refusals are visible, own deletes are not refusals
     await openEditor(app, "Komín smazán");
     const ob = await selectChimney(page, 1);
     const toasts = await watchToasts(page);
-    await slow(page, "item_geometry", 1500);
+    const answers = await hold(page, "item_geometry");
     await typeInto(page, ob.getByLabel(cs("opening.width")), "0,9");
     await page.keyboard.press("Enter");
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
     await ob.getByRole("button", { name: cs("opening.deleteChimney") }).click();
+    await expect(page.locator("path.opening.chimney")).toHaveCount(0);
+    // The width's answer comes to a chimney that is gone; "saving" ends once it was heard.
+    await expect(saveState(page)).not.toHaveText(cs("editor.saved"));
+    answers.release();
+    await app.saved();
     await waitForProject(id, (p) => p.chimneys.length === 0);
-    await page.waitForTimeout(2500);
     expect((await loadProject(id)).chimneys).toEqual([]);
     expect((await toasts()).filter((t) => t.includes(cs("editor.actionStale")) || t.includes(cs("editor.actionBusy")))).toEqual([]);
   });
@@ -336,16 +354,17 @@ test.describe("round-5 audit: refusals are visible, own deletes are not refusals
     await withItems(id, (p) => (p.chimneys = [{ corners: square(3, 1.5, 0.6), height: 8 }, { corners: square(8, 1.5, 0.6), height: 8 }]));
     await openEditor(app, "Komín změněn");
     const ob = await selectChimney(page, 2);
-    let delay = true;
-    await slow(page, "item_geometry", 2500, () => delay);
+    const answers = await hold(page, "item_geometry");
     const width = ob.getByLabel(cs("opening.width"));
     await typeInto(page, width, "0,9");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(400);
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
     // The AI changes the very chimney meanwhile.
     await mcp.call("update_job", { id, notes: "AI", summary: "AI note." });
     await withItems(id, (p) => (p.chimneys[1].height = 9));
-    delay = false;
+    // The editor has read that save (the bar shows the new height): only then the held answer comes.
+    await expect(ob.getByLabel(cs("opening.top"))).toHaveValue("9", { timeout: 15_000 });
+    answers.release();
     const toast = app.toasts().filter({ hasText: cs("editor.actionStale") });
     await expect(toast).toBeVisible({ timeout: 12_000 });
     await expect(toast).toHaveClass(/warning/);
@@ -381,10 +400,11 @@ test.describe("round-5 audit: fields and focus", () => {
       w.__sample = setInterval(() => w.__seen.push(f.value), 20);
     });
     for (let i = 0; i < 8; i++) await height.press("ArrowUp");
-    await page.waitForTimeout(3000);
-    seen.push(...(await page.evaluate(() => (clearInterval((window as any).__sample), (window as any).__seen as string[]))).map((v) => +v.replace(",", ".")));
     const end = +(h0 + 0.4).toFixed(3);
+    // Sampled until every step was answered and stored, however long that takes.
     await waitForProject(id, (p) => p.parts[0].edges[0].eave_height === end, 12_000);
+    await app.saved();
+    seen.push(...(await page.evaluate(() => (clearInterval((window as any).__sample), (window as any).__seen as string[]))).map((v) => +v.replace(",", ".")));
     for (let i = 1; i < seen.length; i++) expect(seen[i], seen.join(" ")).toBeGreaterThanOrEqual(seen[i - 1]);
     await expect(height).toHaveValue(String(end).replace(".", ","));
   });
@@ -392,7 +412,7 @@ test.describe("round-5 audit: fields and focus", () => {
   test("the status select keeps the keyboard focus while the result is stored (UI-402)", async ({ app, page }) => {
     const id = await createExample("gable", "Stav klávesnicí");
     await openEditor(app, "Stav klávesnicí");
-    await slow(page, "take_snapshot", 800);
+    const snapshot = await hold(page, "take_snapshot");
     await page.locator("aside .tabs").getByRole("tab", { name: cs("dock.job") }).click();
     const select = page.locator("aside .job select");
     await select.focus();
@@ -402,7 +422,7 @@ test.describe("round-5 audit: fields and focus", () => {
       el.addEventListener("input", () => (window as any).__chosen.push((el as HTMLSelectElement).value), true);
     });
     await page.keyboard.press("ArrowDown");
-    await page.waitForTimeout(300);
+    await expect.poll(() => snapshot.held(), { timeout: 15_000 }).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("SELECT");
     // While the first status is stored, a second key chooses nothing (TEST-505, E8).
     await expect(select).toHaveAttribute("aria-disabled", "true");
@@ -410,10 +430,11 @@ test.describe("round-5 audit: fields and focus", () => {
     // The second key chose nothing, not even for a moment.
     expect(await select.inputValue()).toBe("offer");
     expect(await page.evaluate(() => (window as any).__chosen)).toEqual(["offer"]);
+    snapshot.release();
     await waitForProject(id, (p) => p.job.status === "offer" && !!p.result_snapshot, 10_000);
-    await page.waitForTimeout(1200);
-    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("SELECT");
+    await app.saved();
     await expect(select).not.toHaveAttribute("aria-disabled", "true");
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("SELECT");
     await expect(select).toHaveValue("offer");
     expect((await loadProject(id)).job.status).toBe("offer");
   });

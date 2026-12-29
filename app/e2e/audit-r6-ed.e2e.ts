@@ -11,6 +11,7 @@ import type { Page, Route } from "@playwright/test";
 import { bar, clickPlan, openEditor, plan, planXY, selectWall, setField, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject, type App } from "./fixtures";
 import { cs } from "./i18n";
+import { hold } from "./review";
 
 const dormerWidth = (d: any) => +Math.hypot(d.end.x - d.edges[0].start.x, d.end.y - d.edges[0].start.y).toFixed(3);
 const square = (x: number, y: number, s: number) => [
@@ -60,14 +61,6 @@ async function selectDormer(page: Page, n: number) {
   await page.mouse.click(at.x, at.y);
   await expect(db.locator(".which strong")).toHaveText(cs("dormer.n", { n }));
   return db;
-}
-
-/** Holds the bridge's answers to `cmd` by `ms` while `on()` is true. */
-async function slow(page: Page, cmd: string, ms: number, on: () => boolean = () => true) {
-  await page.route(new RegExp(`/${cmd}$`), async (r: Route) => {
-    if (on()) await new Promise((res) => setTimeout(res, ms));
-    await r.continue();
-  });
 }
 
 /**
@@ -378,15 +371,16 @@ test.describe("round-6 audit: Undo and the saving state with an edit at the core
     await typeInto(page, width, "0,9");
     await page.keyboard.press("Enter");
     await waitForProject(id, (p) => extentX(p.chimneys[0]) === 0.9);
-    await slow(page, "item_geometry", 1500);
+    const answers = await hold(page, "item_geometry");
     await typeInto(page, width, "1,2");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(200);
+    await expect.poll(() => answers.held(), { timeout: 15_000 }).toBeGreaterThan(0);
     await tool(page, "editor.undo").click();
-    await page.waitForTimeout(2500);
+    answers.release();
+    // Redo is there once the width was stored and undone again.
+    await expect(tool(page, "editor.redo")).toBeEnabled();
     await app.saved();
     expect(extentX((await loadProject(id)).chimneys[0])).toBe(0.9);
-    await expect(tool(page, "editor.redo")).toBeEnabled();
     await tool(page, "editor.redo").click();
     await waitForProject(id, (p) => extentX(p.chimneys[0]) === 1.2);
   });

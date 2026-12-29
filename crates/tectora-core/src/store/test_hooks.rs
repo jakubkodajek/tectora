@@ -2,6 +2,14 @@
 
 use super::*;
 
+#[cfg(test)]
+thread_local! {
+    /// What reading a job file ([`read_job_text`]) fails with on this test
+    /// thread, as a missing permission or another program's lock makes it
+    /// fail (issue #109); on every platform.
+    pub(super) static FAIL_JOB_READ: std::cell::Cell<Option<std::io::ErrorKind>> = const { std::cell::Cell::new(None) };
+}
+
 /// The name of a test job whose card calculation fails (TEST-504).
 #[cfg(test)]
 pub(super) const CARD_FAILS: &str = "test: the card calculation fails";

@@ -9,6 +9,7 @@ use tectora_core::calc::generate_project;
 use tectora_core::check::WarningKind;
 use tectora_core::edit::dormers::{DORMER_KINDS, build_dormer, default_params};
 use tectora_core::examples::{EXAMPLES, StandardRoof, standard_roof};
+use tectora_core::export::{ListOptions, list_summary};
 use tectora_core::geom::Point2;
 use tectora_core::quantities::roof_totals_of;
 use tectora_core::{Chimney, PitchBreak, Project, RoofWindow};
@@ -226,7 +227,6 @@ fn each_wall_in_sheet_metal_moves_exactly_its_own_faces() {
 /// window or chimney on the sheet-metal face is taken off sheet metal.
 #[test]
 fn the_list_books_each_material_like_the_results() {
-    use tectora_core::export::{ListOptions, list_summary};
     for (name, base) in roofs() {
         let mut p = base.clone();
         p.parts[0].edges[0].material = SHEET;
@@ -655,4 +655,245 @@ fn a_plane_over_the_last_and_the_first_wall_is_split_too() {
         q.area_by_material
     );
     assert!(g[0].faces.iter().any(|f| f.edge == first));
+}
+
+/// A gable house 10 × 8 m at 45°, eave 3 m, overhang 0.5 m, its front wall
+/// in two walls of 5 m, the left one in tiles, the right one in sheet metal.
+/// The front plane is 4.5 m deep in plan up to the ridge at y = 4, so each
+/// strip is 5.5 · 4.5 · √2 = 35.002 m².
+fn halved_front(windows: &[(f64, f64, f64, f64)]) -> Project {
+    let mut p = Project::new("halved front");
+    let mut part = standard_roof(StandardRoof::Gable, 10.0, 8.0, 45.0, 3.0, 0.5);
+    assert!(part.edges[0].start.x.abs() < 1e-9 && part.edges[0].start.y.abs() < 1e-9);
+    let mut right = part.edges[0].clone();
+    right.start = Point2::new(5.0, 0.0);
+    right.material = SHEET;
+    part.edges.insert(1, right);
+    p.parts.push(part);
+    p.windows = (windows.iter())
+        .map(|&(x, y, width, height)| RoofWindow {
+            x,
+            y,
+            width,
+            height,
+        })
+        .collect();
+    p
+}
+
+const STRIP: f64 = 5.5 * 4.5 * std::f64::consts::SQRT_2;
+
+/// The roof of `p`, a [`halved_front`], and what its two front strips lose
+/// to the windows, after the checks every one of them passes: the split is
+/// made, no strip loses more than it has or less than nothing, and the plane
+/// has the area and the deduction it has in one covering.
+fn strips_lose(p: &Project) -> (tectora_core::roof::RoofGeometry, [f64; 2]) {
+    let g = generate_project(p).remove(0);
+    assert!(g.error.is_none(), "{:?}", g.error);
+    assert_eq!(merged_warnings(std::slice::from_ref(&g)), 0);
+    let mut one = p.clone();
+    one.parts[0].edges[1].material = TILES;
+    let whole = generate_project(&one).remove(0);
+    let whole = whole.faces.iter().find(|f| f.edge < 2).unwrap();
+    let lost = [0, 1].map(|wall| {
+        let of: Vec<_> = g.faces.iter().filter(|f| f.edge == wall).collect();
+        assert_eq!(of.len(), 1, "wall {wall}");
+        let f = of[0];
+        assert!(f.deducted > -1e-9 && f.area > -1e-9, "wall {wall}: {f:?}");
+        assert!((f.area + f.deducted - STRIP).abs() < 1e-6, "{f:?}");
+        assert_eq!(f.material, p.parts[0].edges[wall].material);
+        f.deducted
+    });
+    assert!((lost[0] + lost[1] - whole.deducted).abs() < 1e-9);
+    (g, lost)
+}
+
+/// GEO-005, GEO-006, MODEL-019: a window of 1 x 2 m from (2, 3) runs over
+/// the ridge, 1 m of its depth in plan lies on the face: the tiles lose
+/// 1 · 1 · √2 m², not 2, and the sheet metal beside them nothing (issue
+/// #106: it gained 0.586 m²).
+#[test]
+fn a_window_over_the_ridge_takes_what_lies_on_its_own_strip() {
+    let p = halved_front(&[(2.0, 3.0, 1.0, 2.0)]);
+    let (g, lost) = strips_lose(&p);
+    assert!((lost[0] - 2f64.sqrt()).abs() < 1e-6, "{lost:?}");
+    assert!(lost[1].abs() < 1e-9, "{lost:?}");
+    // The results, the breakdown and the price-sheet list show the same sheet
+    // metal (GEO-009).
+    let q = roof_totals_of(std::slice::from_ref(&g), &p);
+    let steps = tectora_core::breakdown::from_geometry(&p, &[g]).materials;
+    let list = list_summary(&p, &ListOptions::new("", "21.11.2026 13:00")).materials;
+    let steps = steps.iter().find(|m| m.material == SHEET).unwrap().area;
+    let list = list.iter().find(|m| m.material == SHEET).unwrap().area;
+    for (area, near) in [(by(&q, SHEET), 1e-6), (steps, 0.00501), (list, 1e-3)] {
+        assert!((area - STRIP).abs() < near, "{area}");
+    }
+}
+
+/// GEO-005: a mistyped window of 2 x 50 m from (2, 3) takes the 2 · 1 · √2
+/// m² that lie on the tiles; the plane is split as without it, so the sheet
+/// metal is not lost (issue #106). The warning names the window.
+#[test]
+fn a_window_larger_than_the_plane_leaves_the_plane_split() {
+    let p = halved_front(&[(2.0, 3.0, 2.0, 50.0)]);
+    let (g, lost) = strips_lose(&p);
+    assert!((lost[0] - 8f64.sqrt()).abs() < 1e-6, "{lost:?}");
+    assert!(lost[1].abs() < 1e-9, "{lost:?}");
+    let told: Vec<_> = (g.warnings.iter())
+        .filter(|w| w.kind == WarningKind::CutExceedsFace)
+        .collect();
+    assert_eq!(told.len(), 1, "{:?}", g.warnings);
+    assert_eq!((&told[0].edges[..], told[0].item), (&[0][..], Some(0)));
+    assert!((told[0].value - (100.0 - STRIP)).abs() < 1e-6, "{told:?}");
+}
+
+/// A window of 1 x 1 m from (4.75, 1) lies across the cut at x = 5, a quarter
+/// of it on the tiles. It is booked on the strip its corner lies on, and that
+/// one loses all of it, the sheet metal nothing (GEO-005). The same past the
+/// ridge, from (4.75, 3) and 2 m high: the tiles lose the √2 m² on the face.
+#[test]
+fn a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on() {
+    for (y, height, on) in [(1.0, 1.0, 1.0), (3.0, 2.0, 2f64.sqrt())] {
+        let p = halved_front(&[(4.75, y, 1.0, height)]);
+        let (g, lost) = strips_lose(&p);
+        assert!((lost[0] - on).abs() < 1e-6, "{lost:?}");
+        assert!(lost[1].abs() < 1e-9, "{lost:?}");
+        assert_eq!(g.faces[g.window_cuts[0].face].edge, 0);
+    }
+}
+
+/// GEO-009: a window of 1 x 1 m from (4.5, 1), half over each covering: the
+/// list gives each covering the area the results do, tiles 104.005 and sheet
+/// metal 35.002 m² of 139.007; also with a chimney of 0.6 x 0.6 m on the cut,
+/// `0.18·√2` m² off each, whose row stands beside the window's.
+#[test]
+fn a_window_across_the_cut_is_listed_as_in_the_results() {
+    for chimney in [false, true] {
+        let mut p = halved_front(&[(4.5, 1.0, 1.0, 1.0)]);
+        if chimney {
+            let corners = [(4.7, 2.5), (5.3, 2.5), (5.3, 3.1), (4.7, 3.1)];
+            p.chimneys.push(Chimney {
+                corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+                height: 9.0,
+            });
+        }
+        let half = if chimney { 0.18 * 2f64.sqrt() } else { 0.0 };
+        let q = roof_totals_of(&generate_project(&p), &p);
+        let options = ListOptions::new("", "21.11.2026 13:00");
+        let list = list_summary(&p, &options).materials;
+        for (m, want) in [(TILES, 3.0 * STRIP - 1.0 - half), (SHEET, STRIP - half)] {
+            assert!((by(&q, m) - want).abs() < 1e-6, "{m}: {q:?}");
+            let listed = list.iter().find(|x| x.material == m).unwrap().area;
+            assert!((listed - want).abs() < 1e-3, "{m}: {listed} {want}");
+        }
+        let text = tectora_core::export::dacad_list(&p, &options);
+        let cuts: Vec<&str> = (text.lines())
+            .filter(|r| r.starts_with("Z1.01:") || r.starts_with("Z1.01/"))
+            .collect();
+        assert_eq!(cuts.len(), if chimney { 2 } else { 1 }, "{text}");
+    }
+}
+
+/// A window whose corner lies on the cut is on the strip that holds it, as
+/// one whose corner lies on a line of the roof (MODEL-019).
+#[test]
+fn a_window_from_the_cut_on_is_booked_on_the_strip_that_holds_it() {
+    let (g, lost) = strips_lose(&halved_front(&[(5.0, 1.0, 1.0, 1.0)]));
+    assert!(lost[0].abs() < 1e-9 && (lost[1] - 1.0).abs() < 1e-6);
+    assert_eq!(g.faces[g.window_cuts[0].face].edge, 1);
+}
+
+/// A window with its foot on the ridge takes nothing off the front and does
+/// not keep it whole, nor is the one after it, of the same size, taken for it.
+#[test]
+fn a_window_that_lies_on_no_face_leaves_the_plane_split() {
+    let (g, lost) = strips_lose(&halved_front(&[(2.0, 4.0, 1.0, 1.0), (7.0, 1.0, 1.0, 1.0)]));
+    let on_front = (g.window_cuts.iter()).filter(|c| g.faces[c.face].edge < 2);
+    assert_eq!(on_front.count(), 1, "{:?}", g.window_cuts);
+    assert!((lost[1] - 1.0).abs() < 1e-6, "{lost:?}");
+}
+
+/// No strip loses more than it has: two windows in one place, each over the
+/// whole left strip and 0.5 m of the right one, are twice what the left one
+/// has; what it cannot give comes off the right one, so that the plane loses
+/// what it does in one covering. The warning measures both, whole, by the
+/// left strip.
+#[test]
+fn windows_over_each_other_take_no_strip_below_zero() {
+    let w = (-0.5, -0.5, 6.0, 4.5 * 2f64.sqrt());
+    let (g, lost) = strips_lose(&halved_front(&[w, w]));
+    assert!((lost[0] - STRIP).abs() < 1e-6, "{lost:?}");
+    let told: Vec<_> = (g.warnings.iter())
+        .filter(|w| w.kind == WarningKind::CutExceedsFace)
+        .collect();
+    assert_eq!(told.len(), 1, "{:?}", g.warnings);
+    assert_eq!(told[0].edges, [0]);
+    let over = 2.0 * w.2 * w.3 - STRIP;
+    assert!((told[0].value - over).abs() < 1e-6, "{told:?} {over}");
+}
+
+/// GEO-005, GEO-009: a window of 3 x 3 m from (-0.4, 0.5) on the gable house
+/// of [`halved_front`] cut at x = 0.3 instead: the tiles' strip is 0.8 m wide,
+/// `0.8 · 4.5 · √2` = 5.091 m², less than the window's 9 m². The roof takes
+/// the strip down to nothing and the other 3.909 m² off the sheet metal, so
+/// its total is right. The list books the 9 m² on the strip, which is below
+/// zero there, and the sheet metal's spill as a row without a name: it is
+/// short of the roof by those 3.909 m². The warning tells the user.
+#[test]
+fn a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof() {
+    let mut p = halved_front(&[(-0.4, 0.5, 3.0, 3.0)]);
+    p.parts[0].edges[1].start.x = 0.3;
+    let plane = 11.0 * 4.5 * 2f64.sqrt();
+    let strip = 0.8 * 4.5 * 2f64.sqrt();
+    let spill = 9.0 - strip;
+    let g = generate_project(&p);
+    let q = roof_totals_of(&g, &p);
+    let sheet = plane - strip - spill;
+    for (area, want, shown) in [
+        (by(&q, TILES), plane, 70.004),
+        (by(&q, SHEET), sheet, 61.004),
+        (q.roof_area, 2.0 * plane - 9.0, 131.007),
+    ] {
+        assert!((area - want).abs() < 1e-6, "{area} {want}");
+        assert!((area - shown).abs() < 0.00051, "{area} {shown}");
+    }
+    let options = ListOptions::new("", "21.11.2026 13:00");
+    let list = list_summary(&p, &options).materials;
+    let of = |m: u8| list.iter().find(|x| x.material == m).unwrap().area;
+    for (area, want, shown) in [
+        (of(TILES), plane - spill, 66.095),
+        (of(SHEET), sheet, 61.004),
+        (of(TILES) + of(SHEET), 2.0 * plane - 9.0 - spill, 127.099),
+    ] {
+        assert!((area - want).abs() < 1e-3, "{area} {want}");
+        assert!((area - shown).abs() < 1.1e-3, "{area} {shown}");
+    }
+    let text = tectora_core::export::dacad_list(&p, &options);
+    // The rows of building 1's face `n`: `Z1.0n <pitch> <area>m²`.
+    let rows = |text: &str, n: usize| -> Vec<String> {
+        (text.lines())
+            .filter(|r| r.starts_with(&format!("Z1.0{n}")))
+            .map(|r| {
+                r.split(' ')
+                    .step_by(2)
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    };
+    assert_eq!(rows(&text, 1), ["Z1.01 5,091m˛", "Z1.01/1 -9,000m˛"]);
+    // The coverings swapped, so that the list shows the wide strip and what
+    // spills onto it, in a cut row that names no object.
+    let mut swapped = p.clone();
+    swapped.parts[0].edges[0].material = SHEET;
+    swapped.parts[0].edges[1].material = TILES;
+    let text = tectora_core::export::dacad_list(&swapped, &options);
+    let wide = ["Z1.02 64,912m˛", "Z1.02:1 -3,909m˛"];
+    assert_eq!(rows(&text, 2), wide);
+    let told = (g[0].warnings.iter())
+        .find(|w| w.kind == WarningKind::CutExceedsFace)
+        .unwrap();
+    assert_eq!((&told.edges[..], told.item), (&[0][..], Some(0)));
+    assert!((told.value - spill).abs() < 1e-6, "{told:?} {spill}");
 }

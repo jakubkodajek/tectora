@@ -249,7 +249,7 @@ impl Rooms {
             out[k].window_cuts.extend(own);
         }
         for (g, part) in out.iter_mut().zip(&project.parts) {
-            wall_by_wall(g, signed_area(&part.outline()) < 0.0);
+            g.wall_by_wall(signed_area(&part.outline()) < 0.0);
             g.joined_with.sort_unstable();
             g.joined_with.dedup();
         }
@@ -315,21 +315,4 @@ fn add(to: &mut RoofGeometry, mut room: RoofGeometry) {
         }
     }
     to.joined_with.append(&mut room.joined_with);
-}
-
-/// Puts the faces of a roof in the order of its walls counter-clockwise,
-/// the dormers' last (`GEO-011`): `clockwise` as its outline is drawn.
-fn wall_by_wall(g: &mut RoofGeometry, clockwise: bool) {
-    let place = |edge: usize| match edge {
-        usize::MAX => (true, 0),
-        e if clockwise => (false, usize::MAX - e),
-        e => (false, e),
-    };
-    let mut order: Vec<usize> = (0..g.faces.len()).collect();
-    order.sort_by_key(|&i| place(g.faces[i].edge));
-    for w in &mut g.window_cuts {
-        w.face = (order.iter().position(|&i| i == w.face)).unwrap_or(w.face);
-    }
-    g.faces = order.iter().map(|&i| g.faces[i].clone()).collect();
-    g.clad_faces.sort_by_key(|c| place(c.edge));
 }

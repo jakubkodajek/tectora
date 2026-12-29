@@ -17,7 +17,7 @@ use crate::geom::{Point2, signed_area};
 use crate::model::RoofPart;
 use crate::result::{RoofFace, RoofGeometry};
 
-mod clip;
+pub(crate) mod clip;
 pub(crate) mod coincide;
 mod flat;
 mod joins;

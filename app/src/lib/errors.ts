@@ -232,7 +232,7 @@ export function describeBroken(b: { id: string; code: string; detail?: string | 
 }
 
 /** Towers by their names, else their numbers ("Věž 1, Lucerna"). */
-export function towerNames(towers: number[], project?: Pick<Project, "towers"> | null): string {
+export function towerNames(towers: number[], project?: { towers?: { label?: string }[] } | null): string {
   return towers.map((i) => project?.towers?.[i]?.label || t("tower.n", { n: i + 1 })).join(", ");
 }
 

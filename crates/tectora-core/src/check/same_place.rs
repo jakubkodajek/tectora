@@ -15,7 +15,6 @@ use geo::{Area, BoundingRect, MultiPolygon, Translate};
 use serde::Serialize;
 
 use super::{clip, plan, to_geo};
-use crate::calc::generate_project;
 use crate::edit::transform::{ItemKind, ItemRef};
 use crate::geom::Point2;
 use crate::model::{Dormer, Project};
@@ -175,6 +174,8 @@ impl<'a> Places<'a> {
 
     /// [`Places::shared`] with a strip up to `eps` m wide let pass.
     pub(crate) fn shared_over(&self, a: ItemRef, b: ItemRef, eps: f64) -> Option<Shared> {
+        #[cfg(any(test, feature = "test-hooks"))]
+        crate::edit::judging::fail_if(crate::edit::judging::Fault::Shared);
         match (a.kind, b.kind) {
             (ItemKind::Dormer, ItemKind::Dormer) => None,
             (ItemKind::Dormer, _) => self.in_dormer(b, a.index, eps),
@@ -268,7 +269,7 @@ impl<'a> Places<'a> {
         only.roof_openings.clear();
         only.manual_lines.clear();
         only.manual_faces.clear();
-        crate::model::guarded(|| generate_project(&only)).unwrap_or_default()
+        crate::edit::judging::roof_or_none(&only)
     }
 
     /// All the roof of dormer `k` with its overhangs, on the walls and nothing

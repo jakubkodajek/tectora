@@ -121,7 +121,9 @@ fn revert_summary(log: &[ActivityEntry], out: &[usize], back: &[usize]) -> Optio
 /// roof objects in one place (`INP-005`). What the job `now` or
 /// the version `earlier` the revert goes back to had is not refused. A job
 /// file that cannot be read (`now` `None`) judges nothing, a roof too complex
-/// to calculate no objects (`INP-004`).
+/// to calculate no objects (`INP-004`). A check that fails refuses, as in
+/// `commands::check_write`; what a stored state held is not measured again,
+/// so that state comes back all the same.
 pub(super) fn refuse_broken(
     id: &str,
     now: Option<&Project>,
@@ -137,14 +139,19 @@ pub(super) fn refuse_broken(
         restored: None,
     };
     let refused = crate::edit::check_written_from(w, target, || {
-        let check = || crate::edit::check_reverted_objects(now, earlier, target);
-        crate::work::calculate(check).map_or(Ok(false), |r| r.map(|()| true))
+        crate::edit::judged(crate::work::calculate(|| {
+            crate::edit::check_reverted_objects(now, earlier, target)
+        }))
     });
     let (id, e) = match refused {
         Ok(_) => return Ok(()),
         Err(e) => (id.to_string(), e),
     };
     Err(match e.code {
+        "internal" => StoreError::CheckFailed {
+            id,
+            detail: e.detail,
+        },
         "out_of_range" if e.detail.starts_with("objects_overlap") => StoreError::ObjectsOverlap {
             id,
             detail: e.detail,
@@ -291,7 +298,7 @@ impl Store {
         // An AI's new job keeps its creation and is reverted from its first
         // step, as before.
         if seen_ts.is_none() {
-            let read = self.load_with_digest(id).ok();
+            let (read, _) = self.load_to_replace(id)?;
             if let Some(b) = self.review_baseline_at(
                 id,
                 &log,
@@ -441,23 +448,12 @@ impl Store {
         (summary, reason): (String, Option<String>),
     ) -> Result<(Project, Option<u64>, bool), StoreError> {
         let mut wrote = None;
-        // Why the file was not read, when it could not be: a damaged one
-        // (or one nested too deep to open) is said to be replaced, and an
-        // earlier version outside the limits does not call it fine.
-        let mut damaged = false;
-        let current = match self.load(id) {
-            Ok(p) => Some(p),
-            // A file newer than this Tectora is neither read nor written.
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            // A damaged file: the version before the change is restored.
-            Err(e) => {
-                damaged = matches!(
-                    e,
-                    StoreError::Unreadable { .. } | StoreError::TooMany { .. }
-                );
-                None
-            }
-        };
+        // Of a damaged file (or one nested too deep to open) the version
+        // before the change is restored: it is said to be replaced, and an
+        // earlier version outside the limits does not call it fine. One newer
+        // than this Tectora, or one that cannot be read now, is not written.
+        let (read, damaged) = self.load_to_replace(id)?;
+        let current = read.map(|(p, _)| p);
         let before = current.clone();
         let target = baseline::undo_onto(id, log, pos, current)?;
         // The log is a file like the job: a version outside the limits is

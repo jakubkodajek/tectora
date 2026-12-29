@@ -4,14 +4,74 @@
 //! 2026-10-29 (cases FD1, FD2): the face is the outline moved out by each
 //! wall's overhang, every edge of it is an eave (T), a chimney is a hole
 //! with all four sides as front abutments (WV).
+//!
+//! Objects are cut as on a pitched roof (`MODEL-019`): what lies past the
+//! outline takes nothing off, and what two of them share is taken off once.
 
+use geo::{Area, MultiPolygon};
+
+use crate::check::{boxes_apart, clip, plan_box};
 use crate::geom::{Point2, signed_area};
-use crate::model::{Project, RoofPart};
+use crate::model::{Chimney, Project, RoofPart, RoofWindow};
+use crate::own::DRAWN_EPS;
+use crate::planar::{near_boundary, to_geo, window_outline};
 use crate::result::{LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, WindowCut};
 
 /// The flat roof of every part (same order as `project.parts`).
 pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
-    project.parts.iter().map(|p| part(project, p)).collect()
+    let holes: Vec<Hole> = project
+        .chimneys
+        .iter()
+        .map(|c| (c, OpeningKind::Chimney))
+        .chain(project.roof_openings.iter().map(|c| (c, OpeningKind::Hole)))
+        .filter_map(|(c, kind)| Hole::of(c, kind))
+        .collect();
+    (project.parts.iter())
+        .map(|p| part(p, &holes, &project.windows))
+        .collect()
+}
+
+/// Areas closer than this are one, m²: the clipper puts corners on a grid.
+const SAME_AREA: f64 = 1e-5;
+
+/// A chimney or an opening in plan.
+struct Hole<'a> {
+    kind: OpeningKind,
+    corners: &'a [Point2],
+    area: f64,
+    at: [f64; 4],
+}
+
+impl<'a> Hole<'a> {
+    /// `None` for one without an area, or whose outline crosses itself: it is
+    /// no input for the roof (`MODEL-019`), as on a pitched one.
+    fn of(c: &'a Chimney, kind: OpeningKind) -> Option<Self> {
+        let finite = c.corners.iter().all(|q| q.x.is_finite() && q.y.is_finite());
+        (finite && c.corners.len() >= 3 && c.has_area() && !c.crosses()).then(|| Self {
+            kind,
+            corners: &c.corners,
+            area: signed_area(&c.corners).abs(),
+            at: bounds(&c.corners),
+        })
+    }
+}
+
+fn bounds(corners: &[Point2]) -> [f64; 4] {
+    plan_box(corners.iter().map(|q| (q.x, q.y)))
+}
+
+fn shape(corners: &[Point2]) -> MultiPolygon<f64> {
+    clip::one(to_geo(corners))
+}
+
+/// The area of `m`, `whole` where it is that but for the clipper's rounding.
+fn area_of(m: &MultiPolygon<f64>, whole: f64) -> f64 {
+    let a = m.unsigned_area();
+    if (a - whole).abs() <= SAME_AREA {
+        whole
+    } else {
+        a
+    }
 }
 
 /// The outline moved out by each wall's overhang; zero-length walls (direction
@@ -61,14 +121,161 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Whether the flat roof of `part` takes an object with these corners (a
-/// window: its one) off: all of them lie inside its outline.
+/// Whether the flat roof of `part` takes something off for an object with
+/// these corners: some of its plan lies within the outline (a window is given
+/// by its one corner, which has to).
 pub(crate) fn takes(part: &RoofPart, corners: &[Point2]) -> bool {
     let poly = overhang_outline(part);
-    !corners.is_empty() && corners.iter().all(|&q| inside(&poly, q))
+    if poly.len() < 3 {
+        return false;
+    }
+    match corners {
+        [] => false,
+        [q] => inside(&poly, *q),
+        _ => {
+            !boxes_apart(&bounds(corners), &bounds(&poly))
+                && clip::intersection(&shape(corners), &shape(&poly)).unsigned_area() > SAME_AREA
+        }
+    }
 }
 
-fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
+/// What a hole takes off one roof.
+struct Cut<'a> {
+    hole: &'a Hole<'a>,
+    /// Its plan on the roof.
+    lying: MultiPolygon<f64>,
+}
+
+/// What holes took together: plans that do not meet, each with its box.
+#[derive(Default)]
+struct Taken(Vec<(MultiPolygon<f64>, [f64; 4])>);
+
+impl Taken {
+    /// What of `lying`, within `at`, is not taken yet.
+    fn beside(&self, lying: &MultiPolygon<f64>, at: &[f64; 4]) -> MultiPolygon<f64> {
+        crate::work::tick(self.0.len());
+        (self.0.iter())
+            .filter(|(_, b)| !boxes_apart(b, at))
+            .fold(lying.clone(), |rest, (m, _)| clip::difference(&rest, m))
+    }
+
+    /// Adds `lying`, within `at`: one plan with those it may meet.
+    fn add(&mut self, mut lying: MultiPolygon<f64>, mut at: [f64; 4]) {
+        crate::work::tick(self.0.len());
+        let mut apart = Vec::with_capacity(self.0.len() + 1);
+        for (m, b) in self.0.drain(..) {
+            if boxes_apart(&b, &at) {
+                apart.push((m, b));
+            } else {
+                lying = clip::union(&m, &lying);
+                at = [
+                    at[0].min(b[0]),
+                    at[1].min(b[1]),
+                    at[2].max(b[2]),
+                    at[3].max(b[3]),
+                ];
+            }
+        }
+        apart.push((lying, at));
+        self.0 = apart;
+    }
+}
+
+/// The sides of the chimneys among `cuts` the roof `poly` ends on: all of one
+/// that stands by itself, and the outline of those that meet or reach the
+/// edge of the roof.
+fn chimney_sides(cuts: &[Cut], poly: &[Point2]) -> Vec<(Point2, Point2)> {
+    let chimneys: Vec<&Cut> = (cuts.iter())
+        .filter(|c| c.hole.kind == OpeningKind::Chimney)
+        .collect();
+    let mut sides = Vec::new();
+    let mut meeting = Vec::new();
+    crate::work::tick(chimneys.len() * chimneys.len());
+    for (i, c) in chimneys.iter().enumerate() {
+        let corners = c.hole.corners;
+        let [x0, y0, x1, y1] = c.hole.at;
+        let near = [
+            x0 - DRAWN_EPS,
+            y0 - DRAWN_EPS,
+            x1 + DRAWN_EPS,
+            y1 + DRAWN_EPS,
+        ];
+        let alone = (chimneys.iter().enumerate())
+            .all(|(k, o)| k == i || boxes_apart(&near, &o.hole.at))
+            && c.hole.area == area_of(&c.lying, c.hole.area)
+            && !corners.iter().any(|&q| near_boundary(poly, q, DRAWN_EPS))
+            // The end of a notch may lie on a side between its corners.
+            && !poly.iter().any(|&q| near_boundary(corners, q, DRAWN_EPS));
+        if alone {
+            let ends = corners.iter().skip(1).chain(corners.first());
+            sides.extend(corners.iter().copied().zip(ends.copied()));
+        } else {
+            meeting.push(c.lying.clone());
+        }
+    }
+    if !meeting.is_empty() {
+        sides.extend(sides_on_roof(&clip::union_all(meeting), poly));
+    }
+    sides
+}
+
+/// The sides of `blocks` with roof beside them: `DRAWN_EPS` off a side, the
+/// roof `poly` is there and no block. So a side on the edge of the roof or
+/// against the next chimney is none, drawn exactly or to the millimetre.
+fn sides_on_roof(blocks: &MultiPolygon<f64>, poly: &[Point2]) -> Vec<(Point2, Point2)> {
+    let rings: Vec<Vec<Point2>> = (blocks.iter())
+        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
+        .map(|r| {
+            let mut ring: Vec<Point2> = r.0.iter().map(|c| Point2::new(c.x, c.y)).collect();
+            ring.pop();
+            ring
+        })
+        .collect();
+    let corners: Vec<Point2> = rings.iter().flatten().chain(poly).copied().collect();
+    let on_roof = |q: Point2| {
+        crate::work::tick(corners.len());
+        inside(poly, q) && rings.iter().filter(|r| inside(r, q)).count() % 2 == 0
+    };
+    let mut out = Vec::new();
+    for ring in &rings {
+        for (i, &a) in ring.iter().enumerate() {
+            let b = ring[(i + 1) % ring.len()];
+            let len = a.distance(b);
+            if len <= 0.0 {
+                continue;
+            }
+            let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
+            let at = |t: f64| Point2::new(a.x + u.x * t, a.y + u.y * t);
+            // What is beside the side changes only at a corner close to it.
+            crate::work::tick(corners.len());
+            let mut stops: Vec<f64> = (corners.iter())
+                .map(|q| (q.x - a.x, q.y - a.y))
+                .filter(|(x, y)| (u.x * y - u.y * x).abs() <= 2.0 * DRAWN_EPS)
+                .map(|(x, y)| u.x * x + u.y * y)
+                .filter(|t| *t > 0.0 && *t < len)
+                .collect();
+            stops.push(len);
+            stops.sort_unstable_by(f64::total_cmp);
+            let (mut from, mut open) = (0.0, None);
+            for to in stops {
+                let mid = at((from + to) / 2.0);
+                let roof_at = |by: f64| on_roof(Point2::new(mid.x + u.y * by, mid.y - u.x * by));
+                if roof_at(DRAWN_EPS) || roof_at(-DRAWN_EPS) {
+                    open.get_or_insert(from);
+                } else if let Some(start) = open.take() {
+                    out.push((at(start), at(from)));
+                }
+                from = to;
+            }
+            if let Some(start) = open {
+                out.push((at(start), b));
+            }
+        }
+    }
+    out
+}
+
+fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry {
     let z = part
         .edges
         .iter()
@@ -89,64 +296,74 @@ fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
             side: None,
         });
     }
+    let (roof, roof_at) = (shape(&poly), bounds(&poly));
+    // What the roof still has: no object takes more (`GEO-005`).
+    let gross = signed_area(&poly).abs();
     let mut deducted = 0.0;
-    let holes = project
-        .chimneys
-        .iter()
-        .map(|c| (c, OpeningKind::Chimney))
-        .chain(project.roof_openings.iter().map(|c| (c, OpeningKind::Hole)))
-        // One without an area, or whose outline crosses itself, is no input
-        // for the roof (MODEL-019), as on a pitched one.
-        .filter(|(c, _)| c.has_area() && !c.crosses());
-    for (c, kind) in holes {
-        if c.corners.len() < 3 || !c.corners.iter().all(|&q| inside(&poly, q)) {
-            continue;
-        }
-        let area = signed_area(&c.corners).abs();
-        deducted += area;
-        // A flat roof: the plan area is the area.
-        geo.openings.push(Opening {
-            kind,
-            area,
-            plan_area: area,
-        });
-        if kind == OpeningKind::Chimney {
-            let k = c.corners.len();
-            for i in 0..k {
-                geo.lines.push(RoofLine {
-                    kind: LineKind::AbutmentFront,
-                    a: p3(c.corners[i]),
-                    b: p3(c.corners[(i + 1) % k]),
-                    side: None,
-                });
-            }
-        }
-    }
-    for w in &project.windows {
-        if inside(&poly, Point2::new(w.x, w.y)) {
-            let area = w.width * w.height;
+    let left = |deducted: f64| (gross - deducted).max(0.0);
+    let mut cuts: Vec<Cut> = Vec::new();
+    let mut taken_by_holes = Taken::default();
+    crate::work::tick(holes.len());
+    for hole in holes.iter().filter(|h| !boxes_apart(&h.at, &roof_at)) {
+        let lying = clip::intersection(&shape(hole.corners), &roof);
+        let own = taken_by_holes.beside(&lying, &hole.at);
+        let area = area_of(&own, hole.area).min(left(deducted));
+        if area > SAME_AREA {
             deducted += area;
+            // A flat roof: the plan area is the area.
             geo.openings.push(Opening {
-                kind: OpeningKind::Window,
+                kind: hole.kind,
                 area,
                 plan_area: area,
             });
-            // The part's one face: the list and the plan sheet show the
-            // window with it, as on a pitched roof.
-            geo.window_cuts.push(WindowCut {
-                face: 0,
-                width: w.width,
-                height: w.height,
-                taken: area,
-                short: Vec::new(),
-            });
         }
+        taken_by_holes.add(lying.clone(), hole.at);
+        cuts.push(Cut { hole, lying });
+    }
+    for (a, b) in chimney_sides(&cuts, &poly) {
+        geo.lines.push(RoofLine {
+            kind: LineKind::AbutmentFront,
+            a: p3(a),
+            b: p3(b),
+            side: None,
+        });
+    }
+    crate::work::tick(windows.len());
+    for w in windows {
+        let sized = w.width > 0.0 && w.height > 0.0;
+        if !sized || !inside(&poly, Point2::new(w.x, w.y)) {
+            continue;
+        }
+        let whole = w.width * w.height;
+        let outline = window_outline(&[], w);
+        let lying = clip::intersection(&shape(&outline), &roof);
+        let on_roof = area_of(&taken_by_holes.beside(&lying, &bounds(&outline)), whole);
+        let taken = on_roof.min(left(deducted));
+        deducted += taken;
+        geo.openings.push(Opening {
+            kind: OpeningKind::Window,
+            area: taken,
+            plan_area: taken,
+        });
+        // The part's one face: the list and the plan sheet show the window
+        // with it at its whole size, as on a pitched roof (`GEO-009`).
+        geo.window_cuts.push(WindowCut {
+            face: 0,
+            width: w.width,
+            height: w.height,
+            taken,
+            short: if on_roof > taken {
+                vec![(0, on_roof - taken)]
+            } else {
+                Vec::new()
+            },
+        });
     }
     geo.faces.push(RoofFace {
         edge: 0,
         pitch_deg: 0.0,
         polygon: poly.iter().map(|&p| p3(p)).collect(),
-        area: signed_area(&poly).abs() - deducted,
+        area: left(deducted),
         deducted,
         material: part
             .edges
@@ -159,7 +376,7 @@ fn part(project: &Project, part: &RoofPart) -> RoofGeometry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Chimney, EdgeDef};
+    use crate::model::EdgeDef;
 
     fn wall(x: f64, y: f64, eave: f64, ov: f64) -> EdgeDef {
         EdgeDef {

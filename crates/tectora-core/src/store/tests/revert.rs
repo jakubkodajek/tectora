@@ -1,6 +1,7 @@
 //! Reverts and their summaries.
 
 use super::*;
+use crate::edit::judging::{Fault, while_failing};
 use crate::geom::Point2;
 
 /// Design A item 4 (ERR-801): "revert the latest change" names the
@@ -1100,6 +1101,90 @@ fn a_revert_brings_back_a_stored_overlap() {
     }
 }
 
+/// `INP-007`, issue #118: a revert whose check fails is refused, as the save
+/// of such an edit is, and nothing is written; only a job too complex to
+/// calculate skips the check.
+#[test]
+fn a_revert_whose_check_fails_is_refused() {
+    let store = temp_store("revert-check-fails");
+    let p = chimney_job(false);
+    let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+    let mut gone = p.clone();
+    gone.chimneys.clear();
+    store
+        .save_as(Some(id.clone()), &gone, "claude", "No chimney")
+        .unwrap();
+    let step = store.activity(&id).last().unwrap().ts_ms;
+    let mut mine = gone.clone();
+    mine.windows = vec![window_on_the_chimney()];
+    store.save_checked(&id, &mine, &gone).unwrap();
+    let entries = store.activity(&id).len();
+    for fault in [Fault::Shared, Fault::Roof] {
+        while_failing(fault, || {
+            for r in [
+                store.revert_last(&id, USER_ACTOR, None),
+                store.revert_to(&id, step, USER_ACTOR, None),
+                store
+                    .revert_review(&id, step, USER_ACTOR, None)
+                    .map(|r| r.project),
+            ] {
+                let e = r.unwrap_err();
+                assert_eq!((e.code(), e.id()), ("internal", Some(id.as_str())), "{e}");
+                assert!(e.detail().unwrap().contains("the check fails"), "{e}");
+            }
+        });
+    }
+    assert_eq!(store.load(&id).unwrap(), mine);
+    assert_eq!(store.activity(&id).len(), entries);
+    // Too complex to calculate: not judged.
+    let r = crate::work::with_limit(0, || store.revert_last(&id, USER_ACTOR, None));
+    assert_eq!(r.unwrap().chimneys.len(), 1);
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// A stored state comes back by a revert also where its objects cannot be
+/// checked: what a state held is not measured again.
+#[test]
+fn a_stored_state_comes_back_though_its_check_would_fail() {
+    for (moved, fault) in [
+        (false, Fault::Shared),
+        (true, Fault::Shared),
+        (false, Fault::Roof),
+        (true, Fault::Roof),
+    ] {
+        let store = temp_store("revert-stored-check-fails");
+        let mut p = chimney_job(true);
+        p.dormers = vec![crate::edit::dormers::build_dormer(
+            &crate::edit::dormers::default_params(
+                crate::edit::dormers::DormerKind::Gable,
+                Point2::new(3.8, 1.0),
+                0.0,
+                4.0,
+            ),
+        )];
+        let id = store.save_as(None, &p, USER_ACTOR, "create").unwrap();
+        let mut now = p.clone();
+        if moved {
+            let by = crate::edit::transform::PlanMap::Move { dx: 20.0, dy: 0.0 };
+            crate::edit::transform::transform_part(&mut now, 0, by, 0);
+        } else {
+            now.chimneys.clear();
+            now.dormers.clear();
+        }
+        store
+            .save_as(Some(id.clone()), &now, "claude", "Apart")
+            .unwrap();
+        while_failing(fault, || {
+            assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
+            for want in [&now, &p] {
+                let last = store.activity(&id).last().unwrap().ts_ms;
+                assert_eq!(&store.revert_to(&id, last, USER_ACTOR, None).unwrap(), want);
+            }
+        });
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
 /// SEQ-01: the change taken out and the user's later edit are fine alone; what
 /// the revert would mix of them is refused as the edit would be, by every
 /// way back, and nothing is written.
@@ -1380,4 +1465,104 @@ fn a_revert_brings_back_a_stored_number_without_a_name() {
     let mut tier = named.clone();
     tier.towers[0].tiers[0].material = 8;
     run("8 on a tier", &named, &tier, None);
+}
+
+/// A user's offer with one AI change of its notes on it, and the stored
+/// roof area `bad` where the change log and, with `baseline`, the review's
+/// baseline keep the job before that change (a hand-edited file).
+fn offer_logged_with(store: &Store, bad: &serde_json::Value, baseline: bool) -> (String, Project) {
+    let (id, p) = old_offer(store);
+    let mut q = p.clone();
+    q.notes = "AI note".into();
+    store
+        .save_as(Some(id.clone()), &q, "claude", "Note")
+        .unwrap();
+    let log = store.activity_path(&id).unwrap();
+    let mut entry: serde_json::Value =
+        serde_json::from_str(fs::read_to_string(&log).unwrap().trim()).unwrap();
+    entry["before"]["result_snapshot"]["roof_area"] = bad.clone();
+    fs::write(&log, format!("{entry}\n")).unwrap();
+    let path = store.baseline_path(&id).unwrap();
+    if baseline {
+        let mut b = baseline_json(store, &id);
+        b["baseline"]["project"]["result_snapshot"]["roof_area"] = bad.clone();
+        fs::write(&path, b.to_string()).unwrap();
+    } else {
+        fs::remove_file(&path).unwrap();
+    }
+    (id, p)
+}
+
+/// The reverted job is `p` without its stored result, in the answer and in
+/// the file, and no review waits.
+fn reverted_without_its_result(store: &Store, id: &str, p: &Project, back: &Project, what: &str) {
+    let mut want = p.clone();
+    want.result_snapshot = None;
+    assert_eq!(back, &want, "{what}");
+    let file = Project::from_json(&fs::read_to_string(store.path(id).unwrap()).unwrap()).unwrap();
+    assert_eq!(file, want, "{what}");
+    let after = store.activity(id).last().unwrap().after.clone();
+    assert_eq!(after, Some(want), "{what}");
+    assert!(store.pending_review(id).is_none(), "{what}");
+}
+
+/// `INP-003`, issue #108: a revert to a version whose stored result has a
+/// figure no roof has leaves that result out, as reading a job does.
+#[test]
+fn a_revert_leaves_an_impossible_stored_result_of_the_log_out() {
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        for baseline in [true, false] {
+            let what = format!("{bad}, baseline file: {baseline}");
+            let store = temp_store("revert-bad-figure");
+            let (id, p) = offer_logged_with(&store, &bad, baseline);
+            let r = store
+                .revert_last_reported(&id, USER_ACTOR, None, None)
+                .unwrap();
+            reverted_without_its_result(&store, &id, &p, &r.project, &what);
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    }
+}
+
+/// The same for Revert all, whose version comes from the review's baseline
+/// file or, without one, from the change log.
+#[test]
+fn revert_all_leaves_an_impossible_stored_result_of_the_baseline_out() {
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        for baseline in [true, false] {
+            let what = format!("{bad}, baseline file: {baseline}");
+            let store = temp_store("revert-all-bad-figure");
+            let (id, p) = offer_logged_with(&store, &bad, baseline);
+            let since = store.pending_review(&id).unwrap().since_ts_ms;
+            let r = store.revert_review(&id, since, USER_ACTOR, None).unwrap();
+            reverted_without_its_result(&store, &id, &p, &r.project, &what);
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    }
+}
+
+/// The same where the result comes into the baseline after it was read: an
+/// older Tectora logged a second AI step, and the job its entry starts from
+/// has the bad figure, which the baseline takes over as an edit between the
+/// two steps (R10).
+#[test]
+fn revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out() {
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        let store = temp_store("revert-all-folded-figure");
+        let (id, p) = old_offer(&store);
+        let since = ai_change(&store, &id, 1);
+        let baseline = store.baseline_path(&id).unwrap();
+        let old = fs::read(&baseline).unwrap();
+        ai_change(&store, &id, 2);
+        fs::write(&baseline, old).unwrap();
+        let log = store.activity_path(&id).unwrap();
+        let text = fs::read_to_string(&log).unwrap();
+        let (first, last) = text.trim_end().rsplit_once('\n').unwrap();
+        let mut entry: serde_json::Value = serde_json::from_str(last).unwrap();
+        entry["before"]["result_snapshot"]["roof_area"] = bad.clone();
+        fs::write(&log, format!("{first}\n{entry}\n")).unwrap();
+        let r = store.revert_review(&id, since, USER_ACTOR, None).unwrap();
+        reverted_without_its_result(&store, &id, &p, &r.project, &bad.to_string());
+        let _ = fs::remove_dir_all(&store.dir);
+    }
 }

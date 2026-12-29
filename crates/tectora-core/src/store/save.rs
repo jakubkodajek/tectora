@@ -48,6 +48,19 @@ pub enum CheckedSave {
     Conflict { current: Box<Project> },
 }
 
+/// The operating system's refusal `e` to read the file of job `id`.
+fn not_read(id: &str, e: FileError) -> StoreError {
+    StoreError::Io {
+        id: Some(id.to_string()),
+        kind: match e.code {
+            "permission_denied" => IoKind::PermissionDenied,
+            "disk_full" => IoKind::DiskFull,
+            _ => IoKind::Other,
+        },
+        detail: e.detail,
+    }
+}
+
 impl Store {
     pub fn load(&self, id: &str) -> Result<Project, StoreError> {
         self.load_noted(id).map(|(p, _)| p)
@@ -55,7 +68,7 @@ impl Store {
 
     /// What reading job `id` left out of it, for the app to say when it
     /// opens the job: a stored result with an impossible time
-    /// (`result_dropped`, HUNT-802). Empty when nothing was left out; an
+    /// or figure (`result_dropped`, HUNT-802, `INP-003`). Empty when nothing was left out; an
     /// error when the job cannot be read at all, as [`Store::load`].
     pub fn load_warnings(&self, id: &str) -> Result<Vec<LoadWarning>, StoreError> {
         let (_, warnings) = self.load_noted(id)?;
@@ -72,6 +85,26 @@ impl Store {
     /// review compares with the file (R10, ADR 0007).
     pub(crate) fn load_with_digest(&self, id: &str) -> Result<(Project, String), StoreError> {
         self.load_read(id).map(|(p, _, d)| (p, d))
+    }
+
+    /// The job a write is about to replace, with its digest as
+    /// [`Store::load_with_digest`] gives it: `None` when there is no file, or
+    /// one that holds no job any more (damaged, too deep to open), which is
+    /// written over and said so (`true`, audit 2026-11-23 ARCH-1302). A file
+    /// that is there and cannot be read now (no permission, another
+    /// program's lock) may hold anybody's edit: it is the error, as is a
+    /// newer Tectora's, and nothing may be written over it (`DATA-002`).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn load_to_replace(
+        &self,
+        id: &str,
+    ) -> Result<(Option<(Project, String)>, bool), StoreError> {
+        match self.load_with_digest(id) {
+            Ok(read) => Ok((Some(read), false)),
+            Err(StoreError::NotFound(_)) => Ok((None, false)),
+            Err(StoreError::Unreadable { .. } | StoreError::TooMany { .. }) => Ok((None, true)),
+            Err(e) => Err(e),
+        }
     }
 
     fn load_read(&self, id: &str) -> Result<(Project, Vec<LoadWarning>, String), StoreError> {
@@ -100,17 +133,7 @@ impl Store {
             Err(e) if e.code == "file_not_found" => {
                 return Err(StoreError::NotFound(id.to_string()));
             }
-            Err(e) => {
-                return Err(StoreError::Io {
-                    id: Some(id.to_string()),
-                    kind: match e.code {
-                        "permission_denied" => IoKind::PermissionDenied,
-                        "disk_full" => IoKind::DiskFull,
-                        _ => IoKind::Other,
-                    },
-                    detail: e.detail,
-                });
-            }
+            Err(e) => return Err(not_read(id, e)),
         };
         if let Some(version) = newer_format(&text) {
             return Err(StoreError::NewerFormat {
@@ -133,15 +156,15 @@ impl Store {
                 id: id.to_string(),
                 detail,
             })?;
-        // A stored result with an impossible time is left out, the job
-        // opens (HUNT-802); the file keeps it until the next save.
+        // A stored result with an impossible time or figure is left out, the
+        // job opens (HUNT-802, INP-003); the file keeps it until the next save.
         let dropped = crate::snapshot::drop_impossible(&mut project);
         // A stored result over its bound is not handed on: 200 000 line
         // codes froze the editor and made every MCP read 23 MB (ARCH-303).
         if let Some(why) = project
             .result_snapshot
             .as_ref()
-            .and_then(crate::snapshot::ResultSnapshot::problem)
+            .and_then(crate::snapshot::ResultSnapshot::count_problem)
         {
             return Err(StoreError::Unreadable {
                 id: id.to_string(),
@@ -294,7 +317,8 @@ impl Store {
     }
 
     /// Writes the file; the caller holds the job's lock. A file saved by a
-    /// newer Tectora is refused: looked at here unless `checked`, when the
+    /// newer Tectora, or one that cannot be read now (`DATA-002`), is refused:
+    /// looked at here unless `checked`, when the
     /// caller read the file under this lock already (`load` refuses it), so
     /// a save reads the file once (audit 2026-11-22 ARCH-504 item 1).
     pub(super) fn write(
@@ -318,7 +342,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let path = self.path(id)?;
         self.library_present()?;
-        if let Some(version) = (!checked).then(|| newer_format_of(&path)).flatten() {
+        if !checked && let Some(version) = read_newer_format(&path).map_err(|e| not_read(id, e))? {
             return Err(StoreError::NewerFormat {
                 id: id.to_string(),
                 version,
@@ -412,22 +436,18 @@ impl Store {
     ) -> Result<CheckedSave, StoreError> {
         self.path(id)?;
         let _lock = self.lock(id)?;
-        let loaded = self.load(id);
-        let damaged = matches!(
-            loaded,
-            Err(StoreError::Unreadable { .. } | StoreError::TooMany { .. })
-        );
-        let before = match loaded {
-            // Refused before anything is logged (see `save`).
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            // A write with a base changes an existing job: when the user
-            // deleted it meanwhile there is nothing to change, and the job
-            // must not come back under its id while it is in the trash
-            // (audit 2026-11-24 ARCH-1702). Creation with a given id has no
-            // base and is unchanged.
-            Err(e @ StoreError::NotFound(_)) if base.is_some() => return Err(e),
-            r => r.ok(),
-        };
+        // A file that may not be written over is refused before anything is
+        // logged.
+        let (read, damaged) = self.load_to_replace(id)?;
+        let before = read.map(|(p, _)| p);
+        // A write with a base changes an existing job: when the user
+        // deleted it meanwhile there is nothing to change, and the job
+        // must not come back under its id while it is in the trash
+        // (audit 2026-11-24 ARCH-1702). Creation with a given id has no
+        // base and is unchanged.
+        if base.is_some() && before.is_none() && !damaged {
+            return Err(StoreError::NotFound(id.to_string()));
+        }
         if let (Some(base), Some(current)) = (base, before.as_ref())
             && current != base
         {

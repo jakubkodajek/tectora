@@ -86,7 +86,7 @@ pub(crate) fn roof_with_dormers(project: &Project) -> Vec<RoofGeometry> {
     if rest.parts.is_empty() {
         return Vec::new();
     }
-    crate::model::guarded(|| crate::calc::generate_project(&rest)).unwrap_or_default()
+    super::judging::roof_or_none(&rest)
 }
 
 fn dot(a: Point2, b: Point2) -> f64 {
