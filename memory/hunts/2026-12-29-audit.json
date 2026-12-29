@@ -13,10 +13,11 @@
       "a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice",
       "the_list_of_a_flat_roof_books_a_window_whole_and_the_chimney_as_it_is"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 104,
     "class": "S1",
-    "closed_by": "4061a62"
+    "closed_by": "4061a62",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "MATH-002",
@@ -31,10 +32,11 @@
       "objects_on_each_other_are_taken_off_a_flat_roof_once",
       "chimneys_on_a_flat_roof_do_not_depend_on_its_direction"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 105,
     "class": "S1",
-    "closed_by": "4061a62"
+    "closed_by": "4061a62",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "MATH-003",
@@ -53,11 +55,12 @@
       "windows_over_each_other_take_no_strip_below_zero",
       "a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 106,
     "class": "S1",
     "closed_by": "484cdf5, b053044, 33c708d",
-    "note": "With a window larger than its piece the list stays short of the roof by the spill, told by the warning: rule question for the owner (memory/progress.md, 2026-12-29)."
+    "note": "With a window larger than its piece the list stays short of the roof by the spill, told by the warning: rule question for the owner (memory/progress.md, 2026-12-29).",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "MATH-004",
@@ -73,10 +76,11 @@
       "a_split_plane_with_a_pitch_break_is_listed_wall_by_wall",
       "a_dormers_faces_stand_after_a_split_plane"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 107,
     "class": "S1",
-    "closed_by": "484cdf5"
+    "closed_by": "484cdf5",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "TEST-001",
@@ -98,11 +102,12 @@
       "revert_all_leaves_an_impossible_stored_result_of_the_baseline_out",
       "revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 108,
     "class": "S2",
     "closed_by": "8c41efd, 326861b, 425eddb, 4bd55ed",
-    "note": "A value of another JSON type and 1e400 are still a damaged file, as INP-003 now says."
+    "note": "A value of another JSON type and 1e400 are still a damaged file, as INP-003 now says.",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "ERR-NEW-01",
@@ -121,10 +126,11 @@
       "a_reverts_take_back_never_writes_over_a_file_it_cannot_read",
       "an_accept_over_an_unread_file_loses_no_edit_of_the_user"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 109,
     "class": "S2",
-    "closed_by": "f587ca6"
+    "closed_by": "f587ca6",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "ARCH-010",
@@ -141,11 +147,12 @@
       "a_line_that_leaves_the_sheet_keeps_its_marks_on_it",
       "an_extreme_page_is_read_in_bounded_steps"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 110,
     "class": "S2",
     "closed_by": "4b4fad9",
-    "note": "Reading lines only. Rendering (view_drawing) of an extreme dashed line is unbounded in hayro and held by the worker's limit alone."
+    "note": "Reading lines only. Rendering (view_drawing) of an extreme dashed line is unbounded in hayro and held by the worker's limit alone.",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "UI-001",
@@ -160,10 +167,11 @@
       "UI-001: it comes after the new tab's answer: the new roof's figures stay",
       "UI-001: it comes before the new tab's answer: the tab still waits, the plan has no old face numbers"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 111,
     "class": "S3",
-    "closed_by": "5aa3202"
+    "closed_by": "5aa3202",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "UI-002",
@@ -178,10 +186,11 @@
       "UI-002: the top typed while the box is being stored keeps the new box",
       "UI-002: the top typed while the core reshapes the box is not written back"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 112,
     "class": "S3",
-    "closed_by": "5aa3202"
+    "closed_by": "5aa3202",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "ERR-NEW-02",
@@ -196,11 +205,12 @@
       "undo_brings_back_a_window_too_large_only_on_the_joined_roof",
       "a_building_changed_after_undo_excuses_no_window"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 113,
     "class": "S3",
     "closed_by": "4e02b60",
-    "note": "A building edited between Undo and its save is still refused."
+    "note": "A building edited between Undo and its save is still refused.",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "ARCH-011",
@@ -214,10 +224,11 @@
     "oracle": [
       "a_dormer_material_of_0_is_refused_as_for_a_wall"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 114,
     "class": "S3",
-    "closed_by": "f91aa6d"
+    "closed_by": "f91aa6d",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "TEST-002",
@@ -232,10 +243,11 @@
       "a_dormer_pitch_is_refused_from_where_it_is_a_gable",
       "a_dormer_pitch_the_calculation_takes_for_a_gable_is_refused"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 115,
     "class": "S3",
-    "closed_by": "9475bc8, 17a02c4"
+    "closed_by": "9475bc8, 17a02c4",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "UX-010",
@@ -249,10 +261,11 @@
     "oracle": [
       "a_window_over_the_ridge_deducts_what_the_guide_says"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 116,
     "class": "S3",
-    "closed_by": "abb5508"
+    "closed_by": "abb5508",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "UX-011",
@@ -266,10 +279,11 @@
     "oracle": [
       "a_dormer_turned_off_the_eave_is_calculated_as_the_guide_says"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 116,
     "class": "S3",
-    "closed_by": "abb5508"
+    "closed_by": "abb5508",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "UX-012",
@@ -283,10 +297,11 @@
     "oracle": [
       "the_calc_description_names_no_limit_of_the_former_core"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 116,
     "class": "S3",
-    "closed_by": "abb5508"
+    "closed_by": "abb5508",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "GAP-UX-003",
@@ -300,10 +315,11 @@
     "oracle": [
       "says in every language that drawings sent with the report keep their file names (issue 117)"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 117,
     "class": "S3",
-    "closed_by": "2b71953"
+    "closed_by": "2b71953",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "ERR-NEW-03",
@@ -321,10 +337,11 @@
       "a_stored_state_saves_though_its_check_would_fail",
       "a_write_whose_check_fails_is_refused_and_saves_nothing"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 118,
     "class": "S4",
-    "closed_by": "53b61b5, 5f53c70"
+    "closed_by": "53b61b5, 5f53c70",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "TEST-003",
@@ -338,11 +355,12 @@
     "oracle": [
       "orientation_does_not_matter"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 119,
     "class": "S4",
     "closed_by": "995cec6",
-    "note": "The change is in the test file's constants; the nightly 20 000 cases were not run."
+    "note": "The change is in the test file's constants; the nightly 20 000 cases were not run.",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "TEST-004",
@@ -359,10 +377,11 @@
       "Undo pressed while a typed width is with the core undoes that width, and Redo brings it back (UX-501)",
       "a dormer dropped past the verge and dragged on to a good place before the answer comes stays there"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 119,
     "class": "S4",
-    "closed_by": "2210217"
+    "closed_by": "2210217",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "GAP-MATH-006",
@@ -379,10 +398,11 @@
       "a_chimney_at_the_end_of_a_notch_has_no_abutment_along_it",
       "a_tower_shaft_over_the_edge_of_a_flat_roof_is_cut_to_it"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 120,
     "class": "gap",
-    "closed_by": "4061a62, 88a89c0"
+    "closed_by": "4061a62, 88a89c0",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "GAP-MATH-007",
@@ -453,10 +473,11 @@
       "the no-area warning says a tower's own name, and its number when it has none (issue 120)",
       "says a tower's own name, as the Results tab does (issue 120)"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 120,
     "class": "gap",
-    "closed_by": "ac59830, eaa24a7, 0b9c1db"
+    "closed_by": "ac59830, eaa24a7, 0b9c1db",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "GAP-TEST-001",
@@ -474,11 +495,12 @@
       "a_damaged_file_behind_the_library_card_never_hides_or_blocks_the_job",
       "listing_the_library_writes_no_file"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 120,
     "class": "gap",
     "closed_by": "860e9b4",
-    "note": "DATA-004 stays partial: a baseline that could not be written is not reported (owner question)."
+    "note": "DATA-004 stays partial: a baseline that could not be written is not reported (owner question).",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "GAP-TEST-002",
@@ -493,10 +515,11 @@
       "the_edit_fuzzer_reverts_to_a_change_and_the_whole_review",
       "a_revert_brings_back_an_opening_the_walls_left_past_the_eave"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 120,
     "class": "gap",
-    "closed_by": "0e2dbd5, fb08bb7"
+    "closed_by": "0e2dbd5, fb08bb7",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "SUSP-01",
@@ -510,11 +533,12 @@
     "oracle": [
       "issue 120: OK of the round roof with a segment count out of range shows the mistake and changes no wall"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 120,
     "class": "suspicion",
     "closed_by": "756b043",
-    "note": "The mark clears after 2.5 s and OK returns with the earlier count."
+    "note": "The mark clears after 2.5 s and OK returns with the earlier count.",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-29"
   },
   {
     "id": "SUSP-02",
