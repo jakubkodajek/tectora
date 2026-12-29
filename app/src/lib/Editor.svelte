@@ -430,7 +430,8 @@
   function undoFrees(e: unknown): boolean {
     const err = toAppError(e);
     const text = `${err.code} ${err.detail ?? ""}`;
-    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+    // The text of a save that failed inside names Undo (`err.save_internal`).
+    return ["internal", "unknown"].includes(err.code) || /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
   }
   /**
    * The file is readable again after a save failed because of it (a newer

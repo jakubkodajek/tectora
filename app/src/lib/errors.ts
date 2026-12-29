@@ -180,6 +180,8 @@ export function describeError(e: unknown, action?: Action): Described {
   const jobTooLarge = code === "too_large" && /the job is too large to hand over/.test(err.detail ?? "");
   // Refused for its unknown keys (model/limits.rs `check_counts`: their size or depth), not for its buildings or walls.
   const unknownKeys = code === "too_many" && /unknown keys/.test(err.detail ?? "");
+  // The edit of a save that failed is only in the editor: no "your data is safe" (PROD-004).
+  const saveInside = action === "save" && (code === "internal" || code === "unknown");
   // A job file in another encoding is intact text, not a damaged file (store/fsio.rs `read_text`).
   const notText = code === "unreadable" && notUtf8(err.detail);
   // A report's own codes have their own texts (the queue, its size limit).
@@ -214,7 +216,7 @@ export function describeError(e: unknown, action?: Action): Described {
   return {
     code: err.code,
     title,
-    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : jobTooLarge ? t("err.job_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : t(`err.${code}`, { id: err.id ?? "" }),
+    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : jobTooLarge ? t("err.job_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "" }),
     detail: err.detail,
   };
 }

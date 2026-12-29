@@ -1009,9 +1009,16 @@ core still answers for the first.
 Small status mark, neutral surface, monospace code and details. No tinted
 panels, big icons or coloured side bars.
 
-- Status: process
+No message says that the data are safe where an edit was not saved: a save
+that is refused or fails says that the edit is not saved and where it still
+is.
+
+- Status: partial (the oracle covers the text of a save that failed inside;
+  the look of the notices is judged in review)
 - Kind: decision
-- Source: owner decision 2026-11-02
+- Source: owner decision 2026-11-02; Fable decision 2026-12-29 (audit
+  2026-12-29, question 6: `err.internal` on a save)
+- Oracle: `app/src/lib/errors.test.ts`
 
 ### PROD-005 Both platforms are first-class
 
