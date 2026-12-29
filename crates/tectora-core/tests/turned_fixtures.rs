@@ -10,6 +10,7 @@ mod fixture_jobs;
 mod support;
 
 use std::collections::BTreeSet;
+use std::f64::consts::SQRT_2;
 
 use fixture_jobs::{fixtures_in, project};
 use support::{Roof, calc};
@@ -379,4 +380,309 @@ fn every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof() {
     assert!(has("C63_") && has("C66_"), "{names:?}");
     let first = wrong[..wrong.len().min(8)].join("\n");
     assert!(wrong.is_empty(), "{} roofs differ:\n{first}", wrong.len());
+}
+
+/// How a job is turned, moved and stored.
+#[derive(Debug, Clone, Copy)]
+struct Pose {
+    deg: f64,
+    centre: (f64, f64),
+    by: (f64, f64),
+    grid: f64,
+}
+
+/// `job` turned about a centre and moved in one, and stored to a grid once; every
+/// direction that is said turned exactly.
+fn posed(job: &Project, pose: Pose) -> Project {
+    let (s, c) = pose.deg.to_radians().sin_cos();
+    let on = |v: f64| (v / pose.grid).round() * pose.grid;
+    let mut out = job.clone();
+    for e in out.parts.iter_mut().flat_map(|p| p.edges.iter_mut()) {
+        let (x, y) = (e.start.x - pose.centre.0, e.start.y - pose.centre.1);
+        e.start = Point2::new(
+            on(x * c - y * s + pose.centre.0 + pose.by.0),
+            on(x * s + y * c + pose.centre.1 + pose.by.1),
+        );
+        let said = |d: f64| (d + pose.deg.to_radians()).rem_euclid(std::f64::consts::TAU);
+        e.direction_rad = e.direction_rad.map(said);
+    }
+    out
+}
+
+/// The 68 fixtures that are walls alone.
+fn walls_alone() -> Vec<(String, Project)> {
+    let mut out = Vec::new();
+    for sub in ["dacad_cases", "multiroof"] {
+        for (name, case) in fixtures_in(sub) {
+            let job = project(&name, &case);
+            let objects = job.chimneys.len() + job.windows.len() + job.roof_openings.len();
+            if objects + job.dormers.len() == 0 {
+                out.push((name, job));
+            }
+        }
+    }
+    assert_eq!(out.len(), 68, "the fixtures looked at");
+    out
+}
+
+/// Whether rounding left a building of the turned `job` an exact drawing, which
+/// stays as it is stored (MODEL-026): no corner of it moves.
+fn stays_as_stored(job: &Project) -> bool {
+    job.parts.iter().any(|part| {
+        let corners = part.edges.iter().map(|e| e.start);
+        let ring = corners.map(|c| tectora_roof::V2::new(c.x, c.y)).collect();
+        tectora_roof::straightened(&[ring]).is_none()
+    })
+}
+
+/// What `roof`, that of `job`, has otherwise than the one as drawn. The walls of
+/// an exact drawing are within a micrometre of what was drawn (MODEL-026), so
+/// its corners lie `q` = 1.42 micrometres off at the most, and MODEL-012 says how
+/// much of the figures that is: `q L / cos p` of the area, L the length of all
+/// eave outlines, and `2 sqrt(2) q / cos p` of each line. Every other drawing is
+/// given back whole: nothing but the last digits.
+fn otherwise(job: &Project, roof: &Roof, drawn: &Roof) -> Vec<String> {
+    let off = differs(roof, drawn, SAME);
+    if off.is_empty() || !stays_as_stored(job) || said(roof) != said(drawn) {
+        return off;
+    }
+    let q = SQRT_2 * 1e-6;
+    let (mut round, mut steepest) = (0.0, 0.0);
+    for part in &job.parts {
+        let n = part.edges.len();
+        for (k, e) in part.edges.iter().enumerate() {
+            round += e.start.distance(part.edges[(k + 1) % n].start) + 2.0 * e.overhang;
+            if !e.is_gable() {
+                steepest = f64::max(steepest, e.pitch_deg);
+            }
+        }
+    }
+    let cos = support::cos(steepest);
+    let lines = drawn.geos.iter().map(|g| g.lines.len()).sum::<usize>();
+    let within = q / cos * f64::max(round, 2.0 * SQRT_2 * lines as f64);
+    differs(roof, drawn, within)
+}
+
+/// The `wrong` roofs of `roofs`, one line each.
+fn none_wrong(wrong: &[String], roofs: usize) {
+    let first = wrong[..wrong.len().min(12)].join("\n");
+    assert!(
+        wrong.is_empty(),
+        "{} of {roofs} roofs differ:\n{first}",
+        wrong.len()
+    );
+}
+
+/// A box in the plane of the house or at its verge, and a house with a
+/// step, turned by thousandths of a degree about a point of the plan and stored
+/// to the millimetre (MODEL-012). Read as drawn along the axes with a wall a
+/// step aside they had 9.47 m (C46), 2.83 m (C55, C56) and 10.44 m (C63 to C65) of
+/// lines more or less.
+#[test]
+fn a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof() {
+    let (origin, beside) = ((0.0, 0.0), (3.3, -1.7));
+    let mut wrong = Vec::new();
+    let cases = [
+        ("C46_", 0.018, beside),
+        ("C55_", 0.003, origin),
+        ("C56_", 0.003, origin),
+        ("C60_", 0.003, origin),
+        ("C63_", 0.003, origin),
+        ("C64_", 0.003, origin),
+        ("C65_", 0.003, origin),
+        ("C66_", 0.003, beside),
+    ];
+    for (name, deg, centre) in cases {
+        let drawn = fixture("dacad_cases", name);
+        let job = posed(&drawn, hair(deg, centre));
+        let off = otherwise(&job, &calc(&job), &calc(&drawn));
+        if !off.is_empty() {
+            wrong.push(format!(
+                "{name} at {deg} about {centre:?}: {}",
+                off.join("; ")
+            ));
+        }
+    }
+    none_wrong(&wrong, cases.len());
+}
+
+/// A turn by `deg` about `centre`, stored to the millimetre.
+fn hair(deg: f64, centre: (f64, f64)) -> Pose {
+    Pose {
+        deg,
+        centre,
+        by: (0.0, 0.0),
+        grid: 1e-3,
+    }
+}
+
+/// Every fixture that is walls alone keeps its roof turned by a hair, too
+/// (MODEL-012): by every thousandth of a degree up to 0.02 to either side of 0
+/// about two points, and by some of them beside 45, 90, 180 and 270 degrees; with
+/// `TECTORA_TURNED_TENTHS=1` up to 0.12 beside each. Where every corner is
+/// rounded back to its place the job is the drawn one.
+#[test]
+fn every_fixture_turned_by_a_hair_keeps_its_roof() {
+    let every = turns().len() > 89;
+    let (mut wrong, mut roofs) = (Vec::new(), 0);
+    for (name, job) in walls_alone() {
+        let drawn = calc(&job);
+        for (axis, centre) in [
+            (0.0, (0.0, 0.0)),
+            (0.0, (3.3, -1.7)),
+            (45.0, (3.3, -1.7)),
+            (90.0, (3.3, -1.7)),
+            (180.0, (3.3, -1.7)),
+            (270.0, (3.3, -1.7)),
+        ] {
+            let hairs: Vec<i32> = match (every, axis > 0.0) {
+                (true, _) => (1..=120).collect(),
+                (_, true) => vec![3, 18],
+                _ => (1..=20).collect(),
+            };
+            for thousandths in hairs.iter().flat_map(|k| [-k, *k]) {
+                let deg = axis + f64::from(thousandths) * 1e-3;
+                let turned = posed(&job, hair(deg, centre));
+                roofs += 1;
+                let off = otherwise(&turned, &calc(&turned), &drawn);
+                if !off.is_empty() {
+                    wrong.push(format!("{name} at {deg:.3}: {}", off.join("; ")));
+                }
+            }
+        }
+    }
+    none_wrong(&wrong, roofs);
+}
+
+/// The angles the review of 2026-12-29 turned by: general ones, some beside 45
+/// and 90 degrees, and those of right triangles in whole numbers.
+fn reviewed() -> [f64; 17] {
+    let of = |a: f64, b: f64| a.atan2(b).to_degrees();
+    [
+        0.3,
+        7.7,
+        29.9,
+        44.95,
+        45.0,
+        45.05,
+        60.0,
+        89.7,
+        133.7,
+        200.3,
+        311.1,
+        of(3.0, 4.0),
+        of(7.0, 24.0),
+        of(5.0, 12.0),
+        of(20.0, 21.0),
+        of(1.0, 2.0),
+        of(1.0, 10.0),
+    ]
+}
+
+/// The fixture `name` turned by each of [`reviewed`] and stored to the millimetre
+/// 3 and 10 km from the origin, at the 100 km a job may reach and at the
+/// 1000 km of `MAX_COORD` has the roof it has as drawn: calculated, with its line
+/// codes and notices but the one about the distance, and every figure to 1e-6
+/// of its value, 1e-6 below one unit (MODEL-012).
+fn holds_in_the_whole_range(name: &str) {
+    /// As far out as a job is taken, less the size of the house, metres.
+    const LIMIT: f64 = 1e5 - 100.0;
+    let job = fixture("dacad_cases", name);
+    let drawn = calc(&job);
+    let near = |r: &Roof| {
+        let (errors, mut notices) = said(r);
+        for kinds in &mut notices {
+            kinds.retain(|k| *k != WarningKind::FarFromOrigin);
+        }
+        (errors, notices)
+    };
+    let (mut wrong, mut roofs) = (Vec::new(), 0);
+    for by in [3e3, 1e4, LIMIT, tectora_core::model::MAX_COORD - 100.0] {
+        for (deg, side) in reviewed()
+            .into_iter()
+            .flat_map(|deg| [(deg, 1.0), (deg, -1.0)])
+        {
+            let pose = Pose {
+                deg,
+                centre: (3.3, -1.7),
+                by: (side * by, -side * by),
+                grid: 1e-3,
+            };
+            let far = posed(&job, pose);
+            assert!(far.check_limits().is_ok() || by > LIMIT, "{by} m out");
+            let roof = calc(&far);
+            roofs += 1;
+            let (got, want) = (near(&roof), near(&drawn));
+            if got != want {
+                wrong.push(format!("{name} {} m out at {deg:.2}: {got:?}", side * by));
+                continue;
+            }
+            let codes = roof.lines.keys().chain(drawn.lines.keys());
+            let mut figures = vec![("area", roof.area, drawn.area)];
+            figures.extend(codes.map(|c| (c.as_str(), roof.line(c), drawn.line(c))));
+            for (what, got, want) in figures {
+                if (got - want).abs() > 1e-6 * f64::max(want, 1.0) {
+                    let at = format!("{} m out at {deg:.2}", side * by);
+                    wrong.push(format!("{name} {at}: {what} {got:.7} for {want:.7}"));
+                }
+            }
+        }
+    }
+    none_wrong(&wrong, roofs);
+}
+
+/// C59, a cross gable from two walls without length that say their directions:
+/// refused from 3 km on in some turns and from 10 km on in most, though it is
+/// calculated unturned at any distance.
+#[test]
+fn a_cross_gable_from_points_keeps_its_roof_however_far_out() {
+    holds_in_the_whole_range("C59_");
+}
+
+/// The other fixtures with a direction that is said: C43, C72 and C73.
+#[test]
+fn directions_that_are_said_keep_their_roof_however_far_out() {
+    for name in ["C43_", "C72_", "C73_"] {
+        holds_in_the_whole_range(name);
+    }
+}
+
+/// Stored to half a millimetre and to a tenth of one the fixtures come back whole
+/// as well, but for two drawings (MODEL-012): the pyramid of 8 by 8 m (C06),
+/// stored to a tenth and turned by atan(1 / 10) and by 37 degrees, is exactly square as
+/// stored and stays so (MODEL-026). Its sides are half a micrometre off, its
+/// area up to 1.3e-5 m2 of 90.51 and its eaves up to 2.3e-6 m of 32.
+#[test]
+fn every_fixture_stored_finer_than_a_millimetre_keeps_its_roof() {
+    let (mut wrong, mut exact, mut roofs) = (Vec::new(), Vec::new(), 0);
+    for (name, job) in walls_alone() {
+        let drawn = calc(&job);
+        for grid in [5e-4, 1e-4] {
+            for deg in reviewed().into_iter().chain([37.0]) {
+                let turn = hair(deg, (3.3, -1.7));
+                let turned = posed(&job, Pose { grid, ..turn });
+                let roof = calc(&turned);
+                roofs += 1;
+                let off = differs(&roof, &drawn, SAME);
+                if off.is_empty() {
+                    continue;
+                }
+                let what = format!("{name} to {grid} at {deg:.2}");
+                if !stays_as_stored(&turned) || said(&roof) != said(&drawn) {
+                    wrong.push(format!("{what}: {}", off.join("; ")));
+                    continue;
+                }
+                let area = (roof.area - drawn.area).abs();
+                assert!(area < 1.3e-5, "{what}: {area} m2 off");
+                for code in drawn.lines.keys().chain(roof.lines.keys()) {
+                    let off = (roof.line(code) - drawn.line(code)).abs();
+                    assert!(off < 2.3e-6, "{what}: {code} {off} m off");
+                }
+                exact.push(format!("{} {grid} {deg:.2}", &name[..3]));
+            }
+        }
+    }
+    none_wrong(&wrong, roofs);
+    let pyramid = ["5.71", "37.00"].map(|deg| format!("C06 0.0001 {deg}"));
+    assert_eq!(exact, pyramid, "exact as stored");
 }
