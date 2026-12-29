@@ -4424,7 +4424,8 @@ its faces may then add up to less than the roof area (`GEO-009`, owner
 decision 2026-12-22).
 
 On a flat roof an object takes off what of its plan lies on the roof, its
-outline with the overhangs, and no place twice (decided 2026-12-29). A chimney
+outline with the overhangs, and no place twice but for windows on each other,
+each of which takes its own as on a pitched roof (decided 2026-12-29). A chimney
 or an opening that reaches past the outline is cut to it; those that overlap
 are cut out once, listed in their order. The chimneys' lines are `WV` along the
 outline of all of them together, and only where the roof goes on within
@@ -4485,6 +4486,8 @@ to C38).
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::objects_on_each_other_are_taken_off_a_flat_roof_once`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::an_object_past_the_edge_of_a_flat_roof_is_cut_to_it`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_chimney_across_the_notch_of_an_l_is_cut_to_the_flat_roof`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_chimney_at_the_end_of_a_notch_has_no_abutment_along_it`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_tower_shaft_over_the_edge_of_a_flat_roof_is_cut_to_it`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::chimneys_on_a_flat_roof_do_not_depend_on_its_direction`
 - Oracle: `crates/tectora-core/src/flat.rs::flat_roof_matches_dacad_fd2`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_on_the_ridge_has_two_fronts_and_no_rear`

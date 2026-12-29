@@ -17,7 +17,7 @@ use tectora_core::edit::transform::{ItemKind, ItemRef};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, ManualFace, ManualLine, Project, RoofPart, RoofWindow};
 use tectora_core::quantities::{object_counts, roof_totals};
-use tectora_core::tower::{Tower, TowerTier};
+use tectora_core::tower::{Tower, TowerShape, TowerTier};
 
 const RIDGE: f64 = 6.150_934;
 
@@ -252,6 +252,9 @@ fn a_window_takes_off_a_flat_roof_what_lies_on_it() {
     let cut = &tectora_core::calc::generate_project(&p)[0].window_cuts[0];
     assert_eq!((cut.width, cut.height), (2.0, 2.0));
     near(cut.taken, 1.0);
+    // Two that share 1 m2 each take their own, as on a pitched roof.
+    let two = with(&[window(1.0, 1.0, 2.0, 2.0), window(2.0, 2.0, 2.0, 2.0)]);
+    near(figures(&two).0, 91.0);
     // Two that together take more than there is leave nothing, not less.
     let two = with(&[window(-0.5, -0.5, 20.0, 20.0), window(1.0, 1.0, 20.0, 20.0)]);
     near(figures(&two).0, 0.0);
@@ -359,6 +362,66 @@ fn an_object_past_the_edge_of_a_flat_roof_is_cut_to_it() {
     let mut p = flat(house());
     p.roof_openings.push(block(9.5, 2.0, 2.0, 2.0, 0.0));
     assert_eq!(figures(&p), (97.0, 0.0));
+}
+
+/// The end of a notch lies on the side of a chimney whose corners are all away
+/// from the edge: a U of 10 x 8 m with a notch from x = 4 to 6 down to y = 4,
+/// 72 m2. The chimney from (3, 2) to (7, 4) has 12 m of sides, 2 of them along
+/// the notch, where no roof is beside it.
+#[test]
+fn a_chimney_at_the_end_of_a_notch_has_no_abutment_along_it() {
+    let mut p = flat(house());
+    let e = |x, y| plain_edge(Point2::new(x, y), 45.0, 3.0, 0.0);
+    p.parts[0].edges = vec![
+        e(0.0, 0.0),
+        e(10.0, 0.0),
+        e(10.0, 8.0),
+        e(6.0, 8.0),
+        e(6.0, 4.0),
+        e(4.0, 4.0),
+        e(4.0, 8.0),
+        e(0.0, 8.0),
+    ];
+    p.chimneys.push(block(3.0, 2.0, 4.0, 2.0, 5.0));
+    near(roof_totals(&p).roof_area, 64.0);
+    near(wv(&p), 10.0);
+}
+
+/// `MODEL-019`: a tower's shaft is cut out of a flat roof as a chimney is, also
+/// where it reaches over the edge; the roof is 99 m2 up to (10.5, 8.5).
+#[test]
+fn a_tower_shaft_over_the_edge_of_a_flat_roof_is_cut_to_it() {
+    let roof = |p: &Project| {
+        let geos = tectora_core::calc::generate_project(p);
+        (geos[0].faces[0].area, wv(p))
+    };
+    let with = |x, y| {
+        let mut p = flat(house());
+        p.towers.push(tower(x, y, 6.0, vec![tier(2.0, 0.0)]));
+        p
+    };
+    let is = |p: &Project, area: f64, sides: f64| {
+        let got = roof(p);
+        near(got.0, area);
+        near(got.1, sides);
+    };
+    // 2 x 2 m round the corner of the roof: 1 x 1 m of it.
+    let corner = with(10.5, 8.5);
+    is(&corner, 98.0, 2.0);
+    let opts = tectora_core::export::ListOptions::new("", "");
+    let list = tectora_core::export::dacad_list(&corner, &opts);
+    assert!(list.contains("Z1.01:1 0,00° -1,000m"), "{list}");
+    // Over the east eave with 1.5 x 2 m on the roof.
+    is(&with(10.0, 4.0), 96.0, 5.0);
+    // Half on a chimney of 2 x 2 m: 3 x 2 m together.
+    let mut on_chimney = with(6.0, 4.0);
+    on_chimney.chimneys.push(block(4.0, 3.0, 2.0, 2.0, 5.0));
+    is(&on_chimney, 93.0, 10.0);
+    // A round one of 1 m radius, half on the roof: half a circle, its outline
+    // the polygon of the same area.
+    let mut round = with(10.5, 4.0);
+    round.towers[0].shape = TowerShape::Circle;
+    is(&round, 99.0 - std::f64::consts::FRAC_PI_2, 3.1466);
 }
 
 /// `MODEL-012`: turned with its building and rounded to millimetres, a chimney

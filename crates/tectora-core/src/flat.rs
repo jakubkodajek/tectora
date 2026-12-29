@@ -203,7 +203,9 @@ fn chimney_sides(cuts: &[Cut], poly: &[Point2]) -> Vec<(Point2, Point2)> {
         let alone = (chimneys.iter().enumerate())
             .all(|(k, o)| k == i || boxes_apart(&near, &o.hole.at))
             && c.hole.area == area_of(&c.lying, c.hole.area)
-            && !corners.iter().any(|&q| near_boundary(poly, q, DRAWN_EPS));
+            && !corners.iter().any(|&q| near_boundary(poly, q, DRAWN_EPS))
+            // The end of a notch may lie on a side between its corners.
+            && !poly.iter().any(|&q| near_boundary(corners, q, DRAWN_EPS));
         if alone {
             let ends = corners.iter().skip(1).chain(corners.first());
             sides.extend(corners.iter().copied().zip(ends.copied()));
