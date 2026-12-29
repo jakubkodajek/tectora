@@ -16,9 +16,10 @@
 //! core gave; a face is split only when each of its deductions can be
 //! placed on one side or the other:
 //!
-//! * what a roof window takes off the face (`MODEL-019`) by the share of its
-//!   plan outline over each piece, no piece giving more than it has
-//!   (`GEO-005`); the window itself is booked on the piece its corner lies on;
+//! * what a roof window takes off the face (`MODEL-019`) on the piece its
+//!   corner lies on, where the price-sheet list books it, also where it
+//!   reaches over the cut; only what that piece does not have comes off the
+//!   others (`GEO-005`);
 //! * chimneys, holes and dormers by the share of their plan outline over
 //!   each piece, scaled to the deduction the face carries. Where that
 //!   share does not account for the deduction (a cut by another building
@@ -234,9 +235,10 @@ fn split_run(
 
     let geo = &mut geos[pi];
     // The pieces of each face, and where the windows go: the piece each is
-    // booked on and those that are short of it, as (face, piece).
+    // booked on with what that one loses to it, and those that are short of
+    // it, as (face, piece).
     let mut split_up: Vec<(usize, Vec<RoofFace>)> = Vec::new();
-    let mut booked: Vec<(usize, (usize, usize))> = Vec::new();
+    let mut booked: Vec<(usize, (usize, usize), f64)> = Vec::new();
     let mut short: Vec<(usize, (usize, usize), f64)> = Vec::new();
     for cut in &cuts {
         let face = geo.faces[cut.face].clone();
@@ -259,42 +261,47 @@ fn split_run(
             return false;
         }
 
-        // What each window takes off the face, and its outline over each
+        // What each window takes off the face, the piece it is booked on
+        // (none on another face of the plane) and its outline over each
         // piece in plan.
-        let mut taking: Vec<(f64, Vec<f64>)> = Vec::new();
+        let mut taking: Vec<(usize, f64, Option<usize>, Vec<f64>)> = Vec::new();
         for on in &windows {
             let wc = &geo.window_cuts[on.cut];
+            let here = wc.face == cut.face;
             // Above or below a pitch break it takes nothing.
-            if wc.face != cut.face && !one_plane(&plane, &on.plane, on.corner) {
+            if !here && !one_plane(&plane, &on.plane, on.corner) {
                 continue;
             }
             let over: Vec<f64> = built
                 .iter()
                 .map(|b| shared(&plan(b), &on.outline))
                 .collect();
-            if wc.face == cut.face {
-                booked.push((on.cut, (cut.face, piece_at(&built, &over, on.corner))));
-            }
+            let all: f64 = over.iter().sum();
+            let home = here.then(|| piece_at(&built, &over, on.corner));
             let lacks: f64 = (wc.short.iter())
                 .filter(|(k, _)| *k == cut.face)
                 .map(|(_, a)| a)
                 .sum();
-            let all: f64 = over.iter().sum();
-            for (piece, o) in over.iter().enumerate() {
-                if lacks > 0.0 && *o > 0.0 {
-                    short.push((on.cut, (cut.face, piece), lacks * o / all));
+            if lacks > 0.0 {
+                match home {
+                    Some(piece) => short.push((on.cut, (cut.face, piece), lacks)),
+                    None => short.extend(
+                        (over.iter().enumerate())
+                            .filter(|(_, o)| **o > 0.0)
+                            .map(|(piece, o)| (on.cut, (cut.face, piece), lacks * o / all)),
+                    ),
                 }
             }
             // `taken` is what the face it is booked on lost; another face of
             // the plane lost what lies on it.
-            let taken = if wc.face == cut.face {
+            let taken = if here {
                 wc.taken
             } else {
                 (all * sec - lacks).max(0.0)
             };
-            taking.push((taken, over));
+            taking.push((on.cut, taken, home, over));
         }
-        let windows_d: f64 = taking.iter().map(|(a, _)| a).sum();
+        let windows_d: f64 = taking.iter().map(|(_, a, ..)| a).sum();
 
         // Chimneys, holes and dormers: by their plan share over each piece.
         let rest = face.deducted - windows_d;
@@ -322,11 +329,19 @@ fn split_run(
                 b.deducted += s / total * rest;
             }
         }
-        for (taken, over) in taking {
-            let room: Vec<f64> = built.iter().map(|b| b.area - b.deducted).collect();
-            for (b, a) in built.iter_mut().zip(share_out(taken, over, room)) {
-                b.deducted += a;
-            }
+        // Every window first off the piece it is booked on; then what those
+        // did not have off the pieces it lies on, then off any.
+        for (ci, taken, home, _) in &mut taking {
+            let Some(home) = *home else { continue };
+            let weight = (0..built.len()).map(|i| f64::from(i == home)).collect();
+            let left = take_off(&mut built, *taken, weight);
+            booked.push((*ci, (cut.face, home), *taken - left));
+            *taken = left;
+        }
+        for (_, taken, _, over) in taking {
+            let left = take_off(&mut built, taken, over);
+            let any = built.iter().map(|b| b.area - b.deducted).collect();
+            take_off(&mut built, left, any);
         }
         for b in built.iter_mut() {
             b.area -= b.deducted;
@@ -360,18 +375,27 @@ fn split_run(
         }
     }
     geo.faces = faces_now;
-    for wc in &mut geo.window_cuts {
-        wc.face = place[wc.face];
-        wc.short.retain(|(k, _)| !faces.contains(k));
-        for (k, _) in &mut wc.short {
-            *k = place[*k];
+    let now = |k: usize| place.get(k).copied();
+    for (ci, wc) in geo.window_cuts.iter_mut().enumerate() {
+        wc.face = now(wc.face).unwrap_or(usize::MAX);
+        // Those of a window of the plane are placed below; of any other, a
+        // dormer's that reaches over the plane, on the first piece.
+        let placed = |k: usize| short.iter().any(|&(c, (f, _), _)| (c, f) == (ci, k));
+        wc.short = (wc.short.iter())
+            .filter(|(k, _)| !placed(*k))
+            .filter_map(|&(k, a)| Some((now(k)?, a)))
+            .collect();
+    }
+    for (ci, (k, piece), taken) in booked {
+        if let (Some(wc), Some(k)) = (geo.window_cuts.get_mut(ci), now(k)) {
+            wc.face = k + piece;
+            wc.taken = taken;
         }
     }
-    for (ci, (k, piece)) in booked {
-        geo.window_cuts[ci].face = place[k] + piece;
-    }
     for (ci, (k, piece), a) in short {
-        geo.window_cuts[ci].short.push((place[k] + piece, a));
+        if let (Some(wc), Some(k)) = (geo.window_cuts.get_mut(ci), now(k)) {
+            wc.short.push((k + piece, a));
+        }
     }
     geo.wall_by_wall(clockwise);
 
@@ -416,7 +440,9 @@ fn windows_on(project: &Project, geo: &RoofGeometry, faces: &[usize]) -> Vec<OnP
         if !faces.contains(&wc.face) {
             continue;
         }
-        let face = &geo.faces[wc.face];
+        let Some(face) = geo.faces.get(wc.face) else {
+            continue;
+        };
         let on = plan(face);
         let corner = |w: &RoofWindow| Point2::new(w.x, w.y);
         let find = |by_corner: bool| {
@@ -463,32 +489,28 @@ fn piece_at(pieces: &[RoofFace], over: &[f64], corner: Point2) -> usize {
         .unwrap_or(0)
 }
 
-/// `taken` m² shared among pieces by their `weight`, none getting more than
-/// its `room`: what one cannot give the others do, those with a weight
-/// first.
-fn share_out(taken: f64, weight: Vec<f64>, room: Vec<f64>) -> Vec<f64> {
-    let mut out = vec![0.0; room.len()];
+/// Takes `taken` m² off the pieces by their `weight`, off none more than it
+/// has left, and gives what no piece with a weight had.
+fn take_off(pieces: &mut [RoofFace], taken: f64, mut weight: Vec<f64>) -> f64 {
     let mut left = taken;
-    for mut weight in [weight, room.clone()] {
-        // Every round but the last fills a piece.
-        for _ in 0..room.len() {
-            let all: f64 = weight.iter().sum();
-            if left <= 0.0 || all <= 0.0 {
-                break;
+    // Every round but the last fills a piece.
+    for _ in 0..pieces.len() {
+        let all: f64 = weight.iter().sum();
+        if left <= 0.0 || all <= 0.0 {
+            break;
+        }
+        let now = left;
+        for (piece, weight) in pieces.iter_mut().zip(&mut weight) {
+            let room = (piece.area - piece.deducted).max(0.0);
+            let want = now * (*weight / all);
+            if want >= room {
+                *weight = 0.0;
             }
-            let now = left;
-            for i in 0..room.len() {
-                let (want, can) = (now * (weight[i] / all), (room[i] - out[i]).max(0.0));
-                if want >= can {
-                    weight[i] = 0.0;
-                }
-                let a = want.min(can);
-                out[i] += a;
-                left -= a;
-            }
+            piece.deducted += want.min(room);
+            left -= want.min(room);
         }
     }
-    out
+    left
 }
 
 /// `line` cut where it crosses one of the cut lines (square to the wall
@@ -529,4 +551,42 @@ fn split_line(
     }
     out.push(RoofLine { a: from, ..line });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::examples::{StandardRoof, standard_roof};
+    use crate::result::WindowCut;
+
+    /// GEO-005: what the split plane is short of for a window booked on
+    /// another face (a dormer's, over the plane) stays told on the plane.
+    #[test]
+    fn a_window_booked_beside_the_split_plane_keeps_what_the_plane_is_short_of() {
+        let mut p = Project::new("s");
+        let mut part = standard_roof(StandardRoof::Gable, 10.0, 8.0, 45.0, 3.0, 0.5);
+        let mut right = part.edges[0].clone();
+        right.start = Point2::new(5.0, 0.0);
+        right.material = 2;
+        part.edges.insert(1, right);
+        p.parts.push(part);
+        let mut geos = crate::own::generate_or_say_why(&p);
+        let of = |g: &RoofGeometry, wall: usize| g.faces.iter().position(|f| f.edge == wall);
+        let (front, rear) = (of(&geos[0], 0).unwrap(), of(&geos[0], 3).unwrap());
+        geos[0].window_cuts.push(WindowCut {
+            face: rear,
+            width: 1.0,
+            height: 1.0,
+            taken: 0.0,
+            short: vec![(front, 0.25), (rear, 0.75)],
+        });
+        split(&p, &mut geos);
+        assert_eq!(geos[0].faces.len(), 3);
+        let cut = &geos[0].window_cuts[0];
+        assert_eq!(Some(cut.face), of(&geos[0], 3));
+        let short: Vec<_> = (cut.short.iter())
+            .map(|&(k, a)| (geos[0].faces[k].edge, a))
+            .collect();
+        assert_eq!(short, [(0, 0.25), (3, 0.75)]);
+    }
 }

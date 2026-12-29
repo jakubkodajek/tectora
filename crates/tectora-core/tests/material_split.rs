@@ -744,20 +744,53 @@ fn a_window_larger_than_the_plane_leaves_the_plane_split() {
         .collect();
     assert_eq!(told.len(), 1, "{:?}", g.warnings);
     assert_eq!((&told[0].edges[..], told[0].item), (&[0][..], Some(0)));
+    assert!((told[0].value - (100.0 - STRIP)).abs() < 1e-6, "{told:?}");
 }
 
-/// A window of 1 x 1 m from (4.75, 1) lies across the cut at x = 5: a quarter
-/// of it on the tiles, three on the sheet metal. It stays booked on the strip
-/// its corner lies on. The same past the ridge, from (4.75, 3) and 2 m high:
-/// a quarter and three of the √2 m² on the face.
+/// A window of 1 x 1 m from (4.75, 1) lies across the cut at x = 5, a quarter
+/// of it on the tiles. It is booked on the strip its corner lies on, and that
+/// one loses all of it, the sheet metal nothing (GEO-005). The same past the
+/// ridge, from (4.75, 3) and 2 m high: the tiles lose the √2 m² on the face.
 #[test]
-fn a_window_across_the_cut_is_shared_by_what_lies_on_each_strip() {
+fn a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on() {
     for (y, height, on) in [(1.0, 1.0, 1.0), (3.0, 2.0, 2f64.sqrt())] {
         let p = halved_front(&[(4.75, y, 1.0, height)]);
         let (g, lost) = strips_lose(&p);
-        assert!((lost[0] - on / 4.0).abs() < 1e-6, "{lost:?}");
-        assert!((lost[1] - on * 3.0 / 4.0).abs() < 1e-6, "{lost:?}");
+        assert!((lost[0] - on).abs() < 1e-6, "{lost:?}");
+        assert!(lost[1].abs() < 1e-9, "{lost:?}");
         assert_eq!(g.faces[g.window_cuts[0].face].edge, 0);
+    }
+}
+
+/// GEO-009: a window of 1 x 1 m from (4.5, 1), half over each covering: the
+/// list gives each covering the area the results do, tiles 104.005 and sheet
+/// metal 35.002 m² of 139.007; also with a chimney of 0.6 x 0.6 m on the cut,
+/// `0.18·√2` m² off each, whose row stands beside the window's.
+#[test]
+fn a_window_across_the_cut_is_listed_as_in_the_results() {
+    for chimney in [false, true] {
+        let mut p = halved_front(&[(4.5, 1.0, 1.0, 1.0)]);
+        if chimney {
+            let corners = [(4.7, 2.5), (5.3, 2.5), (5.3, 3.1), (4.7, 3.1)];
+            p.chimneys.push(Chimney {
+                corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+                height: 9.0,
+            });
+        }
+        let half = if chimney { 0.18 * 2f64.sqrt() } else { 0.0 };
+        let q = roof_totals_of(&generate_project(&p), &p);
+        let options = ListOptions::new("", "21.11.2026 13:00");
+        let list = list_summary(&p, &options).materials;
+        for (m, want) in [(TILES, 3.0 * STRIP - 1.0 - half), (SHEET, STRIP - half)] {
+            assert!((by(&q, m) - want).abs() < 1e-6, "{m}: {q:?}");
+            let listed = list.iter().find(|x| x.material == m).unwrap().area;
+            assert!((listed - want).abs() < 1e-3, "{m}: {listed} {want}");
+        }
+        let text = tectora_core::export::dacad_list(&p, &options);
+        let cuts: Vec<&str> = (text.lines())
+            .filter(|r| r.starts_with("Z1.01:") || r.starts_with("Z1.01/"))
+            .collect();
+        assert_eq!(cuts.len(), if chimney { 2 } else { 1 }, "{text}");
     }
 }
 
@@ -783,10 +816,18 @@ fn a_window_that_lies_on_no_face_leaves_the_plane_split() {
 /// No strip loses more than it has: two windows in one place, each over the
 /// whole left strip and 0.5 m of the right one, are twice what the left one
 /// has; what it cannot give comes off the right one, so that the plane loses
-/// what it does in one covering.
+/// what it does in one covering. The warning measures both, whole, by the
+/// left strip.
 #[test]
 fn windows_over_each_other_take_no_strip_below_zero() {
     let w = (-0.5, -0.5, 6.0, 4.5 * 2f64.sqrt());
-    let (_, lost) = strips_lose(&halved_front(&[w, w]));
+    let (g, lost) = strips_lose(&halved_front(&[w, w]));
     assert!((lost[0] - STRIP).abs() < 1e-6, "{lost:?}");
+    let told: Vec<_> = (g.warnings.iter())
+        .filter(|w| w.kind == WarningKind::CutExceedsFace)
+        .collect();
+    assert_eq!(told.len(), 1, "{:?}", g.warnings);
+    assert_eq!(told[0].edges, [0]);
+    let over = 2.0 * w.2 * w.3 - STRIP;
+    assert!((told[0].value - over).abs() < 1e-6, "{told:?} {over}");
 }
