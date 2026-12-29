@@ -1186,3 +1186,8 @@ sessions that use it know where things stand.
   - Jobs: a revert, a bundle import and the CLI leave out an impossible stored result without saying so; Undo over several versions before one save measures window sizes again.
   - Drawings: rendering an extreme dashed line (`view_drawing`) is held only by the worker's limit; the walk is bounded per line, so many long lines and marks can still be slow; `drawing_lines` promises exact ends though lines are cut 30 mm off the sheet.
   - Texts: `dormer.err.bad_pitch` and `edge.pitchRange` still say "below 90°".
+
+## 2026-12-29 - no wall without length in a building (branch `worker/ban-point-walls`, hunt 2026-12-29-ban-point-walls)
+- Done: no write adds a direction change (`direction_change`) or a wall under 1 cm (`zero_length_wall`) to a building; a stored one opens, is edited, goes with its corner and can be deleted. An edit right after Undo is saved with it. `edit::buildable::point_walls` counts per building, `origins` finds which building each one was (INP-007).
+- Known: buildings have no id. In one save, a building with such a wall whose corner was also dragged, next to an equal house moved exactly onto its old place, can still be refused (0.2 % of random writes made to collide, none of the property test's); saving between the steps passes.
+- Open: BAN-05 (objects on two joined buildings turned one by one) waits for the owner.
