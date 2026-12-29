@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { coveringRowValue, otherCoverings } from "./results";
+import { coveringNames, coveringRowValue, coveringSharesText, otherCoverings } from "./results";
 import type { CalcResult } from "./types";
+import tabSource from "./Breakdown.svelte?raw";
 
 // PROD-007: on a roof of tiles and sheet metal the Results rows are the
 // tiles' lines and the metal has rows of its own (bug report 2026-12-29,
@@ -41,5 +42,38 @@ describe("line rows by covering (PROD-007)", () => {
 
   it("reads no inherited member as a code", () => {
     expect(coveringRowValue({ codes: {}, groups: {} }, "constructor")).toBe(0);
+  });
+});
+
+// PROD-007: the Calculation tab's line totals are of every covering; on a
+// roof of tiles and sheet metal each says how much is whose (bug report
+// 2026-12-29: "T Okapy 39,88 m" there, 32,73 m in the Results).
+describe("line totals by covering in the Calculation tab (PROD-007)", () => {
+  const name = (m: number) => ({ 1: "Taška", 2: "Plech" })[m] ?? `M${m}`;
+  const length = (v: number) => `${v.toFixed(2).replace(".", ",")} m`;
+
+  it("names each covering's part of a total", () => {
+    const shares = [
+      { material: 1, total: 32.73 },
+      { material: 2, total: 7.15 },
+    ];
+    expect(coveringSharesText(shares, name, length)).toBe("Taška 32,73 m · Plech 7,15 m");
+  });
+
+  it("names the coverings of a line", () => {
+    expect(coveringNames([1, 2], name)).toBe("Taška, Plech");
+    expect(coveringNames([2], name)).toBe("Plech");
+  });
+
+  it("says nothing on a roof of one covering", () => {
+    expect(coveringSharesText(undefined, name, length)).toBe("");
+    expect(coveringSharesText([], name, length)).toBe("");
+    expect(coveringNames(undefined, name)).toBe("");
+  });
+
+  it("shows the shares and the lines' coverings in the tab", () => {
+    const src = tabSource;
+    expect(src).toMatch(/data-testid="bd-line-coverings"[^>]*>\{coveringSharesText\(g\.coverings/);
+    expect(src.match(/coveringNames\(l\.coverings/g)?.length).toBe(2);
   });
 });

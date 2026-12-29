@@ -495,18 +495,7 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
     for (pi, geo) in geos.iter().enumerate() {
         let counted = crate::lineinfo::counted_lengths(project, &cut, geo);
         for (li, l) in geo.lines.iter().enumerate() {
-            let mid = [
-                (l.a[0] + l.b[0]) / 2.0,
-                (l.a[1] + l.b[1]) / 2.0,
-                (l.a[2] + l.b[2]) / 2.0,
-            ];
-            let mut covers: Vec<u8> = all_faces
-                .iter()
-                .filter(|f| crate::quantities::bounds(f, mid))
-                .map(|f| f.material)
-                .collect();
-            covers.sort_unstable();
-            covers.dedup();
+            let covers = crate::quantities::line_materials(&all_faces, l.a, l.b);
             lines.push(ListLine {
                 code: l.dacad_code().to_string(),
                 length: sol_value(l.length()),

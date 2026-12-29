@@ -364,6 +364,22 @@ pub struct LineGroup {
     pub digits: u32,
     /// `sum` rounded to centimetres, as in the results.
     pub total: f64,
+    /// On a roof of tiles and another covering, how much of `total` each
+    /// covering has, the tiles (material 1) first: the results' line rows
+    /// (`PROD-007`, [`crate::export::covering_lines_of`]). A line between
+    /// two coverings counts for both, so the shares can add up to more
+    /// than `total`. Empty on a roof of one covering.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub coverings: Vec<CoveringShare>,
+}
+
+/// One covering's part of a line code's total (see [`LineGroup::coverings`]).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CoveringShare {
+    /// Material number; 1 for the tiles.
+    pub material: u8,
+    /// Rounded to centimetres, m.
+    pub total: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -396,6 +412,12 @@ pub struct LineStep {
     /// A hand-drawn line whose length was typed in.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub typed: bool,
+    /// On a roof of tiles and another covering, the coverings (material
+    /// numbers, 1 the tiles) whose line rows count this line: those of the
+    /// faces it bounds; a hand-drawn line, which carries no covering,
+    /// counts with the tiles (`PROD-007`). Empty on a roof of one covering.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub coverings: Vec<u8>,
 }
 
 fn is_zero(v: &usize) -> bool {
@@ -572,6 +594,7 @@ fn group<'a>(lines: &'a mut BTreeMap<String, LineGroup>, code: &str) -> &'a mut 
         sum: 0.0,
         digits: DECIMALS.area,
         total: 0.0,
+        coverings: Vec::new(),
     })
 }
 
@@ -611,7 +634,25 @@ fn line_step(part: Option<usize>, a: [f64; 3], b: [f64; 3], length: f64, typed: 
         digits,
         sq_digits,
         typed,
+        coverings: Vec::new(),
     }
+}
+
+/// The coverings a line of the materials `materials` counts for in the
+/// line rows by covering: each once, material 0 as the tiles, and the
+/// tiles for a line that bounds no face (as `export::list::tiles_only`
+/// keeps it).
+fn counted_coverings(materials: &[u8]) -> Vec<u8> {
+    let mut c: Vec<u8> = materials
+        .iter()
+        .map(|m| crate::result::counted_material(*m))
+        .collect();
+    c.sort_unstable();
+    c.dedup();
+    if c.is_empty() {
+        c.push(crate::model::DEFAULT_MATERIAL);
+    }
+    c
 }
 
 fn round_cm(v: f64) -> f64 {
@@ -630,6 +671,10 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
     let mut lines: BTreeMap<String, LineGroup> = BTreeMap::new();
     let mut roof_area = 0.0;
     let mut parts = Vec::with_capacity(project.parts.len());
+    // Tiles and another covering: each line names its coverings and each
+    // code's total its shares, as the results' rows (`PROD-007`).
+    let covering = crate::export::covering_lines_of(project, geos);
+    let all_faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
 
     for (pi, (part, geo)) in project.parts.iter().zip(geos).enumerate() {
         let outline = part.outline();
@@ -738,7 +783,11 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
         roof_area += part_area;
 
         for l in &geo.lines {
-            let step = line_step(Some(pi), l.a, l.b, l.length(), false);
+            let mut step = line_step(Some(pi), l.a, l.b, l.length(), false);
+            if covering.is_some() {
+                step.coverings =
+                    counted_coverings(&crate::quantities::line_materials(&all_faces, l.a, l.b));
+            }
             add_line(&mut lines, l.dacad_code(), step, l.length());
         }
         for (code, len) in &geo.minus_lines {
@@ -899,6 +948,20 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
             };
             let mut step = line_step(None, a, b, l.length, false);
             step.tower = Some([ti, l.tier]);
+            if covering.is_some() {
+                // As `tower::lines_by_material`: a pitch break at the bottom
+                // of a tier also bounds the tier below.
+                let tier = |i: usize| {
+                    t.tiers
+                        .get(i)
+                        .map_or(crate::tower::DEFAULT_TOWER_MATERIAL, |x| x.material)
+                };
+                let mut m = vec![tier(l.tier)];
+                if l.code == "c" && l.tier > 0 && l.at_bottom {
+                    m.push(tier(l.tier - 1));
+                }
+                step.coverings = counted_coverings(&m);
+            }
             add_line(&mut lines, l.code, step, l.length);
         }
         roof_area += r.roof_area();
@@ -917,7 +980,10 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
     }
 
     for l in project.manual_lines.iter().filter(|l| l.counted()) {
-        let step = line_step(None, l.a, l.b, l.length(), l.length.is_some());
+        let mut step = line_step(None, l.a, l.b, l.length(), l.length.is_some());
+        if covering.is_some() {
+            step.coverings = counted_coverings(&[]);
+        }
         add_line(&mut lines, &l.code, step, l.length());
     }
 
@@ -932,6 +998,25 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
             .chain(std::iter::once(-g.deducted))
             .collect();
         g.digits = sum_digits(&terms, g.sum);
+        if let Some(c) = &covering {
+            let of = |m: u8, codes: &BTreeMap<String, f64>| {
+                codes
+                    .get(&g.code)
+                    .filter(|v| v.abs() >= 0.005)
+                    .map(|v| CoveringShare {
+                        material: m,
+                        total: *v,
+                    })
+            };
+            g.coverings = of(crate::model::DEFAULT_MATERIAL, &c.tiles.codes)
+                .into_iter()
+                .chain(
+                    c.other
+                        .iter()
+                        .filter_map(|o| of(o.material, &o.lines.codes)),
+                )
+                .collect();
+        }
     }
 
     let materials = materials
@@ -1051,6 +1136,118 @@ mod tests {
                 let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 assert!((len - l.length).abs() < 1e-9);
             }
+        }
+    }
+
+    /// A tile house with a sheet-metal lean-to beside it and a tower in
+    /// slate (bug report 2026-12-29).
+    fn tiles_metal_and_slate() -> Project {
+        let mut p = examples::find("gable").unwrap().project();
+        let lean: crate::model::RoofPart = serde_json::from_value(serde_json::json!({
+            "name": "lean-to",
+            "edges": [
+                { "start": { "x": 40.0, "y": 0.0 }, "pitch_deg": 9.9, "eave_height": 0.0, "overhang": 0.0, "material": 2 },
+                { "start": { "x": 47.15, "y": 0.0 }, "pitch_deg": 90.0, "eave_height": 0.0, "overhang": 0.0, "material": 2 },
+                { "start": { "x": 47.15, "y": 3.25 }, "pitch_deg": 90.0, "eave_height": 0.0, "overhang": 0.0, "material": 2 },
+                { "start": { "x": 40.0, "y": 3.25 }, "pitch_deg": 90.0, "eave_height": 0.0, "overhang": 0.0, "material": 2 }
+            ]
+        }))
+        .unwrap();
+        p.parts.push(lean);
+        let mut tower =
+            crate::tower::Tower::pyramid(crate::geom::Point2::new(60.0, 0.0), 2.0, 5.0, 2.0);
+        tower.tiers[0].material = 4;
+        p.towers.push(tower);
+        p.manual_lines.push(ManualLine {
+            a: [70.0, 0.0, 0.0],
+            b: [73.0, 0.0, 0.0],
+            code: "T".into(),
+            length: None,
+            label: String::new(),
+        });
+        p
+    }
+
+    /// `PROD-007`: on a roof of tiles and other coverings the Calculation
+    /// tab's total of a line code says how much of it is the tiles' and
+    /// each other covering's, the figures of the results' line rows, and
+    /// every line names its coverings (bug report 2026-12-29: the tab gave
+    /// one eave total of tiles and sheet metal, which no row of the
+    /// results showed).
+    #[test]
+    fn a_line_codes_total_names_each_coverings_share_as_the_results_rows() {
+        let p = tiles_metal_and_slate();
+        let geos = crate::calc::generate_project(&p);
+        let b = from_geometry(&p, &geos);
+        let c = crate::export::covering_lines_of(&p, &geos).expect("tiles and other coverings");
+        let eave = b.lines.iter().find(|g| g.code == "T").unwrap();
+        let share = |g: &LineGroup, m: u8| {
+            g.coverings
+                .iter()
+                .find(|s| s.material == m)
+                .map(|s| s.total)
+        };
+        // House 2 x 13 m and the hand-drawn 3 m; lean-to 7.15 m; tower 4 x 2 m.
+        assert_eq!(share(eave, 1), Some(c.tiles.codes["T"]), "{eave:?}");
+        assert_eq!(share(eave, 2), Some(7.15), "{eave:?}");
+        assert_eq!(share(eave, 4), Some(8.0), "{eave:?}");
+        assert_eq!(eave.coverings[0].material, 1, "the tiles first");
+        let sum: f64 = eave.coverings.iter().map(|s| s.total).sum();
+        assert!((sum - eave.total).abs() < 0.011, "{eave:?}");
+        // Every group's shares are the results' rows, and every line's
+        // coverings add up to them.
+        for g in &b.lines {
+            for (m, codes) in std::iter::once((1u8, &c.tiles.codes))
+                .chain(c.other.iter().map(|o| (o.material, &o.lines.codes)))
+            {
+                let row = codes.get(&g.code).copied().filter(|v| v.abs() >= 0.005);
+                assert_eq!(share(g, m), row, "{} of {m}", g.code);
+                let lines: f64 = g
+                    .items
+                    .iter()
+                    .filter(|l| l.coverings.contains(&m))
+                    .map(|l| l.length)
+                    .sum();
+                assert!(
+                    (lines - row.unwrap_or(0.0)).abs() < 0.011,
+                    "{} of {m}: lines {lines}, row {row:?}",
+                    g.code
+                );
+            }
+            assert!(g.items.iter().all(|l| !l.coverings.is_empty()), "{g:?}");
+        }
+        // The pult is the lean-to's alone, the hand-drawn line the tiles'.
+        let pult = b.lines.iter().find(|g| g.code == "P").unwrap();
+        assert_eq!(pult.items[0].coverings, vec![2]);
+        assert_eq!(share(pult, 1), None);
+        let hand = eave
+            .items
+            .iter()
+            .find(|l| l.part.is_none() && l.tower.is_none());
+        assert_eq!(hand.unwrap().coverings, vec![1]);
+        let v = serde_json::to_value(&b).unwrap();
+        assert!(v["lines"][0]["coverings"].is_array(), "{}", v["lines"][0]);
+    }
+
+    /// A roof of one covering has no shares: its totals are its lines.
+    #[test]
+    fn a_roof_of_one_covering_has_no_shares_by_covering() {
+        for m in [1u8, 2] {
+            let mut p = examples::find("hip").unwrap().project();
+            for e in &mut p.parts[0].edges {
+                e.material = m;
+            }
+            let b = breakdown(&p);
+            assert!(b.lines.iter().all(|g| g.coverings.is_empty()));
+            assert!(
+                b.lines
+                    .iter()
+                    .flat_map(|g| &g.items)
+                    .all(|l| l.coverings.is_empty())
+            );
+            let v = serde_json::to_value(&b).unwrap();
+            assert!(v["lines"][0].get("coverings").is_none());
+            assert!(v["lines"][0]["items"][0].get("coverings").is_none());
         }
     }
 

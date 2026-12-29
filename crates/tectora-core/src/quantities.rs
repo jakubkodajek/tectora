@@ -468,21 +468,7 @@ fn lines_by_material_with(
     let faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
     let mut by: std::collections::BTreeMap<u8, std::collections::BTreeMap<String, f64>> =
         Default::default();
-    let materials_at = |a: [f64; 3], b: [f64; 3]| -> Vec<u8> {
-        let m = [
-            (a[0] + b[0]) / 2.0,
-            (a[1] + b[1]) / 2.0,
-            (a[2] + b[2]) / 2.0,
-        ];
-        let mut mats: Vec<u8> = faces
-            .iter()
-            .filter(|f| bounds(f, m))
-            .map(|f| f.material)
-            .collect();
-        mats.sort_unstable();
-        mats.dedup();
-        mats
-    };
+    let materials_at = |a: [f64; 3], b: [f64; 3]| line_materials(&faces, a, b);
     for (gi, g) in geos.iter().enumerate() {
         for (li, line) in g.lines.iter().enumerate() {
             let len = counted
@@ -512,6 +498,31 @@ fn lines_by_material_with(
             (m, lines)
         })
         .collect()
+}
+
+/// The materials of the faces among `faces` (those of every roof of the job)
+/// that the line from `a` to `b` bounds, sorted, each once: the faces its
+/// middle lies on ([`bounds`]). The one rule behind the lines per material,
+/// the tiles' rows (`PROD-007`) and the coverings the Calculation tab names
+/// for a line.
+pub(crate) fn line_materials(
+    faces: &[&crate::result::RoofFace],
+    a: [f64; 3],
+    b: [f64; 3],
+) -> Vec<u8> {
+    let m = [
+        (a[0] + b[0]) / 2.0,
+        (a[1] + b[1]) / 2.0,
+        (a[2] + b[2]) / 2.0,
+    ];
+    let mut mats: Vec<u8> = faces
+        .iter()
+        .filter(|f| bounds(f, m))
+        .map(|f| f.material)
+        .collect();
+    mats.sort_unstable();
+    mats.dedup();
+    mats
 }
 
 /// Whether the point `m` (the middle of a roof line) lies on `face`: on its

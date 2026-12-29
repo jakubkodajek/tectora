@@ -1064,6 +1064,8 @@ export interface CalcBreakdown {
     sum: number;
     digits: number;
     total: number;
+    /** On a roof of tiles and another covering, each covering's part of `total`, the tiles first: the Results' line rows (core `breakdown::LineGroup::coverings`, PROD-007). */
+    coverings?: CoveringShare[];
   }[];
   roof_area: number;
   digits: number;
@@ -1168,6 +1170,14 @@ export interface BreakdownLine {
   /** Decimals for the squares and their sum. */
   sq_digits: number;
   typed?: boolean;
+  /** On a roof of tiles and another covering, the materials (1 the tiles) whose line rows count this line (core `breakdown::LineStep::coverings`, PROD-007). */
+  coverings?: number[];
+}
+
+/** One covering's part of a line code's total (core `breakdown::CoveringShare`). */
+export interface CoveringShare {
+  material: number;
+  total: number;
 }
 
 /** A face or line the plan highlights while the breakdown points at it. */
