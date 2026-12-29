@@ -249,6 +249,13 @@ it was: its corners are rounded to millimetres there, which may take up to 2 mm
 off its width, and it is not refused for that. An outline given with corners
 rounded to millimetres is judged by these corners.
 
+A hand-drawn face made into a building (`edit::face_to_part`, the editor and
+MCP) gives walls held to the checks of any new wall (`edit::check_new_wall`):
+a pitch from 2 (`MIN_PITCH_DEG`) to below 89.999 degrees (`GABLE_PITCH_DEG`),
+an eave height and an overhang in their ranges. The face's own pitch is not
+judged there: one stored with any pitch opens, is deleted and is made into a
+building with a pitch a wall takes.
+
 A wall is shifted parallel to itself (`edit::transform::shift_wall`, the editor
 and MCP `edit_walls`), its neighbours stretched to meet it. A rounded corner at
 its end goes along whole, along the wall behind it: the outline is that of the
@@ -542,6 +549,8 @@ too complex to calculate the dormer goes alone.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
+- Oracle: `crates/tectora-core/tests/buildable.rs::a_face_becomes_a_building_only_with_walls_a_new_building_takes`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_becomes_no_building_with_a_pitch_no_new_wall_takes`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/shapes_in_every_pose.rs`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_wall_is_shifted_parallel_to_itself_or_not_at_all`

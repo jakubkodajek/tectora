@@ -239,7 +239,8 @@ The tools cover every operation of the Tectora editor:
 - Lines and faces drawn by hand on the roof: `set_manual`. A hand-drawn
   face only adds its area: it is no building and calculates no roof. When a
   footprint was traced as a face, `face_to_part` turns it into a building
-  in one change. A line or face has a `material` as walls have (default 1
+  in one change (its `pitch_deg` at least 2 and below 89.999, as for any new
+  wall; the face's own pitch is not taken over). A line or face has a `material` as walls have (default 1
   tiles; 2 for sheet metal): its length or area counts with that covering.
   A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
