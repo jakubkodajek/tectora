@@ -4423,6 +4423,24 @@ The price-sheet list export keeps booking the whole `width x height`, so
 its faces may then add up to less than the roof area (`GEO-009`, owner
 decision 2026-12-22).
 
+On a flat roof an object takes off what of its plan lies on the roof, its
+outline with the overhangs, and no place twice (decided 2026-12-29). A chimney
+or an opening that reaches past the outline is cut to it; those that overlap
+are cut out once, listed in their order. The chimneys' lines are `WV` along the
+outline of all of them together, and only where the roof goes on within
+`DRAWN_EPS` beside it: none along the edge of the roof or between two that
+touch, also when their corners are rounded to millimetres. An opening has no
+lines there (DACAD's case FD2 has a chimney only). A roof window takes off what
+of it lies on the roof beside the chimneys and openings, not twice as on a
+pitched one, and no more than is left (`GEO-005`); one whose corner is not on
+the roof takes nothing. On 11 x 9 = 99 m² from (-0.5, -0.5): a window of 2 x 2
+m at (9.5, 7.5) leaves 98 m², one of 20 x 20 m at (1, 1) leaves
+`99 - 9.5·7.5` = 27.75 m²; two chimneys of 2 x 2 m that share 2 m² leave 93 m²
+with 10 m of `WV`, one entered twice 95 m² with 8 m; one of 2 x 2 m half over
+the eave leaves 97 m² with 4 m. Open: the eave of a flat roof stays whole where
+a chimney or an opening covers it, which on a pitched roof takes it away; a
+side of a chimney in an opening keeps its `WV`.
+
 An object without plan area is no input for the roof.
 
 By the own core a chimney or an opening may have inward corners: it is cut
@@ -4460,8 +4478,15 @@ to C38).
 
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry; Fable decision 2026-12-14 (a window is deducted as far as it lies on its face); DACAD's results on its own cases as the second opinion; orchestrator instruction 2026-12-24 (a window in a chimney, an opening or under a dormer, partly or as a whole, is booked so that the list of a stored job stays as it is)
+- Source: plane geometry; Fable decision 2026-12-14 (a window is deducted as far as it lies on its face); DACAD's results on its own cases as the second opinion; orchestrator instruction 2026-12-24 (a window in a chimney, an opening or under a dormer, partly or as a whole, is booked so that the list of a stored job stays as it is); orchestrator decision 2026-12-29 (objects on a flat roof, issues #104, #105 and #120)
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_in_a_plane_is_cut_out_with_abutments_all_round`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_takes_off_a_flat_roof_what_lies_on_it`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::objects_on_each_other_are_taken_off_a_flat_roof_once`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::an_object_past_the_edge_of_a_flat_roof_is_cut_to_it`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_chimney_across_the_notch_of_an_l_is_cut_to_the_flat_roof`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::chimneys_on_a_flat_roof_do_not_depend_on_its_direction`
+- Oracle: `crates/tectora-core/src/flat.rs::flat_roof_matches_dacad_fd2`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_on_the_ridge_has_two_fronts_and_no_rear`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_on_the_eave_takes_the_eave_it_covers`
 - Oracle: `crates/tectora-roof/tests/objects.rs::chimneys_that_overlap_are_one`

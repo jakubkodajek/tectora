@@ -128,6 +128,7 @@ the warning says 0.070.
 - Oracle: `crates/tectora-core/tests/properties.rs::a_negative_face_area_always_carries_cut_exceeds_face`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_larger_than_its_face_is_reported`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_takes_no_more_than_its_face_has`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_takes_off_a_flat_roof_what_lies_on_it`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_that_two_slopes_hold_is_not_too_large`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_face_overcut_by_a_window_in_a_chimney_has_one_warning`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
@@ -239,7 +240,10 @@ little by the part of the window off the face, and without a length. On a 10 x
 (5, 3.6) and a chimney over (4, 1) to (4.8, 1.8), the chimney's row is 0.242 m²
 and the roof 96.500 m², by the port 0.781 m² and 95.960 m². The port deducted a
 window whole also beyond its face; doing so here would take a mistyped window
-off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
+off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14). On a
+flat roof the other objects' rows are their own whatever a window takes, so its
+list is the one it was before a window was cut to the roof there (decided
+2026-12-29).
 
 - Status: enforced
 - Kind: invariant
@@ -247,6 +251,7 @@ off the roof beyond the face it lies on (`GEO-005`, decided 2026-12-14).
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::the_list_of_a_flat_roof_books_a_window_whole_and_the_chimney_as_it_is`
 - Oracle: `crates/tectora-core/tests/own_list.rs::windows_within_a_chimney_or_an_opening_are_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_under_a_dormer_is_listed_as_by_the_port`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`

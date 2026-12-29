@@ -269,7 +269,7 @@ pub fn plan_sheet_named_of(
                 .map(|w| w.width * w.height)
                 .sum();
             let mut a = f.area + in_windows;
-            for c in cut_rows(project, f, f.deducted - in_windows) {
+            for c in cut_rows(project, f, f.deducted - deducted_by_windows(project, g, fi)) {
                 if let Some(slot) = c.item.and_then(|i| cutout_area.get_mut(i)) {
                     *slot += c.area;
                     a += c.area;

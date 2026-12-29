@@ -164,6 +164,21 @@ pub(super) fn cut_rows(project: &Project, face: &crate::result::RoofFace, total:
     rows
 }
 
+/// The part of the deductions of the face `fi` of `geo` its windows are
+/// booked with: the rest is the other objects' ([`cut_rows`]). On a flat roof
+/// what was taken off for them, so that a window over its edge or in a
+/// chimney leaves the other rows as they are; on a pitched one their whole
+/// size (`GEO-009`).
+pub(super) fn deducted_by_windows(project: &Project, geo: &RoofGeometry, fi: usize) -> f64 {
+    (geo.window_cuts.iter())
+        .filter(|w| w.face == fi)
+        .map(|w| match project.flat_roof {
+            true => w.taken,
+            false => w.width * w.height,
+        })
+        .sum()
+}
+
 /// What each chimney, roof opening and tower shaft ([`cutouts`]) cuts out
 /// of `face`, m² on the slope, by the plan they share.
 fn object_cuts(project: &Project, face: &crate::result::RoofFace) -> Vec<Cut> {
@@ -286,10 +301,7 @@ pub fn cutout_deductions(
     let shapes = cutouts(project);
     for geo in geos {
         for (fi, f) in geo.faces.iter().enumerate() {
-            let in_windows: f64 = (geo.window_cuts.iter())
-                .filter(|w| w.face == fi)
-                .map(|w| w.width * w.height)
-                .sum();
+            let in_windows = deducted_by_windows(project, geo, fi);
             for row in cut_rows(project, f, f.deducted - in_windows) {
                 match row.item {
                     Some(i) if i < n => *out[i].get_or_insert(0.0) += row.area,
@@ -452,7 +464,7 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
                 .filter(|w| w.face == fi)
                 .map(|w| (w.width, w.height))
                 .collect();
-            let in_windows: f64 = windows.iter().map(|(w, h)| w * h).sum();
+            let in_windows = deducted_by_windows(project, geo, fi);
             let mut face = ListFace {
                 name: String::new(),
                 pitch: f.pitch_deg,

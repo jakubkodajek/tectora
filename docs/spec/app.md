@@ -142,8 +142,8 @@ the rounding of their corners to millimetres (2 mm).
 
 The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's
-own rule (`MODEL-019`: a window whole, chimneys and openings that overlap
-once), with the warning `objects_overlap` on the building nearest to the
+own rule (`MODEL-019`: a window whole, on a flat roof what of it lies beside the
+others, chimneys and openings that overlap once), with the warning `objects_overlap` on the building nearest to the
 pair (`check::overlapping_objects`; on a flat roof as well). It counts
 the pairs and names the first two objects as the refusal does. Warning and
 refusal use one definition (`check::same_place`), which asks every dormer by
@@ -420,8 +420,8 @@ ends in a point: it calculates, but nothing carries it; a narrower one is a
 finial). No figure
 changes for any of them. One fact is told once: a window over a covered house
 is `object_on_taller_building` alone, unless it also runs past its face or the
-roof. An object on a flat roof with a side on its very edge, for which nothing
-is deducted, counts and is told as off the roof.
+roof. An object beside a flat roof with a side on its very edge, for which nothing
+is deducted, is told as off the roof.
 
 What an edit leaves behind: no edit is refused for what stays without its
 building or its roof; the job says it until it is deleted. Warnings:

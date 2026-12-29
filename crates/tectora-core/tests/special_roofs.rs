@@ -208,6 +208,223 @@ fn a_flat_roof_has_the_warnings_of_what_lies_on_it() {
     near(over[0].1.value, 400.0 - 99.0);
 }
 
+fn window(x: f64, y: f64, width: f64, height: f64) -> RoofWindow {
+    RoofWindow {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+/// The area and the abutments (`WV`) of `p`, which the breakdown gives too.
+fn figures(p: &Project) -> (f64, f64) {
+    let geos = tectora_core::calc::generate_project(p);
+    let t = roof_totals(p);
+    let b = tectora_core::breakdown::breakdown(p);
+    near(b.roof_area, t.roof_area);
+    let took: f64 = geos[0].openings.iter().map(|o| o.area).sum();
+    near(b.parts[0].deducted, took);
+    near(b.parts[0].roof_area, 99.0 - took);
+    (t.roof_area, wv(p))
+}
+
+/// The abutments (`WV`) of `p`, m.
+fn wv(p: &Project) -> f64 {
+    let geos = tectora_core::calc::generate_project(p);
+    let lines = tectora_core::quantities::dacad_line_totals_of(&geos, p);
+    lines.get("WV").copied().unwrap_or(0.0)
+}
+
+/// MATH-001 (`GEO-005`, `MODEL-019`): the roof is 11 x 9 = 99 m2, from
+/// (-0.5, -0.5) to (10.5, 8.5). A window of 20 x 20 m at (1, 1) lies on
+/// 9.5 x 7.5 = 71.25 m2 of it, one of 2 x 2 m at (9.5, 7.5) on 1 m2.
+#[test]
+fn a_window_takes_off_a_flat_roof_what_lies_on_it() {
+    let with = |w: &[RoofWindow]| {
+        let mut p = flat(house());
+        p.windows = w.to_vec();
+        p
+    };
+    near(figures(&with(&[window(1.0, 1.0, 20.0, 20.0)])).0, 27.75);
+    let p = with(&[window(9.5, 7.5, 2.0, 2.0)]);
+    near(figures(&p).0, 98.0);
+    let cut = &tectora_core::calc::generate_project(&p)[0].window_cuts[0];
+    assert_eq!((cut.width, cut.height), (2.0, 2.0));
+    near(cut.taken, 1.0);
+    // Two that together take more than there is leave nothing, not less.
+    let two = with(&[window(-0.5, -0.5, 20.0, 20.0), window(1.0, 1.0, 20.0, 20.0)]);
+    near(figures(&two).0, 0.0);
+    let over = |(_, w): &(usize, RoofWarning)| (w.kind == K::CutExceedsFace).then_some(w.value);
+    near(warned(&two).iter().find_map(over).unwrap(), 800.0 - 99.0);
+}
+
+/// MATH-001: only what lies beside the chimneys and openings is taken off for
+/// a window: 2 x 2 m of which a chimney has 1 m2.
+#[test]
+fn a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice() {
+    let mut p = flat(house());
+    p.windows.push(window(2.0, 2.0, 2.0, 2.0));
+    p.chimneys.push(block(3.0, 3.0, 2.0, 2.0, 5.0));
+    assert_eq!(figures(&p), (99.0 - 7.0, 8.0));
+    p.roof_openings.push(block(1.0, 1.0, 4.0, 4.0, 0.0));
+    near(figures(&p).0, 99.0 - 16.0);
+}
+
+/// `GEO-009`: the list books the window whole, and the chimney on the same
+/// roof with its own size, whatever of the window lies beside the roof.
+#[test]
+fn the_list_of_a_flat_roof_books_a_window_whole_and_the_chimney_as_it_is() {
+    let mut p = flat(house());
+    p.chimneys.push(block(2.0, 2.0, 1.0, 1.0, 5.0));
+    p.windows.push(window(9.5, 7.5, 2.0, 2.0));
+    let opts = tectora_core::export::ListOptions::new("", "");
+    let list = tectora_core::export::dacad_list(&p, &opts);
+    for row in [
+        "Z1.01 0,00° 99,000m",
+        ":1 0,00° -1,000m",
+        "/2 0,00° -4,000m",
+    ] {
+        assert!(list.contains(row), "{row}: {list}");
+    }
+    let geos = tectora_core::calc::generate_project(&p);
+    let own = tectora_core::export::cutout_deductions(&p, &geos);
+    near(own[0].unwrap(), 1.0);
+}
+
+/// MATH-002 (`MODEL-019`): chimneys that overlap are one, and an opening
+/// takes nothing off where a chimney did.
+#[test]
+fn objects_on_each_other_are_taken_off_a_flat_roof_once() {
+    let with = |c: &[Chimney], o: &[Chimney]| {
+        let mut p = flat(house());
+        p.chimneys = c.to_vec();
+        p.roof_openings = o.to_vec();
+        figures(&p)
+    };
+    let c = |x, y| block(x, y, 2.0, 2.0, 5.0);
+    // 3 x 2 m together.
+    let (area, wv) = with(&[c(2.0, 2.0), c(3.0, 2.0)], &[]);
+    near(area, 93.0);
+    near(wv, 10.0);
+    let (area, wv) = with(&[c(2.0, 2.0), c(2.0, 2.0)], &[]);
+    near(area, 95.0);
+    near(wv, 8.0);
+    // Side by side, drawn 1 mm apart: no abutment between them.
+    let (area, wv) = with(&[c(2.0, 2.0), c(4.001, 2.0)], &[]);
+    near(area, 91.0);
+    assert!((wv - 12.0).abs() < 0.011, "{wv}");
+    // Four round a court of 1 x 1 m: the roof in it ends on them too.
+    let ring = [
+        block(1.0, 1.0, 3.0, 1.0, 5.0),
+        block(1.0, 3.0, 3.0, 1.0, 5.0),
+        block(1.0, 1.0, 1.0, 3.0, 5.0),
+        block(3.0, 1.0, 1.0, 3.0, 5.0),
+    ];
+    let (area, wv) = with(&ring, &[]);
+    near(area, 91.0);
+    near(wv, 16.0);
+    // An opening half in a chimney gives no lines of its own.
+    let (area, wv) = with(&[c(2.0, 2.0)], &[c(3.0, 2.0)]);
+    near(area, 93.0);
+    near(wv, 8.0);
+}
+
+/// GAP-MATH-006 (`MODEL-019`): a chimney or an opening that reaches past the
+/// roof takes off what of it lies on the roof, with abutments only there.
+#[test]
+fn an_object_past_the_edge_of_a_flat_roof_is_cut_to_it() {
+    let chimney = |x, y, w, d| {
+        let mut p = flat(house());
+        p.chimneys.push(block(x, y, w, d, 5.0));
+        figures(&p)
+    };
+    // 1 x 2 m of it on the roof, over the east eave at x = 10.5.
+    let (area, wv) = chimney(9.5, 2.0, 2.0, 2.0);
+    near(area, 97.0);
+    near(wv, 4.0);
+    // Over the corner: 1 x 1 m.
+    let (area, wv) = chimney(9.5, 7.5, 2.0, 2.0);
+    near(area, 98.0);
+    near(wv, 2.0);
+    // A side on the eave itself, inside and outside the roof.
+    let (area, wv) = chimney(8.5, 2.0, 2.0, 2.0);
+    near(area, 95.0);
+    near(wv, 6.0);
+    assert_eq!(chimney(10.5, 2.0, 2.0, 2.0), (99.0, 0.0));
+    // Over the whole roof.
+    let (area, wv) = chimney(-2.0, -2.0, 20.0, 20.0);
+    near(area, 0.0);
+    near(wv, 0.0);
+    let mut p = flat(house());
+    p.roof_openings.push(block(9.5, 2.0, 2.0, 2.0, 0.0));
+    assert_eq!(figures(&p), (97.0, 0.0));
+}
+
+/// `MODEL-012`: turned with its building and rounded to millimetres, a chimney
+/// with a side on the eave, two that touch and one over the edge keep their
+/// area and their abutments but for that rounding.
+#[test]
+fn chimneys_on_a_flat_roof_do_not_depend_on_its_direction() {
+    let mut p = flat(house());
+    p.chimneys = vec![
+        block(8.5, 2.0, 2.0, 2.0, 5.0),
+        block(2.0, 2.0, 2.0, 2.0, 5.0),
+        block(4.0, 2.0, 1.0, 2.0, 5.0),
+        block(6.0, 7.5, 2.0, 2.0, 5.0),
+    ];
+    // 4 + 6 + 2 m2; 6 m, round 3 x 2 m, and 2 + 1 + 1 m.
+    assert_eq!(figures(&p), (87.0, 20.0));
+    for step in 1..72 {
+        let (sin, cos) = (f64::from(step) * 5.0).to_radians().sin_cos();
+        let round = |v: f64| (v * 1000.0).round() / 1000.0;
+        let turned = |q: &mut Point2| {
+            let (x, y) = (q.x, q.y);
+            *q = Point2::new(round(cos * x - sin * y), round(sin * x + cos * y));
+        };
+        let mut t = p.clone();
+        t.parts[0]
+            .edges
+            .iter_mut()
+            .for_each(|e| turned(&mut e.start));
+        (t.chimneys.iter_mut().flat_map(|c| &mut c.corners)).for_each(turned);
+        let (area, sides) = (roof_totals(&t).roof_area, wv(&t));
+        assert!((area - 87.0).abs() < 0.03, "{step}: {area}");
+        assert!((sides - 20.0).abs() < 0.03, "{step}: {sides}");
+    }
+}
+
+/// A chimney in the inner corner of an L has all its corners on the roof or
+/// its sides; one across the notch loses what lies in the notch. 10 x 8 m
+/// without its 5 x 4 m corner: 60 m2.
+#[test]
+fn a_chimney_across_the_notch_of_an_l_is_cut_to_the_flat_roof() {
+    let mut p = flat(house());
+    let e = |x, y| plain_edge(Point2::new(x, y), 35.0, 3.0, 0.0);
+    p.parts[0].edges = vec![
+        e(0.0, 0.0),
+        e(10.0, 0.0),
+        e(10.0, 4.0),
+        e(5.0, 4.0),
+        e(5.0, 8.0),
+        e(0.0, 8.0),
+    ];
+    // Its east side goes on the line of the notch's west wall.
+    p.chimneys.push(block(3.0, 3.0, 2.0, 3.0, 5.0));
+    let t = roof_totals(&p);
+    near(t.roof_area, 54.0);
+    // 2 + 3 + 2 and the metre of the east side below the notch.
+    near(wv(&p), 8.0);
+    // Triangle with its corners on both arms: the hypotenuse from (9, 3)
+    // to (4, 7) crosses the notch.
+    let at = |x, y| Point2::new(x, y);
+    p.chimneys[0].corners = vec![at(4.0, 3.0), at(9.0, 3.0), at(4.0, 7.0)];
+    let t = roof_totals(&p);
+    // Its 10 m2 less the triangle in the notch: at x = 5 the side is at
+    // y = 6.2, at y = 4 at x = 7.75.
+    near(t.roof_area, 60.0 - 10.0 + 2.75 * 2.2 / 2.0);
+}
+
 /// SEQ-11 and OBJ-13: what lies beside a flat roof, and its dormers.
 #[test]
 fn objects_beside_a_flat_roof_and_its_dormers_do_not_count_as_on_it() {

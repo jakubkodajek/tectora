@@ -5,7 +5,8 @@
 //! steps here before it starts, by the corners it is given and by how often
 //! their sides cross, and a job over the bound stops before the call it has
 //! no steps left for. No check calls the clipper past this module
-//! (`every_plan_operation_is_counted`).
+//! (`every_plan_operation_is_counted`). The flat roof is cut with it too
+//! (`crate::flat`).
 
 use geo::{BooleanOps, Buffer, Coord, Line, MultiPolygon, Polygon};
 
@@ -69,19 +70,19 @@ fn count_crossings(sides: Vec<Line<f64>>) {
 }
 
 /// The plan `a` and `b` share.
-pub(super) fn intersection(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
+pub(crate) fn intersection(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
     count(a, b);
     a.intersection(b)
 }
 
 /// The plan of `a` outside `b`.
-pub(super) fn difference(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
+pub(crate) fn difference(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
     count(a, b);
     a.difference(b)
 }
 
 /// The plan of `a` and `b` together.
-pub(super) fn union(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
+pub(crate) fn union(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
     count(a, b);
     a.union(b)
 }
@@ -92,7 +93,7 @@ pub(super) fn union(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygo
 /// are parts after them, and a thousand faces took minutes. Two parts are
 /// joined as [`union`] joins them, so a part that crosses itself counts as
 /// it does there.
-pub(super) fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> {
+pub(crate) fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> {
     let nothing = MultiPolygon::new(Vec::new());
     if let [only] = parts.as_slice() {
         return union(&nothing, only);
@@ -119,7 +120,7 @@ pub(super) fn narrowed(m: &MultiPolygon<f64>, by: f64) -> MultiPolygon<f64> {
 }
 
 /// One polygon as the operations here take it.
-pub(super) fn one(poly: Polygon<f64>) -> MultiPolygon<f64> {
+pub(crate) fn one(poly: Polygon<f64>) -> MultiPolygon<f64> {
     MultiPolygon::new(vec![poly])
 }
 
