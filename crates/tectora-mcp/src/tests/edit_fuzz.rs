@@ -20,13 +20,17 @@
 //! 5. the saved job loads again and is within the input limits;
 //! 6. every call answers within [`SLOW`];
 //! 7. a `revert_to` of a change gives the job as it was before that change,
-//!    and Revert all of an open review (`revert_review`, what the app's
-//!    button runs) the job as the user last settled it. Nobody else edits
-//!    the job here, so each is a state the job was stored in and is never
-//!    refused (`INP-007`). Rules 3 and 4 are not asked of it: they compare
-//!    with the job just before the revert, while the stored state may carry
-//!    a fault it already had when it was saved (a roof opening an edit of
-//!    the walls left past the eave), and that comes back with it.
+//!    a `revert_last_change` the job as it was before the latest change no
+//!    revert undid, and Revert all of an open review (`revert_review`, what
+//!    the app's button runs) the job as the user last settled it. Nobody
+//!    else edits the job here, so each is a state the job was stored in,
+//!    recorded by the fuzzer itself ([`Known`]), and is never refused
+//!    (`INP-007`). Rules 3 and 4 are not asked of it: they compare with the
+//!    job just before the revert, while the stored state may carry a fault
+//!    it already had when it was saved (a roof opening an edit of the walls
+//!    left past the eave), and that comes back with it. A revert that names
+//!    no recorded state (nothing left to undo, a time that is not the latest
+//!    change's) keeps rules 3 and 4.
 //!
 //! A failure prints its seed, case and the whole sequence as JSON. Replay it
 //! with `TECTORA_FUZZ_REPLAY=<file with that JSON> cargo test -p tectora-mcp
@@ -93,6 +97,10 @@ const NO_TIME: u64 = 1;
 /// ([`jobcommands::revert_changes`] with `review`): no MCP tool, for only the
 /// user settles a review. Its step holds `stale`: the review of another time.
 const REVERT_REVIEW: &str = "revert_review";
+
+/// The MCP tool `revert_last_change`, one of [`WRITES`]: its schema is enough
+/// to generate it, but it is judged as a revert.
+const REVERT_LAST: &str = "revert_last_change";
 
 const REVERTS: &[&str] = &[REVERT_TO, REVERT_REVIEW];
 
@@ -363,18 +371,76 @@ fn revert_args(rng: &mut Rng, tool: &str, id: &str) -> Value {
     }
 }
 
+/// A state the job was stored in: the job, and the times of the changes that
+/// stand in it (made and not undone), oldest first.
+#[derive(Clone)]
+struct Stored {
+    job: Project,
+    standing: Vec<u64>,
+}
+
+/// What the fuzzer recorded of the job itself, so that no revert is judged by
+/// the product's own reading of its log.
+struct Known {
+    /// The job as the AI made it: no change stands.
+    created: Project,
+    /// The state before each logged entry by its time (not the entry that
+    /// made the job, which cannot be reverted).
+    was: BTreeMap<u64, Stored>,
+    /// The changes that stand now, oldest first.
+    standing: Vec<u64>,
+}
+
+impl Known {
+    fn new(created: Project) -> Self {
+        Known {
+            created,
+            was: BTreeMap::new(),
+            standing: Vec::new(),
+        }
+    }
+
+    /// The state the undo of the latest standing change goes back to. `None`
+    /// when no change stands, or `expect` (the `ts_ms` of the call) names
+    /// another one.
+    fn before_the_latest(&self, expect: &Value) -> Option<Stored> {
+        let latest = self.standing.last()?;
+        (expect.is_null() || expect.as_u64() == Some(*latest))
+            .then(|| self.was.get(latest).cloned())
+            .flatten()
+    }
+
+    /// Records the entry logged at `ts` by an accepted `tool` on the job
+    /// `before`; `back` is the state a revert went back to.
+    fn logged(&mut self, ts: u64, tool: &str, before: &Project, back: Option<&Stored>) {
+        let mut now = match back {
+            Some(b) => b.standing.clone(),
+            // A revert to no recorded state: which changes stand is not known.
+            None if tool == REVERT_LAST || REVERTS.contains(&tool) => Vec::new(),
+            None => {
+                let mut all = self.standing.clone();
+                all.push(ts);
+                all
+            }
+        };
+        std::mem::swap(&mut self.standing, &mut now);
+        let state = Stored {
+            job: before.clone(),
+            standing: now,
+        };
+        self.was.insert(ts, state);
+    }
+}
+
 /// Makes the call of `step` on job `id`. A revert that names a real change or
-/// an open review also gives the job it has to end as, and may not be
-/// refused: `was` holds the job before each logged change by its time (not
-/// the entry that made the job, which cannot be reverted), `created` the job
-/// as the AI made it.
+/// an open review also gives the state it has to end in, and may not be
+/// refused.
 fn call(
     s: &mut Server,
     step: &Step,
     id: &str,
-    was: &BTreeMap<u64, Project>,
-    created: &Project,
-) -> (Result<(), String>, Option<Project>) {
+    known: &Known,
+) -> (Result<(), String>, Option<Stored>) {
     match step.tool.as_str() {
         REVERT_TO => {
             let entry = step.args["entry"].as_u64().unwrap_or(0) as usize;
@@ -388,7 +454,7 @@ fn call(
                 .map_or(NO_TIME, |e| e.ts_ms);
             let args = json!({ "id": id, "ts_ms": ts, "summary": "fuzz" });
             let answer = s.call_tool(REVERT_TO, &args).map(|_| ());
-            (answer, was.get(&ts).cloned())
+            (answer, known.was.get(&ts).cloned())
         }
         REVERT_REVIEW => {
             let review = s.store.pending_review(id);
@@ -407,7 +473,15 @@ fn call(
             };
             // The user settles nothing in these sequences: every review goes
             // back to the job as the AI made it.
-            (answer, (since != NO_TIME).then(|| created.clone()))
+            let created = || Stored {
+                job: known.created.clone(),
+                standing: Vec::new(),
+            };
+            (answer, (since != NO_TIME).then(created))
+        }
+        REVERT_LAST => {
+            let answer = s.call_tool(REVERT_LAST, &step.args).map(|_| ());
+            (answer, known.before_the_latest(&step.args["ts_ms"]))
         }
         _ => (s.call_tool(&step.tool, &step.args).map(|_| ()), None),
     }
@@ -431,8 +505,8 @@ fn run(
         .store
         .load(&id)
         .map_err(|e| (format!("load the new job: {e}"), vec![]))?;
-    let made = s.store.activity(&id).last().map(|e| e.ts_ms);
-    let mut was = BTreeMap::new();
+    let mut newest = s.store.activity(&id).last().map(|e| e.ts_ms);
+    let mut known = Known::new(created);
     let mut done = Vec::new();
     let mut accepted = 0;
     for n in 0.. {
@@ -452,7 +526,7 @@ fn run(
             .load(&id)
             .map_err(|e| (format!("load before: {e}"), done.clone()))?;
         let t0 = Instant::now();
-        let (answer, wanted) = call(&mut s, &step, &id, &was, &created);
+        let (answer, wanted) = call(&mut s, &step, &id, &known);
         let took = t0.elapsed();
         if std::env::var_os("TECTORA_FUZZ_VERBOSE").is_some() {
             let said = match &answer {
@@ -472,10 +546,12 @@ fn run(
             .store
             .load(&id)
             .map_err(|e| fail(format!("the job no longer loads after {}: {e}", step.tool)))?;
-        if let Some(e) = s.store.activity(&id).last()
-            && Some(e.ts_ms) != made
+        let last = s.store.activity(&id).last().map(|e| e.ts_ms);
+        if last != newest
+            && let Some(ts) = last
         {
-            was.entry(e.ts_ms).or_insert_with(|| before.clone());
+            known.logged(ts, &step.tool, &before, wanted.as_ref());
+            newest = last;
         }
         match answer {
             Err(e) => {
@@ -498,7 +574,7 @@ fn run(
             }
             Ok(()) => {
                 let came_back = wanted.is_some();
-                if wanted.is_some_and(|w| w != after) {
+                if wanted.is_some_and(|w| w.job != after) {
                     return Err(fail(format!(
                         "{} did not bring back the job it goes back to",
                         step.tool
@@ -717,14 +793,132 @@ fn a_revert_brings_back_an_opening_the_walls_left_past_the_eave() {
     }
     let stored = s.store.load(&id).unwrap();
     assert_eq!(stored.roof_openings.len(), 1);
-    let none = BTreeMap::new();
-    assert_eq!(call(&mut s, &all, &id, &none, &created).0, Ok(()));
+    let known = Known::new(created.clone());
+    assert_eq!(call(&mut s, &all, &id, &known).0, Ok(()));
     let reverted = s.store.load(&id).unwrap();
     assert_eq!(reverted, created);
     let e = tectora_core::edit::check_written(Some(&reverted), &stored).unwrap_err();
     assert!(e.detail.starts_with("object_off_roof"), "{}", e.detail);
-    assert_eq!(call(&mut s, &back, &id, &none, &created).0, Ok(()));
+    assert_eq!(call(&mut s, &back, &id, &known).0, Ok(()));
     assert_eq!(s.store.load(&id).unwrap(), stored);
+}
+
+/// `revert_last_change` is judged by the state the fuzzer recorded before the
+/// latest change that stands, whatever was reverted in between.
+#[test]
+fn the_edit_fuzzer_knows_what_the_last_change_goes_back_to() {
+    let mut s = new_server();
+    let new = json!({ "example_id": "gable", "name": "Fuzz", "summary": "start" });
+    let r = s.call_tool("create_from_example", &new).unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let created = s.store.load(&id).unwrap();
+    let mut known = Known::new(created.clone());
+    // Makes the call, records it as `run` does and gives the recorded state
+    // it had to end in.
+    let mut go = |tool: &str, args: Value| {
+        let mut args = args;
+        args["id"] = json!(id);
+        args["summary"] = json!("fuzz");
+        let step = Step {
+            tool: tool.into(),
+            args,
+        };
+        let before = s.store.load(&id).unwrap();
+        let logged = s.store.activity(&id).len();
+        let (answer, wanted) = call(&mut s, &step, &id, &known);
+        let log = s.store.activity(&id);
+        if log.len() > logged {
+            let ts = log.last().unwrap().ts_ms;
+            known.logged(ts, tool, &before, wanted.as_ref());
+        }
+        (answer, wanted.map(|w| w.job), s.store.load(&id).unwrap())
+    };
+    let height = |h: f64| json!({ "part": 0, "height": h });
+    let low = go("set_part_height", height(4.0)).2;
+    let mid = go("set_part_height", height(5.0)).2;
+    let high = go("set_part_height", height(6.0)).2;
+    assert!(created != low && low != mid && mid != high);
+
+    let to = |job: &Project| (Ok(()), Some(job.clone()), job.clone());
+    // One more step back each time, not the revert taken back.
+    assert_eq!(go(REVERT_LAST, json!({})), to(&mid));
+    assert_eq!(go(REVERT_LAST, json!({})), to(&low));
+    // That revert taken back: the job is `mid`, with two changes standing.
+    assert_eq!(go(REVERT_TO, json!({ "entry": 0 })), to(&mid));
+    assert_eq!(go(REVERT_LAST, json!({ "ts_ms": null })), to(&low));
+    // A change after the reverts is the latest again.
+    assert_eq!(go("set_part_height", height(7.0)).0, Ok(()));
+    // Not the change the caller expects: no state to go back to, refused.
+    let (answer, wanted, after) = go(REVERT_LAST, json!({ "ts_ms": 3 }));
+    assert!(answer.unwrap_err().contains("revert_stale"));
+    assert!(wanted.is_none() && after != low);
+    assert_eq!(go(REVERT_LAST, json!({})), to(&low));
+    assert_eq!(go(REVERT_LAST, json!({})), to(&created));
+    // Only the entry that made the job is left.
+    let (answer, wanted, after) = go(REVERT_LAST, json!({}));
+    assert!(answer.is_err() && wanted.is_none());
+    assert_eq!(after, created);
+}
+
+/// The walls of a wing drawn anew leave a roof opening past the eave, the
+/// next change takes that opening off, and `revert_last_change` puts it back
+/// where it was stored, though no edit may put an opening there (`INP-007`).
+#[test]
+fn the_last_change_reverted_brings_back_an_opening_past_the_eave() {
+    let step = |tool: &str, args: Value| Step {
+        tool: tool.into(),
+        args,
+    };
+    let points = json!([[6.225, 1.342], [7.658, 9.22], [10000.0, 4.099]]);
+    let part = json!({ "edges": [], "name": "a", "points": points });
+    let outline = json!([[-3.464, 2.441], [0.038, 8.703], [5.205, 0.0]]);
+    let edits = [
+        step(
+            "add_part",
+            json!({ "id": "", "part": part, "summary": "fuzz" }),
+        ),
+        step(
+            "add_object",
+            json!({ "id": "", "kind": "roof_opening", "x": 4.855, "y": 6.232, "summary": "fuzz" }),
+        ),
+        step(
+            "set_outline",
+            json!({ "id": "", "points": outline, "summary": "fuzz" }),
+        ),
+    ];
+    let later = step(
+        "delete_items",
+        json!({ "id": "", "items": [{ "kind": "roof_opening", "index": 0 }], "summary": "fuzz" }),
+    );
+    let last = step(REVERT_LAST, json!({ "id": "", "summary": "fuzz" }));
+
+    // The fuzzer's own judgement of it.
+    let mut it = edits.iter().chain([&later, &last]).cloned();
+    let ran = run("u-shape", &mut |_, _| it.next());
+    assert_eq!(ran.map_err(|(why, _)| why), Ok(5));
+
+    // The same by hand, with the opening looked at.
+    let mut s = new_server();
+    let new = json!({ "example_id": "u-shape", "name": "Fuzz", "summary": "start" });
+    let r = s.call_tool("create_from_example", &new).unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let mut on_job = |step: &Step| {
+        let mut args = step.args.clone();
+        args["id"] = json!(id);
+        s.call_tool(&step.tool, &args).unwrap();
+        s.store.load(&id).unwrap()
+    };
+    for e in &edits[..2] {
+        on_job(e);
+    }
+    let stored = on_job(&edits[2]);
+    assert_eq!(stored.roof_openings.len(), 1);
+    let without = on_job(&later);
+    assert_eq!(without.roof_openings.len(), 0);
+    // What rules 3 and 4 would have called a defect.
+    let e = tectora_core::edit::check_written(Some(&without), &stored).unwrap_err();
+    assert!(e.detail.starts_with("object_off_roof"), "{}", e.detail);
+    assert_eq!(on_job(&last), stored);
 }
 
 /// The generator reaches past the schema check: without this a fuzzer whose
