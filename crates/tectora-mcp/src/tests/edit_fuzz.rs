@@ -77,12 +77,8 @@ const WRITES: &[&str] = &[
 /// the fix).
 const PROBLEMS_A_WRITE_MAY_ADD: &[(&str, &str)] = &[
     // Accepted with a warning by decision of hunt 2026-12-26-nonsense
-    // (existing tests rely on it): these stay.
+    // (existing tests rely on it): this stays.
     ("walls_overlap", "accepted with a warning (hunt 2026-12-26)"),
-    (
-        "zero_length_wall",
-        "accepted with a warning (hunt 2026-12-26)",
-    ),
 ];
 
 /// Tools that put something on the roof: chosen more often in the first
