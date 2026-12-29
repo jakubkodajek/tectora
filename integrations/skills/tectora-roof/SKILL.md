@@ -141,9 +141,10 @@ app, restart the AI app, and try again.
    centimetres, and a wall edit can leave a dormer or chimney under the roof
    or a dormer looking across the slope. An outline that crosses itself or is thinner than 5 cm and
    heights over 1000 m are refused (codes in the guide). Every wall needs a
-   length: draw a step in the eave as walls. A wall without length in an older
-   job (`direction_change_stored`) is calculated and can only be deleted; ask
-   the user first, the roof changes with it.
+   length of at least 1 cm (`zero_length_wall`): draw a step in the eave as
+   walls. A wall without length in an older job (`direction_change_stored`) is
+   calculated, moves with its corner and may have its values changed, but none
+   can be added; ask the user before you delete it, the roof changes with it.
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
    A refused call saved nothing; answers with `stored_result`,

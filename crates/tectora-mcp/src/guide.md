@@ -147,7 +147,9 @@ the opposite corner), `eave_range` and
 `material_unknown` (also of a hand-drawn line or face, and when
 `material_names` drops the name of a number in use), `priority_range` (0 or 1),
 `direction_change` (a wall without length that says a direction, in a new
-building, a copy, or one more than the building had). The text names the building and
+building, a copy, or one more than the building had), `zero_length_wall` (the
+same for a wall shorter than 1 cm: a corner sent twice or two corners almost on
+one point; send each corner once). The text names the building and
 wall; nothing is saved. A list of operations is judged by its end. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
@@ -168,8 +170,9 @@ The tools cover every operation of the Tectora editor:
   alone). A direction change, a wall without length that says a direction,
   cannot be made any more: draw a step in the eave as walls with a length. One
   an older job was stored with (`direction_change` and `direction_deg` in
-  `get_project`) is calculated, goes with its corner and its building, and can
-  be deleted as a corner is; its building cannot be copied.
+  `get_project`) is calculated, goes with its corner and its building, also
+  when the corner is deleted, and can be deleted alone as a corner is; its
+  other values can be changed; its building cannot be copied.
 - Parts: `add_part`, `add_shape_part` (standard roofs and regular polygons;
   with `replace_part` and no `at` the new roof takes the replaced part's
   place, its lowest corner x and y on the old part's),
@@ -1013,7 +1016,8 @@ for carries `error` (`kind`, `message`): say so instead of reporting 0 m². When
 fail on their own, `failing_parts` lists them: only those have no roof, the
 others are calculated without them. A footprint's first corner repeated at
 the end (a closed polygon) is dropped. A wall shorter than 1 cm is a
-`zero_length_wall` problem that leaves its building out, and so is
+`zero_length_wall` problem that leaves its building out (only in a job stored
+with one: no write adds it; delete one of its two corners), and so is
 `walls_cross` (a wall crossing another one) and `walls_overlap` (walls lying
 on each other: an outline that goes round more than once, such as a point
 list that repeats itself, or a wall drawn back over another one; send each
