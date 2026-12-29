@@ -15,7 +15,9 @@ use tectora_core::edit::buildable::first_unbuildable;
 use tectora_core::edit::plain_edge;
 use tectora_core::edit::transform::{PlanMap, transform_part};
 use tectora_core::geom::Point2;
+use tectora_core::jobcommands::{save_project, save_project_checked};
 use tectora_core::model::{Project, RoofPart};
+use tectora_core::store::{Store, USER_ACTOR, now_ms};
 
 const HOUSE: [f64; 4] = [0.0, 0.0, 10.0, 8.0];
 
@@ -379,6 +381,98 @@ fn deleting_editing_and_adding_buildings_in_one_write_is_no_new_point_wall() {
             }
         }
     }
+}
+
+/// A library of one test in a scratch folder.
+fn library(tag: &str) -> (Store, std::path::PathBuf) {
+    let name = format!("tectora-point-{tag}-{}-{}", now_ms(), std::process::id());
+    let dir = std::env::temp_dir().join(name);
+    (Store::new(dir.clone()).unwrap(), dir)
+}
+
+/// BAN-01 through the app's save into the library: Undo and the edit are in
+/// the file, and the save after it goes through too.
+#[test]
+fn the_editors_save_after_undo_and_an_edit_is_in_the_file() {
+    let (store, dir) = library("undo");
+    let stored = job(vec![marked(part(HOUSE))]);
+    let id = store.save(None, &stored).unwrap();
+    let plain = job(vec![part(HOUSE)]);
+    save_project_checked(&store, &id, &plain, &stored, None).unwrap();
+    let back = || RestoredObjects {
+        parts: stored.parts.clone(),
+        ..Default::default()
+    };
+    let mut next = stored.clone();
+    EDITS[6].1(&mut next.parts[0]);
+    let base = store.load(&id).unwrap();
+    save_project_checked(&store, &id, &next, &base, Some(back())).unwrap();
+    assert_eq!(store.load(&id).unwrap().parts, next.parts);
+    let base = store.load(&id).unwrap();
+    EDITS[2].1(&mut next.parts[0]);
+    save_project_checked(&store, &id, &next, &base, Some(back())).unwrap();
+    assert_eq!(store.load(&id).unwrap().parts, next.parts);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// BAN-02, the app's save: a new job, over one and against the version it
+/// edits. Nothing is written.
+#[test]
+fn the_editors_save_refuses_a_wall_without_length_and_writes_nothing() {
+    let (store, dir) = library("save");
+    let (plain, bad) = (job(vec![part(HOUSE)]), job(vec![doubled(part(HOUSE))]));
+    let new = save_project(&store, None, &bad, None).map(|_| ());
+    let jobs = store.list().len();
+    let id = save_project(&store, None, &plain, None).unwrap();
+    let over = save_project(&store, Some(id.clone()), &bad, None).map(|_| ());
+    let checked = save_project_checked(&store, &id, &bad, &plain, None).map(|_| ());
+    for (what, r) in [("new", new), ("over", over), ("checked", checked)] {
+        let e = r.expect_err(what);
+        assert_eq!(e.code, "not_buildable", "{what}");
+        let at = "zero_length_wall: part 0, edge 0: ";
+        assert!(e.detail.starts_with(at), "{what}: {}", e.detail);
+    }
+    assert_eq!(jobs, 0, "no job made");
+    assert_eq!(store.load(&id).unwrap().parts, plain.parts);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// BAN-02, the fourth route: the AI moves a corner away, the user moves the
+/// next one to where it was, and the AI's step is taken back. A version that
+/// was recorded with such a wall comes back as it was.
+#[test]
+fn a_revert_that_puts_two_corners_on_one_point_is_refused() {
+    let with = |second: f64, third: f64| {
+        let mut p = job(vec![short(part(HOUSE), second)]);
+        p.parts[0].edges[2].start.x = third;
+        p
+    };
+    let (start, ai, mine) = (with(9.0, 10.0), with(5.0, 10.0), with(5.0, 9.0));
+    let (store, dir) = library("revert");
+    let id = store.save_as(None, &start, USER_ACTOR, "create").unwrap();
+    (store.save_as(Some(id.clone()), &ai, "claude", "Moved")).unwrap();
+    let step = store.activity(&id).last().unwrap().ts_ms;
+    store.save_checked(&id, &mine, &ai).unwrap();
+    for (what, answer) in [
+        ("last", store.revert_last(&id, "claude", None).map(|_| ())),
+        (
+            "review",
+            store.revert_review(&id, step, USER_ACTOR, None).map(|_| ()),
+        ),
+    ] {
+        let e = answer.expect_err(what);
+        assert_eq!((e.code(), e.id()), ("not_buildable", Some(id.as_str())));
+        let d = e.detail().unwrap();
+        assert!(d.starts_with("zero_length_wall: part 0, edge 1: "), "{d}");
+        assert_eq!(store.load(&id).unwrap(), mine, "{what}");
+    }
+    let bad = job(vec![doubled(part(HOUSE))]);
+    let id = store.save_as(None, &bad, USER_ACTOR, "create").unwrap();
+    let plain = job(vec![part(HOUSE)]);
+    (store.save_as(Some(id.clone()), &plain, "claude", "Deleted")).unwrap();
+    store.revert_last(&id, USER_ACTOR, None).unwrap();
+    assert_eq!(store.load(&id).unwrap(), bad);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Xorshift: the same writes on every machine.
