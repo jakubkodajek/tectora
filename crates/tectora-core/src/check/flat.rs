@@ -8,7 +8,8 @@ const LEVEL: f64 = 0.01;
 
 /// The warnings of the flat roofs `geos` (in the order of `project.parts`),
 /// as `(building, warning)`: buildings on each other, walls of different
-/// materials, what a face loses beyond its area, and the objects, towers and
+/// materials, what a face loses beyond its area, a roof that chimneys and
+/// openings take whole, and the objects, towers and
 /// hand-drawn items as on a pitched roof. The dormers have no roof there and
 /// are not looked at.
 pub(crate) fn flat_roof(
@@ -26,6 +27,9 @@ pub(crate) fn flat_roof(
         }
         out.extend(materials(part).into_iter().map(|w| (i, w)));
         out.extend(over_cut(geo).map(|w| (i, w)));
+        if geo.error.is_none() && no_area(geo) {
+            out.push((i, RoofWarning::new(WarningKind::NoRoofArea, 0.0)));
+        }
     }
     // The warning that names the window takes the place of the one that does
     // not.

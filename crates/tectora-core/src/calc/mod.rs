@@ -92,6 +92,7 @@ fn say_flat(project: &Project, geos: &mut [RoofGeometry]) {
         ids.restore(&mut w);
         geos[part].warnings.push(w);
     }
+    blame_tower_shafts(project, geos);
 }
 
 /// Names the buildings of `project` that are sound as drawn and no outline
