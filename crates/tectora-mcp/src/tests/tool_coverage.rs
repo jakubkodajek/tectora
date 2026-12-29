@@ -789,6 +789,40 @@ fn restore_offer_result_checks_its_input_tells_the_app_and_marks_one_entry() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// `INP-003`, issue #108: a stored figure no roof has leaves the job
+/// readable, calculable and editable; each answer says what was left out.
+#[test]
+fn mcp_opens_a_job_whose_stored_result_has_an_impossible_figure() {
+    let mut s = server();
+    let id = example(&mut s, "gable");
+    call(
+        &mut s,
+        "update_job",
+        json!({ "id": id, "status": "offer", "summary": "Offer sent" }),
+    );
+    let area = call(&mut s, "calc", json!({ "id": id }))["total"]["roof_area_m2"].clone();
+    assert!(area.as_f64().unwrap() > 0.0);
+    let file = s.store.dir.join(format!("{id}.tectora"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["result_snapshot"]["roof_area"] = json!(1e10);
+    std::fs::write(&file, v.to_string()).unwrap();
+    let p = call(&mut s, "get_project", json!({ "id": id }));
+    assert_eq!(p["load_warnings"][0]["code"], "result_dropped", "{p}");
+    let detail = p["load_warnings"][0]["detail"].as_str().unwrap();
+    assert!(detail.contains("figure"), "{detail}");
+    let c = call(&mut s, "calc", json!({ "id": id }));
+    assert_eq!(c["total"]["roof_area_m2"], area, "{c}");
+    let r = call(
+        &mut s,
+        "update_job",
+        json!({ "id": id, "notes": "AI note", "summary": "Note" }),
+    );
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("left out"), "{r}");
+    assert!(note.contains("impossible date or figure"), "{r}");
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 /// Audit 2026-11-23 ARCH-902: a stored result with an impossible date
 /// is left out when the job is read; over MCP the read and the write
 /// that then saves the job without it say so.

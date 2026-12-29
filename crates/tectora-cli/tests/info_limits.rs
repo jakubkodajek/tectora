@@ -96,3 +96,32 @@ fn info_refuses_what_calc_refuses() {
     );
     assert_eq!(code, Some(0));
 }
+
+/// `INP-003`, issue #108: a stored result no roof has (an area of 1e10 m²,
+/// a time after any calendar date) is no reason to refuse the file.
+#[test]
+fn info_and_calc_take_a_job_whose_stored_result_is_impossible() {
+    for (name, key, value) in [
+        ("area_1e10", "roof_area", json!(1e10)),
+        ("area_null", "roof_area", Value::Null),
+        ("time_late", "taken_ms", json!(1e300)),
+    ] {
+        let mut v = rect(0.0);
+        v["result_snapshot"] = json!({
+            "engine_version": "0.15.0", "taken_ms": 1, "roof_area": 120.5,
+            "ridge_height": 6.2, "lines_by_code": { "T": 30.0 },
+        });
+        v["result_snapshot"][key] = value;
+        let path = job(name, &v);
+        let (r, code) = info(&path);
+        assert_eq!((&r["ok"], code), (&json!(true), Some(0)), "{name}: {r}");
+        let out = Command::new(env!("CARGO_BIN_EXE_tectora"))
+            .args(["calc", "--summary"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        let r: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(r["ok"], true, "{name}: {r}");
+        assert!(r["quantities"]["roof_area"].as_f64().unwrap() > 90.0, "{r}");
+    }
+}

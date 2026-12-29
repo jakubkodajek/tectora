@@ -343,7 +343,8 @@ impl From<FileError> for String {
 /// Something reading a job left out of it ([`Store::load_warnings`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LoadWarning {
-    /// `result_dropped`: a stored result with an impossible time;
+    /// `result_dropped`: a stored result with an impossible time or
+    /// figure;
     /// `labels_cut`: labels or names longer than
     /// [`crate::edit::MAX_LABEL_CHARS`] were cut.
     pub code: &'static str,

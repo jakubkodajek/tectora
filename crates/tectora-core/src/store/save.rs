@@ -55,7 +55,7 @@ impl Store {
 
     /// What reading job `id` left out of it, for the app to say when it
     /// opens the job: a stored result with an impossible time
-    /// (`result_dropped`, HUNT-802). Empty when nothing was left out; an
+    /// or figure (`result_dropped`, HUNT-802, `INP-003`). Empty when nothing was left out; an
     /// error when the job cannot be read at all, as [`Store::load`].
     pub fn load_warnings(&self, id: &str) -> Result<Vec<LoadWarning>, StoreError> {
         let (_, warnings) = self.load_noted(id)?;
@@ -133,15 +133,15 @@ impl Store {
                 id: id.to_string(),
                 detail,
             })?;
-        // A stored result with an impossible time is left out, the job
-        // opens (HUNT-802); the file keeps it until the next save.
+        // A stored result with an impossible time or figure is left out, the
+        // job opens (HUNT-802, INP-003); the file keeps it until the next save.
         let dropped = crate::snapshot::drop_impossible(&mut project);
         // A stored result over its bound is not handed on: 200 000 line
         // codes froze the editor and made every MCP read 23 MB (ARCH-303).
         if let Some(why) = project
             .result_snapshot
             .as_ref()
-            .and_then(crate::snapshot::ResultSnapshot::problem)
+            .and_then(crate::snapshot::ResultSnapshot::count_problem)
         {
             return Err(StoreError::Unreadable {
                 id: id.to_string(),
