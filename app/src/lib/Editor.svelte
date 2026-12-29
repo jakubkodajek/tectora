@@ -3509,34 +3509,44 @@
     manualSel = s;
   }
 
-  function setManualLine(l: ManualLine) {
-    if (!project || manualSel?.kind !== "line" || !project.manual_lines) return;
-    if (l.code !== project.manual_lines[manualSel.index]?.code) {
-      void pendingEdits.track(setLineCode(jobEdits.hold("manual_lines", manualSel.index), l.code));
-      return;
-    }
-    project.manual_lines[manualSel.index] = l;
-    commit();
+  /**
+   * Fields of hand-drawn line `at` typed (`patch`): every one is an edit in
+   * the queue, on the line as the edits before it left it. Written past the
+   * queue, a value made the core's answer to a type chosen before it stale,
+   * and a type switched back was taken for no change (PROD-002). A line
+   * given a type that lies on a calculated line then lies on the one of its
+   * kind there (GEO-012).
+   */
+  function setManualLine(patch: Partial<ManualLine>, at: number) {
+    return barEdit(
+      "manual_lines",
+      at,
+      async (job, i) => {
+        const was = $state.snapshot(job.manual_lines![i]) as ManualLine;
+        const line = { ...was, ...patch };
+        if (line.code === was.code) return line;
+        // A job the core cannot calculate has no line to lie on: the type alone changes.
+        const ends = await api.endsForCode(plain(job), was, line.code).catch(() => null);
+        return ends ? { ...line, a: ends[0], b: ends[1] } : line;
+      },
+      (line, i) => {
+        project!.manual_lines![i] = line;
+        commit();
+      },
+    );
   }
 
-  /** Gives a line its type; one that lies on a calculated line then lies on the one of its kind there (GEO-012). */
-  async function setLineCode(hold: Hold, code: string) {
-    const ask = (job: Project, i: number) =>
-      // A job the core cannot calculate has no line to lie on: the type alone changes.
-      api.endsForCode(plain(job), $state.snapshot(job.manual_lines![i]) as ManualLine, code).catch(() => null);
-    await jobEdits.run(hold, ask, (ends, i) => {
-      const line = project?.manual_lines?.[i];
-      if (!line) return;
-      line.code = code;
-      if (ends) [line.a, line.b] = ends;
-      commit();
-    });
-  }
-
-  function setManualFace(f: ManualFace) {
-    if (!project || manualSel?.kind !== "face" || !project.manual_faces) return;
-    project.manual_faces[manualSel.index] = f;
-    commit();
+  /** Fields of hand-drawn face `at` typed: in the queue, as a line's. */
+  function setManualFace(patch: Partial<ManualFace>, at: number) {
+    return barEdit(
+      "manual_faces",
+      at,
+      async (job, i) => ({ ...($state.snapshot(job.manual_faces![i]) as ManualFace), ...patch }),
+      (face, i) => {
+        project!.manual_faces![i] = face;
+        commit();
+      },
+    );
   }
 
   /**

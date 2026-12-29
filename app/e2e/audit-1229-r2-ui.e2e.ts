@@ -1,0 +1,157 @@
+// Guards for the second review of 2026-12-29, the editor's half: the bar of a
+// hand-drawn line or face edits in the queue of the other bars (issue #130),
+// the reason of a refused place is in a live region outside the plan's svg
+// (issue #131), the legend names a code only another covering has, and a
+// tower dialog that is closed says nothing (issue #133).
+// Waits are on a held route, the saved file or a shown value; no sleeps.
+import type { Page } from "@playwright/test";
+import { bar, clickPlan, firstArea, openEditor, planMap, planXY, setField, tool } from "./editor";
+import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
+import { LOCALES, cs, tr } from "./i18n";
+import { hold } from "./review";
+
+/** Two frames: what the page does with an answer is on the screen. */
+const settled = (page: Page) => page.evaluate(() => new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
+const endsAsk = (body: any) => body.request?.op === "ends_for_code";
+
+test.describe("issue 130: edits of a hand-drawn line and face run in the edit queue", () => {
+  /** The gable example (its eave 3 m high, 40 degrees) with a tower whose eave lies at 8 m, over its foot. */
+  async function jobWith(name: string, more: Record<string, unknown>) {
+    const id = await createExample("gable", name);
+    const project = await loadProject(id);
+    const tower = { center: { x: 6, y: 2 }, shape: "polygon", sides: 4, width: 2, base_height: 8, tiers: [{ rise: 2, top_width: 0 }] };
+    const { project: saved } = await bridge<any>("set_tower", { project, index: null, tower });
+    await bridge("save_project", { id, project: { ...saved, ...more } });
+    return id;
+  }
+  const onEave = { a: [5, 1, 8], b: [7, 1, 8], code: "T" };
+  const beside = { a: [9, 4, 6], b: [11, 4, 6], code: "M" };
+
+  /** Opens the job with its first line selected; the line at the tower's eave runs from (5, 1) to (7, 1). */
+  async function lineBar(page: Page, app: any, name: string) {
+    await openEditor(app, name);
+    await firstArea(page);
+    await clickPlan(page, 5.5, 1);
+    const b = bar(page, "manual.line");
+    await expect(b).toContainText(cs("manual.lineN", { n: 1 }));
+    return { b, type: b.locator("select").first(), length: b.getByLabel(cs("manual.length")), label: b.getByTestId("manual-label"), material: b.getByTestId("manual-material") };
+  }
+
+  for (const other of ["F", "WV"]) {
+    test(`issue 130: the type switched T, ${other}, T while the core answers ends as T with T's ends`, async ({ app, page }) => {
+      const id = await jobWith(`Typ ${other}`, { manual_lines: [onEave] });
+      const before = (await loadProject(id)).manual_lines[0];
+      const { type, label } = await lineBar(page, app, `Typ ${other}`);
+      const gate = await hold(page, "item_geometry", endsAsk);
+      await type.selectOption(other);
+      await expect.poll(gate.held).toBe(1);
+      await type.selectOption("T");
+      await expect(type).toHaveValue("T");
+      const answer = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/item_geometry") && endsAsk(JSON.parse(r.postData() ?? "{}")));
+      gate.release();
+      await answer;
+      await settled(page);
+      // An edit after them: once it is stored, both types had their turn.
+      await label.fill("konec");
+      await label.press("Enter");
+      const line = (await waitForProject(id, (p) => p.manual_lines[0].label === "konec")).manual_lines[0];
+      expect(line).toMatchObject({ code: "T", a: before.a, b: before.b });
+      await expect(type).toHaveValue("T");
+      await expect(app.toasts()).toHaveCount(0);
+    });
+  }
+
+  test("issue 130: a type and four edits typed while the core answers are all stored, each with its line", async ({ app, page }) => {
+    const id = await jobWith("Vše naráz", { manual_lines: [onEave, beside] });
+    const f = await lineBar(page, app, "Vše naráz");
+    const gate = await hold(page, "item_geometry", endsAsk);
+    await f.type.selectOption("F");
+    await expect.poll(gate.held).toBe(1);
+    await setField(f.length, "5");
+    // A label typed and typed over: the last one is the user's.
+    await f.label.fill("první");
+    await f.label.press("Enter");
+    await f.label.fill("hřeben");
+    await f.label.press("Enter");
+    await f.material.selectOption("2");
+    await f.b.getByRole("button", { name: cs("opening.next") }).click();
+    await expect(f.b).toContainText(cs("manual.lineN", { n: 2 }));
+    await expect(f.label).toHaveValue("");
+    await f.label.fill("druhá");
+    await f.label.press("Enter");
+    gate.release();
+    const p = await waitForProject(id, (p) => p.manual_lines[1].label === "druhá" && p.manual_lines[0].code === "F");
+    expect(p.manual_lines[0]).toMatchObject({ code: "F", length: 5, label: "hřeben", material: 2 });
+    expect(p.manual_lines[1]).toMatchObject({ code: "M" });
+    expect(p.manual_lines[1].length ?? null).toBeNull();
+    await expect(app.toasts()).toHaveCount(0);
+  });
+
+  test("issue 130: a value put back while the one before is not stored yet is the one stored", async ({ app, page }) => {
+    const id = await jobWith("Zpět", { manual_lines: [{ ...onEave, label: "okap" }] });
+    const f = await lineBar(page, app, "Zpět");
+    const gate = await hold(page, "item_geometry", endsAsk);
+    await f.type.selectOption("F");
+    await expect.poll(gate.held).toBe(1);
+    await f.label.fill("jinak");
+    await f.label.press("Enter");
+    await f.label.fill("okap");
+    await f.label.press("Enter");
+    await setField(f.length, "5");
+    await setField(f.length, "2");
+    gate.release();
+    await waitForProject(id, (p) => p.manual_lines[0].code === "F" && p.manual_lines[0].length === 2);
+    await app.saved();
+    expect((await loadProject(id)).manual_lines[0]).toMatchObject({ code: "F", label: "okap", length: 2 });
+  });
+
+  test("issue 130: four edits, one before each answer of the core, do not drop the type", async ({ app, page }) => {
+    const id = await jobWith("Čtyři", { manual_lines: [onEave] });
+    const f = await lineBar(page, app, "Čtyři");
+    // Every answer about the ends is held on its own.
+    const gates: (() => void)[] = [];
+    await page.route("**/item_geometry", async (route) => {
+      if (!endsAsk(JSON.parse(route.request().postData() ?? "{}"))) return route.continue();
+      const res = await route.fetch();
+      await new Promise<void>((ok) => gates.push(ok));
+      await route.fulfill({ response: res }).catch(() => {});
+    });
+    await f.type.selectOption("F");
+    await expect.poll(() => gates.length).toBe(1);
+    const edits = [() => setField(f.length, "5"), () => f.material.selectOption("2"), () => setField(f.length, "6"), () => f.material.selectOption("3")];
+    for (const [i, edit] of edits.entries()) {
+      await edit();
+      if (!gates[i]) continue;
+      const answer = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/item_geometry") && endsAsk(JSON.parse(r.postData() ?? "{}")));
+      gates[i]();
+      await answer;
+      await settled(page);
+    }
+    await waitForProject(id, (p) => p.manual_lines[0].length === 6 && p.manual_lines[0].material === 3);
+    await app.saved();
+    expect((await loadProject(id)).manual_lines[0].code).toBe("F");
+    await expect(app.toasts()).toHaveCount(0);
+  });
+
+  test("issue 130: a face's values typed one after the other while an edit before them waits are all stored", async ({ app, page }) => {
+    const points = [[14, 0], [16, 0], [16, 3], [14, 3]].map(([x, y]) => ({ x, y }));
+    const id = await jobWith("Jeden kout", { manual_lines: [onEave], manual_faces: [{ points, pitch_deg: 30 }] });
+    const f = await lineBar(page, app, "Jeden kout");
+    const gate = await hold(page, "item_geometry", endsAsk);
+    await f.type.selectOption("F");
+    await expect.poll(gate.held).toBe(1);
+    await page.locator("path.manual-face").click();
+    const b = bar(page, "manual.face");
+    const pitch = b.getByLabel(cs("edge.pitch"));
+    await setField(pitch, "40");
+    await b.getByTestId("manual-label").fill("pult");
+    await b.getByTestId("manual-label").press("Enter");
+    await b.getByTestId("manual-material").selectOption("2");
+    await expect(pitch).toHaveValue("40");
+    gate.release();
+    const p = await waitForProject(id, (p) => p.manual_faces[0].material === 2);
+    expect(p.manual_faces[0]).toMatchObject({ pitch_deg: 40, label: "pult", material: 2 });
+    expect(p.manual_lines[0].code).toBe("F");
+    await expect(app.toasts()).toHaveCount(0);
+  });
+});

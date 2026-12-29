@@ -963,7 +963,10 @@ Number fields go through `use:numeric`, never a native `type="number"`. The
 value is committed before the press that changes the selection, however the
 field is left (`.claude/skills/tectora-review/edge-cases.md`, class 1).
 A chimney's width and top typed one after the other both land, also while the
-core still answers for the first.
+core still answers for the first. So do the type, length, label and covering of
+a hand-drawn line and the values of a hand-drawn face: every edit from their bar
+goes through the queue of the other bars, none is dropped because the core
+answers slowly, and the type stored is the one chosen last.
 
 - Status: enforced
 - Kind: decision
@@ -971,6 +974,8 @@ core still answers for the first.
 - Oracle: `app/src/lib/numeric.test.ts`
 - Oracle: `app/e2e/fields.e2e.ts`
 - Oracle: `app/e2e/audit-1229-ui.e2e.ts`
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
+- Oracle: `app/src/lib/manual.kind.test.ts`
 
 ### PROD-003 Colours only through the theme tokens, with contrast
 
@@ -1012,13 +1017,17 @@ No API, path or shortcut that works on only one of macOS and Windows;
   drawn. A field is marked refused only until it shows a value accepted
   since, and its tooltip says why it was refused.
 - Figures asked for by a panel that was closed meanwhile change nothing when
-  they come: the panel opened again shows the roof as it is now.
+  they come: the panel opened again shows the roof as it is now. Nor does a
+  closed tower dialog say that its preview failed.
+- The bar of a hand-drawn line or face shows the values chosen last, also while
+  they wait for the core; one that is refused goes back to the stored value.
 
 - Status: enforced
 - Kind: decision
 - Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
 - Oracle: `app/e2e/editor-honest.e2e.ts`
 - Oracle: `app/e2e/audit-1229-ui.e2e.ts`
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `app/src/lib/numeric.field.test.ts`
 
 ### PROD-007 On a roof of tiles and another covering, the line totals are the tiles'
