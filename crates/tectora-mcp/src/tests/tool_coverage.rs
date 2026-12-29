@@ -867,6 +867,37 @@ fn mcp_says_when_a_stored_result_was_left_out() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// `INP-003`: importing a job whose stored result has an impossible figure
+/// says that the result was left out; a sound one says nothing.
+#[test]
+fn mcp_says_on_import_that_a_stored_result_was_left_out() {
+    let mut s = server();
+    let id = example(&mut s, "gable");
+    call(
+        &mut s,
+        "update_job",
+        json!({ "id": id, "status": "offer", "summary": "Offer sent" }),
+    );
+    let text = std::fs::read_to_string(s.store.dir.join(format!("{id}.tectora"))).unwrap();
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    let folder = s.store.dir.join("received");
+    std::fs::create_dir(&folder).unwrap();
+    let file = folder.join("job.tectora");
+    let mut import = |v: &Value| {
+        std::fs::write(&file, v.to_string()).unwrap();
+        let args = json!({ "path": file, "summary": "Received" });
+        call(&mut s, "import_job", args)
+    };
+    let r = import(&v);
+    assert!(r.get("load_warnings").is_none(), "{r}");
+    v["result_snapshot"]["roof_area"] = json!(1e10);
+    let r = import(&v);
+    assert_eq!(r["load_warnings"][0]["code"], "result_dropped", "{r}");
+    let new = r["id"].as_str().unwrap();
+    assert_eq!(s.store.load(new).unwrap().result_snapshot, None);
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 /// Audit r24 ARCH-2301 / TEST-2304: a job whose building name was cut on
 /// load (300 characters) is told as cut names, never as lost offer
 /// figures, with and without a stored result; the stored result stays.

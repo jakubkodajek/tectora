@@ -1485,6 +1485,48 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    /// `INP-003`: what an import left out of the job is told with the job,
+    /// for a bundle and for a job file alone, and nothing is told where
+    /// nothing was left out.
+    #[test]
+    fn an_import_tells_that_the_stored_result_was_left_out() {
+        let dir = std::env::temp_dir().join(format!("tectora-bundle-told-{}", now_ms()));
+        fs::create_dir_all(&dir).unwrap();
+        let store = Store::new(dir.join("lib")).unwrap();
+        let mut p = crate::examples::find("gable").unwrap().project();
+        p.set_status(crate::model::JobStatus::Offer);
+        let sound = p.to_json().unwrap();
+        let mut figure = p.clone();
+        figure.result_snapshot.as_mut().unwrap().roof_area = 1e10;
+        let mut time = p.clone();
+        time.result_snapshot.as_mut().unwrap().taken_ms = 8_640_000_000_000_001;
+        for (name, text, dropped) in [
+            ("sound", sound, None),
+            ("figure", figure.to_json().unwrap(), Some("figure")),
+            ("time", time.to_json().unwrap(), Some("8640000000000001")),
+        ] {
+            let job = dir.join(format!("{name}.tectora"));
+            fs::write(&job, &text).unwrap();
+            let bundle = bundle_with_log(&dir, &format!("{name}.tectorajob"), &text, "");
+            for path in [&bundle, &job] {
+                let got = open_path_named(&store, path).unwrap();
+                let stored = store.load(&got.id).unwrap().result_snapshot;
+                assert_eq!(stored.is_none(), dropped.is_some(), "{path:?}");
+                let answer = serde_json::to_value(&got).unwrap();
+                let told = &answer["load_warnings"];
+                let Some(why) = dropped else {
+                    assert!(told.is_null(), "{path:?}: {answer}");
+                    continue;
+                };
+                assert_eq!(told[0]["code"], "result_dropped", "{path:?}: {answer}");
+                let detail = told[0]["detail"].as_str().unwrap();
+                assert!(detail.contains(why), "{path:?}: {detail}");
+                assert_eq!(told.as_array().unwrap().len(), 1, "{path:?}: {answer}");
+            }
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
+
     /// ARCH-303: a job in the library whose stored result is over the bound
     /// does not open (MCP read it as 23 MB) and says why.
     #[test]
