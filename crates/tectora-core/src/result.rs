@@ -167,6 +167,28 @@ impl RoofGeometry {
         self.minus_lines.append(&mut other.minus_lines);
         self.minus_at.append(&mut other.minus_at);
     }
+
+    /// Puts the faces in the order of the walls counter-clockwise, the
+    /// dormers' last (`GEO-011`): `clockwise` as the outline is drawn. Those
+    /// of one wall keep their order; the window cuts follow their faces.
+    pub(crate) fn wall_by_wall(&mut self, clockwise: bool) {
+        let place = |edge: usize| match edge {
+            usize::MAX => (true, 0),
+            e if clockwise => (false, usize::MAX - e),
+            e => (false, e),
+        };
+        let mut order: Vec<usize> = (0..self.faces.len()).collect();
+        order.sort_by_key(|&i| place(self.faces[i].edge));
+        let now = |face: usize| order.iter().position(|&i| i == face).unwrap_or(face);
+        for w in &mut self.window_cuts {
+            w.face = now(w.face);
+            for (face, _) in &mut w.short {
+                *face = now(*face);
+            }
+        }
+        self.faces = order.iter().map(|&i| self.faces[i].clone()).collect();
+        self.clad_faces.sort_by_key(|c| place(c.edge));
+    }
 }
 
 /// A clad gable counted as roof area ([`EdgeDef::clad`](crate::model::EdgeDef::clad)).
@@ -309,12 +331,14 @@ pub struct WindowCut {
     pub face: usize,
     pub width: f64,
     pub height: f64,
-    /// What of it was taken off that face, m²: the whole of it, or by the
-    /// own core what lies on the face, or on all the faces a window on a
-    /// dormer is seen over (MODEL-019).
+    /// What of it was taken off that face, m²: what lies on the face (on a
+    /// flat roof beside its chimneys and openings), or on all the faces a
+    /// window on a dormer is seen over (MODEL-019). On a plane split between
+    /// two coverings it is all the plane loses to the window, at most what
+    /// this piece has (GEO-005).
     pub taken: f64,
     /// The faces that had less left than lies on them of the window, and by
-    /// how much, m²: that is not taken off (own core only, GEO-005).
+    /// how much, m²: that is not taken off (GEO-005).
     pub short: Vec<(usize, f64)>,
 }
 

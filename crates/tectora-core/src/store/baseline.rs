@@ -37,6 +37,8 @@
 use super::*;
 use std::collections::BTreeMap;
 
+use crate::snapshot::drop_impossible;
+
 /// The format of the baseline file.
 const BASELINE_FORMAT: u32 = 1;
 
@@ -155,11 +157,12 @@ fn settles(e: &ActivityEntry) -> bool {
 /// The baseline taken before the AI's entry `e` (R1); `None` when `e`
 /// holds no job.
 fn before_entry(e: &ActivityEntry) -> Option<Baseline> {
-    let (project, created) = match (&e.before, &e.after) {
+    let (mut project, created) = match (&e.before, &e.after) {
         (Some(b), _) => (b.clone(), false),
         (None, Some(a)) => (a.clone(), true),
         (None, None) => return None,
     };
+    drop_impossible(&mut project);
     Some(Baseline {
         since_ts_ms: e.ts_ms,
         project,
@@ -437,11 +440,16 @@ impl Store {
                 log_ts_ms: f.log_ts_ms,
                 accepted_ms: f.accepted_ms,
             },
-            Some(b) if b.plausible() => Stored::Open {
-                log_ts_ms: f.log_ts_ms,
-                baseline: Box::new(b),
-                accepted_ms: f.accepted_ms,
-            },
+            Some(mut b) if b.plausible() => {
+                // As the job file it is compared with is read (INP-003): a
+                // review whose baseline kept such a result never ended.
+                drop_impossible(&mut b.project);
+                Stored::Open {
+                    log_ts_ms: f.log_ts_ms,
+                    baseline: Box::new(b),
+                    accepted_ms: f.accepted_ms,
+                }
+            }
             Some(_) => Stored::Missing,
         }
     }
@@ -824,8 +832,13 @@ impl Store {
     /// R9: the user accepted every entry up to `accepted_ms`. The caller
     /// holds the job's lock and wrote the review mark.
     pub(super) fn baseline_on_accept(&self, id: &str, accepted_ms: u64) {
+        // While the job cannot be read, the baseline would lose the user's
+        // edits saved without a log entry: it stays as it is and the review
+        // mark says the rest ([`Store::review_baseline_at`]).
+        let Ok((read, _)) = self.load_to_replace(id) else {
+            return;
+        };
         let log = self.activity(id);
-        let read = self.load_with_digest(id).ok();
         let now = read.as_ref().map(|(p, _)| p);
         let file = read.as_ref().map(|(_, d)| d.as_str());
         let newest = log.last().map_or(0, |e| e.ts_ms);
@@ -903,11 +916,7 @@ impl Store {
         }
         let _lock = self.lock_briefly(id)?;
         let log = self.activity(id);
-        let (now, file) = match self.load_with_digest(id) {
-            Ok((p, d)) => (Some(p), Some(d)),
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            Err(_) => (None, None),
-        };
+        let (now, file) = self.load_to_replace(id)?.0.unzip();
         let b = self
             .review_baseline_at(id, &log, now.as_ref(), file.as_deref())
             .filter(|b| b.since_ts_ms == since_ts_ms)
@@ -958,18 +967,14 @@ impl Store {
                     .into(),
             });
         }
-        let mut damaged = false;
-        let now = match self.load(id) {
-            Ok(p) => Some(p),
-            Err(e @ StoreError::NewerFormat { .. }) => return Err(e),
-            Err(e) => {
-                damaged = matches!(
-                    e,
-                    StoreError::Unreadable { .. } | StoreError::TooMany { .. }
-                );
-                None
-            }
-        };
+        // Read without an impossible stored result, the baseline may have got
+        // one since, from the change log (`fold_outside`): it is never
+        // written back into the job (INP-003).
+        let mut b = b.clone();
+        drop_impossible(&mut b.project);
+        let b = &b;
+        let (read, damaged) = self.load_to_replace(id)?;
+        let now = read.map(|(p, _)| p);
         b.project.check_limits().map_err(|detail| {
             let id = id.to_string();
             if damaged {
@@ -1180,5 +1185,9 @@ pub(super) fn undo_onto(
         current = Some(undone.clone());
         target = Some(undone);
     }
-    target.ok_or_else(|| StoreError::NothingToRevert(id.to_string()))
+    let mut target = target.ok_or_else(|| StoreError::NothingToRevert(id.to_string()))?;
+    // The log is a file like the job: a stored result no roof has is left
+    // out of its versions too, never written back into the job (INP-003).
+    drop_impossible(&mut target);
+    Ok(target)
 }

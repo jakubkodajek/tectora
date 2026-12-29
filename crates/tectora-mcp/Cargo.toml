@@ -10,3 +10,6 @@ serde_json = "1.0.154"
 tectora-core = { path = "../tectora-core" }
 tectora-drawing = { path = "../tectora-drawing" }
 tectora-relay = { path = "../tectora-relay" }
+
+[dev-dependencies]
+tectora-core = { path = "../tectora-core", features = ["test-hooks"] }

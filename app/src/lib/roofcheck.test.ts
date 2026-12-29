@@ -488,6 +488,12 @@ describe("whole sentences of the rows (TEST-002)", () => {
     expect(itemText(item("calc_error", "calc", "warning", { detail: "unclosed", target: { part: 1 } }))).toBe(t("chk.item.calc_error", { name: "2" }));
   });
 
+  it("says a tower's own name, as the Results tab does (issue 120)", () => {
+    const project = { parts: [], towers: [{ label: "" }, { label: "Lantern" }] } as unknown as Project;
+    const row = item("calc_warning", "calc", "warning", { detail: "no_roof_area", target: { part: 0, object: { kind: "tower", index: 1 } }, actual: 0 });
+    expect(itemText(row, project)).toBe(t("res.warn.no_roof_area_tower", { names: "Lantern" }));
+  });
+
   it("says why the job's files or an evidence over its limits were not read", () => {
     for (const l of LOCALES) {
       i18n.locale = l;

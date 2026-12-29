@@ -36,14 +36,27 @@ warns, and Undo or a revert back to it is never refused.
 ### INP-003 Metadata never refuses the roof
 
 Fields that are not roof input (evidence, stored results, timestamps) have
-limits on their counts only. Their values never stop a job from opening or
-calculating.
+limits on their counts only (of a stored result: its line codes, their text
+together, its materials, and its further figures, at most 1024, `DATA-009`).
+Their values never stop a job from opening or calculating. A stored result
+with a value no result has (a figure that is no number or over 10⁹, a code that
+is no line code, a key that names no further figure, a time no calendar shows) is
+left out when the job is read, and the reader says so (`result_dropped`); a
+revert leaves it out of the version it puts back; one
+that is only old or differs from the roof stays. `null` is what a writer makes
+of a figure that is no number and is read as one; a value of another JSON type
+(a string, an object) or a number too large for a 64-bit float (`1e400`) is a
+damaged file, which does not open.
 
-- Status: partial (the oracle covers the evidence values; stored results
-  and timestamps have no test of their own)
+- Status: enforced
 - Kind: decision
 - Source: lessons 2026-11-03 and 2026-12-05
 - Oracle: `crates/tectora-core/tests/evidence_cases.rs`
+- Oracle: `crates/tectora-core/tests/stored_result_values.rs`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
+- Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
 
@@ -66,6 +79,9 @@ cannot be stopped, so its steps are counted by the corners it is given and by
 how often their sides cross before it starts, and the faces of a roof are joined two by two, not one by one.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
+Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
+page box with a small slack around it, and looking for the marks along a line
+takes no more steps than there are marks, whatever numbers the file holds.
 
 - Status: enforced
 - Kind: invariant
@@ -78,6 +94,10 @@ Only the checks of hand-drawn faces have a budget of their own
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::objects_by_the_hundred_on_one_spot_are_held_to_the_bound`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_line_with_an_extreme_end_is_read_on_the_sheet`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_line_of_thousands_of_kilometres_is_read_on_the_sheet`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_line_that_leaves_the_sheet_keeps_its_marks_on_it`
+- Oracle: `crates/tectora-drawing/src/tests.rs::an_extreme_page_is_read_in_bounded_steps`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
@@ -142,8 +162,8 @@ the rounding of their corners to millimetres (2 mm).
 
 The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's
-own rule (`MODEL-019`: a window whole, chimneys and openings that overlap
-once), with the warning `objects_overlap` on the building nearest to the
+own rule (`MODEL-019`: a window whole, on a flat roof what of it lies beside the
+others, chimneys and openings that overlap once), with the warning `objects_overlap` on the building nearest to the
 pair (`check::overlapping_objects`; on a flat roof as well). It counts
 the pairs and names the first two objects as the refusal does. Warning and
 refusal use one definition (`check::same_place`), which asks every dormer by
@@ -246,10 +266,11 @@ it goes back to held it without a name on the same wall or tier. An eave that no
 can have does not become the building's height (`RoofPart::freeze_height`), so
 it can be put right. A list of operations and a
 merged save are judged by the job they end in. A state that was stored comes
-back by Undo or a revert as it was; what a revert mixes from two states is
-judged as an edit. With `direction_change` a revert is refused only where it
-leaves a building with more such walls than it had both in the job and in the
-recorded version before the reverted step, so one an AI deleted comes back also
+back by Undo or a revert as it was, also what was at fault only on the roof of
+the restored buildings and the remaining ones together; what a revert mixes from
+two states is judged as an edit. With `direction_change` a revert is refused only
+where it leaves a building with more such walls than it had both in the job and in
+the recorded version before the reverted step, so one an AI deleted comes back also
 after a later edit. A stored job with such a value opens, calculates and stays
 editable.
 
@@ -294,7 +315,7 @@ merged onto and a revert.
 | Code | Refused |
 | --- | --- |
 | `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
-| `dormer_pitch`, `dormer_segments` | a plane under 2 or of 90 degrees and more, which the calculation leaves out |
+| `dormer_pitch`, `dormer_segments` | a plane under 2 degrees or, from 89.999 (`GABLE_PITCH_DEG`), upright as a gable (`MODEL-005`), the bound of a wall's pitch too: the calculation leaves such a dormer out. One stored with it stays and may be put right |
 | `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. What the rounding of its two ends to millimetres turns a front is no fault; no more than that is let through. Not on a level roof. A dormer added without a direction looks straight down the face under its start; where the middle of its front then lies on another face, it takes a direction that suits that one (`edit::dormers::default_angle`, the editor and MCP alike) |
 | `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave. A shed dormer added, or made one, without a front pitch gets one it is not refused for: 15 degrees where it is then flatter than the roof under its front and not too high; else half that roof's pitch (at most 7.5), halved again down to 2 degrees until it is (`edit::dormers::default_front_pitch`, the editor and MCP alike; a trapezoid dormer only where 15 makes it too high; one of these two kinds made the other keeps the pitch it had where it is not refused with it, `edit::dormers::front_pitch_of_kind`). A pitch that is typed is never changed. Where the building lies does not matter: a dormer the calculation leaves out far from the origin is judged by the height it is calculated with near it, and one left out there too by its own values |
 | `dormer_width` | a front under 0.1 m |
@@ -360,7 +381,12 @@ or in the editor's bar and dialog, takes that record along with its front
 it names no wall any more and the dormer is calculated as one made there.
 
 A rule is skipped only for a job too complex to calculate (`INP-004`): one that
-finds another calculation still running waits for it to end.
+finds another calculation still running waits for it to end. A check that fails
+inside, or a roof it needs whose calculation breaks off, refuses the write on
+every route with `internal`: a save of the editor, an MCP write, one merged onto
+another writer's and a revert; nothing is written. What a stored state held is
+not measured again, so such a state saves, comes back by Undo and is reverted to
+also then.
 
 `dormer_too_high` departs from `MODEL-020`, which builds a dormer that stands
 above the roof as drawn and warns (`dormer_above_roof`): up to 2 m that holds
@@ -425,8 +451,8 @@ ends in a point: it calculates, but nothing carries it; a narrower one is a
 finial). No figure
 changes for any of them. One fact is told once: a window over a covered house
 is `object_on_taller_building` alone, unless it also runs past its face or the
-roof. An object on a flat roof with a side on its very edge, for which nothing
-is deducted, counts and is told as off the roof.
+roof. An object beside a flat roof with a side on its very edge, for which nothing
+is deducted, is told as off the roof.
 
 What an edit leaves behind: no edit is refused for what stays without its
 building or its roof; the job says it until it is deleted. Warnings:
@@ -521,6 +547,11 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/src/notices.rs::a_building_far_too_small_or_large_is_a_notice`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_mixes_no_roof_an_edit_could_not_make`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_brings_back_a_stored_outline_no_edit_may_make`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_whose_check_fails_is_refused`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_stored_state_comes_back_though_its_check_would_fail`
+- Oracle: `crates/tectora-core/src/edit/judging.rs::a_save_whose_check_fails_is_refused`
+- Oracle: `crates/tectora-core/src/edit/judging.rs::a_stored_state_saves_though_its_check_would_fail`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_write_whose_check_fails_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::an_outline_no_building_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::corners_and_direction_changes_in_the_same_list_hide_nothing`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_no_material_without_its_name`
@@ -532,6 +563,10 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_change_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-core/tests/object_values.rs`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_no_roof_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-core/tests/input_checks.rs::a_dormer_pitch_is_refused_from_where_it_is_a_gable`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_pitch_the_calculation_takes_for_a_gable_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_material_of_0_is_refused_as_for_a_wall`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_turned_off_the_eave_is_calculated_as_the_guide_says`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_shed_dormer_as_steep_as_its_roof_is_too_high`
 - Oracle: `crates/tectora-core/tests/object_values.rs::the_height_of_a_dormer_is_the_calculated_one`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_stored_fault_moves_turns_and_mirrors_with_its_building`
@@ -574,6 +609,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_tower_merged_onto_another_writers_is_judged_again`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_dormer_is_not_copied_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/left_behind.rs`
+- Oracle: `crates/tectora-core/tests/left_behind.rs::undo_brings_back_a_window_too_large_only_on_the_joined_roof`
+- Oracle: `crates/tectora-core/tests/left_behind.rs::a_building_changed_after_undo_excuses_no_window`
 - Oracle: `crates/tectora-core/tests/hand_lines.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert_special.rs::a_revert_brings_a_dormer_back_onto_a_flat_roof_and_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::what_a_shortened_house_leaves_behind_is_told`
@@ -653,10 +690,21 @@ Saves are compare-and-swap under the job's lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
+A job file that is there but cannot be read now (no permission, a lock of
+another program) may hold such an edit: no save, revert, Revert all or take-back
+of one writes over it. Each ends with the operating system's error and logs
+nothing. Only a file that holds no job any more (damaged, or nested too deep to
+open) is written over. The app's checked save (`Store::save_checked`), a logged
+save (`Store::save_as_checked`), and a revert, Revert all and take-back say so
+in their answer (`repaired`); a save that answers with the job's id only
+(`Store::save`, `Store::save_as`, `jobcommands::save_project`) does not.
+
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-08; ADR-0006, ADR-0007
+- Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
+  the file that cannot be read
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
 
@@ -673,11 +721,18 @@ Save, Accept and Revert happen first; the sidecar (check file, baseline,
 summary) is updated best effort and its failure is reported beside the
 success. Tectora never writes a file its own reader would refuse.
 
-- Status: partial (tested for the check file; the baseline and the summary
-  have no such test)
+- Status: partial (that a damaged file blocks nothing is tested for the check
+  file and the baseline; the summary, the library card, is kept in memory and
+  has no file, tested too. A baseline that could not be written is caught up
+  from the change log and not reported beside the success)
 - Kind: decision
 - Source: lessons 2026-12-05
 - Oracle: `crates/tectora-core/tests/check_file.rs`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_the_users_save`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_accept`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_a_revert`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_file_behind_the_library_card_never_hides_or_blocks_the_job`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::listing_the_library_writes_no_file`
 - Oracle: `crates/tectora-core/tests/properties.rs::any_sequence_of_check_calls_writes_a_file_that_reads_back`
 
 ### DATA-005 A new id and its file are taken under one lock
@@ -801,8 +856,9 @@ are the line totals and are not told twice. A result without
 compared, and it is not completed on open or save. A key of a family this
 Tectora does not know is kept and never compared. `figures` holds at most
 1024 keys of at most 40 characters (`A-Z a-z 0-9 : _`, a letter first), each a finite
-number of at most 1e9; another one is a damaged stored result, as its
-other fields. The review's figure differences (`get_review`) use the same
+number of at most 1e9. Another key or value is a damaged stored result, which
+is left out as one with any other impossible value; more than 1024 keys refuse
+the job (`INP-003`). The review's figure differences (`get_review`) use the same
 comparison.
 
 - Status: enforced
@@ -811,6 +867,8 @@ comparison.
 - Oracle: `crates/tectora-core/tests/hand_covering.rs`
 - Oracle: `crates/tectora-core/src/snapshot.rs::a_result_of_an_older_tectora_is_not_compared_by_covering`
 - Oracle: `crates/tectora-core/src/snapshot.rs::figures_out_of_their_bounds_are_a_damaged_result`
+- Oracle: `crates/tectora-core/tests/stored_result_values.rs::a_stored_result_with_an_impossible_value_is_left_out_and_the_job_opens`
+- Oracle: `crates/tectora-core/tests/stored_result_values.rs::a_stored_result_over_its_counts_still_refuses_the_job`
 - Oracle: `crates/tectora-core/src/snapshot.rs::figures_of_an_unknown_family_are_kept_and_not_compared`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures`
 - Oracle: `app/src/lib/changes.test.ts`
@@ -893,6 +951,9 @@ The UI never shows DACAD, COIN, a raw core error code or a German DACAD
 string in another language. The price-sheet list export is the one intended
 exception: its Slovak section heads, line and material names stay as TERRAN's
 sheet reads them, in every UI language.
+A warning names a tower by its own name, else by its number, in Results and
+in the roof check; `objects_overlap`, which names the first two objects in
+one place, and a problem of the input name it by kind and number.
 
 - Status: enforced (`scripts/i18n_sweep.py` runs in `make sweeps`, which CI
   runs; `make check` does not)
@@ -902,18 +963,23 @@ sheet reads them, in every UI language.
 - Oracle: `crates/tectora-core/tests/ui_texts.rs::every_warning_error_and_problem_code_has_a_text_in_every_language`
 - Oracle: `crates/tectora-core/tests/ui_texts.rs::the_ui_translates_every_error_code_of_the_core`
 - Oracle: `scripts/i18n_sweep.py`
+- Oracle: `app/src/lib/towers.codes.test.ts`
+- Oracle: `app/src/lib/roofcheck.test.ts`
 
 ### PROD-002 A typed value reaches the object it was typed for
 
 Number fields go through `use:numeric`, never a native `type="number"`. The
 value is committed before the press that changes the selection, however the
 field is left (`.claude/skills/tectora-review/edge-cases.md`, class 1).
+A chimney's width and top typed one after the other both land, also while the
+core still answers for the first.
 
 - Status: enforced
 - Kind: decision
 - Source: lesson 2026-11-08
 - Oracle: `app/src/lib/numeric.test.ts`
 - Oracle: `app/e2e/fields.e2e.ts`
+- Oracle: `app/e2e/audit-1229-ui.e2e.ts`
 
 ### PROD-003 Colours only through the theme tokens, with contrast
 
@@ -954,11 +1020,14 @@ No API, path or shortcut that works on only one of macOS and Windows;
 - An outline that crosses itself or runs back over a wall is red while it is
   drawn. A field is marked refused only until it shows a value accepted
   since, and its tooltip says why it was refused.
+- Figures asked for by a panel that was closed meanwhile change nothing when
+  they come: the panel opened again shows the roof as it is now.
 
 - Status: enforced
 - Kind: decision
 - Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
 - Oracle: `app/e2e/editor-honest.e2e.ts`
+- Oracle: `app/e2e/audit-1229-ui.e2e.ts`
 - Oracle: `app/src/lib/numeric.field.test.ts`
 
 ### PROD-007 On a roof of tiles and another covering, the line totals are the tiles'

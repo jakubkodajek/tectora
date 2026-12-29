@@ -99,11 +99,14 @@ impl Project {
             .max()
             .unwrap_or(0);
         checks.push(over("corners of one object", corners, MAX_PART_WALLS));
-        // The stored result comes with the file as well (ARCH-303).
+        // The stored result comes with the file as well (ARCH-303). Only
+        // its counts: it is metadata, its values never refuse the roof
+        // (INP-003), and reading a job drops one with impossible values
+        // (`snapshot::drop_impossible`).
         checks.push(
             self.result_snapshot
                 .as_ref()
-                .and_then(crate::snapshot::ResultSnapshot::problem),
+                .and_then(crate::snapshot::ResultSnapshot::count_problem),
         );
         // The evidence the builder recorded (roof check, format 5) is
         // metadata: over its counts it does not refuse the roof (lesson

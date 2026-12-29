@@ -822,3 +822,187 @@ fn an_object_at_the_roofs_edge_goes_with_its_building() {
     let turn = json!({ "op": "rotate", "part": 0, "deg": 61 });
     call(&mut s, &flat, "transform_part", turn).unwrap();
 }
+
+/// ARCH-011 (issue #114): 0 is no material. `update_dormer` made a dormer of
+/// sheet metal one of tiles for it, where `update_edges` refuses it.
+#[test]
+fn a_dormer_material_of_0_is_refused_as_for_a_wall() {
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer = |more: Value| {
+        let mut a = json!({ "kind": "gable", "start": [4, 1], "width": 2 });
+        (a.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+        a
+    };
+    call(&mut s, &id, "add_dormer", dormer(json!({ "material": 2 }))).unwrap();
+    let why = "material";
+    for bad in [json!(0), json!(256), json!(-1), json!(1.5), json!("2")] {
+        all_refused(
+            &mut s,
+            &id,
+            &[
+                (why, "update_dormer", json!({ "index": 0, "material": bad })),
+                (
+                    why,
+                    "add_dormer",
+                    dormer(json!({ "start": [8, 1], "material": bad })),
+                ),
+                (
+                    why,
+                    "update_edges",
+                    json!({ "changes": [{ "index": 0, "material": bad }] }),
+                ),
+            ],
+        );
+    }
+    // Left out or null, the dormer keeps its material.
+    for keeps in [
+        json!({ "width": 1.9 }),
+        json!({ "width": 1.8, "material": null }),
+    ] {
+        let mut args = keeps;
+        args["index"] = json!(0);
+        call(&mut s, &id, "update_dormer", args).unwrap();
+        let p = s.store.load(&id).unwrap();
+        assert!(p.dormers[0].edges.iter().all(|e| e.material == 2));
+    }
+    call(
+        &mut s,
+        &id,
+        "update_dormer",
+        json!({ "index": 0, "material": 3 }),
+    )
+    .unwrap();
+    let p = s.store.load(&id).unwrap();
+    assert!(p.dormers[0].edges.iter().all(|e| e.material == 3));
+}
+
+/// TEST-002 (issue #115): a dormer plane from 89.999 degrees is a gable to
+/// the calculation (`MODEL-005`), which leaves the dormer out. A write gives
+/// none; one stored with it takes other changes and a pitch that puts it right.
+#[test]
+fn a_dormer_pitch_the_calculation_takes_for_a_gable_is_refused() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_dormer",
+        json!({ "kind": "gable", "start": [4, 1], "width": 2 }),
+    )
+    .unwrap();
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            (
+                "dormer_pitch",
+                "add_dormer",
+                json!({ "kind": "gable", "start": [8, 1], "width": 2, "pitch_deg": 89.9995, "eave_height": 4.5 }),
+            ),
+            (
+                "dormer_pitch",
+                "update_dormer",
+                json!({ "index": 0, "pitch_deg": 89.9995 }),
+            ),
+        ],
+    );
+    let mut p = s.store.load(&id).unwrap();
+    let n = p.dormers[0].edges.len();
+    for i in [0, n - 1] {
+        p.dormers[0].edges[i].pitch_deg = 89.9995;
+    }
+    (s.store.save_as(Some(id.clone()), &p, USER_ACTOR, "x")).unwrap();
+    let item = json!([{ "kind": "dormer", "index": 0 }]);
+    let args = json!({ "items": item, "op": "move", "dx": 1, "dy": 0 });
+    call(&mut s, &id, "transform_items", args).unwrap();
+    let p = s.store.load(&id).unwrap();
+    assert_eq!(p.dormers[0].edges[0].pitch_deg, 89.9995);
+    assert_eq!(p.dormers[0].edges[0].start.x, 5.0);
+    let args = json!({ "index": 0, "kind": "gable", "pitch_deg": 45, "eave_height": 4.5 });
+    call(&mut s, &id, "update_dormer", args).unwrap();
+    let (_, calc) = roof_area(&mut s, &id);
+    assert!(
+        !calc.to_string().contains("dormer_not_calculated"),
+        "{calc}"
+    );
+}
+
+/// The roof area `calc` gives, m2, with its whole answer.
+fn roof_area(s: &mut Server, id: &str) -> (f64, Value) {
+    let r = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    (r["total"]["roof_area_m2"].as_f64().unwrap(), r)
+}
+
+fn description(tool: &str) -> String {
+    let tools = crate::tools::tools();
+    let t = (tools.as_array().unwrap().iter()).find(|t| t["name"] == tool);
+    t.unwrap()["description"].as_str().unwrap().to_string()
+}
+
+/// The guide with its line breaks taken out.
+fn guide() -> String {
+    let words: Vec<&str> = crate::GUIDE.split_whitespace().collect();
+    words.join(" ")
+}
+
+/// UX-010 (issue #116, `MODEL-019`): a window of 2 x 2 m over the ridge of the
+/// 12 x 8 m house of 40 degrees, its foot 0.5 m before the ridge in plan, takes
+/// off the 1.31 m2 on its face, and the texts do not promise its 4 m2.
+#[test]
+fn a_window_over_the_ridge_deducts_what_the_guide_says() {
+    let mut s = server();
+    let id = house(&mut s);
+    let (bare, _) = roof_area(&mut s, &id);
+    let window = json!({ "windows": [{ "x": 5, "y": 3.5, "width": 2, "height": 2 }] });
+    call(&mut s, &id, "set_openings", window).unwrap();
+    let (less, r) = roof_area(&mut s, &id);
+    let on_face = 2.0 * 0.5 / 40f64.to_radians().cos();
+    assert!((bare - less - on_face).abs() < 0.011, "{bare} {less}");
+    assert!(r.to_string().contains("window_past_face"), "{r}");
+    for text in [guide(), description("set_openings")] {
+        assert!(!text.contains("deducts width × height"), "{text}");
+        assert!(!text.contains("deduct width × height"), "{text}");
+        assert!(text.contains("what of it lies on its roof face"), "{text}");
+    }
+}
+
+/// UX-011 (issue #116, `INP-007`): a front off the eave is calculated, up to
+/// 45 degrees off the fall line; the guide said that a fraction of a degree
+/// makes the calculation fail.
+#[test]
+fn a_dormer_turned_off_the_eave_is_calculated_as_the_guide_says() {
+    let mut s = server();
+    let id = house(&mut s);
+    let (bare, _) = roof_area(&mut s, &id);
+    for kind in ["gable", "shed"] {
+        for deg in [0.3, 15.0, 44.0] {
+            let d = json!({ "kind": kind, "start": [5, 1], "width": 1.5, "angle_deg": deg });
+            call(&mut s, &id, "add_dormer", d).unwrap_or_else(|e| panic!("{kind} {deg}: {e}"));
+            let (area, r) = roof_area(&mut s, &id);
+            assert!(r["parts"][0].get("error").is_none(), "{kind} {deg}: {r}");
+            assert!(
+                !r.to_string().contains("dormer_not_calculated"),
+                "{kind} {deg}: {r}"
+            );
+            assert!((area - bare).abs() > 0.05, "{kind} {deg}: {area} {bare}");
+            let gone = json!({ "items": [{ "kind": "dormer", "index": 0 }] });
+            call(&mut s, &id, "delete_items", gone).unwrap();
+        }
+    }
+    let guide = guide();
+    assert!(!guide.contains("off the eave makes the calculation fail"));
+    assert!(guide.contains("up to 45° off the fall line"));
+}
+
+/// UX-012 (issue #116, `MODEL-019`, `MODEL-020`): the core cuts an inward
+/// corner out as drawn and counts a dormer above the roof as built, so `calc`
+/// tells no one to split the one or that the other's figures are too large.
+#[test]
+fn the_calc_description_names_no_limit_of_the_former_core() {
+    let calc = description("calc");
+    assert!(!calc.contains("non_convex_opening"), "{calc}");
+    assert!(!calc.contains("split them"), "{calc}");
+    assert!(!calc.contains("area and lines too large"), "{calc}");
+    assert!(calc.contains("inward corner is cut out as drawn"), "{calc}");
+}

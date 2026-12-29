@@ -56,6 +56,10 @@ const MAX_SEGMENTS: usize = 2_000_000;
 /// Filled paths smaller than this (mm, larger bbox side) are glyphs or
 /// arrowheads, not drawn lines.
 const MIN_FILL_EXTENT_MM: f64 = 8.0;
+/// Lines are kept this far beyond the page box, mm, and cut there
+/// (`INP-004`). More than the longest mark of a dimension: a longer line that
+/// touches the sheet and is cut stays too long to be taken for a mark.
+const SHEET_SLACK_MM: f64 = analyze::MARK_MAX_MM + 5.0;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DrawingError {
@@ -340,7 +344,7 @@ impl Drawing {
             page.xref(),
             InterpreterSettings::default(),
         );
-        let mut collector = Collector::default();
+        let mut collector = Collector::new(w as f64 * MM_PER_PT, h as f64 * MM_PER_PT);
         interpret_page(page, &mut ctx, &mut collector);
         let mut content = collector.content;
         content.texts = join_text_runs(std::mem::take(&mut content.texts));
@@ -490,12 +494,23 @@ fn turn_pixmap(src: Pixmap, turn: Turn) -> Pixmap {
 }
 
 /// Collects lines, text and image counts while a page is interpreted.
-#[derive(Default)]
 struct Collector {
     content: PageContent,
+    /// The box lines are cut to: the page with [`SHEET_SLACK_MM`] around it.
+    lo: [f64; 2],
+    hi: [f64; 2],
 }
 
 impl Collector {
+    /// For a page of this size as displayed, mm.
+    fn new(width: f64, height: f64) -> Self {
+        Self {
+            content: PageContent::default(),
+            lo: [-SHEET_SLACK_MM; 2],
+            hi: [width + SHEET_SLACK_MM, height + SHEET_SLACK_MM],
+        }
+    }
+
     fn push_path(&mut self, path: &BezPath, transform: Affine, width: f64, dashed: bool) {
         let mut start = Point::ZERO;
         let mut last = Point::ZERO;
@@ -526,16 +541,18 @@ impl Collector {
         }
     }
 
+    /// Keeps the part of the line on the sheet; a coordinate of the file can
+    /// be any number, and everything after this walks along the lines.
     fn push(&mut self, a: Point, b: Point, width: f64, dashed: bool) {
-        if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite()) {
+        let Some((a, b)) = clip([a.x, a.y], [b.x, b.y], self.lo, self.hi) else {
             return;
-        }
-        if (a - b).hypot() < 1e-6 {
+        };
+        if dist(a, b) < 1e-6 {
             return;
         }
         self.content.segments.push(Segment {
-            a: [a.x, a.y],
-            b: [b.x, b.y],
+            a,
+            b,
             width,
             dashed,
         });
@@ -921,6 +938,58 @@ pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
 
 pub(crate) fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
     (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// The part of the segment a-b in the rectangle [lo, hi] (Liang-Barsky);
+/// `None` when there is none or an end is not finite. An end inside stays
+/// exactly as it is, and a cut end lies exactly on the border, however far
+/// away the segment came from.
+pub(crate) fn clip(
+    a: [f64; 2],
+    b: [f64; 2],
+    lo: [f64; 2],
+    hi: [f64; 2],
+) -> Option<([f64; 2], [f64; 2])> {
+    let d = [b[0] - a[0], b[1] - a[1]];
+    if !a.iter().chain(&b).chain(&d).all(|v| v.is_finite()) {
+        return None;
+    }
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    // The axis and the border each end is cut at.
+    let (mut cut0, mut cut1) = (None, None);
+    for k in 0..2 {
+        if d[k] == 0.0 {
+            if a[k] < lo[k] || a[k] > hi[k] {
+                return None;
+            }
+            continue;
+        }
+        let (enter, leave) = if d[k] > 0.0 {
+            (lo[k], hi[k])
+        } else {
+            (hi[k], lo[k])
+        };
+        let (te, tl) = ((enter - a[k]) / d[k], (leave - a[k]) / d[k]);
+        if te > t0 {
+            (t0, cut0) = (te, Some((k, enter)));
+        }
+        if tl < t1 {
+            (t1, cut1) = (tl, Some((k, leave)));
+        }
+    }
+    if t0 > t1 {
+        return None;
+    }
+    let end = |p: [f64; 2], t: f64, cut: Option<(usize, f64)>| match cut {
+        None => p,
+        Some((k, border)) => {
+            let o = 1 - k;
+            let mut q = [border; 2];
+            q[o] = (a[o] + t * d[o]).clamp(lo[o], hi[o]);
+            q
+        }
+    };
+    Some((end(a, t0, cut0), end(b, t1, cut1)))
 }
 
 fn seg_point_dist(s: &Segment, p: [f64; 2]) -> f64 {

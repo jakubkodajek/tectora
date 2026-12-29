@@ -3,7 +3,7 @@
 // from the core (`check/mod.rs`, the Modellverschnitt's own join); nothing here
 // guesses from the plan.
 
-import { twoNames } from "./errors";
+import { towerNames, twoNames } from "./errors";
 import { num } from "./format";
 import { t } from "./i18n.svelte";
 import { partLabel } from "./partname";
@@ -11,8 +11,8 @@ import type { CalcResult, CoveringShare, LineSums, Project, RoofWarning, RoofWin
 import { hasBuilding } from "./offer";
 import { lineName } from "./linecodes";
 
-/** The translated sentence of one plausibility warning. */
-export function warningText(w: RoofWarning, result: CalcResult | null = null): string {
+/** The translated sentence of one plausibility warning; `result` (or the job) names the towers. */
+export function warningText(w: RoofWarning, result: { towers?: { label?: string }[] } | null = null): string {
   switch (w.kind) {
     case "tower_base_below_roof":
     case "tower_eave_below_roof":
@@ -153,7 +153,7 @@ export function warningText(w: RoofWarning, result: CalcResult | null = null): s
         : t("res.warn.objects_overlap", { n: Math.round(w.value) });
     case "no_roof_area":
       // A tower's shaft took the roof: name it, not a chimney (ERR-005).
-      if (w.towers?.length) return t("res.warn.no_roof_area_tower", { names: w.towers.map((i) => t("tower.n", { n: i + 1 })).join(", ") });
+      if (w.towers?.length) return t("res.warn.no_roof_area_tower", { names: towerNames(w.towers, result) });
       return t("res.warn.no_roof_area", { v: num(w.value) });
     default:
       return t(`res.warn.${w.kind}`, { v: num(w.value) });

@@ -50,9 +50,9 @@
   }
 
   /** Why a field's typed text is no value, by field: nothing is applied then (UI-05, UI-10). */
-  let refused = $state<{ eave?: string | null; overhang?: string | null; value?: string | null }>({});
-  const why = $derived(refused.eave ?? refused.overhang ?? refused.value ?? null);
-  const validity = (field: "eave" | "overhang" | "value") => (reason: string | null) => (refused[field] = reason);
+  let refused = $state<{ eave?: string | null; overhang?: string | null; value?: string | null; segments?: string | null }>({});
+  const why = $derived(refused.eave ?? refused.overhang ?? refused.value ?? refused.segments ?? null);
+  const validity = (field: "eave" | "overhang" | "value" | "segments") => (reason: string | null) => (refused[field] = reason);
 
   $effect(() => {
     if (why) {
@@ -118,7 +118,7 @@
       <label>
         <span>{t("round.segments")}</span>
         <!-- In a unit box like the fields above, so its ▲▼ sit inside the column (audit r24 UI-2305). -->
-        <div class="unit" data-testid="round-segments"><input type="text" use:numeric={{ value: segments || (arc?.segments ?? null), step: 1, integer: true, min: 1, max: MAX_ROUND_SEGMENTS,
+        <div class="unit" data-testid="round-segments"><input type="text" use:numeric={{ value: segments || (answer?.arc?.segments ?? null), step: 1, integer: true, min: 1, max: MAX_ROUND_SEGMENTS, onvalidity: validity("segments"),
             onchange: (v) => (segments = Math.round(v)), onclear: () => (segments = 0) }} /></div>
       </label>
     </div>
