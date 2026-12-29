@@ -1,7 +1,7 @@
 // Editor: toolbar, layout, keyboard shortcuts, undo / redo, saving, the dock
 // tabs and every control of the roof definition bar, checked against the
 // stored file and the core's own calculation.
-import { bar, firstArea, openEditor, plan, selectWall, setField, shownArea, tool } from "./editor";
+import { bar, firstArea, openEditor, plan, planXY, selectWall, setField, shownArea, tool } from "./editor";
 import { bridge, createExample, expect, listProjects, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
@@ -305,6 +305,46 @@ test.describe("roof definition bar", () => {
     await waitForProject(id, (p) => p.parts[0].edges[0].priority === 1);
     await bar(page, "def.title").getByLabel(cs("edge.priority")).uncheck();
     await waitForProject(id, (p) => !p.parts[0].edges[0].priority);
+  });
+
+  // No wall without length in a building (owner decision 2026-12-29, INP-007).
+  test("a stored direction change can be deleted and not made", async ({ app, page }) => {
+    const id = await createExample("hip", "Valba");
+    await storeDirectionChange(id);
+    await openEditor(app, "Valba");
+    const def = bar(page, "def.title");
+    await expect(page.locator(".results")).toContainText(cs("res.warn.direction_change_stored", { n: 2 }));
+    await selectWall(page, 1);
+    await expect(def.locator(".kind")).toHaveText(cs("edge.marker"));
+    await expect(def).toContainText(cs("edge.direction"));
+    await expect(def).toContainText("45°");
+    await expect(def.getByRole("textbox", { name: new RegExp(`^${cs("edge.direction")}`) })).toHaveCount(0);
+    // It keeps the apply-to-all buttons for height and material (PR #64 TEST-003).
+    const all = def.getByRole("group", { name: cs("edge.grpAll") });
+    await expect(all.getByRole("button", { name: cs("edge.heightAll"), exact: true })).toBeVisible();
+    await expect(all.getByRole("button", { name: cs("edge.materialAll"), exact: true })).toBeVisible();
+    await areaMatchesCore(page, id);
+
+    // An ordinary wall offers none, in the bar and in the plan's menu.
+    const makes = new RegExp(cs("edge.marker"), "i");
+    await selectWall(page, 2);
+    await expect(def.locator(".kind")).toHaveCount(0);
+    await expect(def.getByRole("button", { name: makes })).toHaveCount(0);
+    const at = await planXY(page, 12, 4);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(page.getByRole("menuitem", { name: cs("menu.insertPoint") })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: makes })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await selectWall(page, 1);
+    await def.getByRole("button", { name: cs("edge.deleteMarker") }).click();
+    const p = await waitForProject(id, (p) => p.parts[0].edges.length === 4);
+    expect(p.parts[0].edges.filter((e: any) => e.direction_rad != null)).toEqual([]);
+    await expect(page.locator(".results")).not.toContainText(cs("res.warn.direction_change_stored", { n: 2 }));
+    await areaMatchesCore(page, id);
+    // Undo puts back what the job was.
+    await tool(page, "editor.undo").click();
+    await waitForProject(id, (p) => p.parts[0].edges[1].direction_rad === Math.PI / 4);
   });
 
   // Audit r24 TEST-2308: the apply-to-all buttons do what they say, from a
