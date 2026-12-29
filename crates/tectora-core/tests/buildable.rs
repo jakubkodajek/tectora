@@ -475,14 +475,26 @@ fn an_object_that_is_no_input_is_refused_and_a_stored_one_stays() {
     assert_eq!(check_written(Some(&bad), &edit), Ok(()));
 }
 
-/// The house or `p` with a direction change at the start of wall `i`.
+/// The house or `p` as a job stored with a direction change at the start of
+/// wall `i`, halfway between the wall before and this one. Built by hand: no
+/// tool makes one any more (owner decision 2026-12-29).
 fn marked(mut p: Project, i: usize) -> Project {
-    assert!(tectora_core::edit::corners::insert_direction_change(
-        &mut p.parts[0].edges,
-        i,
-        35.0
-    ));
+    mark(&mut p.parts[0], i);
     p
+}
+
+fn mark(part: &mut RoofPart, i: usize) {
+    use std::f64::consts::{PI, TAU};
+    let n = part.edges.len();
+    let along = |k: usize| {
+        let (a, b) = (part.edges[k].start, part.edges[(k + 1) % n].start);
+        (b.y - a.y).atan2(b.x - a.x)
+    };
+    let before = along((i + n - 1) % n);
+    let turn = (along(i) - before + PI).rem_euclid(TAU) - PI;
+    let mut wall = part.edges[i].clone();
+    wall.direction_rad = Some((before + turn / 2.0).rem_euclid(TAU));
+    part.edges.insert(i, wall);
 }
 
 /// `p` with a corner put in before corner `i`.
@@ -511,14 +523,10 @@ fn a_wall_pushed_through_is_refused_whatever_the_number_of_corners() {
         // The side with a corner on it runs back over itself.
         assert!(code(Some(&was), &over).is_some(), "{d}");
         for i in 0..4 {
+            // Stored with one: a write that brings it in is refused for that.
             let m = marked(was.clone(), i);
             // One the direction change is not a neighbour of.
             let wall = (i + 2) % 5;
-            assert_eq!(
-                code(Some(&was), &shifted(m.clone(), wall, d - 2.0)),
-                past,
-                "{i}"
-            );
             assert_eq!(
                 code(Some(&m), &shifted(m.clone(), wall, d - 2.0)),
                 past,
@@ -541,10 +549,8 @@ fn a_wall_pushed_through_is_refused_whatever_the_number_of_corners() {
             code(Some(&was), &shifted(corner(was.clone(), 3, 5.0, 8.0), 0, d)),
             None
         );
-        assert_eq!(
-            code(Some(&was), &shifted(marked(was.clone(), 2), 0, d)),
-            None
-        );
+        let m = marked(was.clone(), 2);
+        assert_eq!(code(Some(&m), &shifted(m.clone(), 0, d)), None);
     }
 }
 
