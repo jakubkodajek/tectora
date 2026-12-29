@@ -83,13 +83,58 @@ impl Whole {
         let laid = (frame.stored().into_iter())
             .find_map(|to| laid(&corners, to).or_else(|| one_by_one(&corners, to)))?;
         let whole = laid.iter().filter(|l| l.along.is_none());
-        let whole: Vec<(usize, V2)> = whole.map(|l| (l.corner.point, l.corner.to)).collect();
+        let mut whole: Vec<(usize, V2)> = whole.map(|l| (l.corner.point, l.corner.to)).collect();
+        let every = whole.len() == corners.len();
+        if !every {
+            let mut placed = vec![false; drawing.points.len()];
+            whole.iter().for_each(|&(point, _)| placed[point] = true);
+            let free = corners.iter().filter(|c| !placed[c.point]);
+            let onto =
+                free.filter_map(|c| Some((c.point, on_a_wall(drawing, frame, commons, &at, c)?)));
+            whole.extend(onto.collect::<Vec<_>>());
+        }
         Some(Whole {
             at,
-            every: whole.len() == corners.len(),
+            every,
             corners: whole,
         })
     }
+}
+
+/// Where the corner `c` of two walls at an angle, or of one, stands on another
+/// wall of its outline: as near its line as storing leaves what is on it. It is on
+/// it then, as far along it as drawn or where its own line crosses it.
+fn on_a_wall(
+    drawing: &Drawing,
+    frame: &Frame,
+    commons: &[Common],
+    at: &[f64],
+    c: &Corner,
+) -> Option<V2> {
+    work::tick(commons.len());
+    let on = |common: &Common, at: f64| -> Option<V2> {
+        let across = normal(frame.u, common.axis);
+        let own = match c.on {
+            On::One(n) if n.dot(across).abs() > 0.5 => return None,
+            On::One(n) => n * (c.to - c.drawn).dot(n),
+            _ => V2::new(0.0, 0.0),
+        };
+        let off = at - c.drawn.dot(across);
+        if off.abs() > MM_ALIGNED {
+            return None;
+        }
+        work::tick(common.walls.len());
+        let stands = |&&w: &&usize| {
+            let [a, b] = drawing.ends(w, across.left());
+            let s = c.drawn.dot(across.left());
+            drawing.ring[w] == c.ring && s > a.min(b) + MM_ALIGNED && s < a.max(b) - MM_ALIGNED
+        };
+        (common.walls.iter().find(stands)).map(|_| c.drawn + across * off + own)
+    };
+    commons
+        .iter()
+        .zip(at)
+        .find_map(|(common, &at)| on(common, at))
 }
 
 /// The `corners` on whole centimetres, and those that lie on none on their
