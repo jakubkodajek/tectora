@@ -141,3 +141,66 @@ fn the_app_commands_answer_too_complex_with_its_code() {
     // A small job still calculates under the same bound.
     assert!(tectora_core::commands::calc(&stacked(2)).is_ok());
 }
+
+/// The corners of `ring` turned by `deg` and stored to the millimetre.
+fn stored(ring: &[(f64, f64)], deg: f64) -> Vec<tectora_roof::V2> {
+    let (s, c) = deg.to_radians().sin_cos();
+    let mm = |v: f64| (v * 1e3).round() / 1e3;
+    (ring.iter())
+        .map(|&(x, y)| tectora_roof::V2::new(mm(x * c - y * s), mm(x * s + y * c)))
+        .collect()
+}
+
+/// INP-004, MODEL-026: as many walls as a job may have (2,000) are asked for
+/// their whole centimetres in a small part of the bound. One outline of 499
+/// teeth, each of its own length, comes back whole, so every corner is sought;
+/// 200 buildings of ten walls on each other, no two turned alike, are asked one
+/// by one.
+#[test]
+fn two_thousand_walls_go_to_their_whole_centimetres_far_below_the_bound() {
+    thread_local! {
+        static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    let taken = |outlines: &[Vec<tectora_roof::V2>]| {
+        assert_eq!(outlines.iter().map(Vec::len).sum::<usize>(), 2000);
+        STEPS.with(|s| s.set(0));
+        let count = |n: u64| STEPS.with(|s| s.set(s.get() + n));
+        let out = tectora_roof::work::metered(count, || tectora_roof::straightened(outlines));
+        (out, STEPS.with(std::cell::Cell::get))
+    };
+    let long = |k: u32| 5.0 + f64::from(k * 7 % 499) / 100.0;
+    let mut teeth: Vec<(f64, f64)> = (0..499)
+        .flat_map(|k| {
+            let (x, y) = (f64::from(k), 5.0 + long(k));
+            [(x, 5.0), (x, y), (x + 0.5, y), (x + 0.5, 5.0)]
+        })
+        .collect();
+    teeth.extend([(498.5, 2.0), (499.0, 2.0), (499.0, 0.0), (0.0, 0.0)]);
+    for deg in [7.0, 33.3] {
+        let (out, used) = taken(&[stored(&teeth, deg)]);
+        let out = out.expect("rounded").remove(0);
+        for k in 1..499 {
+            let tooth = (out[4 * k + 1] - out[4 * k]).len();
+            let off = tooth - long(k as u32);
+            assert!(off.abs() < 1e-9, "{deg}: tooth {k} is {off} m off");
+        }
+        assert!((2000..LIMIT / 50).contains(&used), "teeth {deg}: {used}");
+    }
+    let house = [
+        (0.0, 0.0),
+        (9.0, 0.0),
+        (9.0, 2.0),
+        (8.0, 2.0),
+        (8.0, 3.0),
+        (7.0, 3.0),
+        (7.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 7.0),
+        (0.0, 7.0),
+    ];
+    let houses: Vec<_> = (0..200)
+        .map(|k| stored(&house, 0.45 * (f64::from(k) + 0.5)))
+        .collect();
+    let (_, used) = taken(&houses);
+    assert!((2000..LIMIT / 10).contains(&used), "houses: {used}");
+}
