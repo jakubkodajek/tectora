@@ -122,6 +122,17 @@ it: on a house of 55 degrees a shed dormer of 10 degrees, 1.2 m wide from (4, 1)
 eave at 6 m, has 1.530 m² and a window of 1.0 x 1.6 m on it takes those, not 1.6;
 the warning says 0.070.
 
+On a plane split between two coverings (`DEP-003`) each part loses what of the
+window lies on it, by its share of the window's plan area, and no more than it
+has; what one part cannot give the others do, so the parts lose together what
+the plane does. The window is booked on the part its corner lies on, one whose
+corner lies on the cut on the part that holds most of it, and is measured by
+that part for the warning. A window past the plane does not keep it in one
+covering. On a gable house of 10 x 8 m at 45 degrees with overhangs of 0.5 m,
+its front half tiles, half sheet metal, a window of 1 x 2 m from (2, 3) over the
+ridge takes `√2` = 1.414 m² off the tiles (33.588 m²) and nothing off the sheet
+metal (35.002 m²).
+
 - Status: enforced
 - Kind: invariant
 - Source: first principles
@@ -132,6 +143,9 @@ the warning says 0.070.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_face_overcut_by_a_window_in_a_chimney_has_one_warning`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::windows_larger_than_their_face_by_the_own_core_name_the_largest`
 - Oracle: `crates/tectora-core/tests/check_cases.rs::a_window_over_two_faces_of_one_plane_is_measured_by_its_own_face`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_over_the_ridge_takes_what_lies_on_its_own_strip`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_the_plane_leaves_the_plane_split`
+- Oracle: `crates/tectora-core/tests/material_split.rs::windows_over_each_other_take_no_strip_below_zero`
 
 ### GEO-006 Objects only remove area
 
@@ -229,7 +243,10 @@ roofs, `MODEL-019`), is booked whole on one of them, and the other's share, dedu
 there, is listed as a cut of that face, so the list is less than the roof by that
 share: with a window of 0.3 x 0.4 m
 over the ridge of the dormer in `MODEL-019`, 0.04 m². The port's list had the
-window once, on the house.
+window once, on the house. The same holds for a window across the cut between
+two coverings (`GEO-005`): one of 1 x 1 m half on the tiles and half on the
+sheet metal is listed whole on the tiles, and the sheet metal is listed less
+its 0.5 m² too.
 
 Open: on a face with a window that reaches over a ridge, hip or valley and a
 chimney, an opening or a dormer anywhere on the face, the list gives that
@@ -302,6 +319,9 @@ part of the result:
    in the order of the job, each in the order of its chain of walls: first
    cheek, front, last cheek.
 
+The faces a plane over walls in line with different coverings is split into
+(`DEP-003`) are faces of their own walls and stand where those do.
+
 Clad gables are listed in the order of the walls too. This is the order of
 DACAD's list; every known job had it by the port.
 
@@ -312,6 +332,9 @@ DACAD's list; every known job had it by the port.
 - Oracle: `crates/tectora-core/tests/face_order.rs::the_order_follows_the_walls_counter_clockwise`
 - Oracle: `crates/tectora-core/tests/face_order.rs::pieces_of_one_plane_stand_along_their_wall`
 - Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_in_the_order_of_its_walls`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_plane_of_two_coverings_is_listed_wall_by_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_split_plane_with_a_pitch_break_is_listed_wall_by_wall`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_dormers_faces_stand_after_a_split_plane`
 
 ### GEO-012 A hand-drawn line lies on the roof it is drawn on
 
@@ -449,6 +472,9 @@ went with it: its core needed them, Tectora's does not.
 - Source: owner decisions 2026-11-14, 2026-11-21, 2026-11-29
 - Oracle: `crates/tectora-core/tests/departure_cases.rs`
 - Oracle: `crates/tectora-core/tests/material_split.rs::walls_in_line_with_two_materials_split_the_plane_per_wall`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_shared_by_what_lies_on_each_strip`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_from_the_cut_on_is_booked_on_the_strip_that_holds_it`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_that_lies_on_no_face_leaves_the_plane_split`
 - Oracle: `crates/tectora-core/tests/result_report.rs::a_building_the_core_fails_on_alone_leaves_the_others_their_roofs`
 
 ### DEP-004 A departed roof does not depend on where the building stands

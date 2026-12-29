@@ -16,8 +16,9 @@
 //! core gave; a face is split only when each of its deductions can be
 //! placed on one side or the other:
 //!
-//! * a roof window wholly on the piece its corner lies on (as
-//!   [`crate::planar::window_face`] finds a window's face);
+//! * what a roof window takes off the face (`MODEL-019`) by the share of its
+//!   plan outline over each piece, no piece giving more than it has
+//!   (`GEO-005`); the window itself is booked on the piece its corner lies on;
 //! * chimneys, holes and dormers by the share of their plan outline over
 //!   each piece, scaled to the deduction the face carries. Where that
 //!   share does not account for the deduction (a cut by another building
@@ -26,20 +27,23 @@
 //!
 //! Lines on the plane that cross a cut (the eave, a ridge or valley running
 //! along it) are split at the cut, so lines per material follow the faces.
-//! No new line is drawn: the cut is no line of the roof.
+//! No new line is drawn: the cut is no line of the roof. The pieces stand
+//! among the building's faces where their walls do (`GEO-011`).
 
 use geo::{Area, BooleanOps, MultiPolygon};
 
-use crate::geom::Point2;
-use crate::model::{Project, RoofPart};
-use crate::planar::{Plane, from_geo, to_geo};
-use crate::planar::{plan, window_face};
+use crate::geom::{Point2, signed_area};
+use crate::model::{Project, RoofPart, RoofWindow};
+use crate::planar::{Plane, from_geo, on_or_inside, plan, to_geo, window_laid_on};
 use crate::result::{RoofFace, RoofGeometry, RoofLine, counted_material};
 
 /// Smallest piece of a face kept, m² in plan.
 const MIN_PIECE: f64 = 1e-6;
 /// How far a line's end may lie from a cut and still not be split, m.
 const ON_CUT: f64 = 1e-6;
+/// How far a window's corner may lie from a piece and still be on it, m (as
+/// [`crate::planar::window_face`] takes it).
+const ON_CORNER: f64 = 1e-4;
 
 /// Splits the faces of every plane over walls in line with different
 /// materials (see the module docs). `geos[i]` is the roof of
@@ -188,6 +192,7 @@ fn split_run(
         let at = |t: f64, s: f64| Point2::new(o.x + u.x * t + v.x * s, o.y + u.y * t + v.y * s);
         vec![at(lo, -reach), at(hi, -reach), at(hi, reach), at(lo, reach)]
     };
+    let clockwise = signed_area(&part.outline()) < 0.0;
     let mut cuts = Vec::new();
     for &k in &faces {
         let face = &geo.faces[k];
@@ -195,12 +200,20 @@ fn split_run(
         let mut pieces = Vec::new();
         for (si, s) in strips.iter().enumerate() {
             let part = shape.intersection(&MultiPolygon::new(vec![to_geo(&band(s.lo, s.hi))]));
+            let first = pieces.len();
             for poly in part.0.iter().filter(|p| p.unsigned_area() > MIN_PIECE) {
                 if !poly.interiors().is_empty() {
                     return false;
                 }
                 pieces.push((si, from_geo(poly)));
             }
+            // Several pieces over one wall stand along it, counter-clockwise
+            // round the building (GEO-011).
+            let at = |(_, poly): &(usize, Vec<Point2>)| {
+                let middle = poly.iter().map(|&p| along(p)).sum::<f64>() / poly.len() as f64;
+                if clockwise { -middle } else { middle }
+            };
+            pieces[first..].sort_by(|a, b| at(a).total_cmp(&at(b)));
         }
         if pieces.is_empty() {
             return false;
@@ -208,15 +221,8 @@ fn split_run(
         cuts.push(Cut { face: k, pieces });
     }
 
-    // Windows of this roof in the order of its window cuts.
-    let windows: Vec<&crate::model::RoofWindow> = project
-        .windows
-        .iter()
-        .filter(|w| window_face(geos, w).is_some_and(|(g, _)| g == pi))
-        .collect();
-    if windows.len() != geos[pi].window_cuts.len() {
-        return false;
-    }
+    // The windows booked on the plane.
+    let windows = windows_on(project, &geos[pi], &faces);
     let objects: Vec<Vec<Point2>> = project
         .chimneys
         .iter()
@@ -227,8 +233,11 @@ fn split_run(
         .collect();
 
     let geo = &mut geos[pi];
-    let mut new_faces: Vec<RoofFace> = Vec::new();
-    let mut moved: Vec<(usize, usize)> = Vec::new();
+    // The pieces of each face, and where the windows go: the piece each is
+    // booked on and those that are short of it, as (face, piece).
+    let mut split_up: Vec<(usize, Vec<RoofFace>)> = Vec::new();
+    let mut booked: Vec<(usize, (usize, usize))> = Vec::new();
+    let mut short: Vec<(usize, (usize, usize), f64)> = Vec::new();
     for cut in &cuts {
         let face = geo.faces[cut.face].clone();
         let plane = Plane::of(&face);
@@ -250,25 +259,42 @@ fn split_run(
             return false;
         }
 
-        // Roof windows: whole on the piece their corner lies on.
-        let pieces_geo = [RoofGeometry {
-            faces: built.clone(),
-            ..RoofGeometry::default()
-        }];
-        let mut windows_d = 0.0;
-        let mut window_piece = Vec::new();
-        for (ci, wc) in geo.window_cuts.iter().enumerate() {
-            if wc.face != cut.face {
+        // What each window takes off the face, and its outline over each
+        // piece in plan.
+        let mut taking: Vec<(f64, Vec<f64>)> = Vec::new();
+        for on in &windows {
+            let wc = &geo.window_cuts[on.cut];
+            // Above or below a pitch break it takes nothing.
+            if wc.face != cut.face && !one_plane(&plane, &on.plane, on.corner) {
                 continue;
             }
-            let Some((_, piece)) = window_face(&pieces_geo, windows[ci]) else {
-                return false;
+            let over: Vec<f64> = built
+                .iter()
+                .map(|b| shared(&plan(b), &on.outline))
+                .collect();
+            if wc.face == cut.face {
+                booked.push((on.cut, (cut.face, piece_at(&built, &over, on.corner))));
+            }
+            let lacks: f64 = (wc.short.iter())
+                .filter(|(k, _)| *k == cut.face)
+                .map(|(_, a)| a)
+                .sum();
+            let all: f64 = over.iter().sum();
+            for (piece, o) in over.iter().enumerate() {
+                if lacks > 0.0 && *o > 0.0 {
+                    short.push((on.cut, (cut.face, piece), lacks * o / all));
+                }
+            }
+            // `taken` is what the face it is booked on lost; another face of
+            // the plane lost what lies on it.
+            let taken = if wc.face == cut.face {
+                wc.taken
+            } else {
+                (all * sec - lacks).max(0.0)
             };
-            let d = wc.width * wc.height;
-            built[piece].deducted += d;
-            windows_d += d;
-            window_piece.push((ci, piece));
+            taking.push((taken, over));
         }
+        let windows_d: f64 = taking.iter().map(|(a, _)| a).sum();
 
         // Chimneys, holes and dormers: by their plan share over each piece.
         let rest = face.deducted - windows_d;
@@ -296,6 +322,12 @@ fn split_run(
                 b.deducted += s / total * rest;
             }
         }
+        for (taken, over) in taking {
+            let room: Vec<f64> = built.iter().map(|b| b.area - b.deducted).collect();
+            for (b, a) in built.iter_mut().zip(share_out(taken, over, room)) {
+                b.deducted += a;
+            }
+        }
         for b in built.iter_mut() {
             b.area -= b.deducted;
         }
@@ -313,28 +345,35 @@ fn split_run(
             return false;
         }
 
-        // The first piece keeps the face's place; the others go at the end.
-        let base = geo.faces.len() + new_faces.len();
-        let index = |piece: usize| {
-            if piece == 0 {
-                cut.face
-            } else {
-                base + piece - 1
-            }
-        };
-        for (ci, piece) in window_piece {
-            moved.push((ci, index(piece)));
-        }
-        let mut it = built.into_iter();
-        if let Some(f) = it.next() {
-            geo.faces[cut.face] = f;
-        }
-        new_faces.extend(it);
+        split_up.push((cut.face, built));
     }
-    geo.faces.extend(new_faces);
-    for (ci, k) in moved {
-        geo.window_cuts[ci].face = k;
+
+    // The pieces stand in the place of their face, then all faces wall by
+    // wall (GEO-011); what names a face by its index follows.
+    let mut faces_now: Vec<RoofFace> = Vec::with_capacity(geo.faces.len() + split_up.len());
+    let mut place = vec![0; geo.faces.len()];
+    for (k, face) in std::mem::take(&mut geo.faces).into_iter().enumerate() {
+        place[k] = faces_now.len();
+        match split_up.iter_mut().find(|(of, _)| *of == k) {
+            Some((_, pieces)) => faces_now.append(pieces),
+            None => faces_now.push(face),
+        }
     }
+    geo.faces = faces_now;
+    for wc in &mut geo.window_cuts {
+        wc.face = place[wc.face];
+        wc.short.retain(|(k, _)| !faces.contains(k));
+        for (k, _) in &mut wc.short {
+            *k = place[*k];
+        }
+    }
+    for (ci, (k, piece)) in booked {
+        geo.window_cuts[ci].face = place[k] + piece;
+    }
+    for (ci, (k, piece), a) in short {
+        geo.window_cuts[ci].short.push((place[k] + piece, a));
+    }
+    geo.wall_by_wall(clockwise);
 
     // Lines on the plane crossing a cut, split there.
     let split_faces: Vec<RoofFace> = geo
@@ -349,6 +388,107 @@ fn split_run(
     }
     geo.lines = lines;
     true
+}
+
+/// A window booked on a face of the plane: which of the roof's window cuts it
+/// is, the plane of that face, its corner and its outline in plan.
+struct OnPlane {
+    cut: usize,
+    plane: Plane,
+    corner: Point2,
+    outline: Vec<Point2>,
+}
+
+/// Whether two planes are one, at `p` and in their slopes.
+fn one_plane(a: &Plane, b: &Plane, p: Point2) -> bool {
+    (a.z(p) - b.z(p)).abs() < 1e-6 && (a.a - b.a).hypot(a.b - b.b) < 1e-6
+}
+
+/// The windows whose cuts are booked on one of `faces` of `geo`. A cut does
+/// not say which window it is, and one nothing is deducted for has none: a
+/// cut's window is the first of its size that lies on its face, with its
+/// corner before any other. A cut without one (next to nothing of it lies on
+/// the face) is left out.
+fn windows_on(project: &Project, geo: &RoofGeometry, faces: &[usize]) -> Vec<OnPlane> {
+    let mut used = vec![false; project.windows.len()];
+    let mut out = Vec::new();
+    for (cut, wc) in geo.window_cuts.iter().enumerate() {
+        if !faces.contains(&wc.face) {
+            continue;
+        }
+        let face = &geo.faces[wc.face];
+        let on = plan(face);
+        let corner = |w: &RoofWindow| Point2::new(w.x, w.y);
+        let find = |by_corner: bool| {
+            crate::work::tick(project.windows.len());
+            project.windows.iter().enumerate().find(|(i, w)| {
+                !used[*i]
+                    && w.width == wc.width
+                    && w.height == wc.height
+                    && (!by_corner || on_or_inside(&on, corner(w), ON_CORNER))
+                    && shared(&on, &window_laid_on(Some(face), w)) > 0.0
+            })
+        };
+        let Some((i, w)) = find(true).or_else(|| find(false)) else {
+            continue;
+        };
+        used[i] = true;
+        out.push(OnPlane {
+            cut,
+            plane: Plane::of(face),
+            corner: corner(w),
+            outline: window_laid_on(Some(face), w),
+        });
+    }
+    out
+}
+
+/// The plan area two outlines share, m²; none below [`MIN_PIECE`].
+fn shared(a: &[Point2], b: &[Point2]) -> f64 {
+    let one = |p: &[Point2]| MultiPolygon::new(vec![to_geo(p)]);
+    let area = one(a).intersection(&one(b)).unsigned_area();
+    if area > MIN_PIECE { area } else { 0.0 }
+}
+
+/// The piece a window is booked on: the one its `corner` lies on and, where
+/// it lies on the edge of several or of none, the one of those that holds
+/// most of the window (`MODEL-019`), `over` being what lies on each.
+fn piece_at(pieces: &[RoofFace], over: &[f64], corner: Point2) -> usize {
+    let holds = |i: &usize| on_or_inside(&plan(&pieces[*i]), corner, ON_CORNER);
+    // The first of equal ones.
+    let more = |a: &usize, b: &usize| over[*a].total_cmp(&over[*b]);
+    let all = || (0..pieces.len()).rev();
+    (all().filter(holds).max_by(more))
+        .or_else(|| all().max_by(more))
+        .unwrap_or(0)
+}
+
+/// `taken` m² shared among pieces by their `weight`, none getting more than
+/// its `room`: what one cannot give the others do, those with a weight
+/// first.
+fn share_out(taken: f64, weight: Vec<f64>, room: Vec<f64>) -> Vec<f64> {
+    let mut out = vec![0.0; room.len()];
+    let mut left = taken;
+    for mut weight in [weight, room.clone()] {
+        // Every round but the last fills a piece.
+        for _ in 0..room.len() {
+            let all: f64 = weight.iter().sum();
+            if left <= 0.0 || all <= 0.0 {
+                break;
+            }
+            let now = left;
+            for i in 0..room.len() {
+                let (want, can) = (now * (weight[i] / all), (room[i] - out[i]).max(0.0));
+                if want >= can {
+                    weight[i] = 0.0;
+                }
+                let a = want.min(can);
+                out[i] += a;
+                left -= a;
+            }
+        }
+    }
+    out
 }
 
 /// `line` cut where it crosses one of the cut lines (square to the wall

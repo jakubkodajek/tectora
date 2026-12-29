@@ -193,8 +193,15 @@ pub(crate) fn from_geo(poly: &Polygon<f64>) -> Vec<Point2> {
 /// lower left corner `(x, y)`. As the editor draws it; a window on no face
 /// is drawn as if on a level roof.
 pub fn window_outline(geos: &[RoofGeometry], w: &RoofWindow) -> Vec<Point2> {
-    let (up, tan) = window_face(geos, w)
-        .and_then(|(g, k)| geos.get(g)?.faces.get(k))
+    window_laid_on(
+        window_face(geos, w).and_then(|(g, k)| geos.get(g)?.faces.get(k)),
+        w,
+    )
+}
+
+/// [`window_outline`] of a window known to sit on `face`.
+pub(crate) fn window_laid_on(face: Option<&RoofFace>, w: &RoofWindow) -> Vec<Point2> {
+    let (up, tan) = face
         .map(slope)
         .filter(|(up, _)| up.x.hypot(up.y) > 0.5)
         .unwrap_or((Point2::new(0.0, 1.0), 0.0));
