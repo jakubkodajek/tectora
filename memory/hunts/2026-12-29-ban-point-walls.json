@@ -1,0 +1,86 @@
+[
+  {
+    "id": "BAN-01",
+    "title": "After Undo of a deleted stored direction change, an edit before the autosave makes every save fail",
+    "severity": "B",
+    "source": "target/work/hunt-001-straighten/findings-bugs.md",
+    "repro": "target/work/hunt-ban/e2e/undo.e2e.ts",
+    "decision": "fix",
+    "decision_text": "A save after Undo accepts the restored building also when another edit changed it meanwhile; one restored state excuses one building only, so a copy is still refused (orchestrator, 2026-12-29, fix round 1; also CODE-001 of review ban-point-walls-r1).",
+    "package": "ban-r1",
+    "oracle": [
+      "an_edit_right_after_undo_of_a_deleted_direction_change_is_saved",
+      "undo_of_a_direction_change_excuses_one_building_only",
+      "the_editors_save_after_undo_and_an_edit_is_in_the_file",
+      "an edit right after Undo of a deleted direction change is saved with it (BAN-01)"
+    ],
+    "status": "decided"
+  },
+  {
+    "id": "BAN-02",
+    "title": "Walls without length and without a direction are still saved in buildings",
+    "severity": "B",
+    "source": "target/work/hunt-001-straighten/findings-bugs.md",
+    "repro": "target/work/hunt-ban/repro/zero.py",
+    "decision": "refuse",
+    "decision_text": "A write may not leave a building with more walls the calculation takes as without length (zero_length_wall, under 1 cm) than it had; a new building or a copy has none; a stored one opens, is told as before and can be removed. On all four routes; dormer cheeks are not concerned (orchestrator on the owner's words of 2026-12-29, \"a zero length wall proste zakaz\"; replaces the decision of 2026-12-26; also GAP-ARCH-001).",
+    "package": "ban-r1",
+    "oracle": [
+      "a_wall_the_calculation_takes_as_without_length_is_refused",
+      "a_building_that_is_added_or_copied_has_no_wall_without_length",
+      "a_stored_wall_without_length_is_told_edited_and_deleted",
+      "a_dormer_is_no_wall_without_length_of_a_building",
+      "the_editors_save_refuses_a_wall_without_length_and_writes_nothing",
+      "a_revert_that_puts_two_corners_on_one_point_is_refused",
+      "no_tool_saves_a_building_with_a_wall_without_length",
+      "a_stored_wall_without_length_is_told_edited_and_not_copied",
+      "a_merged_write_leaves_no_wall_without_length",
+      "is refused by the core with its building and wall named in every language (BAN-02)"
+    ],
+    "status": "decided"
+  },
+  {
+    "id": "BAN-03",
+    "title": "Deleting the corner under a stored direction change leaves a long wall that says a direction",
+    "severity": "C",
+    "source": "target/work/hunt-001-straighten/findings-bugs.md",
+    "repro": "target/work/hunt-ban/repro/longdir.py",
+    "decision": "fix",
+    "decision_text": "When the corner under a direction change is deleted, the direction change is deleted with it: no wall with a length says a direction after any edit (orchestrator, 2026-12-29, fix round 1).",
+    "package": "ban-r1",
+    "oracle": [
+      "deleting_the_corner_under_a_direction_change_takes_the_direction_away",
+      "no_wall_with_a_length_says_a_direction_after_any_operation",
+      "a_direction_change_stored_millimetres_long_gets_no_length",
+      "the corner of a direction change deleted takes the direction with it (BAN-03)"
+    ],
+    "status": "decided"
+  },
+  {
+    "id": "BAN-04",
+    "title": "Delete, edit and add in one write is refused with direction_change though no building gained one",
+    "severity": "C",
+    "source": "target/work/hunt-001-straighten/findings-bugs.md",
+    "repro": "target/work/hunt-ban/probe/src/main.rs",
+    "decision": "fix",
+    "decision_text": "Several edits in one write are accepted where no building gained such a wall, whichever building stood before it in the list (orchestrator, 2026-12-29, fix round 1). A building with one that is replaced at its place in the list by another with one still counts as redrawn: a job does not say which building is which, and an outline drawn anew looks the same.",
+    "package": "ban-r1",
+    "oracle": [
+      "deleting_editing_and_adding_buildings_in_one_write_is_no_new_point_wall",
+      "a_write_of_legitimate_steps_is_accepted_and_one_more_point_wall_is_not"
+    ],
+    "status": "decided"
+  },
+  {
+    "id": "BAN-05",
+    "title": "A chimney over two joined buildings is left behind or turned twice when they are turned one by one",
+    "severity": "C",
+    "source": "target/work/hunt-001-straighten/findings-bugs.md",
+    "repro": "target/work/hunt-ban/repro/turn.py",
+    "decision": "owner",
+    "decision_text": "Spec gap for the owner. Proposed rule: the answer names the objects that stood on the turned building and were left behind, or one call turns several buildings. Each single call follows the tool's text today.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  }
+]
