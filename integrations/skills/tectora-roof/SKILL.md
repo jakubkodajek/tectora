@@ -202,7 +202,8 @@ app, restart the AI app, and try again.
    `dormer_not_calculated`) or a wing was put into the house's plane
    (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
-   with `copy_of` and a `note`: tell the user. Quote `line_groups_m` (O,
+   with `copy_of` and a `note`: tell the user. So are its `load_warnings`
+   (the file's stored offer result was left out). Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.
    Then have the job checked, without the user doing anything (the
    guide's step 6 has the full text). If you can start a subagent with a

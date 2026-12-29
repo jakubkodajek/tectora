@@ -1031,8 +1031,9 @@ pub fn clean_notes(text: &str, max: usize) -> String {
 /// too long, so the job opens and stays editable (ARCH-201): job name
 /// (`fallback` when nothing visible is left), number, customer, address,
 /// notes, the names of parts, materials, towers and hand-drawn lines and faces,
-/// the hand-drawn lines' codes and the stored result's engine version.
-pub fn clean_received(project: &mut Project, fallback: &str) {
+/// the hand-drawn lines' codes and the stored result's engine version. Why
+/// the stored result was left out, when it was.
+pub fn clean_received(project: &mut Project, fallback: &str) -> Option<String> {
     project.name = clean_line(&project.name, MAX_JOB_TEXT_CHARS);
     if !has_visible(&project.name) {
         let f = clean_line(fallback, MAX_JOB_TEXT_CHARS);
@@ -1073,7 +1074,7 @@ pub fn clean_received(project: &mut Project, fallback: &str) {
     }
     // One with an impossible time or figure is left out, as when a job is
     // read (HUNT-802, INP-003).
-    crate::snapshot::drop_impossible(project);
+    crate::snapshot::drop_impossible(project)
 }
 
 /// Cuts the labels and names of `project` longer than

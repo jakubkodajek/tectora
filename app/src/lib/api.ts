@@ -390,9 +390,9 @@ export const api = {
   /** False: the file's type does not open directly; its folder was shown. */
   openAttachment: (id: string, name: string) => invoke<boolean>("open_attachment", { id, name }),
   exportJob: (id: string, path: string) => invoke<void>("export_job", { id, path }),
-  /** The new job and its number (empty when none); `copy_of` when the library already had one of that name and number (r24 UX-2306). */
+  /** The new job and its number (empty when none); `copy_of` when the library already had one of that name and number (r24 UX-2306); `load_warnings` when the received job's stored result was left out (INP-003). */
   importJob: (path: string) =>
-    invoke<{ id: string; name: string; number: string; copy_of?: string }>("import_job", { path }),
+    invoke<{ id: string; name: string; number: string; copy_of?: string; load_warnings?: AppError[] }>("import_job", { path }),
   /**
    * The price-sheet text list, the plan sheet (SVG) and the list as numbers
    * (`summary`, shown translated) for the export dialog; `lineNames` label

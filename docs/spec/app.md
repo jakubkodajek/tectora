@@ -41,7 +41,8 @@ together, its materials, and its further figures, at most 1024, `DATA-009`).
 Their values never stop a job from opening or calculating. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
-left out when the job is read, and the reader says so (`result_dropped`); a
+left out when the job is read, and the reader says so (`result_dropped`), an
+import in its answer (`load_warnings`), as the job it adds has none left; a
 revert leaves it out of the version it puts back; one
 that is only old or differs from the roof stays. `null` is what a writer makes
 of a figure that is no number and is read as one; a value of another JSON type
@@ -57,6 +58,8 @@ damaged file, which does not open.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
+- Oracle: `crates/tectora-core/src/bundle.rs::an_import_tells_that_the_stored_result_was_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_says_on_import_that_a_stored_result_was_left_out`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
 

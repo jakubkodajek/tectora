@@ -513,6 +513,9 @@ The tools cover every operation of the Tectora editor:
   is already in the library overwrites nothing: it is added beside it as
   "… (2)", the answer gives `copy_of` (the job it copies) and a `note`;
   tell the user, who may delete one if it came twice by mistake.
+  `load_warnings` with the code `result_dropped` says that the file's stored
+  result for the offer had an impossible date or value and was left out:
+  tell the user to check the roof and store the result again.
   A bundle carries no offer figures: when the job's stored result is
   Tectora's recalculation of an offer's, `export_job` answers with a `note`
   naming the recalculated figures the bundle carries and the offer's own

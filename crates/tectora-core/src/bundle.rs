@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 
 use crate::model::Project;
-use crate::store::{FileError, Store, now_ms, outlines, roof_lines};
+use crate::store::{FileError, LoadWarning, Store, now_ms, outlines, roof_lines};
 
 pub const EXTENSION: &str = "tectorajob";
 const FORMAT: &str = "tectora-job";
@@ -61,7 +61,12 @@ fn too_large(what: impl std::fmt::Display) -> FileError {
 /// `too_many` when it holds what no real roof has (ARCH-002). Its texts are
 /// cleaned first (`fallback` names a job without a visible name), so a
 /// text that can be cleaned does not refuse the job (ARCH-201, ARCH-303).
-fn parse_project(text: &str, what: &str, fallback: &str) -> Result<Project, FileError> {
+/// With it what was left out of it ([`Imported::load_warnings`]).
+fn parse_project(
+    text: &str,
+    what: &str,
+    fallback: &str,
+) -> Result<(Project, Vec<LoadWarning>), FileError> {
     if let Some(version) = crate::store::newer_format(text) {
         return Err(FileError::new(
             "newer_format",
@@ -73,11 +78,15 @@ fn parse_project(text: &str, what: &str, fallback: &str) -> Result<Project, File
     }
     let mut project = Project::from_json(text)
         .map_err(|e| FileError::new("unreadable", format!("{what}: {e}")))?;
-    crate::edit::clean_received(&mut project, fallback);
+    let dropped = crate::edit::clean_received(&mut project, fallback);
     project
         .check_input()
         .map_err(|e| FileError::new(e.code, format!("{what}: {e}")))?;
-    Ok(project)
+    let told = dropped.map(|detail| LoadWarning {
+        code: "result_dropped",
+        detail,
+    });
+    Ok((project, told.into_iter().collect()))
 }
 
 /// Folder of the library where the MCP server writes bundles.
@@ -481,6 +490,12 @@ pub struct Imported {
     /// audit r24, UX-2306); nothing is overwritten.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copy_of: Option<String>,
+    /// What reading the received job left out of it, as
+    /// [`Store::load_warnings`] says it when a job opens (`result_dropped`,
+    /// `INP-003`): the job is in the library without it, so opening it
+    /// says nothing any more. Absent when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub load_warnings: Vec<LoadWarning>,
 }
 
 /// Names `project` "… (2)" (the first free number) when `jobs` holds a
@@ -558,7 +573,7 @@ pub fn import_named(store: &Store, src: &Path) -> Result<Imported, FileError> {
     // manifest says.
     // The texts keep the rules of a write: no control or invisible
     // characters, nothing too long (ARCH-201).
-    let project = parse_project(
+    let (project, load_warnings) = parse_project(
         &crate::store::job_text(text, "job bundle: project.tectora")?,
         "job bundle: project.tectora",
         &file_stem(src),
@@ -658,6 +673,7 @@ pub fn import_named(store: &Store, src: &Path) -> Result<Imported, FileError> {
         name: project.name,
         number: project.job.number,
         copy_of,
+        load_warnings,
     })
 }
 
@@ -821,6 +837,8 @@ pub fn open_path_named(store: &Store, path: &Path) -> Result<Imported, FileError
             name,
             number,
             copy_of: None,
+            // Read as it lies in the library: opening it says so.
+            load_warnings: Vec::new(),
         });
     }
     let text = crate::store::job_text(
@@ -829,13 +847,15 @@ pub fn open_path_named(store: &Store, path: &Path) -> Result<Imported, FileError
     )?;
     // A job file is added as it is (the bundle is what is passed on and
     // imported again, owner decision 3 of audit r24).
-    let project = parse_project(&text, &path.display().to_string(), &file_stem(path))?;
+    let (project, load_warnings) =
+        parse_project(&text, &path.display().to_string(), &file_stem(path))?;
     let id = store.save(None, &project)?;
     Ok(Imported {
         id,
         name: project.name,
         number: project.job.number,
         copy_of: None,
+        load_warnings,
     })
 }
 

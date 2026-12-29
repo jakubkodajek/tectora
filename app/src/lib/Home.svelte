@@ -18,7 +18,7 @@
   import { describeBroken, toAppError, type Action } from "./errors";
   import { fold, searchWords } from "./fold";
   import { foreignSentences, type Foreign } from "./foreign";
-  import { dismiss, notify, notifyError } from "./notify.svelte";
+  import { dismiss, notify, notifyError, notifyWarning } from "./notify.svelte";
   import { takeDeleted } from "./deleted";
   import UpdateBanner from "./UpdateBanner.svelte";
   import { prefs, savePrefs } from "./settings.svelte";
@@ -188,6 +188,8 @@
         const key = got.number ? "home.importedCopy" : "home.importedCopyNoNumber";
         notify({ kind: "info", title: t(key, { name: got.name }) });
       }
+      // The job added has nothing left to say it when it opens (INP-003).
+      for (const w of got.load_warnings ?? []) notifyWarning(w, t("snap.titleOf", { name: got.name }));
       onchanged();
       onopen(got.id);
     }
