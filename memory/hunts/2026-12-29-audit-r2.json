@@ -1,0 +1,67 @@
+[
+  {
+    "id": "ERR-003",
+    "title": "A revert stops at an impossible stored result that the change log and the job file both hold",
+    "severity": "A",
+    "source": "GitHub issue #132",
+    "repro": "GitHub issue #132",
+    "decision": "fix",
+    "decision_text": "undo_onto compares and merges the log's versions as a job file is read, without an impossible stored result (INP-003); two possible results stay a conflict. Severity A: Revert all of such a job without a baseline file dropped the user's unlogged edit in silence.",
+    "package": "inputs",
+    "oracle": [
+      "a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back",
+      "a_revert_still_stops_at_two_possible_stored_results",
+      "mcp_reverts_past_an_impossible_stored_result"
+    ],
+    "status": "fixed",
+    "issue": 132
+  },
+  {
+    "id": "GAP-ARCH-001",
+    "title": "A PDF page with an extreme page box answers null sizes and an image of one pixel",
+    "severity": "B",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133",
+    "decision": "refuse",
+    "decision_text": "A page whose displayed size is not a finite positive size of at most 100 m a side is refused by name; the file's other pages stay usable (INP-004).",
+    "package": "inputs",
+    "oracle": [
+      "a_page_without_a_usable_size_is_refused",
+      "a_page_box_without_an_area_is_read_as_a4",
+      "a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable"
+    ],
+    "status": "fixed",
+    "issue": 133
+  },
+  {
+    "id": "GAP-ARCH-002",
+    "title": "face_to_part makes a building of gables only from a pitch of 89.999 degrees",
+    "severity": "B",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133",
+    "decision": "refuse",
+    "decision_text": "The walls are held to check_new_wall in the core's edit operation, for the editor and MCP (INP-007).",
+    "package": "inputs",
+    "oracle": [
+      "a_face_becomes_a_building_only_with_walls_a_new_building_takes",
+      "a_face_becomes_no_building_with_a_pitch_no_new_wall_takes"
+    ],
+    "status": "fixed",
+    "issue": 133
+  },
+  {
+    "id": "DOC-01",
+    "title": "The calc tools' descriptions leave out the line rows by covering",
+    "severity": "C",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133",
+    "decision": "fix",
+    "decision_text": "calc names covering_lines_m, calc_breakdown names coverings; the integration guide says evidence is in the file since format 5.",
+    "package": "inputs",
+    "oracle": [
+      "the_calc_descriptions_name_the_rows_by_covering"
+    ],
+    "status": "fixed",
+    "issue": 133
+  }
+]
