@@ -1129,6 +1129,7 @@ fn a_wall_pushed_through_is_named_itself() {
     let was = job(&[&HOUSE]);
     let over = shifted(corner(was.clone(), 1, 5.0, 0.0), 3, -9.0);
     assert_eq!(edge(&was, &over), Some(3));
-    let over = shifted(marked(was.clone(), 0), 3, -9.0);
+    let was = marked(was, 0);
+    let over = shifted(was.clone(), 3, -9.0);
     assert_eq!(edge(&was, &over), Some(3));
 }
