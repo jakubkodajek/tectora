@@ -1021,9 +1021,10 @@ No API, path or shortcut that works on only one of macOS and Windows;
   since, and its tooltip says why it was refused.
 - Figures asked for by a panel that was closed meanwhile change nothing when
   they come: the panel opened again shows the roof as it is now. Nor does a
-  closed tower dialog say that its preview failed.
+  closed tower dialog say that its preview, a preset or a tier's pitch failed.
 - The bar of a hand-drawn line or face shows the values chosen last, also while
-  they wait for the core; one that is refused goes back to the stored value.
+  they wait for the core and when it is left and selected again; one that is
+  refused goes back to the stored value.
 
 - Status: enforced
 - Kind: decision

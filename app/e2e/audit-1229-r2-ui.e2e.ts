@@ -4,7 +4,7 @@
 // (issue #131), the legend names a code only another covering has, and a
 // tower dialog that is closed says nothing (issue #133).
 // Waits are on a held route, the saved file or a shown value; no sleeps.
-import type { Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { bar, clickPlan, firstArea, openEditor, planMap, planXY, setField, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
 import { LOCALES, cs, tr } from "./i18n";
@@ -133,6 +133,61 @@ test.describe("issue 130: edits of a hand-drawn line and face run in the edit qu
     await expect(app.toasts()).toHaveCount(0);
   });
 
+  for (const [how, clear] of [
+    ["emptied", async (f: Awaited<ReturnType<typeof lineBar>>) => setField(f.length, "")],
+    ["put back to the measured one by its link", async (f: Awaited<ReturnType<typeof lineBar>>) => f.b.getByRole("button", { name: cs("manual.measured") }).click()],
+  ] as const) {
+    test(`issue 130: a length typed, ${how} and typed again while the core answers is stored`, async ({ app, page }) => {
+      const id = await jobWith("Délka", { manual_lines: [onEave] });
+      const f = await lineBar(page, app, "Délka");
+      const gate = await hold(page, "item_geometry", endsAsk);
+      await f.type.selectOption("F");
+      await expect.poll(gate.held).toBe(1);
+      await setField(f.length, "5");
+      await clear(f);
+      // The line measures 2 m.
+      await expect(f.length).toHaveValue("2");
+      await setField(f.length, "5");
+      await expect(f.length).toHaveValue("5");
+      gate.release();
+      await waitForProject(id, (p) => p.manual_lines[0].code === "F" && p.manual_lines[0].length === 5);
+      await expect(f.length).toHaveValue("5");
+      await expect(app.toasts()).toHaveCount(0);
+    });
+  }
+
+  test("issue 130: a line left and selected again shows the type still waiting, also after another line was deleted", async ({ app, page }) => {
+    const id = await jobWith("Znovu", { manual_lines: [beside, onEave, { ...beside, a: [9, 6, 5], b: [11, 6, 5] }] });
+    await openEditor(app, "Znovu");
+    await firstArea(page);
+    const b = bar(page, "manual.line");
+    const type = b.locator("select").first();
+    const select = async (x: number, y: number, n: number) => {
+      await clickPlan(page, x, y);
+      await expect(b).toContainText(cs("manual.lineN", { n }));
+    };
+    await select(5.5, 1, 2);
+    const gate = await hold(page, "item_geometry", endsAsk);
+    await type.selectOption("F");
+    await expect.poll(gate.held).toBe(1);
+    await clickPlan(page, 3, 0);
+    await expect(b).toHaveCount(0);
+    await select(5.5, 1, 2);
+    await expect(type).toHaveValue("F");
+    // The line before it goes: the type goes with its line, not with its number.
+    await select(10.5, 4, 1);
+    await b.getByRole("button", { name: cs("manual.deleteLine") }).click();
+    await expect(b).toHaveCount(0);
+    await select(10.5, 6, 2);
+    await expect(type).toHaveValue("M");
+    await select(5.5, 1, 1);
+    await expect(type).toHaveValue("F");
+    gate.release();
+    const p = await waitForProject(id, (p) => p.manual_lines.length === 2 && p.manual_lines[0].code === "F");
+    expect(p.manual_lines[1].code).toBe("M");
+    await expect(app.toasts()).toHaveCount(0);
+  });
+
   test("issue 130: a face's values typed one after the other while an edit before them waits are all stored", async ({ app, page }) => {
     const points = [[14, 0], [16, 0], [16, 3], [14, 3]].map(([x, y]) => ({ x, y }));
     const id = await jobWith("Jeden kout", { manual_lines: [onEave], manual_faces: [{ points, pitch_deg: 30 }] });
@@ -232,29 +287,41 @@ test("issue 133: the legend names a code that is 0 under the tiles and has a len
   await expect(page.getByTestId("res-legend")).toContainText(`OS ${cs("bd.code.OS")}`);
 });
 
-test("issue 133: a tower preview that fails after the dialog was closed says nothing", async ({ app, page }) => {
-  await createExample("gable", "Věž zavřená");
-  await openEditor(app, "Věž zavřená");
-  await firstArea(page);
-  let asked = 0;
-  let open!: () => void;
-  const gate = new Promise<void>((ok) => (open = ok));
-  await page.route("**/tower_preview", async (route) => {
-    asked++;
-    await gate;
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ err: { code: "internal", detail: "late" } }) }).catch(() => {});
+for (const [what, cmd, ask] of [
+  ["preview", "tower_preview", null],
+  ["preset", "tower_preset", async (dlg: Locator) => dlg.getByTestId("tower-preset-onion").click()],
+  ["tier's pitch", "item_geometry", async (dlg: Locator) => setField(dlg.getByTestId("tower-tier-pitch").first(), "50")],
+] as const) {
+  test(`issue 133: a tower ${what} that fails after the dialog was closed says nothing`, async ({ app, page }) => {
+    await createExample("gable", "Věž zavřená");
+    await openEditor(app, "Věž zavřená");
+    await firstArea(page);
+    // The new tower itself comes from a preset: only what the open dialog asks is held.
+    let armed = cmd === "tower_preview";
+    let asked = 0;
+    let open!: () => void;
+    const gate = new Promise<void>((ok) => (open = ok));
+    const ours = (r: Request) => r.url().endsWith(`/${cmd}`) && (cmd !== "item_geometry" || JSON.parse(r.postData() ?? "{}").request?.op === "tower_tier_rise");
+    await page.route(`**/${cmd}`, async (route) => {
+      if (!armed || !ours(route.request())) return route.continue();
+      asked++;
+      await gate;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ err: { code: "internal", detail: "late" } }) }).catch(() => {});
+    });
+    await tool(page, "tool.tower").click();
+    const at = await planXY(page, 6, 4);
+    await page.mouse.click(at.x, at.y);
+    const dlg = page.getByRole("dialog", { name: cs("tower.dialogNew") });
+    await expect(dlg).toBeVisible();
+    armed = true;
+    await ask?.(dlg);
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await dlg.getByRole("button", { name: cs("common.cancel"), exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    const late = page.waitForEvent("requestfinished", ours);
+    open();
+    await late;
+    await settled(page);
+    await expect(app.toasts()).toHaveCount(0);
   });
-  await tool(page, "tool.tower").click();
-  const at = await planXY(page, 6, 4);
-  await page.mouse.click(at.x, at.y);
-  const dlg = page.getByRole("dialog", { name: cs("tower.dialogNew") });
-  await expect(dlg).toBeVisible();
-  await expect.poll(() => asked).toBeGreaterThan(0);
-  await dlg.getByRole("button", { name: cs("common.cancel"), exact: true }).click();
-  await expect(dlg).toHaveCount(0);
-  const late = page.waitForEvent("requestfinished", (r) => r.url().endsWith("/tower_preview"));
-  open();
-  await late;
-  await settled(page);
-  await expect(app.toasts()).toHaveCount(0);
-});
+}

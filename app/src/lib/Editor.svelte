@@ -3510,6 +3510,30 @@
   }
 
   /**
+   * The fields typed for hand-drawn lines and faces that are not stored yet,
+   * oldest first, by the hold of their item: kept here, not in the bar, so
+   * that a line left and selected again shows them, and they go with their
+   * line when another one is deleted (PROD-006).
+   */
+  let manualQueue = $state.raw<{ hold: Hold; patch: Partial<ManualLine> | Partial<ManualFace> }[]>([]);
+  /** Those of the selected line or face. */
+  const manualQueued = $derived.by(() => {
+    // The holds follow their items outside the reactive state, whenever the
+    // job is swapped or a list changes its length.
+    void [project, project?.manual_lines?.length, project?.manual_faces?.length];
+    const s = manualSel;
+    if (!s) return [];
+    const list = ITEM_LIST[s.kind];
+    return manualQueue.filter(({ hold: h }) => !h.gone && h.list === list && h.index === s.index).map((q) => q.patch);
+  });
+  /** `barEdit` of a hand-drawn line or face, in `manualQueue` until it is stored or refused. */
+  function manualEdit<T>(hold: Hold, patch: Partial<ManualLine> | Partial<ManualFace>, ask: (job: Project, at: number) => Promise<T>, apply: (answer: T, at: number) => unknown): Promise<string | undefined> {
+    const q = { hold, patch };
+    manualQueue = [...manualQueue, q];
+    return pendingEdits.track(jobEdits.run(hold, ask, apply).then(notMade).finally(() => (manualQueue = manualQueue.filter((x) => x !== q))));
+  }
+
+  /**
    * Fields of hand-drawn line `at` typed (`patch`): every one is an edit in
    * the queue, on the line as the edits before it left it. Written past the
    * queue, a value made the core's answer to a type chosen before it stale,
@@ -3518,9 +3542,9 @@
    * kind there (GEO-012).
    */
   function setManualLine(patch: Partial<ManualLine>, at: number) {
-    return barEdit(
-      "manual_lines",
-      at,
+    return manualEdit(
+      jobEdits.hold("manual_lines", at),
+      patch,
       async (job, i) => {
         const was = $state.snapshot(job.manual_lines![i]) as ManualLine;
         const line = { ...was, ...patch };
@@ -3538,9 +3562,9 @@
 
   /** Fields of hand-drawn face `at` typed: in the queue, as a line's. */
   function setManualFace(patch: Partial<ManualFace>, at: number) {
-    return barEdit(
-      "manual_faces",
-      at,
+    return manualEdit(
+      jobEdits.hold("manual_faces", at),
+      patch,
       async (job, i) => ({ ...($state.snapshot(job.manual_faces![i]) as ManualFace), ...patch }),
       (face, i) => {
         project!.manual_faces![i] = face;
@@ -5574,7 +5598,7 @@
             placement={openSel ? placementOf(result, openSel) : null}
             onplace={(e, l, r) => (openSel ? placeItem({ kind: openSel.kind, index: openSel.index }, e, l, r) : undefined)} />
         {:else if manualSel}
-          <ManualBar {project} bind:sel={manualSel} online={setManualLine} onface={setManualFace} ontopart={faceToPart} busy={acting.face} ondelete={deleteManual} />
+          <ManualBar {project} bind:sel={manualSel} queued={manualQueued} online={setManualLine} onface={setManualFace} ontopart={faceToPart} busy={acting.face} ondelete={deleteManual} />
         {:else}
           <RoofDefBar
             {project}

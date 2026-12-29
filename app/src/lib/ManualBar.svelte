@@ -21,6 +21,7 @@
   let {
     project,
     sel = $bindable(),
+    queued,
     online,
     onface,
     ontopart,
@@ -29,6 +30,15 @@
   }: {
     project: Project;
     sel: ManualSel;
+    /**
+     * The edits of the selected line or face still in the editor's queue,
+     * oldest first. The bar shows the item with them: the core may take a
+     * while over a line's type, and the list must not show the old type
+     * again meanwhile, nor a value put back count as unchanged (PROD-002,
+     * PROD-006). A refused one leaves the queue, so its field shows the
+     * stored value.
+     */
+    queued: (Partial<ManualLine> | Partial<ManualFace>)[];
     /** Queues the fields typed for line `at`; resolves to the reason when they were not stored. */
     online: (patch: Partial<ManualLine>, at: number) => Promise<string | undefined>;
     /** The same for face `at`. */
@@ -48,29 +58,11 @@
   const storedFace = $derived(sel?.kind === "face" ? (project.manual_faces ?? [])[sel.index] ?? null : null);
   /** The line or face the fields edit now: a field reused for the next one forgets the one before (UI-403). */
   const itemKey = $derived(sel ? `${sel.kind}:${sel.index}` : "");
-
-  /**
-   * The edits still in the editor's queue, oldest first, each with the item
-   * it was made for (and how many there were: another list is another item).
-   * The bar shows the item with them: the core may take a while over a
-   * line's type, and the list must not show the old type again meanwhile,
-   * nor a value put back count as unchanged (PROD-002, PROD-006). A refused
-   * one leaves the list, so its field shows the stored value.
-   */
-  let queued = $state.raw<{ item: string; patch: Partial<ManualLine> | Partial<ManualFace> }[]>([]);
-  const queueKey = $derived(`${itemKey}/${list.length}`);
-  const mine = $derived(queued.filter((q) => q.item === queueKey).map((q) => q.patch));
-  const line = $derived(storedLine && withQueued(storedLine, mine as Partial<ManualLine>[]));
-  const face = $derived(storedFace && withQueued(storedFace, mine as Partial<ManualFace>[]));
-
-  function track(patch: Partial<ManualLine> | Partial<ManualFace>, sent: Promise<string | undefined>) {
-    const q = { item: queueKey, patch };
-    queued = [...queued, q];
-    return sent.finally(() => (queued = queued.filter((x) => x !== q)));
-  }
+  const line = $derived(storedLine && withQueued(storedLine, queued as Partial<ManualLine>[]));
+  const face = $derived(storedFace && withQueued(storedFace, queued as Partial<ManualFace>[]));
   /** Only the fields typed are the user's: the rest is the line as the edits before left it. */
-  const setLine = (patch: Partial<ManualLine>) => (sel?.kind === "line" ? track(patch, online(patch, sel.index)) : undefined);
-  const setFace = (patch: Partial<ManualFace>) => (sel?.kind === "face" ? track(patch, onface(patch, sel.index)) : undefined);
+  const setLine = (patch: Partial<ManualLine>) => (sel?.kind === "line" ? online(patch, sel.index) : undefined);
+  const setFace = (patch: Partial<ManualFace>) => (sel?.kind === "face" ? onface(patch, sel.index) : undefined);
 
   // The face's area comes from the core (`ManualFace::area`), asked again
   // after a pause while its corners or pitch change.
@@ -121,7 +113,7 @@
       <div class="len">
       <label title={isUnusual("length", lineLength(line)) ? t("edge.unusualHint", { v: num(lineLength(line)) }) : undefined}>
         <span>{t("manual.length")}{#if isUnusual("length", lineLength(line))}<b class="mark" data-testid="unusual-line-length"><i></i>{t("edge.unusual")}</b>{/if}</span>
-        <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: lineLength(line), step: 0.01, min: 0,
+        <div class="unit"><input type="text" use:numeric={{ key: itemKey, showsSent: true, value: lineLength(line), step: 0.01, min: 0,
             onchange: (v) => setLine({ length: v }),
             onclear: () => setLine({ length: null }) }} /><em>m</em></div>
       </label>
@@ -145,7 +137,7 @@
     {:else if face}
       <label>
         <span>{t("edge.pitch")}</span>
-        <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: face.pitch_deg, step: 0.5, min: 0, max: 89.9, onchange: (v) => setFace({ pitch_deg: v }) }} /><em>°</em></div>
+        <div class="unit"><input type="text" use:numeric={{ key: itemKey, showsSent: true, value: face.pitch_deg, step: 0.5, min: 0, max: 89.9, onchange: (v) => setFace({ pitch_deg: v }) }} /><em>°</em></div>
       </label>
       <label>
         <span>{t("manual.label")}</span>
