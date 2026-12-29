@@ -176,8 +176,11 @@ app, restart the AI app, and try again.
    once at the roof over the drawing: `view_drawing` with `overlay` {`id`,
    `scale`, `origin`} draws the calculated faces and lines over the roof
    plan (on a turned sheet pass the same `rotate`); every drawn ridge, hip,
-   valley and dormer should lie under its model line. With several materials compare the offer's material in
-   `lines_by_material_m` of `calc`. Finish with the check report in the
+   valley and dormer should lie under its model line. With tiles and another covering compare the offer's
+   tile lines with `covering_lines_m.tiles` of `calc` (the app's line rows
+   and the price list's; hand-drawn lines count there) and each other
+   covering's with its entry of `other`; `lines_by_material_m` has the
+   calculated lines per material, without the hand-drawn ones. Finish with the check report in the
    job notes (`update_job` `notes`), leave the job in draft, and tell the
    user what matched, what stays open, what you
    assumed and what they should look at in the highlighted changes in
