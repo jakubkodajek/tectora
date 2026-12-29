@@ -609,3 +609,50 @@ fn t2105_a_hostile_baseline_is_not_used_even_when_it_parses() {
     }
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// The last logged job holds a stored result no roof has, and another program
+/// saved since: reading the file leaves that result out (`INP-003`), which is
+/// nobody's edit. Revert all took it for one and answered `revert_conflict`,
+/// "result_snapshot" (the gap of issue #132 where the baseline is read).
+#[test]
+fn an_impossible_stored_result_in_the_log_is_no_edit_of_another_program() {
+    let offer = {
+        let mut p = examples::find("gable").unwrap().project();
+        p.job.status = crate::model::JobStatus::Offer;
+        p.result_snapshot = Some(crate::snapshot::take(&p));
+        p
+    };
+    // Whether the other program kept the result it could not read.
+    for keeps in [true, false] {
+        let store = temp_store("outside-impossible");
+        let id = store.save_as(None, &offer, USER_ACTOR, "Offer").unwrap();
+        let mut ai = offer.clone();
+        ai.notes = "A1".into();
+        ai.result_snapshot.as_mut().unwrap().roof_area = 1e10;
+        store
+            .save_as(Some(id.clone()), &ai, "claude", "A1")
+            .unwrap();
+        let log = store.activity(&id);
+        let last = log.last().unwrap().after.as_ref().unwrap();
+        assert_eq!(last.result_snapshot, ai.result_snapshot, "it is in the log");
+        assert_eq!(baseline_json(&store, &id)["format"], 1);
+        let mut theirs = ai.clone();
+        theirs.job.number = "OLD-TECTORA".into();
+        if !keeps {
+            theirs.result_snapshot = None;
+        }
+        fs::write(store.path(&id).unwrap(), theirs.to_json().unwrap()).unwrap();
+        let review = store.pending_review(&id).expect("the AI's change waits");
+        let r = store
+            .revert_review(&id, review.since_ts_ms, USER_ACTOR, None)
+            .unwrap_or_else(|e| panic!("keeps {keeps}: {e:?}"));
+        // The AI's change is out, the other program's edit and the offer's
+        // own result stay.
+        let mut want = offer.clone();
+        want.job.number = "OLD-TECTORA".into();
+        assert_eq!(r.project, want, "keeps {keeps}");
+        assert_eq!(store.load(&id).unwrap(), want, "keeps {keeps}");
+        assert!(store.pending_review(&id).is_none(), "keeps {keeps}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
