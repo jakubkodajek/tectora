@@ -42,9 +42,11 @@ Their values never stop a job from opening or calculating. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`); a
-revert leaves it out of the version it puts back, and out of the versions of
-the change log it compares with the job, so such a result is never an edit
-that stands in the revert's way (two results that could be are); one
+revert leaves it out of the version it puts back, and the undo of logged
+changes, step by step (`undo_onto`), also out of the versions of the change
+log it compares with the job, so it is no edit in the way of that undo (one of
+two results that could be is). Open is Revert all of a review whose baseline
+took over another program's save (`OPEN-012`); one
 that is only old or differs from the roof stays. `null` is what a writer makes
 of a figure that is no number and is read as one; a value of another JSON type
 (a string, an object) or a number too large for a 64-bit float (`1e400`) is a

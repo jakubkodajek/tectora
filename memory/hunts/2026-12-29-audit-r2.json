@@ -63,5 +63,18 @@
     ],
     "status": "fixed",
     "issue": 133
+  },
+  {
+    "id": "ERR-004",
+    "title": "Revert all stops at an impossible stored result when another program saved the job during the review",
+    "severity": "B",
+    "source": "target/work/review2/report-inputs.md",
+    "repro": "A review with a baseline file is open and the baseline has a valid stored result; the last logged job, whose digest the baseline keeps, has roof_area 1e10; another program saves that job with a customer added. revert_review answers RevertConflict result_snapshot.",
+    "decision": "other_thread",
+    "decision_text": "fold_outside rebases the baseline on versions it did not read as a job file is read (OPEN-012). The thread that owns the rest of store/baseline.rs has it.",
+    "package": "inputs",
+    "oracle": [],
+    "status": "other_thread",
+    "issue": 132
   }
 ]
