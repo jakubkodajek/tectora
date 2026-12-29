@@ -607,7 +607,9 @@ pub(crate) fn faults(
     host: Option<HostSlope>,
     turn: Option<(f64, f64)>,
 ) -> Vec<Fault> {
-    use crate::model::{MAX_DORMER_OVERHANG, MAX_DORMER_TURN_DEG, MIN_DORMER_WIDTH, MIN_PITCH_DEG};
+    use crate::model::{
+        GABLE_PITCH_DEG, MAX_DORMER_OVERHANG, MAX_DORMER_TURN_DEG, MIN_DORMER_WIDTH, MIN_PITCH_DEG,
+    };
     let mut out = Vec::new();
     let give = match host {
         Some(h) => FAULT_ROUNDING + PLAN_ROUNDING * h.tan.abs(),
@@ -628,7 +630,9 @@ pub(crate) fn faults(
             why,
         });
     };
-    let ok = |v: f64| (MIN_PITCH_DEG..90.0).contains(&v);
+    // From `GABLE_PITCH_DEG` the plane is a gable, as for a wall
+    // (`edit::check_eave_pitch`), and the calculation leaves the dormer out.
+    let ok = |v: f64| (MIN_PITCH_DEG..GABLE_PITCH_DEG).contains(&v);
     let used: &[(&str, f64)] = match p.kind {
         DormerKind::Shed => &[("front_pitch_deg", p.front_pitch_deg)],
         DormerKind::Trapezoid => &[
@@ -645,9 +649,9 @@ pub(crate) fn faults(
     if let Some((name, v)) = used.iter().find(|(_, v)| !ok(*v)) {
         add(
             "dormer_pitch",
-            (MIN_PITCH_DEG - v).max(v - 90.0),
+            (MIN_PITCH_DEG - v).max(v - GABLE_PITCH_DEG),
             format!(
-                "{name} {v} must be at least {MIN_PITCH_DEG} and below 90 degrees: the calculation leaves out a dormer with a flatter plane"
+                "{name} {v} must be at least {MIN_PITCH_DEG} and below {GABLE_PITCH_DEG} degrees: the calculation leaves out a dormer with a flatter or an upright plane"
             ),
         );
     }
@@ -742,8 +746,9 @@ pub(crate) fn faults(
 /// (MCP `add_dormer` / `update_dormer`, the editor's dormer bar and
 /// dialog):
 /// - `dormer_pitch`: a pitch the dormer uses is below a wall's 2°
-///   ([`crate::model::MIN_PITCH_DEG`]) or 90° or more; the calculation
-///   leaves such a dormer out (MATH-003);
+///   ([`crate::model::MIN_PITCH_DEG`]) or, from
+///   [`crate::model::GABLE_PITCH_DEG`], a gable's; the calculation leaves such
+///   a dormer out (MATH-003);
 /// - `dormer_segments`: a round dormer's cheeks would be left out;
 /// - `dormer_width`, `dormer_overhang`, `dormer_half_hip`: a front narrower
 ///   than 10 cm, an overhang over 3 m, a half-hip that is not below the
