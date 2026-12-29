@@ -46,6 +46,10 @@ enum Block {
     /// A link to itself, which nobody can open, root included.
     #[cfg(unix)]
     LinkLoop,
+    /// A link to a file that is not there: the read answers "not found", but
+    /// the job has a log.
+    #[cfg(unix)]
+    LinkNowhere,
     /// A folder with a file in it.
     Folder,
     /// The store's own test switch, on every platform: the file itself stays
@@ -59,6 +63,8 @@ enum Block {
 const BLOCKS: &[Block] = &[
     #[cfg(unix)]
     Block::LinkLoop,
+    #[cfg(unix)]
+    Block::LinkNowhere,
     Block::Folder,
     Block::Switch(ErrorKind::PermissionDenied),
     Block::Switch(ErrorKind::Other),
@@ -97,12 +103,19 @@ fn while_unread<T>(store: &Store, id: &str, how: Block, f: impl FnOnce() -> T) -
     let aside = path.with_extension("aside");
     let out = match how {
         #[cfg(unix)]
-        Block::LinkLoop => {
+        Block::LinkLoop | Block::LinkNowhere => {
             fs::rename(&path, &aside).unwrap();
-            std::os::unix::fs::symlink(&path, &path).unwrap();
+            let nowhere = path.with_extension("nowhere");
+            let to = if how == Block::LinkLoop {
+                &path
+            } else {
+                &nowhere
+            };
+            std::os::unix::fs::symlink(to, &path).unwrap();
             let out = f();
             let still = fs::symlink_metadata(&path).unwrap().is_symlink();
             assert!(still, "{how:?}: the log was written over");
+            assert!(!nowhere.exists(), "{how:?}: written through the link");
             fs::rename(&aside, &path).unwrap();
             out
         }
