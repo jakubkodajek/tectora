@@ -62,6 +62,7 @@
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
   import { refusedBeforeAll, type RefusedWall } from "./toall";
+  import { MAX_SAVE_STEPS, createSaveSteps } from "./savesteps";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects, type Stays } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
@@ -348,7 +349,7 @@
    */
   let restoredObjects: RestoredObjects | null = null;
   function rememberRestored(p: Project) {
-    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], manual_lines: [], manual_faces: [], parts: [], jobs: [] };
+    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], manual_lines: [], manual_faces: [], parts: [], jobs: [], states: [] };
     const add = <T,>(list: T[], more: T[] | undefined) => {
       const have = new Set(list.map((v) => JSON.stringify(v)));
       return [...list, ...(more ?? []).filter((v) => !have.has(JSON.stringify(v)))];
@@ -367,7 +368,22 @@
       parts: add(seen.parts, p.parts),
       // Name, status and stored result: Undo back to a stored state must save.
       jobs: add(seen.jobs, [{ name: p.name, status: p.job.status, result_snapshot: p.result_snapshot ?? null }]),
+      // Each state by itself too: what stood together, and its names (INP-005, INP-007).
+      states: [...seen.states, { material_names: p.material_names, parts: p.parts, windows: p.windows, chimneys: p.chimneys, roof_openings: p.roof_openings, dormers: p.dormers, towers: p.towers, manual_lines: p.manual_lines, manual_faces: p.manual_faces }].slice(-MAX_SAVE_STEPS),
     };
+  }
+  /** The states since the job last read or written, for a save the core refuses as one write (savesteps.ts). */
+  const saveSteps = createSaveSteps();
+  /** The refusals of a save that its steps may lift: rules that judge an edit, not the file or the disk. */
+  const STEP_CODES = ["wall_rule", "not_buildable", "out_of_range", "objects_overlap", "tower_over_object"];
+  /** Saves by `call`, and where the core refuses the edits as one write once more with the steps `sent`. */
+  async function withSteps<T>(sent: string[], call: (steps: Project[] | null) => Promise<T>): Promise<T> {
+    try {
+      return await call(null);
+    } catch (e) {
+      if (!sent.length || !STEP_CODES.includes(toAppError(e).code)) throw e;
+      return call(sent.map((s) => JSON.parse(s) as Project));
+    }
   }
   /** The jobs folder the job was opened from (see `save`). */
   let libraryDir: string | null = null;
@@ -1024,8 +1040,10 @@
       }
       let repaired = false;
       for (let tries = 0; ; tries++) {
-        const written = JSON.parse(snapshot());
+        const state = snapshot();
+        const written = JSON.parse(state);
         const restored = restoredObjects;
+        const sent = saveSteps.pending(state);
         if (lastSaved) {
           // Written only if the file is still the one we last read or wrote
           // (checked and written in one step by the store). An external edit
@@ -1035,7 +1053,7 @@
           // catch below and the edits stay in memory. A file deleted outside
           // the app is written again, and a damaged one is repaired with the
           // editor's good copy, as the store allows (ERR-018).
-          const r = await api.saveProjectChecked(id, written, JSON.parse(lastSaved), restored);
+          const r = await withSteps(sent, (steps) => api.saveProjectChecked(id, written, JSON.parse(lastSaved), restored, steps));
           if (r.status === "conflict") {
             if (tries + 1 >= SAVE_TRIES) throw { code: "save_conflict", id };
             // Not into a drag: it is merged once the drag is over.
@@ -1054,6 +1072,7 @@
               // The saved (outside) version wins; the user's edit is not made and he is told why.
               swapOutside(base, r.current, r.current);
               lastSaved = JSON.stringify(r.current);
+              saveSteps.reset();
               mergedOutside = true;
               closeStaleDialogs();
               pushHistory();
@@ -1066,6 +1085,7 @@
             }
             swapOutside(base, r.current, merged);
             lastSaved = JSON.stringify(r.current);
+            saveSteps.reset();
             // The outside save's entries are in the job now (TEST-1905).
             mergedOutside = true;
             closeStaleDialogs();
@@ -1076,7 +1096,7 @@
           }
           repaired = !!r.repaired;
         } else {
-          await api.saveProject(id, written, restored);
+          await withSteps(sent, (steps) => api.saveProject(id, written, restored, steps));
         }
         // The store writes its own canonical form (no nulls, empty lists or
         // defaults); remember that, or the file-change event would come back
@@ -1085,6 +1105,7 @@
         lastSaved = JSON.stringify(await api.normalizeProject(written));
         // Written: the file holds those objects now (a restore during the save stays).
         if (restoredObjects === restored) restoredObjects = null;
+        saveSteps.written(sent);
         failedSave = null;
         // An edit made while this save was running is still unsaved.
         saveState = edits === seq ? "saved" : "dirty";
@@ -1161,6 +1182,7 @@
     const s = snapshot();
     if (history[at] === s) return false;
     steps++;
+    saveSteps.note(s);
     history = history.slice(0, at + 1);
     undoVia.length = at + 1;
     redoVia.length = at + 1;
@@ -1216,7 +1238,10 @@
     const prev = history[at];
     at = i;
     project = JSON.parse(history[i]);
-    if (project) rememberRestored(project);
+    if (project) {
+      rememberRestored(project);
+      saveSteps.note(history[i]);
+    }
     if (project && prev) jobEdits.own(() => JSON.parse(prev) as Project, project);
     // The remembered pitches stay: a redo brings the gable back, and Eave
     // then gives the wall its own pitch again (UX-202).
@@ -1575,6 +1600,7 @@
       if (initial) project = next;
       else swapOutside(lastSaved ? (JSON.parse(lastSaved) as Project) : null, p, next);
       lastSaved = json;
+      saveSteps.reset();
       if (refusedMerge) {
         // Nothing of the user's edit is left to save.
         clearTimeout(saveTimer);
@@ -1893,6 +1919,7 @@
   function applyCoreAnswer(base: string | null, p: Project, entry: number | null) {
     swapOutside(base ? (JSON.parse(base) as Project) : null, p, p);
     lastSaved = JSON.stringify(p);
+    saveSteps.reset();
     saveState = "saved";
     if (entry !== null) seenTs = entry;
   }
@@ -4277,6 +4304,7 @@
     const back = JSON.stringify(good);
     if (!hold.gone && JSON.stringify(prev.dormers[hold.index]) === there) project.dormers[hold.index] = JSON.parse(back) as Dormer;
     for (let i = history.length - 1; i >= step && i > 0; i--) history[i] = history[i].replace(there, () => back);
+    saveSteps.rewrite((s) => s.replace(there, () => back));
     // A step that changed nothing else is none.
     for (let i = history.length - 1; i >= step && i > 0; i--) {
       if (history[i] !== history[i - 1]) continue;
@@ -4291,6 +4319,7 @@
     if (restoredObjects) {
       restoredObjects.dormers = restoredObjects.dormers.filter((d) => JSON.stringify(d) !== there);
       restoredObjects.jobs = restoredObjects.jobs.filter((j) => !JSON.stringify(j).includes(there));
+      restoredObjects.states = restoredObjects.states.filter((s) => !JSON.stringify(s).includes(there));
     }
     if (snapshot() === JSON.stringify(prev)) return;
     jobEdits.own(() => prev, project);

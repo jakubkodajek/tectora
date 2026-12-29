@@ -147,6 +147,8 @@ app, restart the AI app, and try again.
    can be added; ask the user before you delete it, the roof changes with it.
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
+   A list refused for what its operations do together may pass sent
+   one call at a time.
    A refused call saved nothing; answers with `stored_result`,
    `load_warnings`, `warnings` or `roof_trouble`, and every revert answer,
    are explained in the guide: tell the user what they say. A refused value

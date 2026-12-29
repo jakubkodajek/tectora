@@ -188,6 +188,7 @@
     "lib/items.ts": { "mcp": ["get_project", "transform_items", "delete_items"] },
     "lib/itemstep.ts": { "no_data": "stepping through objects" },
     "lib/jobedits.ts": { "no_data": "edit ordering" },
+    "lib/savesteps.ts": { "no_data": "the states a save goes through; over MCP each call is a write of its own" },
     "lib/keys.ts": { "no_data": "keyboard shortcuts" },
     "lib/landings.ts": { "no_data": "where a refused dormer drop goes back to" },
     "lib/latest.ts": { "no_data": "request ordering for live figures" },

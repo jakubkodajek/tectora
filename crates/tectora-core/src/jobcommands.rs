@@ -11,7 +11,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::Project;
-use crate::commands::{CommandError, RestoredObjects, check_standard_roof, check_write_restoring};
+use crate::commands::{CommandError, RestoredObjects, check_standard_roof, check_write_stepwise};
 use crate::examples::{self, StandardRoof, standard_roof};
 use crate::model::{JobInfo, RoofPart};
 use crate::settings::Settings;
@@ -69,31 +69,37 @@ type Answer<T> = Result<T, JobError>;
 
 /// Saves `project` as job `id`, or as a new job without one, after the check
 /// of a write against the job as it is stored (`commands::check_write`).
+/// `steps` are the states the editor went through since it last read or wrote
+/// the job, for a save refused as one write (`INP-007`).
 pub fn save_project(
     store: &Store,
     id: Option<String>,
     project: &Project,
     restored: Option<RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> Answer<String> {
     // A file that cannot be read now is not judged as a new job (`DATA-002`).
     let before = match &id {
         Some(i) => store.load_to_replace(i)?.0.map(|(p, _)| p),
         None => None,
     };
-    check_write_restoring(before.as_ref(), project, &restored.unwrap_or_default())?;
+    let (steps, restored) = (steps.unwrap_or_default(), restored.unwrap_or_default());
+    check_write_stepwise(before.as_ref(), &steps, project, &restored)?;
     Ok(store.save(id, project)?)
 }
 
 /// Saves the editor's edits of `base` only if the file still holds it
-/// (`Store::save_checked`), after the same check.
+/// (`Store::save_checked`), after the same check over `steps`.
 pub fn save_project_checked(
     store: &Store,
     id: &str,
     project: &Project,
     base: &Project,
     restored: Option<RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> Answer<CheckedSave> {
-    check_write_restoring(Some(base), project, &restored.unwrap_or_default())?;
+    let (steps, restored) = (steps.unwrap_or_default(), restored.unwrap_or_default());
+    check_write_stepwise(Some(base), &steps, project, &restored)?;
     Ok(store.save_checked(id, project, base)?)
 }
 

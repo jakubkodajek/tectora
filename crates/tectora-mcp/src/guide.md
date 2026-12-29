@@ -150,7 +150,8 @@ the opposite corner), `eave_range` and
 building, a copy, or one more than the building had), `zero_length_wall` (the
 same for a wall shorter than 1 cm: a corner sent twice or two corners almost on
 one point; send each corner once). The text names the building and
-wall; nothing is saved. A list of operations is judged by its end. What a job
+wall; nothing is saved. A list of operations is judged by its end; one refused
+for what its operations do together may pass sent one call at a time. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
 

@@ -804,8 +804,10 @@ fn not_restored(over: Vec<usize>, back: &Project, after: &Project, walls: Walls)
             None => buildings.push(vec![p]),
         }
     }
+    // Every building with such walls, also one the job had: the state of a
+    // building that is there is used up by it.
     let mut pairs = Vec::new();
-    for &i in &over {
+    for i in (0..after.parts.len()).filter(|&i| !walls(&after.parts[i]).is_empty()) {
         let now = &after.parts[i];
         for (b, states) in buildings.iter().enumerate() {
             let best = (states.iter())
@@ -818,14 +820,13 @@ fn not_restored(over: Vec<usize>, back: &Project, after: &Project, walls: Walls)
     }
     pairs.sort_by_key(|p| Reverse(p.0));
     let mut used = vec![false; buildings.len()];
-    let mut left = over;
+    let mut found = vec![false; after.parts.len()];
     for (_, b, i) in pairs {
-        if !used[b] && left.contains(&i) {
-            used[b] = true;
-            left.retain(|&o| o != i);
+        if !used[b] && !found[i] {
+            (used[b], found[i]) = (true, true);
         }
     }
-    left
+    over.into_iter().filter(|&i| !found[i]).collect()
 }
 
 /// The first building of `after` with more `walls` than it had in any of
@@ -941,12 +942,34 @@ pub fn first_unbuildable(
     restored: Option<&Project>,
     after: &Project,
 ) -> Option<BuildRefusal> {
-    let own: Vec<&Project> = states.iter().copied().chain(restored).collect();
+    first_unbuildable_since(states, restored, &[], after)
+}
+
+/// [`first_unbuildable`] with `steps`, the states `restored` is made of, each
+/// with its names of materials: a number is excused where one of them held it
+/// without a name (`PROD-008`). Without them `restored` says no names.
+pub(super) fn first_unbuildable_since(
+    states: &[&Project],
+    restored: Option<&Project>,
+    steps: &[Project],
+    after: &Project,
+) -> Option<BuildRefusal> {
+    // The names are judged below, against the states that had them.
+    let put_back = restored.map(|r| Project {
+        material_names: after.material_names.clone(),
+        ..r.clone()
+    });
+    let own: Vec<&Project> = states.iter().copied().chain(&put_back).collect();
     let parts = all(&own, |s| &s.parts);
     let towers = all::<Tower>(&own, |s| &s.towers);
-    // Undo gives back what it was, the names too.
-    let undone = restored
-        .is_some_and(|r| !(r.parts.is_empty() && r.dormers.is_empty() && r.towers.is_empty()));
+    let holds_numbers = |r: &&Project| {
+        !(r.parts.is_empty() && r.dormers.is_empty() && r.towers.is_empty())
+            || !(r.manual_lines.is_empty() && r.manual_faces.is_empty())
+    };
+    let nameless = restored.filter(|r| steps.is_empty() && holds_numbers(r));
+    let named: Vec<&Project> = (states.iter().copied().chain(nameless))
+        .chain(steps)
+        .collect();
     let wall = |own: &[&Project], only| {
         first_wall(
             ProblemItem::Part,
@@ -967,12 +990,12 @@ pub fn first_unbuildable(
             )
         })
     };
-    // A revert may take a number's name away under a wall that stands: only a
-    // state that held the number there without a name is a reason for it.
-    let mixed = states.len() > 1;
+    // A revert or Undo may take a number's name away under a wall that stands:
+    // only a state that held the number there without a name is a reason for it.
+    let mixed = named.len() > 1;
     let before = states.first().copied();
     let tier = || {
-        unnamed_tier(states, restored, after).map(|index| BuildRefusal {
+        unnamed_tier(&named, nameless, after).map(|index| BuildRefusal {
             owner: ProblemItem::Tower,
             index,
             edge: None,
@@ -994,7 +1017,7 @@ pub fn first_unbuildable(
     .or_else(|| wall(&own, None))
     .or_else(|| {
         mixed
-            .then(|| wall(&own, Some("material_unknown")))
+            .then(|| wall(&named, Some("material_unknown")))
             .flatten()
     })
     .or_else(|| {
@@ -1006,13 +1029,9 @@ pub fn first_unbuildable(
             broken_tower,
         )
     })
-    .or_else(|| tier().filter(|_| !undone))
-    .or_else(|| unnamed_by_hand(states, restored, after).filter(|_| !undone))
-    .or_else(|| {
-        before
-            .filter(|_| !undone && !mixed)
-            .and_then(|b| unnamed(b, after))
-    })
+    .or_else(tier)
+    .or_else(|| unnamed_by_hand(&named, nameless, after))
+    .or_else(|| before.filter(|_| !mixed).and_then(|b| unnamed(b, after)))
     .or_else(|| touching(&own, after))
     .or_else(|| turned_over(states, restored, after))
     // Last: an outline that is no roof is named before the decision.

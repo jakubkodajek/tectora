@@ -151,7 +151,9 @@ An edit that makes such an overlap, or a deeper one, is refused with
 `objects_overlap`, in either order, and names both objects (`edit::overlap`);
 it is one check for the editor, its saves and every MCP write, and for a
 revert, in the app or over MCP: an object does not come back onto one placed
-there since. A pair one stored state had comes back with it. A job that has
+there since. A pair one stored state had comes back with it, whichever step of
+the Undo it was; objects of two states that never stood together do not
+(each state Undo or Redo went back to counts by itself). A job that has
 an overlap already opens as it is and stays editable: an object can be
 deleted, moved away or moved with its building, and Undo back to it is not
 refused. A copy of the building would make a second overlap and is refused.
@@ -185,8 +187,10 @@ roof after the turn; the turn is then refused, and only then.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-12-24
+- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself)
 - Oracle: `crates/tectora-core/tests/same_place.rs`
+- Oracle: `crates/tectora-core/tests/restored_states.rs::objects_of_two_undo_steps_may_not_stand_on_each_other`
+- Oracle: `crates/tectora-core/tests/restored_states.rs::a_pair_one_state_held_comes_back_with_it`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_revert_onto_what_the_user_placed_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::a_dormer_takes_the_objects_on_its_own_roof_along`
@@ -282,6 +286,26 @@ where it leaves a building with more such walls than it had both in the job and 
 the recorded version before the reverted step, so one an AI deleted comes back also
 after a later edit. A stored job with such a value opens, calculates and stays
 editable.
+
+A save of the editor may carry more than one edit: after a save that
+failed, or when two edits fall into one save. It is judged first as one
+write. Where that is refused, it is judged edit by edit, on the states the
+editor went through since the job it last read or wrote
+(`commands::check_write_stepwise`, at most 32 states): it is taken when
+every step from one state to the next is a write this rule takes, the first
+from the stored job and the last to the job that is saved. So what the user
+could save one edit at a time is never refused because the saves came
+together, and nothing is taken that single saves would not take. The states
+Undo and Redo put back count for every step. Every state is checked against
+the limits (`INP-001`). When no chain of steps passes, the refusal is the
+one of the save as one write. MCP has no such list: each call is a write of
+its own, and a list of operations is judged by the job it ends in.
+
+A state Undo or Redo put back comes with its own list of material names. It
+excuses the number of a wall, tier, hand-drawn line or face only where that
+state held it there without a name (`material_unknown`): a new item, or a name
+taken off since, is judged as after any other edit. A state put back
+whose building is in the job, changed or not, is used up by that building.
 
 These are taken and only told, because captured roofs and existing
 tests hold them (the refusal is dropped, not the test):
@@ -545,7 +569,15 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo)
+- Oracle: `crates/tectora-core/tests/save_steps.rs::edits_taken_one_by_one_are_taken_in_one_save`
+- Oracle: `crates/tectora-core/tests/save_steps.rs::a_step_no_single_save_takes_is_still_refused`
+- Oracle: `crates/tectora-core/tests/save_steps.rs::a_save_taken_as_one_write_is_not_judged_by_its_steps`
+- Oracle: `crates/tectora-core/tests/save_steps.rs::more_states_than_the_limit_are_refused`
+- Oracle: `crates/tectora-core/tests/save_steps.rs::a_wall_put_back_stays_when_its_building_is_moved_and_cut_since`
+- Oracle: `crates/tectora-core/tests/restored_states.rs`
+- Oracle: `crates/tectora-core/tests/save_steps_command.rs`
+- Oracle: `crates/tectora-mcp/src/tests/save_steps.rs`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/stored_direction_change.rs`
 - Oracle: `crates/tectora-core/tests/point_walls.rs`

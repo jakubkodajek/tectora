@@ -470,6 +470,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             arg(a, "id")?,
             &arg(a, "project")?,
             arg(a, "restored")?,
+            arg(a, "steps")?,
         )?),
         // Saved, or `conflict` with the current file.
         "save_project_checked" => to_json(jobcommands::save_project_checked(
@@ -478,6 +479,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             &arg(a, "project")?,
             &arg(a, "base")?,
             arg(a, "restored")?,
+            arg(a, "steps")?,
         )?),
         // `seenTs`: the newest entry the editor has applied, for its Undo;
         // `review`: the banner's Revert all (ERR-1704, ERR-1905).

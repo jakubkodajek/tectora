@@ -327,6 +327,7 @@ fn save_project(
     id: Option<String>,
     project: Project,
     restored: Option<commands::RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> CmdResult<String> {
     guard(|| {
         Ok(jobcommands::save_project(
@@ -334,6 +335,7 @@ fn save_project(
             id,
             &project,
             restored,
+            steps,
         )?)
     })
 }
@@ -349,6 +351,7 @@ fn save_project_checked(
     project: Project,
     base: Project,
     restored: Option<commands::RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> CmdResult<tectora_core::store::CheckedSave> {
     guard(|| {
         Ok(jobcommands::save_project_checked(
@@ -357,6 +360,7 @@ fn save_project_checked(
             &project,
             &base,
             restored,
+            steps,
         )?)
     })
 }

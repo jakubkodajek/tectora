@@ -1525,34 +1525,48 @@ fn check_write_with(
     check_input(after)?;
     crate::store::jobrules::check_job_write(walls_before, after, &own.jobs)
         .map_err(|(code, detail)| CommandError { code, detail })?;
-    // What the restored objects shared they shared with each other, on their
-    // own buildings (each alone: those of several states would stand in each
-    // other) or on the job's. Restored objects without buildings are no whole
-    // state: what they stood with is not said, so they count as in the job.
-    let whole = walls_before.filter(|_| !own.parts.is_empty());
-    let mut restored: Vec<Project> = (whole.iter())
-        .flat_map(|b| {
-            let each = own.parts.iter().map(|part| own.state(vec![part.clone()]));
-            std::iter::once(own.state(b.parts.clone())).chain(each)
-        })
-        .collect();
-    // And together with the job's, where the roof of both makes the fault.
-    let joined = whole.and_then(|b| own.joined(b, after));
-    if let Some(parts) = joined.as_ref().map(|j| j.parts.clone()) {
-        restored.push(own.state(parts));
+    // Restored objects without buildings are no whole state: what they stood
+    // with is not said, so they count as in the job.
+    let steps = own.steps()?;
+    let whole = walls_before.filter(|_| !(own.parts.is_empty() && steps.is_empty()));
+    let put_back = own.all();
+    let (mut restored, mut joined) = (Vec::new(), Vec::new());
+    if let Some(b) = whole {
+        // What the objects of one state shared they shared with each other,
+        // on their own buildings or on the job's; objects of two states never
+        // stood together (`INP-005`). Without the states: each building alone,
+        // for those of several states would stand in each other.
+        for s in &steps {
+            restored.push(s.clone());
+            restored.push(on(s, &b.parts));
+        }
+        if steps.is_empty() {
+            restored.push(on(&put_back, &b.parts));
+            let alone = own.parts.iter().map(std::slice::from_ref);
+            restored.extend(alone.map(|part| on(&put_back, part)));
+        }
+        // And together with the job's, where the roof of both makes the fault.
+        let all = std::slice::from_ref(&put_back);
+        for s in if steps.is_empty() { all } else { &steps } {
+            let Some(both) = with_job(s, b, after) else {
+                continue;
+            };
+            restored.push(on(s, &both.parts));
+            joined.push(both);
+        }
     }
     let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
-    let put_back = own.state(own.parts.clone());
     let w = crate::edit::Written {
         before: walls_before,
         restored: Some(&put_back),
+        steps: &steps,
         ..Default::default()
     };
     // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
     let r = crate::edit::check_written_from(w, after, || {
         crate::edit::judged(crate::work::calculate(|| {
-            crate::edit::check_object_from(before, &states, joined.as_ref(), after)
+            crate::edit::check_object_from(before, &states, &joined, after)
         }))
     });
     r.map(|_| ()).map_err(|e| CommandError {
@@ -1585,13 +1599,41 @@ pub struct RestoredObjects {
     pub parts: Vec<crate::model::RoofPart>,
     /// The name, status and stored result of those states (`DATA-006`).
     pub jobs: Vec<crate::store::jobrules::JobState>,
+    /// The states themselves, one for each step of Undo or Redo, at most
+    /// [`MAX_SAVE_STEPS`]: what stood together (`INP-005`) and which numbers
+    /// had a name there (`PROD-008`).
+    pub states: Vec<RestoredState>,
+}
+
+/// One state Undo or Redo went back to.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct RestoredState {
+    pub material_names: Vec<String>,
+    pub parts: Vec<crate::model::RoofPart>,
+    pub windows: Vec<crate::model::RoofWindow>,
+    pub chimneys: Vec<crate::model::Chimney>,
+    pub roof_openings: Vec<crate::model::Chimney>,
+    pub dormers: Vec<crate::model::Dormer>,
+    pub towers: Vec<crate::tower::Tower>,
+    pub manual_lines: Vec<crate::model::ManualLine>,
+    pub manual_faces: Vec<crate::model::ManualFace>,
+}
+
+/// The job `state` on the buildings `parts`.
+fn on(state: &Project, parts: &[crate::model::RoofPart]) -> Project {
+    Project {
+        parts: parts.to_vec(),
+        ..state.clone()
+    }
 }
 
 impl RestoredObjects {
-    /// The restored objects on the buildings `parts`.
-    fn state(&self, parts: Vec<crate::model::RoofPart>) -> Project {
+    /// Everything put back, in one job. Its materials have no names: those of
+    /// each state are in [`RestoredObjects::steps`].
+    fn all(&self) -> Project {
         Project {
-            parts,
+            parts: self.parts.clone(),
             windows: self.windows.clone(),
             chimneys: self.chimneys.clone(),
             roof_openings: self.roof_openings.clone(),
@@ -1603,28 +1645,50 @@ impl RestoredObjects {
         }
     }
 
-    /// The restored buildings together with those that remained in the job
-    /// `before`, with the roof windows of both; `None` when no building comes
-    /// back. A building may be restored in several versions, or remain in one
-    /// and be restored in another, and must not stand in itself: those that
-    /// stand in the job `after` are taken, so none that was changed since.
-    fn joined(&self, before: &Project, after: &Project) -> Option<Project> {
-        let back = |p| self.parts.contains(p) && !before.parts.contains(p);
-        if !after.parts.iter().any(back) {
-            return None;
-        }
-        let known =
-            |p: &&crate::model::RoofPart| self.parts.contains(p) || before.parts.contains(p);
-        let mut joined = self.state(after.parts.iter().filter(known).cloned().collect());
-        // Each window one of the two held, as often as that one held it.
-        for w in &before.windows {
-            let count = |p: &[crate::model::RoofWindow]| p.iter().filter(|x| *x == w).count();
-            if count(&joined.windows) < count(&before.windows) {
-                joined.windows.push(w.clone());
-            }
-        }
-        Some(joined)
+    /// The states put back, each as a job. One over the limits (`INP-001`)
+    /// was none of the job's and excuses nothing.
+    fn steps(&self) -> Result<Vec<Project>, CommandError> {
+        at_most_steps(self.states.len())?;
+        let job = |s: &RestoredState| Project {
+            material_names: s.material_names.clone(),
+            parts: s.parts.clone(),
+            windows: s.windows.clone(),
+            chimneys: s.chimneys.clone(),
+            roof_openings: s.roof_openings.clone(),
+            dormers: s.dormers.clone(),
+            towers: s.towers.clone(),
+            manual_lines: s.manual_lines.clone(),
+            manual_faces: s.manual_faces.clone(),
+            ..Project::new("")
+        };
+        let mut jobs: Vec<Project> = self.states.iter().map(job).collect();
+        jobs.dedup();
+        jobs.retain(|p| p.check_input().is_ok());
+        Ok(jobs)
     }
+}
+
+/// The buildings `back` put back together with those that remained in the job
+/// `before`, with the roof windows of both; `None` when no building comes
+/// back. A building may be restored in several versions, or remain in one
+/// and be restored in another, and must not stand in itself: those that
+/// stand in the job `after` are taken, so none that was changed since.
+fn with_job(back: &Project, before: &Project, after: &Project) -> Option<Project> {
+    let restored = |p| back.parts.contains(p) && !before.parts.contains(p);
+    if !after.parts.iter().any(restored) {
+        return None;
+    }
+    let known = |p: &&crate::model::RoofPart| back.parts.contains(p) || before.parts.contains(p);
+    let parts: Vec<_> = after.parts.iter().filter(known).cloned().collect();
+    let mut joined = on(back, &parts);
+    // Each window one of the two held, as often as that one held it.
+    for w in &before.windows {
+        let count = |p: &[crate::model::RoofWindow]| p.iter().filter(|x| *x == w).count();
+        if count(&joined.windows) < count(&before.windows) {
+            joined.windows.push(w.clone());
+        }
+    }
+    Some(joined)
 }
 
 /// [`check_write`] for a save of the editor after Undo or Redo: the objects
@@ -1648,6 +1712,54 @@ pub fn check_write_restoring(
     known.dormers.extend(restored.dormers.iter().cloned());
     known.towers.extend(restored.towers.iter().cloned());
     check_write_with(Some(before), Some(&known), after, restored)
+}
+
+/// Most states a save of the editor may bring along: those it went through
+/// ([`check_write_stepwise`]) and those Undo and Redo put back
+/// ([`RestoredObjects::states`]).
+pub const MAX_SAVE_STEPS: usize = 32;
+
+fn at_most_steps(n: usize) -> Result<(), CommandError> {
+    if n > MAX_SAVE_STEPS {
+        return Err(CommandError {
+            code: "too_many",
+            detail: format!("{n} states of the job in one save, the limit is {MAX_SAVE_STEPS}"),
+        });
+    }
+    Ok(())
+}
+
+/// [`check_write_restoring`] for a save that may carry several edits
+/// (`INP-007`): refused as one write, it is judged edit by edit over `steps`,
+/// the states the editor went through from `before` to `after`. It is taken
+/// when every step is a write the rule takes; else the refusal is the one of
+/// the save as one write, about the job on screen.
+pub fn check_write_stepwise(
+    before: Option<&Project>,
+    steps: &[Project],
+    after: &Project,
+    restored: &RestoredObjects,
+) -> Result<(), CommandError> {
+    at_most_steps(steps.len())?;
+    let refused = match check_write_restoring(before, after, restored) {
+        Ok(()) => return Ok(()),
+        Err(e) => e,
+    };
+    let Some(before) = before else {
+        return Err(refused);
+    };
+    // A check that failed inside refuses on every route (issue #118).
+    if steps.is_empty() || refused.code == "internal" {
+        return Err(refused);
+    }
+    let mut from = before;
+    for to in steps.iter().chain([after]) {
+        if to != from && check_write_restoring(Some(from), to, restored).is_err() {
+            return Err(refused);
+        }
+        from = to;
+    }
+    Ok(())
 }
 
 /// The values of a new job or standard roof (`edit::check_new_wall`,

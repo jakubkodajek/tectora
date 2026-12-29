@@ -487,18 +487,19 @@ fn check_windows_from(
 /// another object) and [`values::check_values_from`] (no dormer, chimney or
 /// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    check_object_from(before, before.as_slice(), None, after)
+    check_object_from(before, before.as_slice(), &[], after)
 }
 
 /// [`check_object_write`] with the windows' sizes, the overlaps and the values
 /// judged against `states`: the job before the write and the states Undo or
-/// Redo went back to. The windows' sizes also against `joined`, the buildings
-/// put back and those that remained on one roof, with the windows of both: for
-/// the other rules it would let two objects share a place that never did.
+/// Redo went back to. The windows' sizes also against each of `joined`, the
+/// buildings put back and those that remained on one roof, with the windows of
+/// both: for the other rules it would let two objects share a place that never
+/// did.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
-    joined: Option<&Project>,
+    joined: &[Project],
     after: &Project,
 ) -> Result<(), String> {
     let on: Vec<&Project> = states.iter().copied().chain(joined).collect();
@@ -547,6 +548,8 @@ pub struct Written<'a> {
     pub earlier: Option<&'a Project>,
     /// The buildings, dormers and towers Undo or Redo put back.
     pub restored: Option<&'a Project>,
+    /// The states `restored` is made of, where they are known, each as it was.
+    pub steps: &'a [Project],
 }
 
 /// The one check of a write, on every route: an MCP write (`commit`), the
@@ -592,7 +595,7 @@ pub fn check_written_from(
         return Err(refused("wall_rule", r.text(after)));
     }
     let states: Vec<&Project> = w.before.into_iter().chain(w.earlier).collect();
-    if let Some(r) = buildable::first_unbuildable(&states, w.restored, after) {
+    if let Some(r) = buildable::first_unbuildable_since(&states, w.restored, w.steps, after) {
         return Err(refused("not_buildable", r.text()));
     }
     if let Some(r) = special::first_new(&states, w.restored, after) {

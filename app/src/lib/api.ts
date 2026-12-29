@@ -83,9 +83,10 @@ export interface ListSummary {
   lines: { code: string; length: number }[];
 }
 
-/** The windows, chimneys and openings of a state Undo or Redo put back: the save does not judge them against the roof again (ERR-001). */
 /** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too; hand-drawn lines and faces, INP-007). */
-export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
+export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[]; states: RestoredState[] };
+/** One state Undo or Redo went back to: what stood together, and its names of materials (`INP-005`, `INP-007`). */
+export type RestoredState = Pick<Project, "parts"> & Partial<Pick<Project, "material_names" | "windows" | "chimneys" | "roof_openings" | "dormers" | "towers" | "manual_lines" | "manual_faces">>;
 /** What a checked save did (`Store::save_checked`). `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
 export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
@@ -159,11 +160,12 @@ export const api = {
       log's summary when it did, else null. Never fails; an error is logged
       and the stored result stays. */
   refreshStoredResult: (id: string) => invoke<RefreshedEntry | null>("refresh_stored_result", { id }),
-  saveProject: (id: string | null, project: Project, restored: RestoredObjects | null = null) => invoke<string>("save_project", { id, project, restored }),
+  /** `steps`: the states the editor went through since it last read or wrote the job, for a save refused as one write (savesteps.ts). */
+  saveProject: (id: string | null, project: Project, restored: RestoredObjects | null = null, steps: Project[] | null = null) => invoke<string>("save_project", { id, project, restored, steps }),
   /** Saves only if the file still holds `base` (the version last read or
       written); otherwise nothing is written and the current file comes back. */
-  saveProjectChecked: (id: string, project: Project, base: Project, restored: RestoredObjects | null = null) =>
-    invoke<CheckedSave>("save_project_checked", { id, project, base, restored }),
+  saveProjectChecked: (id: string, project: Project, base: Project, restored: RestoredObjects | null = null, steps: Project[] | null = null) =>
+    invoke<CheckedSave>("save_project_checked", { id, project, base, restored, steps }),
   /** The project in the store's canonical form, as load_project returns it after a save. */
   normalizeProject: (project: Project) => invoke<Project>("normalize_project", { project }),
   /** Moves the job to the library's trash; the entry brings it back (`restoreDeleted`). */
