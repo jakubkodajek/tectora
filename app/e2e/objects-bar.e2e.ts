@@ -2,7 +2,7 @@
 // every digit, UI-004 a refused distance is not marked after later accepted
 // edits, TEST-006 the placement warning toast is taken back by Undo.
 import type { Locator } from "@playwright/test";
-import { bar, clickPlan, openEditor, setField, tool } from "./editor";
+import { bar, clickPlan, openEditor, planXY, setField, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
@@ -98,13 +98,19 @@ test.describe("placement off the roof beside a building with no roof", () => {
       const id = await twoBuildings(`Varování ${list}`);
       await openEditor(app, `Varování ${list}`);
       await tool(page, toolKey).click();
-      await clickPlan(page, 6, -5);
-      await expect(app.toasts().filter({ hasText: cs("opening.offRoof.title") })).toBeVisible();
+      // Red under the pointer first, without words; the click there then goes back without a notice (owner 2026-12-29).
+      const off = await planXY(page, 6, -5);
+      await page.mouse.move(off.x, off.y, { steps: 3 });
+      await expect(page.getByTestId("plan-refused")).toHaveText(cs("opening.offRoof.title"));
+      await expect(page.getByTestId("plan-refused").locator("text")).toHaveCSS("opacity", "0");
+      await page.mouse.click(off.x, off.y);
+      await expect(page.getByTestId("plan-refused")).toHaveCount(0);
       expect((await loadProject(id))[list] ?? []).toHaveLength(list === "chimneys" ? 1 : 0);
-      // On the roof it is placed.
+      // On the roof it is placed, after the refused one: by then its notice would have come.
       await tool(page, toolKey).click();
       await clickPlan(page, 3, 1);
       await waitForProject(id, (p) => (p[list] ?? []).length === (list === "chimneys" ? 2 : 1));
+      await expect(app.toasts().filter({ hasText: cs("opening.offRoof.title") })).toHaveCount(0);
     });
   }
 });

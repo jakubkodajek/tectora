@@ -595,8 +595,15 @@ and it does not stand wholly off the roof (`DormerOffRoof`).
 An edit that puts an object off the roof, or a dormer further beside its
 building than the job had it, is refused with `object_off_roof`
 (`edit::onroof`): in the editor (the place under the pointer is drawn in the
-danger colour with the reason, the drop goes back, the dialog's field says
-why), at its save and in every MCP write. Only what a write introduces is
+danger colour, the drop goes back, the dialog's field says why), at its save
+and in every MCP write. Off the roof or over another object (`INP-005`), the
+plan shows the place only in red: no words beside it, and a drop or click
+where it was red goes back with no notice (owner 2026-12-29: "it only turns
+red, people get it"); its reason is read to screen readers. While a drag is
+under way the Results list the warnings from before it, so the drawn place
+adds none. A drop or click
+the plan had not yet shown red, and every other way in (a field, a dialog,
+the arrow keys, MCP), still says why. Only what a write introduces is
 judged: a job stored with an object off the roof opens as it is, the
 calculation keeps its warnings, and the object stays editable. An object or
 dormer moved, turned, mirrored or copied as one with its building is not judged
@@ -609,9 +616,10 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense) and 2026-12-26 (a window could be placed partly off the roof)
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
+- Oracle: `app/e2e/no-overlap.e2e.ts`
 
 ### DATA-001 Every model change raises the format version and migrates
 

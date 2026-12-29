@@ -94,7 +94,8 @@
     /** What the next click places: a dormer's front corner, a chimney, a window or a roof opening. */
     placing?: false | "dormer" | "chimney" | "window" | "hole" | "line" | "face" | "tower";
     /** Where the pointer is nothing can stand: the object dragged there, or the outline of the one to place, and why (the core's answer). */
-    refused?: { item: ItemRef | null; outline: Point2[]; text: string } | null;
+    /** `words` false: red alone, the text only for screen readers (owner 2026-12-29). */
+    refused?: { item: ItemRef | null; outline: Point2[]; text: string; words?: boolean } | null;
     /** A press that places something: the point on the grid, and where the pointer was; null with Alt, which has no grid. */
     onplace?: (x: number, y: number, pointer: Point2 | null) => void;
     /** The selected chimney, roof window or roof opening, or null. */
@@ -1489,11 +1490,11 @@
       <path class="crosshair" class:refused={!!refused} d="M{sx(cursorWorld.x) - 9},{sy(cursorWorld.y)}h18M{sx(cursorWorld.x)},{sy(cursorWorld.y) - 9}v18" />
     {/if}
     {#if refused && cursorWorld}
-      <!-- Why it cannot stand here, on the side of the pointer that has the room. -->
+      <!-- Why it cannot stand here, on the side of the pointer that has the room; off the roof or over another object only red, the words for screen readers. -->
       {@const right = sx(cursorWorld.x) < width / 2}
       <g class="refused-place" data-testid="plan-refused">
         {#if refused.outline.length > 2}<path d={"M" + refused.outline.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"} />{/if}
-        <text role="status" x={sx(cursorWorld.x) + (right ? 14 : -14)} y={Math.max(16, sy(cursorWorld.y) - 14)} text-anchor={right ? "start" : "end"}>{refused.text}</text>
+        <text role="status" class:unsaid={refused.words === false} x={sx(cursorWorld.x) + (right ? 14 : -14)} y={Math.max(16, sy(cursorWorld.y) - 14)} text-anchor={right ? "start" : "end"}>{refused.text}</text>
       </g>
     {/if}
     {#if drawing}
@@ -1979,6 +1980,9 @@
   .refused-place line.closing {
     stroke-width: 1.5;
     stroke-dasharray: 6 5;
+  }
+  .refused-place text.unsaid {
+    opacity: 0;
   }
   .refused-place text {
     font-size: 12px;
