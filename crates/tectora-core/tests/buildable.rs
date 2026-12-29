@@ -424,7 +424,9 @@ fn the_editor_is_told_the_rule_before_the_edit() {
     assert!(commands::check_wall_rules(&was, &was).unwrap().is_null());
 }
 
-/// No captured roof breaks a rule: a bound that one did would be wrong.
+/// No captured roof breaks a rule: a bound that one did would be wrong. Only
+/// the ban of direction changes is a decision against some (owner,
+/// 2026-12-29): these are named, and break no other rule.
 #[test]
 fn no_captured_roof_breaks_a_rule() {
     let (mut n, mut broken) = (0, Vec::new());
@@ -436,7 +438,24 @@ fn no_captured_roof_breaks_a_rule() {
                 .map(|e| format!("{name}: {e}")),
         );
     }
-    assert_eq!(broken, Vec::<String>::new());
+    let banned = [
+        "dacad_cases/C43_zero_wall_step",
+        "dacad_cases/C59_gable_markers_raised",
+        "dacad_cases/C72_wing_stub_marker_coplanar",
+        "dacad_cases/C73_wing_stub_marker_offplane",
+        "edit/parity.json/marker",
+    ];
+    assert_eq!(broken.len(), banned.len(), "{broken:?}");
+    for (b, name) in broken.iter().zip(banned) {
+        assert!(b.starts_with(&format!("{name}: direction_change: ")), "{b}");
+    }
+    // Stored, without the direction, they break none either.
+    for (name, mut p) in fixture_jobs::known_jobs() {
+        for part in &mut p.parts {
+            part.edges.iter_mut().for_each(|e| e.direction_rad = None);
+        }
+        assert_eq!(check_buildable(None, &p), Ok(()), "{name}");
+    }
     assert!(n > 50, "{n}");
 }
 
