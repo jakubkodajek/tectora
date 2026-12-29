@@ -1443,3 +1443,207 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
         "{turns:?}"
     );
 }
+
+/// `rings` turned by `deg` one after the other, each about its own middle, and
+/// stored to the millimetre, and all but the first then moved so that the point
+/// `at` is one again: as buildings are turned in the editor.
+fn turned_one_by_one(rings: &[&[(f64, f64)]], deg: f64, at: (f64, f64)) -> Vec<Vec<V2>> {
+    let mm = |v: f64| (v * 1e3).round() / 1e3;
+    let stored = |p: V2| V2::new(mm(p.x), mm(p.y));
+    let at = V2::new(at.0, at.1);
+    let mut first = None;
+    (rings.iter())
+        .map(|ring| {
+            let sum = points(ring)
+                .into_iter()
+                .fold(V2::new(0.0, 0.0), |s, p| s + p);
+            let middle = stored(sum * (1.0 / ring.len() as f64));
+            let turn = |p: V2| stored(middle + swung(p - middle, deg.to_radians()));
+            let by = *first.get_or_insert(turn(at)) - turn(at);
+            (points(ring).into_iter())
+                .map(|p| stored(turn(p) + by))
+                .collect()
+        })
+        .collect()
+}
+
+/// `ring` moved by `by`, metres.
+fn moved(ring: &[(f64, f64)], by: (f64, f64)) -> Vec<(f64, f64)> {
+    ring.iter().map(|&(x, y)| (x + by.0, y + by.1)).collect()
+}
+
+/// `rings` turned together by `deg` and stored to the millimetre, number `k` of
+/// them then moved by `k` times `by`, whole millimetres.
+fn drifting(rings: &[&[(f64, f64)]], deg: f64, by: V2) -> Vec<Vec<V2>> {
+    let each = rings.iter().enumerate();
+    each.map(|(k, ring)| {
+        let on = by * k as f64;
+        turned(ring, deg, 1e-3)
+            .into_iter()
+            .map(|p| p + on)
+            .collect()
+    })
+    .collect()
+}
+
+/// Twice as far as storing moves a corner, metres: two buildings turned one
+/// after the other lie on one lattice to this (MODEL-026).
+const STORED_TWICE: f64 = 2.0 * STORED;
+
+/// Three buildings, each a millimetre or more on from its place beside the one
+/// before: in 601 of 2,697 drawings the third is no longer within `2 r` of one
+/// lattice with the first, but it is with the second, and so all three go onto
+/// one and lie as they were drawn (MODEL-026). The order they come in says
+/// nothing.
+#[test]
+fn three_buildings_in_a_chain_go_onto_one_lattice() {
+    let house = rect(10.0, 8.0);
+    let wing = moved(&rect(4.0, 5.0), (10.0, 1.0));
+    let shed = moved(&rect(3.0, 2.5), (14.0, 2.0));
+    let drawn = [&house[..], &wing, &shed];
+    let (mut chained, mut far) = (0, 0);
+    for by in [
+        V2::new(1e-3, 0.0),
+        V2::new(0.0, -1e-3),
+        V2::new(-1e-3, 1e-3),
+    ] {
+        for deg in tenths() {
+            let loops = drifting(&drawn, deg, by);
+            let apart = |a: usize, b: usize| {
+                let both = [&loops[a][..], &loops[b]].concat();
+                laid_on(&both, &[drawn[a], drawn[b]].concat())
+            };
+            // Two neighbours further apart are no chain.
+            if apart(0, 1).max(apart(1, 2)) > STORED_TWICE - 2e-9 {
+                continue;
+            }
+            chained += 1;
+            far += u32::from(apart(0, 2) > STORED_TWICE);
+            for order in [[0, 1, 2], [2, 0, 1], [1, 2, 0]] {
+                let given = order.map(|k| loops[k].clone());
+                let out = straightened(&given).expect("rounded").concat();
+                let off = otherwise(&out, &order.map(|k| drawn[k]).concat());
+                assert!(off < 1e-9, "{deg}, {by:?}, {order:?}: {off} m off");
+            }
+        }
+    }
+    let count = format!("{chained} chains, the ends of {far} apart");
+    assert!(chained > 2_600 && far > 500, "{count}");
+}
+
+/// The lines of the outlines `out` are where they are put when nothing says
+/// what they were drawn on: each at the mean of its two corners as `drawn`.
+/// Nothing moves where rounding left every wall there.
+fn all_at_the_mean(what: &str, out: &[Vec<V2>], drawn: &[Vec<V2>]) {
+    for (k, (to, from)) in out.iter().zip(drawn).enumerate() {
+        for a in 0..to.len() {
+            let line = (a, (a + 1) % to.len());
+            runs_at_the_mean(&format!("{what}, building {k}"), to, from, line);
+        }
+    }
+}
+
+/// Three buildings no two of which have a wall line in common.
+const APART: [[(f64, f64); 4]; 3] = [
+    [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)],
+    [(12.0, 1.0), (16.0, 1.0), (16.0, 6.0), (12.0, 6.0)],
+    [(18.0, 2.0), (21.0, 2.0), (21.0, 4.5), (18.0, 4.5)],
+];
+
+/// One building that is on no whole centimetres, a wall of it typed 3.004 m,
+/// leaves the others where they were: all lines stay at the means of their
+/// corners (MODEL-026). Without it the two others go to their centimetres.
+#[test]
+fn a_building_on_no_whole_centimetres_leaves_the_others_as_they_were() {
+    let [house, wing, mut shed] = APART;
+    (shed[1].0, shed[2].0) = (21.004, 21.004);
+    for deg in tenths() {
+        for order in [[0, 1, 2], [2, 1, 0], [1, 2, 0]] {
+            let rings = order.map(|k| [&house[..], &wing, &shed][k]);
+            let loops = turned_one_by_one(&rings, deg, (10.0, 1.0));
+            let out = straightened(&loops).unwrap_or_else(|| loops.clone());
+            all_at_the_mean(&format!("{deg}, {order:?}"), &out, &loops);
+        }
+        let loops = turned_one_by_one(&[&house, &wing], deg, (10.0, 1.0));
+        let out = straightened(&loops).expect("rounded").concat();
+        let off = otherwise(&out, &[house, wing].concat());
+        assert!(off < 1e-9, "{deg}: the two alone {off} m off");
+    }
+}
+
+/// Two buildings, each on whole centimetres, one of them moved from its place
+/// beside the other so far that no turn and move has the corners of both within
+/// `2 r` (3 mm and more: half the way for each of them, and what storing left):
+/// they stay as far apart as they are drawn and go to no centimetre (MODEL-026).
+#[test]
+fn two_centimetre_buildings_too_far_off_each_other_stay_apart() {
+    let [house, wing, _] = APART;
+    let both = [house, wing].concat();
+    for by in [
+        V2::new(4e-3, 0.0),
+        V2::new(0.0, -4e-3),
+        V2::new(3e-3, 3e-3),
+        V2::new(-5e-3, 0.0),
+    ] {
+        for deg in tenths() {
+            let loops = drifting(&[&house, &wing], deg, by);
+            let what = format!("{deg}, {by:?}");
+            let off = laid_on(&loops.concat(), &both);
+            assert!(off > STORED_TWICE, "{what}: {off}");
+            let out = straightened(&loops).unwrap_or_else(|| loops.clone());
+            all_at_the_mean(&what, &out, &loops);
+        }
+    }
+}
+
+/// How much farther than `typed` each corner of the second building lies from
+/// each of the first in `out`, along the first wall or across it, at the most.
+fn between_the_two(out: &[Vec<V2>], typed: [&[(f64, f64)]; 2]) -> f64 {
+    let u = (out[0][1] - out[0][0]).unit().unwrap();
+    let mut most = 0.0;
+    for (a, p) in out[0].iter().zip(points(typed[0])) {
+        for (b, q) in out[1].iter().zip(points(typed[1])) {
+            let (got, meant) = (*b - *a, q - p);
+            let (along, across) = (got.dot(u) - meant.x, u.cross(got) - meant.y);
+            most = f64::max(most, along.abs().max(across.abs()));
+        }
+    }
+    most
+}
+
+/// A house and a wing at its wall, every length typed to the millimetre, turned
+/// one after the other by any angle: they are taken for two on whole centimetres
+/// by chance in about one of a thousand (MODEL-026: 0.11 % of 20,000), less
+/// often than one house alone. No corner goes farther than 1.9 mm from where it
+/// was stored, and no distance between the two is more than 3.0 mm other than
+/// typed.
+#[test]
+fn a_pair_typed_to_the_millimetre_goes_to_centimetres_in_one_of_a_thousand() {
+    let mut rng = Rng(0x1229_2026);
+    let mut typed = |least: f64, span: f64| ((least + span * rng.unit()) * 1e3).round() / 1e3;
+    let (mut whole, mut went, mut between) = (0, 0.0, 0.0);
+    for _ in 0..20_000 {
+        let (w, d, deg) = (typed(6.0, 10.0), typed(6.0, 6.0), typed(0.0, 360.0));
+        let (y, deep, wide) = (typed(0.5, 2.0), typed(2.0, 4.0), typed(2.0, 3.0));
+        let house = rect(w, d);
+        let wing = moved(&rect(deep, wide), (w, y));
+        let loops = turned_one_by_one(&[&house, &wing], deg, (w, y));
+        let Some(out) = straightened(&loops) else {
+            continue;
+        };
+        let u = (out[0][1] - out[0][0]).unit().unwrap();
+        let on = |v: f64| (v - (v * 100.0).round() / 100.0).abs() < 1e-8;
+        let from = out[0][0];
+        if !(out.iter().flatten()).all(|p| on((*p - from).dot(u)) && on(u.cross(*p - from))) {
+            continue;
+        }
+        whole += 1;
+        for (p, q) in out.iter().flatten().zip(loops.iter().flatten()) {
+            went = f64::max(went, (*p - *q).len());
+        }
+        between = f64::max(between, between_the_two(&out, [&house, &wing]));
+    }
+    assert!((1..=40).contains(&whole), "{whole} of 20,000");
+    assert!(went <= 1.9e-3, "a corner went {went} m");
+    assert!(between <= 3.0e-3 + 1e-9, "{between} m between the two");
+}
