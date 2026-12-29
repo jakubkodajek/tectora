@@ -1540,3 +1540,29 @@ fn revert_all_leaves_an_impossible_stored_result_of_the_baseline_out() {
         }
     }
 }
+
+/// The same where the result comes into the baseline after it was read: an
+/// older Tectora logged a second AI step, and the job its entry starts from
+/// has the bad figure, which the baseline takes over as an edit between the
+/// two steps (R10).
+#[test]
+fn revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out() {
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        let store = temp_store("revert-all-folded-figure");
+        let (id, p) = old_offer(&store);
+        let since = ai_change(&store, &id, 1);
+        let baseline = store.baseline_path(&id).unwrap();
+        let old = fs::read(&baseline).unwrap();
+        ai_change(&store, &id, 2);
+        fs::write(&baseline, old).unwrap();
+        let log = store.activity_path(&id).unwrap();
+        let text = fs::read_to_string(&log).unwrap();
+        let (first, last) = text.trim_end().rsplit_once('\n').unwrap();
+        let mut entry: serde_json::Value = serde_json::from_str(last).unwrap();
+        entry["before"]["result_snapshot"]["roof_area"] = bad.clone();
+        fs::write(&log, format!("{first}\n{entry}\n")).unwrap();
+        let r = store.revert_review(&id, since, USER_ACTOR, None).unwrap();
+        reverted_without_its_result(&store, &id, &p, &r.project, &bad.to_string());
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}

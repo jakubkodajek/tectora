@@ -967,6 +967,12 @@ impl Store {
                     .into(),
             });
         }
+        // Read without an impossible stored result, the baseline may have got
+        // one since, from the change log (`fold_outside`): it is never
+        // written back into the job (INP-003).
+        let mut b = b.clone();
+        drop_impossible(&mut b.project);
+        let b = &b;
         let (read, damaged) = self.load_to_replace(id)?;
         let now = read.map(|(p, _)| p);
         b.project.check_limits().map_err(|detail| {
