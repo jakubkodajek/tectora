@@ -321,6 +321,18 @@ mod tests {
         }
     }
 
+    /// Owner decision 2026-12-29 (`INP-007`): no building is made with a wall
+    /// that says a direction, so no example starts one off with it.
+    #[test]
+    fn no_example_has_a_direction_change() {
+        for ex in EXAMPLES {
+            for part in &ex.project().parts {
+                let says = part.edges.iter().any(|e| e.direction_rad.is_some());
+                assert!(!says, "{}: {}", ex.id, part.name);
+            }
+        }
+    }
+
     #[test]
     fn standard_roofs_generate() {
         use StandardRoof::*;
