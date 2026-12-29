@@ -6,16 +6,22 @@
     "source": "target/work/hunt-001-straighten/findings-bugs.md",
     "repro": "target/work/hunt-ban/e2e/undo.e2e.ts",
     "decision": "fix",
-    "decision_text": "A save after Undo accepts the restored building also when another edit changed it meanwhile; one restored state excuses one building only, so a copy is still refused (orchestrator, 2026-12-29, fix round 1; also CODE-001 of review ban-point-walls-r1).",
+    "decision_text": "A save after Undo accepts the restored building also when other edits changed it meanwhile; one restored state excuses one building only, so a copy is still refused (orchestrator, 2026-12-29, fix round 1; also CODE-001 of review ban-point-walls-r1). Reopened the same evening by the FIXED-lens verifier: Undo, a move and a corner drag in one save were still refused, and after one Undo a new marked building passed. Cured by judging the save edit by edit on the states the editor went through, each with the objects its own Undo put back (INP-007, ERR-007).",
     "package": "ban-r1",
     "oracle": [
       "an_edit_right_after_undo_of_a_deleted_direction_change_is_saved",
       "undo_of_a_direction_change_excuses_one_building_only",
       "the_editors_save_after_undo_and_an_edit_is_in_the_file",
-      "an edit right after Undo of a deleted direction change is saved with it (BAN-01)"
+      "an edit right after Undo of a deleted direction change is saved with it (BAN-01)",
+      "a_wall_put_back_stays_when_its_building_is_moved_and_cut_since",
+      "a_wall_put_back_is_no_excuse_for_another_building_in_the_steps",
+      "an_equal_house_moved_onto_the_place_of_a_cut_one_is_saved",
+      "a_building_put_back_excuses_no_second_one",
+      "a_building_put_back_keeps_its_wall_when_edited_since",
+      "a direction change put back with Undo stays when the building is moved and a corner dragged in the same save (BAN-01)"
     ],
     "status": "fixed",
-    "closed_by": "INP-007; ed8684ae"
+    "closed_by": "INP-007; ed8684ae, abe0269d"
   },
   {
     "id": "BAN-02",

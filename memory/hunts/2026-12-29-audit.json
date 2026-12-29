@@ -588,5 +588,177 @@
     "status": "owner",
     "issue": 120,
     "class": "suspicion"
+  },
+  {
+    "id": "ISSUE-128",
+    "title": "The save after an Undo does not check the material of tiers, hand-drawn items and dropped names",
+    "severity": "B",
+    "source": "GitHub issue #128",
+    "repro": "GitHub issue #128",
+    "decision": "fix",
+    "decision_text": "A state Undo put back comes with its own material names and excuses a number only where it held it there without a name (INP-007).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "a_new_hand_drawn_line_after_undo_needs_a_known_material",
+      "a_new_hand_drawn_face_after_undo_needs_a_known_material",
+      "a_new_tower_tier_after_undo_needs_a_known_material",
+      "names_in_use_dropped_after_undo_are_refused",
+      "a_restored_wall_does_not_excuse_the_name_it_had",
+      "a_number_unnamed_in_the_state_put_back_is_excused"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; abe0269d",
+    "issue": 128
+  },
+  {
+    "id": "ISSUE-129",
+    "title": "Several Undo steps before one save let objects of different states stand on each other",
+    "severity": "B",
+    "source": "GitHub issue #129",
+    "repro": "GitHub issue #129",
+    "decision": "fix",
+    "decision_text": "The states put back are kept apart, so only objects that stood together in one of them come back together (INP-005).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "objects_of_two_undo_steps_may_not_stand_on_each_other",
+      "a_building_put_back_does_not_join_the_objects_of_two_states",
+      "a_pair_one_state_held_comes_back_with_it"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-005; abe0269d",
+    "issue": 129
+  },
+  {
+    "id": "ERR-007",
+    "title": "Several edits in one save are refused where each alone is saved",
+    "severity": "B",
+    "source": "memory/reviews/2026-12-27-release-review.md",
+    "repro": "memory/reviews/2026-12-27-release-review.md",
+    "decision": "fix",
+    "decision_text": "Judged as one write and, where that is refused, edit by edit (INP-007).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "edits_taken_one_by_one_are_taken_in_one_save",
+      "a_step_no_single_save_takes_is_still_refused",
+      "a corner deleted and the building moved after a failed save are saved together"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; abe0269d"
+  },
+  {
+    "id": "ERR-002",
+    "title": "A change log that cannot be read counts as empty and closes the AI review",
+    "severity": "A",
+    "source": "memory/reviews/2026-12-27-release-review.md",
+    "repro": "memory/reviews/2026-12-27-release-review.md",
+    "decision": "fix",
+    "decision_text": "An unread log or baseline is an error, never no changes (DATA-010).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "a_log_that_cannot_be_read_is_an_error_not_an_empty_log",
+      "the_editors_save_keeps_the_review_while_the_log_cannot_be_read",
+      "a_logged_save_writes_nothing_while_the_log_cannot_be_read",
+      "a_baseline_that_cannot_be_read_is_an_error_of_the_review",
+      "history_and_review_say_that_the_log_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; 5b473bb8"
+  },
+  {
+    "id": "ARCH-001",
+    "title": "A change of the settings waits for the file's lock without an end",
+    "severity": "B",
+    "source": "memory/reviews/2026-12-27-release-review.md",
+    "repro": "memory/reviews/2026-12-27-release-review.md",
+    "decision": "fix",
+    "decision_text": "At most 3 s, then busy; folders are checked before the lock (DATA-011).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "a_change_ends_with_busy_when_the_lock_is_held_too_long",
+      "a_folder_is_checked_before_the_lock_is_taken",
+      "update_settings_says_busy_when_the_settings_are_held"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; f5b4aba4"
+  },
+  {
+    "id": "HELD-01",
+    "title": "A review baseline that could not be written is not told",
+    "severity": "C",
+    "source": "target/work/held-store-fixes/plan.md",
+    "repro": "target/work/held-store-fixes/plan.md",
+    "decision": "fix",
+    "decision_text": "Told by the live line and in the save's answer (DATA-004).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "a_baseline_that_cannot_be_written_is_told_beside_the_save",
+      "a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert",
+      "a review state that could not be written is said once, and again after a save that wrote it (DATA-004)"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 5b473bb8"
+  },
+  {
+    "id": "HELD-02",
+    "title": "A roof window on a dormer is judged against the house's face under it",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/plan.md",
+    "repro": "target/work/held-store-fixes/plan.md",
+    "decision": "fix",
+    "decision_text": "Refused only where the dormer's own face has no room either (INP-007, MODEL-019).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "a_dormer_takes_as_many_windows_as_its_own_roof_has_room_for",
+      "a_window_larger_than_what_is_left_of_the_dormers_roof_is_refused"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; a27578ee"
+  },
+  {
+    "id": "HELD-03",
+    "title": "An impossible stored result in the change log makes Revert all refuse after another program's save",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/plan.md",
+    "repro": "target/work/held-store-fixes/plan.md",
+    "decision": "fix",
+    "decision_text": "The logged versions are cleaned after the digest comparisons (INP-003, R10).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "an_impossible_stored_result_in_the_log_is_no_edit_of_another_program"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-003; 5b473bb8"
+  },
+  {
+    "id": "HELD-04",
+    "title": "A flat roof that a chimney takes whole is not told",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/plan.md",
+    "repro": "target/work/held-store-fixes/plan.md",
+    "decision": "fix",
+    "decision_text": "no_roof_area as on a pitched roof.",
+    "package": "held-store-fixes",
+    "oracle": [
+      "a_chimney_over_a_whole_flat_roof_is_warned"
+    ],
+    "status": "fixed",
+    "closed_by": "3a7a1f8f"
+  },
+  {
+    "id": "HELD-05",
+    "title": "A stored result left out on import is not told",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/plan.md",
+    "repro": "target/work/held-store-fixes/plan.md",
+    "decision": "fix",
+    "decision_text": "The import answers load_warnings (INP-003).",
+    "package": "held-store-fixes",
+    "oracle": [
+      "an_import_tells_that_the_stored_result_was_left_out",
+      "mcp_says_on_import_that_a_stored_result_was_left_out",
+      "an imported job whose stored result was left out says so"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-003; 33236499"
   }
 ]
