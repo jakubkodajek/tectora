@@ -623,12 +623,16 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 ### DATA-001 Every model change raises the format version and migrates
 
-Older files open and save in the current format; a file from a newer Tectora
-is neither read nor overwritten.
+Every change of the model raises the format version in the code and has its
+migration, so every file an older Tectora saved opens and is saved in the
+current format. A job file stamped above the format a Tectora reads is
+neither read nor overwritten by it (`newer_format`); it is listed as saved by
+a newer Tectora. There is no read-only opening.
 
 - Status: enforced
 - Kind: invariant
-- Source: ADR-0004
+- Source: ADR-0004, ADR-0016
+- Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_as_format_6`
 - Oracle: `crates/tectora-core/tests/schema.rs::every_model_change_has_a_format_version`
 - Oracle: `crates/tectora-core/tests/schema.rs::an_older_format_migrates_and_a_newer_one_is_refused`
 - Oracle: `crates/tectora-core/tests/schema.rs::files_saved_by_older_releases_open_resave_and_calculate`
@@ -739,6 +743,68 @@ value from before the first.
 - Oracle: `crates/tectora-core/src/jobcommands.rs::an_inbox_that_is_not_used_is_told_at_the_start`
 - Oracle: `crates/tectora-core/src/settings.rs::a_bad_language_in_the_file_does_not_block_the_other_settings`
 - Oracle: `crates/tectora-core/src/settings.rs::rejecting_two_ai_changes_in_either_order_puts_the_first_value_back`
+
+### DATA-008 What a format version means, and what never needs one
+
+`schema_version` is the lowest format whose reader reads and rewrites the
+job with its change log and review baseline; it is the only version field.
+Tectora stamps every job it saves with its own format.
+A top-level key a Tectora does not know is kept and written back unchanged
+wherever the job goes: open and save, a logged save and its revert, the
+review baseline and Revert all, a trimmed change log, a copy, a bundle out
+and in, an edit over MCP and the editor's own save. It is never read for
+the roof and is left out of the input digest. Its bounds are 64 KB and 32
+levels for all such keys together; `__proto__` is not kept.
+A later change may therefore add a job note without raising the stamp of
+the files it writes: a top-level key that is not roof input, changes no
+figure, and stays true whatever an older Tectora edits or names the input
+digest it belongs to. Roof input, and every key below the top level,
+raises the format, and older versions refuse the job.
+A key below the top level that a Tectora does not know is not kept; no
+Tectora writes one into a file an older Tectora opens.
+From format 5 on a raised format does not change the fingerprint of a design,
+so what the versions of format 5 recorded for it (stored results, roof
+checks) stays valid.
+
+- Status: enforced
+- Kind: decision
+- Source: ADR-0016 (owner's message 2026-12-29: the format should be final
+  or universal, so that later changes stay compatible)
+- Oracle: `crates/tectora-core/tests/schema.rs::unknown_top_level_keys_survive_load_and_save`
+- Oracle: `crates/tectora-core/tests/schema.rs::an_older_format_migrates_and_a_newer_one_is_refused`
+- Oracle: `crates/tectora-core/src/store/tests/extra_keys.rs`
+- Oracle: `crates/tectora-core/src/bundle.rs::unknown_top_level_keys_survive_a_bundle`
+- Oracle: `crates/tectora-core/src/snapshot.rs::a_new_format_keeps_the_design_fingerprint`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::an_edit_over_mcp_keeps_unknown_top_level_keys`
+
+### DATA-009 The stored result holds the line rows by covering
+
+A stored result has `figures`, further figures by key. Tectora writes
+`covering:<material>:line:<code>`, in metres to the centimetre, rows under
+5 mm left out: the lines of each covering the roof has, as the results show
+them (`PROD-007`), of a single covering the line totals. They are rounded
+from the exact lengths, so a tile row may differ by 1 cm from the price
+list's, which rounds lengths printed to 5 decimals. The comparison with the current roof gives a
+difference of that key for a row that differs by 5 mm or more, a missing
+row counting as 0; when both results have the same single covering the rows
+are the line totals and are not told twice. A result without
+`figures` was stored by an older Tectora: its rows are not known and not
+compared, and it is not completed on open or save. A key of a family this
+Tectora does not know is kept and never compared. `figures` holds at most
+1024 keys of at most 40 characters (`A-Z a-z 0-9 : _`, a letter first), each a finite
+number of at most 1e9; another one is a damaged stored result, as its
+other fields. The review's figure differences (`get_review`) use the same
+comparison.
+
+- Status: enforced
+- Kind: decision
+- Source: ADR-0016 (owner's message 2026-12-29); `PROD-007`
+- Oracle: `crates/tectora-core/tests/hand_covering.rs`
+- Oracle: `crates/tectora-core/src/snapshot.rs::a_result_of_an_older_tectora_is_not_compared_by_covering`
+- Oracle: `crates/tectora-core/src/snapshot.rs::figures_out_of_their_bounds_are_a_damaged_result`
+- Oracle: `crates/tectora-core/src/snapshot.rs::figures_of_an_unknown_family_are_kept_and_not_compared`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures`
+- Oracle: `app/src/lib/changes.test.ts`
 
 ## PAR: MCP parity
 
@@ -941,11 +1007,11 @@ sets it (a line that does not count has none to set), MCP `set_manual` takes
 `material` and keeps the stored one of a line or face sent back unmoved
 without it, one for one: of two in one place each keeps its own. A number the
 job does not name is refused as on a wall (`material_unknown`, `INP-007`).
-The figures of an offer kept in the job hold its lines without their
-coverings, so a change of a hand-drawn line's covering alone is not told as a
-change since the offer. A face made into a building gives its covering to every wall.
-The format version is 6: older releases refuse the file, as they would count
-the sheet metal as tiles.
+A face made into a building gives its covering to every wall. The figures
+kept with an offer hold the line rows by covering (`DATA-009`), so a change
+of a hand-drawn line's covering is told as a change since the offer. The
+format version is 6: older releases refuse the file, as they would count the
+sheet metal as tiles.
 
 - Status: enforced
 - Kind: decision

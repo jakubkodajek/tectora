@@ -830,6 +830,51 @@ fn set_manual_sets_and_keeps_the_covering() {
     }
 }
 
+/// `DATA-009`: moving a hand-drawn eave to the metal is a change of the
+/// figures, for the review and since the offer.
+#[test]
+fn a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures() {
+    let (mut s, id) = setup();
+    let eave = |m: u8| json!([{ "a": [20, 0, 0], "b": [24, 0, 0], "code": "T", "material": m }]);
+    let args = |m: u8| json!({ "id": id, "summary": "Eave.", "lines": eave(m) });
+    call(&mut s, "set_manual", args(1));
+    let offer = json!({ "id": id, "status": "offer", "summary": "Offer." });
+    call(&mut s, "update_job", offer);
+    let mut p = s.store.load(&id).unwrap();
+    s.store.save_as(Some(id.clone()), &p, "user", "x").unwrap();
+    let last = s.store.activity(&id).last().unwrap().ts_ms;
+    s.store.mark_reviewed(&id, last).unwrap();
+    call(&mut s, "set_manual", args(2));
+    p = s.store.load(&id).unwrap();
+    assert_eq!(p.manual_lines[0].material, 2);
+    let keys = |v: &Value| -> Vec<String> {
+        (v.as_array().unwrap().iter())
+            .map(|d| d["key"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let want = ["covering:1:line:T", "covering:2:line:T"];
+    let review = call(&mut s, "get_review", json!({ "id": id }));
+    assert_eq!(keys(&review["pending"]["differences"]), want, "{review}");
+    let calc = call(&mut s, "calc", json!({ "id": id }));
+    assert_eq!(keys(&calc["stored_result"]["differences"]), want, "{calc}");
+}
+
+/// `DATA-008`: an edit over MCP writes a later Tectora's keys back.
+#[test]
+fn an_edit_over_mcp_keeps_unknown_top_level_keys() {
+    let (mut s, id) = setup();
+    let mut p = s.store.load(&id).unwrap();
+    p.extra.insert("later".into(), json!({ "a": [1, "x"] }));
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let change = json!([{ "all": true, "overhang": 0.3 }]);
+    call(
+        &mut s,
+        "update_edges",
+        json!({ "id": id, "summary": "Overhang.", "changes": change }),
+    );
+    assert_eq!(s.store.load(&id).unwrap().extra, p.extra);
+}
+
 /// Two lines and two faces in one place, of different coverings, sent back
 /// without them: each keeps its own, in any order.
 #[test]

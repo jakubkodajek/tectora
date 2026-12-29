@@ -2,6 +2,13 @@
   "about": "Cases for the comparison of a stored result with the current one. Read by crates/tectora-core/src/snapshot.rs (compare) and app/src/lib/offer.test.ts (snapshotDifferences), so the UI's copy of the rule cannot drift from the core's (TEST-302). `differs` lists the keys compare reports, in its order, at most 100 (MAX_DIFFERENCES).",
   "base": { "roof_area": 129.24, "ridge_height": 6.5, "lines_by_code": { "T": 28.0, "F": 9.0 }, "area_by_material": [{ "material": 1, "area": 129.24 }] },
   "cases": [
+    { "name": "a line moved to another covering", "stored": { "figures": { "covering:1:line:T": 28.0 } }, "current": { "figures": { "covering:1:line:T": 24.0, "covering:2:line:T": 4.0 } }, "differs": ["covering:1:line:T", "covering:2:line:T"] },
+    { "name": "the rows of one covering are its lines", "stored": { "figures": { "covering:1:line:T": 28.0 } }, "current": { "lines_by_code": { "T": 30.0, "F": 9.0 }, "figures": { "covering:1:line:T": 30.0 } }, "differs": ["line:T"] },
+    { "name": "so are those of an all-metal roof", "stored": { "figures": { "covering:2:line:T": 28.0 } }, "current": { "lines_by_code": { "T": 30.0, "F": 9.0 }, "figures": { "covering:2:line:T": 30.0 } }, "differs": ["line:T"] },
+    { "name": "the whole roof's lines in another covering", "stored": { "figures": { "covering:1:line:T": 28.0 } }, "current": { "figures": { "covering:2:line:T": 28.0 } }, "differs": ["covering:1:line:T", "covering:2:line:T"] },
+    { "name": "a covering number not as Tectora writes it", "stored": { "figures": { "covering:1:line:T": 28.0, "covering:002:line:T": 1.0 } }, "current": { "figures": { "covering:1:line:T": 28.0 } }, "differs": [] },
+    { "name": "rows an older Tectora did not store", "stored": {}, "current": { "figures": { "covering:1:line:T": 24.0, "covering:2:line:T": 4.0 } }, "differs": [] },
+    { "name": "figures of an unknown family", "stored": { "figures": { "window:1": 3.0, "covering:2:area": 4.0, "covering:999:line:T": 1.0 } }, "current": { "figures": {} }, "differs": [] },
     { "name": "the same figures", "stored": {}, "current": {}, "differs": [] },
     { "name": "another area", "stored": {}, "current": { "roof_area": 120.4, "area_by_material": [{ "material": 1, "area": 120.4 }] }, "differs": ["roof_area"] },
     { "name": "an area just under the tolerance", "stored": { "roof_area": 100.0 }, "current": { "roof_area": 100.004 }, "differs": [] },

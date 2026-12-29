@@ -679,7 +679,9 @@ The tools cover every operation of the Tectora editor:
 When a job leaves the draft status (`update_job` with `status`), its result
 is stored with the engine version: the figures the offer was made with.
 `calc` and `get_project` report `stored_result` with every difference to the
-current result; tell the user when there are differences. A write to a job
+current result; tell the user when there are differences. A difference
+`covering:<n>:line:<code>` is a line row of one covering (1 the tiles, as in
+the price list); an offer stored by an older Tectora has no such rows. A write to a job
 past the draft whose roof figures then differ from the stored ones says so
 in its `note` and carries `stored_result.differences`: tell the user that
 the offer's figures no longer match. `store_result` replaces the stored

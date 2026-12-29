@@ -36,7 +36,10 @@ pub use problems::*;
 ///   (they would drop the evidence on their next save).
 /// - 6: `manual_faces[].material` and `manual_lines[].material`. Releases
 ///   that read up to 5 refuse a version 6 file (they would count sheet
-///   metal drawn by hand as tiles, and drop it on their next save).
+///   metal drawn by hand as tiles, and drop it on their next save). With
+///   it `result_snapshot.figures`, an open map (`DATA-009`).
+///
+/// What needs a new format and what does not: `DATA-008`, ADR-0016.
 pub const SCHEMA_VERSION: u32 = 6;
 
 /// Pitch at or above this value (degrees) means a vertical gable wall.

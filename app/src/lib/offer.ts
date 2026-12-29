@@ -44,6 +44,12 @@ export function hasBuilding(p: Pick<Project, "parts" | "manual_faces"> & Partial
   return p.parts.length > 0 || (p.manual_faces?.length ?? 0) > 0 || (p.towers?.length ?? 0) > 0;
 }
 
+/** A line row of one covering, `covering:<material>:line:<code>` (core `snapshot::covering_of`), or null for another figure. */
+export function coveringLine(key: string): { material: number; code: string } | null {
+  const m = /^covering:(0|[1-9]\d{0,2}):line:([A-Za-z0-9]{1,4})$/.exec(key);
+  return m && +m[1] <= 255 ? { material: +m[1], code: m[2] } : null;
+}
+
 /** Smallest change of a figure that counts, m or m² (core `snapshot::TOLERANCE`). */
 const TOLERANCE = 0.005;
 /** The material every face has unless the user picks another (core `model::DEFAULT_MATERIAL`). */
@@ -54,8 +60,8 @@ const MAX_DIFFERENCES = 100;
 /**
  * What differs between two results the core took, by the rule of the
  * core's `snapshot::compare` and in its order (area, ridge height, every
- * line code, and the areas by material once the roof has more than the
- * default one; at most 100, as the core lists): a job offered again keeps its stored result, and the user
+ * line code, the areas by material once the roof has more than the
+ * default one, and the line rows by covering; at most 100, as the core lists): a job offered again keeps its stored result, and the user
  * is told which figure the roof now gives differently (UX-206, ERR-304).
  * Comparison only, no roof math; held to the core by the shared cases in
  * `tests/fixtures/parity/snapshot_compare_cases.json` (TEST-302).
@@ -72,9 +78,14 @@ export function snapshotDifferences(stored: ResultSnapshot, current: ResultSnaps
   for (const c of codes) check(`line:${c}`, stored.lines_by_code[c] ?? 0, current.lines_by_code[c] ?? 0);
   const mats = [...new Set([...stored.area_by_material, ...current.area_by_material].map((m) => m.material))].sort((a, b) => a - b);
   // One default material is the roof area again; only a split says more.
-  if (mats.every((m) => m === DEFAULT_MATERIAL)) return out.slice(0, MAX_DIFFERENCES);
   const area = (s: ResultSnapshot, m: number) => s.area_by_material.find((x) => x.material === m)?.area ?? 0;
-  for (const m of mats) check(`material:${m}`, area(stored, m), area(current, m));
+  if (mats.some((m) => m !== DEFAULT_MATERIAL)) for (const m of mats) check(`material:${m}`, area(stored, m), area(current, m));
+  // The rows by covering (DATA-009): not known of an older Tectora's result, the line totals again where both sides have the same single covering.
+  const [a, b] = [stored.figures, current.figures];
+  if (a && b) {
+    const rows = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => coveringLine(k)).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+    if (new Set(rows.map((k) => coveringLine(k)!.material)).size > 1) for (const k of rows) check(k, a[k] ?? 0, b[k] ?? 0);
+  }
   return out.slice(0, MAX_DIFFERENCES);
 }
 

@@ -86,3 +86,18 @@ test("a hand-drawn face takes its covering in its bar", async ({ app, page }) =>
   await waitForProject(id, (p) => (p.manual_faces[0].material ?? 1) === 1);
   await expect(pick).toHaveValue("1");
 });
+
+// DATA-009: the covering of a hand-drawn line alone is told as a change
+// since the offer, with the covering's name and the line's.
+test("a hand-drawn line moved to sheet metal is told as a change since the offer", async ({ app, page, mcp }) => {
+  const id = await createExample("gable", "Nabídka");
+  const line = (material: number) => [{ a: [20, 0, 0], b: [24, 0, 0], code: "T", material }];
+  await mcp.call("set_manual", { id, summary: "Okap.", lines: line(1) });
+  await mcp.call("update_job", { id, status: "offer", summary: "Nabídka." });
+  await mcp.call("set_manual", { id, summary: "Plech.", lines: line(2) });
+  await app.open({ prefs: { followAi: false } });
+  await app.openJob("Nabídka");
+  await page.locator("aside .tabs").getByRole("tab", { name: cs("dock.results") }).click();
+  const results = page.locator(".results");
+  await expect(results).toContainText(`${cs("material.2")}: T ${cs("res.eave")}`);
+});

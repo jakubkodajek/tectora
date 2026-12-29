@@ -1025,6 +1025,29 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    /// `DATA-008`: a key of a later Tectora stays with the job and its log.
+    #[test]
+    fn unknown_top_level_keys_survive_a_bundle() {
+        let dir = std::env::temp_dir().join(format!("tectora-bundle-extra-{}", now_ms()));
+        let store = Store::new(dir.join("lib")).unwrap();
+        let mut p = crate::examples::find("hip").unwrap().project();
+        p.extra
+            .insert("later".into(), serde_json::json!({ "a": [1, "x"] }));
+        let id = store.save(None, &p).unwrap();
+        p.notes = "AI".into();
+        store
+            .save_as(Some(id.clone()), &p, "claude", "notes")
+            .unwrap();
+        let file = dir.join("job.tectorajob");
+        export(&store, &id, &file).unwrap();
+        let other = Store::new(dir.join("other")).unwrap();
+        let new_id = import(&other, &file).unwrap();
+        assert_eq!(other.load(&new_id).unwrap().extra, p.extra);
+        let log = other.activity(&new_id);
+        assert_eq!(log[0].before.as_ref().unwrap().extra, p.extra);
+        let _ = fs::remove_dir_all(dir);
+    }
+
     /// Audit 2026-11-21 HUNT-101: a change log over the size import reads
     /// (50 changes of a big job) is trimmed to its newest entries on export,
     /// so the bundle imports; a job import could not read is not exported;

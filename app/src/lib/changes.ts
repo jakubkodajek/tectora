@@ -6,6 +6,7 @@ import { partLabel } from "./partname";
 import { materialName } from "./materials";
 import { windowOutline } from "./openings";
 import { lineName } from "./linecodes";
+import { coveringLine } from "./offer";
 import { roughFootprint } from "./towers";
 import { maxOf, minOf } from "./extent";
 import type { CalcResult, Change, Chimney, Dormer, FigureDifference, HalfHip, ManualFace, ManualLine, Point2, Project, RoofWindow, Tower } from "./types";
@@ -476,21 +477,25 @@ export function ghostOf(
   return ghost;
 }
 
-/** Label of a figure key (`roof_area`, `ridge_height`, `line:<code>`, `material:<n>`). */
+/** Label of a figure key (`roof_area`, `ridge_height`, `line:<code>`, `material:<n>`, `covering:<n>:line:<code>`). */
 export function figureLabel(key: string, project: Project | null): string {
   if (key === "roof_area") return t("res.area");
   if (key === "ridge_height") return t("snap.ridge");
   if (key.startsWith("line:")) return key.slice(5);
-  return materialName(project, Number(key.slice(9)));
+  if (key.startsWith("material:")) return materialName(project, Number(key.slice(9)));
+  const row = coveringLine(key);
+  return row ? `${materialName(project, row.material)}: ${row.code}` : key;
 }
 
 /** A figure's name in the stored-offer comparison: a line with its code and name ("OL Verge left", UX-205). */
 export function figureName(key: string, project: Project | null): string {
+  const row = coveringLine(key);
+  if (row) return `${figureLabel(key, project)} ${lineName(row.code)}`;
   return key.startsWith("line:") ? `${key.slice(5)} ${lineName(key.slice(5))}` : figureLabel(key, project);
 }
 
 export function formatFigure(key: string, v: number): string {
-  return key === "ridge_height" || key.startsWith("line:") ? m(v) : m2(v);
+  return key === "ridge_height" || key.startsWith("line:") || coveringLine(key) ? m(v) : m2(v);
 }
 
 /**

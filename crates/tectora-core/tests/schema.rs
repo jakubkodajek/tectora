@@ -287,3 +287,34 @@ fn a_version_4_file_opens_and_saves_as_the_current_version() {
     assert!(saved.get("evidence").is_none(), "no evidence invented");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `DATA-009`: the open map of further figures belongs to format 6.
+#[test]
+fn the_stored_results_figures_are_in_format_6() {
+    let schema = tectora_core::model::json_schema();
+    let result = &schema["$defs"]["ResultSnapshot"];
+    assert!(result["properties"]["figures"].is_object(), "{result}");
+    let required = result["required"].as_array().unwrap();
+    assert!(!required.contains(&json!("figures")));
+}
+
+/// A job the released 0.15.1 wrote (format 5: a metal slope, a hand-drawn
+/// face and line, an offer's figures) opens with the roof and the offer it
+/// had, and nothing is told as changed since.
+#[test]
+fn a_job_saved_by_0_15_1_opens_and_is_saved_as_format_6() {
+    let text = include_str!("../../../tests/fixtures/formats/5_from_0.15.1.tectora");
+    let file: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(file["schema_version"], 5);
+    let p = Project::from_json(text).unwrap();
+    let status = tectora_core::snapshot::status(&p).unwrap();
+    assert_eq!(status.differences, []);
+    let area = tectora_core::quantities::roof_totals(&p).roof_area;
+    assert!((area - file["result_snapshot"]["roof_area"].as_f64().unwrap()).abs() < 0.005);
+    // The fingerprint 0.15.1 recorded for it still names it.
+    assert_eq!(tectora_core::snapshot::input_digest(&p), "cdcd54276a221943");
+    let mut want = file.clone();
+    want["schema_version"] = 6.into();
+    let saved: Value = serde_json::from_str(&p.to_json().unwrap()).unwrap();
+    assert_eq!(saved, want);
+}

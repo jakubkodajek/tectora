@@ -183,12 +183,14 @@ export interface ResultSnapshot {
   ridge_height: number;
   lines_by_code: Record<string, number>;
   area_by_material: { material: number; area: number }[];
+  /** Further figures by key: `covering:<material>:line:<code>`, m (DATA-009). Absent in a result an older Tectora stored. */
+  figures?: Record<string, number>;
 }
 
 /** The stored result against the current one. */
 export interface SnapshotStatus {
   stored: ResultSnapshot;
-  /** key: roof_area, ridge_height, line:<code> or material:<number>. */
+  /** key: roof_area, ridge_height, line:<code>, material:<number> or covering:<number>:line:<code>. */
   differences: FigureDifference[];
   engine_changed: boolean;
 }
