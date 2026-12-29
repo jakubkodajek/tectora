@@ -2,7 +2,8 @@
 //! level tops, and the tests of how the front grows.
 
 use crate::predicates::{
-    HEIGHT_EPS, POINT_EPS, RATE_EPS, V2, meet, same_direction, same_height, same_point,
+    HEIGHT_EPS, PARALLEL_EPS, POINT_EPS, RATE_EPS, V2, meet, same_direction, same_height,
+    same_point,
 };
 
 use super::{Crease, Edge, Front, InLine, Level, Node, State, Strip};
@@ -147,9 +148,12 @@ impl State {
         // Where the walls only take their places the side moves at one
         // rate to the end: it stays a point if by then it has not come to
         // a length, whatever the crossings of lines all but parallel add.
+        // In the roof it goes on for as long as the roof rises, and its rate is
+        // known only as well as the directions are: slower than that no
+        // side comes to a length in a hundred metres of height.
         let still = match (self.in_line, self.end) {
             (InLine::Step, Some(end)) if end > z => (POINT_EPS / (end - z)).max(RATE_EPS),
-            _ => RATE_EPS,
+            _ => PARALLEL_EPS,
         };
         let mut z = z;
         for _ in 0..64 {
