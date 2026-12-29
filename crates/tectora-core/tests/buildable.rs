@@ -449,10 +449,11 @@ fn no_captured_roof_breaks_a_rule() {
     for (b, name) in broken.iter().zip(banned) {
         assert!(b.starts_with(&format!("{name}: direction_change: ")), "{b}");
     }
-    // Stored, without the direction, they break none either.
+    // Without the walls that say a direction they break none either. (Taking
+    // the direction alone away leaves a wall without length.)
     for (name, mut p) in fixture_jobs::known_jobs() {
         for part in &mut p.parts {
-            part.edges.iter_mut().for_each(|e| e.direction_rad = None);
+            part.edges.retain(|e| e.direction_rad.is_none());
         }
         assert_eq!(check_buildable(None, &p), Ok(()), "{name}");
     }
