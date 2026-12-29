@@ -304,3 +304,93 @@ fn a_pair_one_state_held_comes_back_with_it() {
     let back = gone_over(&[&alone, &pair]);
     on_each_other(check_write_restoring(Some(&now), &deeper, &back));
 }
+
+// ---- Walls that say a direction (`MODEL-021`) ----
+
+fn plain_house(x: f64, y: f64, w: f64, d: f64) -> RoofPart {
+    let corners = [(0.0, 0.0), (w, 0.0), (w, d), (0.0, d)];
+    let e = |(dx, dy)| plain_edge(Point2::new(x + dx, y + dy), 35.0, 3.0, 0.5);
+    RoofPart::new("House", corners.into_iter().map(e).collect())
+}
+
+/// `part` with a wall that says a direction at its second corner.
+fn marked(part: &RoofPart) -> RoofPart {
+    let mut part = part.clone();
+    let mut e = part.edges[1].clone();
+    e.direction_rad = Some(std::f64::consts::FRAC_PI_4);
+    part.edges.insert(1, e);
+    part
+}
+
+fn job_of(parts: &[RoofPart]) -> Project {
+    Project {
+        parts: parts.to_vec(),
+        ..Project::new("Job")
+    }
+}
+
+/// The states of one file under which Undo put the marked house back: the
+/// file never had it, or still has it, as it is or with another eave.
+fn files_under_undo(m: &RoofPart) -> [(&'static str, RoofPart); 3] {
+    let mut eave = m.clone();
+    eave.edges[3].eave_height = 3.5;
+    [
+        ("the wall was deleted", plain_house(0.0, 0.0, 10.0, 8.0)),
+        ("the eave was raised", eave),
+        ("the edit was not saved", m.clone()),
+    ]
+}
+
+fn refused_as_direction_change(what: &str, r: Result<(), CommandError>) {
+    let e = r.expect_err(what);
+    assert!(e.detail.contains("direction_change"), "{what}: {e:?}");
+}
+
+/// INP-007: a state put back excuses one building. While the building it
+/// belongs to is there, it excuses no second one: not a copy, not a new one
+/// drawn with such a wall, not an equal plain one that gets it (check of the
+/// ban on such walls, BAN-04).
+#[test]
+fn a_building_put_back_excuses_no_second_one() {
+    let m = marked(&plain_house(0.0, 0.0, 10.0, 8.0));
+    let plain = plain_house(30.0, 0.0, 10.0, 8.0);
+    let copy = marked(&plain_house(0.0, 30.0, 10.0, 8.0));
+    let drawn = marked(&plain_house(10.0, 8.0, 6.0, 5.0));
+    for (file, stored) in files_under_undo(&m) {
+        let before = job_of(&[stored, plain.clone()]);
+        let undone = job_of(&[m.clone(), plain.clone()]);
+        let back = gone_over(&[&undone]);
+        check_write_restoring(Some(&before), &undone, &back).expect("Undo alone");
+        for (what, parts) in [
+            ("a copy", vec![m.clone(), plain.clone(), copy.clone()]),
+            (
+                "a copy, first in the list",
+                vec![copy.clone(), m.clone(), plain.clone()],
+            ),
+            ("a new one", vec![m.clone(), plain.clone(), drawn.clone()]),
+            ("the plain one gets it", vec![m.clone(), marked(&plain)]),
+        ] {
+            refused_as_direction_change(
+                &format!("{file}, {what}"),
+                check_write_restoring(Some(&before), &job_of(&parts), &back),
+            );
+        }
+    }
+}
+
+/// And the one it belongs to keeps its wall, moved or cut since.
+#[test]
+fn a_building_put_back_keeps_its_wall_when_edited_since() {
+    let m = marked(&plain_house(0.0, 0.0, 10.0, 8.0));
+    let away = marked(&plain_house(40.0, 40.0, 10.0, 8.0));
+    let mut cut = m.clone();
+    cut.edges[4].start.x -= 1.0;
+    for (file, stored) in files_under_undo(&m) {
+        let before = job_of(&[stored]);
+        let back = gone_over(&[&job_of(&[m.clone()])]);
+        for now in [&m, &away, &cut] {
+            check_write_restoring(Some(&before), &job_of(&[now.clone()]), &back)
+                .unwrap_or_else(|e| panic!("{file}: {e:?}"));
+        }
+    }
+}
