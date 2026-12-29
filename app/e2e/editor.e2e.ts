@@ -2,7 +2,7 @@
 // tabs and every control of the roof definition bar, checked against the
 // stored file and the core's own calculation.
 import { bar, firstArea, openEditor, plan, selectWall, setField, shownArea, tool } from "./editor";
-import { bridge, createExample, expect, listProjects, loadProject, test, waitForProject } from "./fixtures";
+import { bridge, createExample, expect, listProjects, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 const calcArea = async (id: string) => (await bridge<any>("calc", { project: await loadProject(id) })).totals.roof_area as number;
@@ -10,6 +10,14 @@ const calcArea = async (id: string) => (await bridge<any>("calc", { project: awa
 /** The area in the results tab matches the core's calculation of the saved file. */
 async function areaMatchesCore(page: import("@playwright/test").Page, id: string) {
   await expect.poll(async () => Math.abs((await shownArea(page)) - (await calcArea(id))), { timeout: 8000 }).toBeLessThan(0.01);
+}
+
+/** Job `id`, made from the hip example, stored with a direction change at the start of its second wall: no tool makes one (owner decision 2026-12-29). */
+async function storeDirectionChange(id: string) {
+  const p = await loadProject(id);
+  const es = p.parts[0].edges;
+  es.splice(1, 0, { ...structuredClone(es[1]), direction_rad: Math.PI / 4 });
+  writeOldJob(id, p);
 }
 
 test.describe("editor shell", () => {
@@ -304,12 +312,11 @@ test.describe("roof definition bar", () => {
   // tests 3 and 4, adopted).
   test("height to all from a direction-change marker gives every wall that height and the roof follows (r24 TEST-2308)", async ({ app, page }) => {
     const id = await createExample("hip", "R24 značka");
+    await storeDirectionChange(id);
     await openEditor(app, "R24 značka");
     await firstArea(page);
     const def = bar(page, "def.title");
     await selectWall(page, 1);
-    await def.getByRole("button", { name: cs("edge.addMarker") }).click();
-    await waitForProject(id, (p) => p.parts[0].edges.length === 5);
     await expect(def.locator(".kind")).toHaveText(cs("edge.marker"));
     await setField(def.getByLabel(cs("edge.eaveHeight")), 3.9);
     await def.getByRole("button", { name: cs("edge.heightAll"), exact: true }).click();
