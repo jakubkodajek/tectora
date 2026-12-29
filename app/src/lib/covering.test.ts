@@ -26,6 +26,7 @@ describe("line rows by covering (PROD-007)", () => {
     expect(otherCoverings(result)).toEqual([
       {
         material: 2,
+        codes: { OL: 3.3, OR: 3.3, P: 7.15, T: 7.15 },
         rows: [
           { code: "T", value: 7.15 },
           { code: "O", value: 6.6 },

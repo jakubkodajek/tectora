@@ -4,7 +4,7 @@
 // undo (bug report 2026-12-29: sheet metal's eave and verges were counted
 // with the tiles').
 import { bar, openEditor, selectWall } from "./editor";
-import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
+import { bridge, createExample, expect, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 const m = (v: number) => `${v.toFixed(2).replace(".", ",")} m`;
@@ -46,4 +46,23 @@ test("a wall in sheet metal splits the line rows, and undo joins them again", as
   await tabs.getByRole("tab", { name: cs("dock.results") }).click();
   await expect(others).toHaveCount(0);
   await expect(page.getByTestId("res-lines")).toContainText(m(all.codes.T));
+});
+
+// Review of PROD-007: the metal's rows vanished with the tiles' table when
+// no tile line had a length, and the legend left the metal's codes out.
+test("a sheet-metal tower beside a hand-drawn face keeps its line rows, each code in the legend", async ({ app, page }) => {
+  const id = await createExample("gable", "Věž");
+  const old = await loadProject(id);
+  writeOldJob(id, {
+    ...old,
+    parts: [],
+    manual_faces: [{ points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }], pitch_deg: 30 }],
+    towers: [{ center: { x: 20, y: 20 }, width: 2, base_height: 5, tiers: [{ rise: 2, top_width: 0, material: 2 }] }],
+  });
+  await openEditor(app, "Věž");
+  const metal = page.getByTestId("res-lines-other-2");
+  await expect(metal).toContainText(m(8));
+  await expect(page.getByTestId("res-lines")).toHaveCount(0);
+  const legend = page.getByTestId("res-legend");
+  for (const code of await metal.locator("td.code").allInnerTexts()) await expect(legend).toContainText(new RegExp(`[ ,]${code.trim()} `));
 });

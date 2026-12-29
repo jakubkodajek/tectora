@@ -476,10 +476,11 @@ export function coveringRowValue(lines: LineSums, code: string): number {
 }
 
 /** Each covering other than the tiles on a roof of both, with the rows that have a length (PROD-007). */
-export function otherCoverings(result: CalcResult | null): { material: number; rows: { code: string; value: number }[] }[] {
+export function otherCoverings(result: CalcResult | null): { material: number; codes: { [code: string]: number }; rows: { code: string; value: number }[] }[] {
   return (result?.covering_lines?.other ?? [])
     .map((o) => ({
       material: o.material,
+      codes: o.codes,
       rows: LINE_ROW_CODES.map((code) => ({ code, value: coveringRowValue(o, code) })).filter((r) => r.value >= 0.005),
     }))
     .filter((c) => c.rows.length > 0);
