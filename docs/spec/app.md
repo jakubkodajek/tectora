@@ -1049,8 +1049,9 @@ Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
 area ("Taška: 152,74 m²"), as the sheet's "A =" is the area of every
-covering; the text list leaves them out. A roof of one covering keeps every
-line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
+covering; the text list leaves them out. The legend under the Results' rows
+names every code that has a length other than zero in any covering shown. A
+roof of one covering keeps every line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
 `covering_lines_m`, the CLI as `covering_lines`. The Calculation tab (MCP
 `calc_breakdown`) explains each line code's total of every covering; on such
 a roof it names each covering's share of the total, the figure of the

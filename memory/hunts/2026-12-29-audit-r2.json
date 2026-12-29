@@ -34,5 +34,21 @@
   ],
   "status": "fixed",
   "issue": 131
+ },
+ {
+  "id": "R2-GAP-UI-003",
+  "title": "The Results legend leaves out a code that is 0 under the tiles and has a length under another covering",
+  "severity": "C",
+  "source": "GitHub issue #133",
+  "repro": "GitHub issue #133 (ui_legend_probe.tectora)",
+  "decision": "fix",
+  "decision_text": "The legend names every code with a length other than zero in any covering shown (PROD-007).",
+  "package": "ui",
+  "oracle": [
+   "names a code that is 0 under the tiles and has a length under another covering",
+   "issue 133: the legend names a code that is 0 under the tiles and has a length under another covering"
+  ],
+  "status": "fixed",
+  "issue": 133
  }
 ]

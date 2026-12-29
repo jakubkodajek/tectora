@@ -210,3 +210,24 @@ test.describe("issue 131: the reason of a refused place is in a live region outs
     await expect(region(page)).toHaveText("");
   });
 });
+
+test("issue 133: the legend names a code that is 0 under the tiles and has a length under another covering", async ({ app, page }) => {
+  const id = await createExample("gable", "Legenda");
+  const p = await loadProject(id);
+  // The probe job of the issue.
+  const wall = (x: number, y: number, pitch_deg: number, material: number) => ({ start: { x, y }, pitch_deg, eave_height: 3, overhang: 0.5, material });
+  const job = {
+    ...p,
+    parts: [{ name: "Budova", edges: [wall(0, 0, 35, 1), wall(6, 0, 90, 2), wall(6, 5, 35, 2), wall(0, 5, 90, 2)] }],
+    manual_lines: [
+      { a: [0, 0, 3], b: [0.001, 0, 3], code: "OS", material: 1 },
+      { a: [1, 0, 3], b: [6, 0, 3], code: "OS", material: 2 },
+    ],
+  };
+  await bridge("save_project", { id, project: job });
+  await openEditor(app, "Legenda");
+  await firstArea(page);
+  // The metal's verges: its half of the gables' 14,65 m and the 5 m drawn by hand.
+  await expect(page.locator(".results")).toContainText("12,32 m");
+  await expect(page.getByTestId("res-legend")).toContainText(`OS ${cs("bd.code.OS")}`);
+});
