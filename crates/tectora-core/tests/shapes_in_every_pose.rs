@@ -365,6 +365,10 @@ fn a_wall_that_runs_into_a_bent_end_is_not_shifted() {
 /// as rounding to millimetres leaves it: what the write takes has a roof, and
 /// what it refuses as touching has none (one over a millimetre behind the wall
 /// as drawn crosses it). A job stored with it is edited and healed.
+///
+/// A corner on the wall or 0.4 mm off it is stored where that of the notch on
+/// whole centimetres is, which is on the wall (MODEL-026): none of the 360
+/// turns has a roof. One 1 cm off has its roof in all of them.
 #[test]
 fn a_corner_on_another_wall_is_saved_just_where_it_has_a_roof() {
     let notch = |y: f64| {
@@ -378,7 +382,6 @@ fn a_corner_on_another_wall_is_saved_just_where_it_has_a_roof() {
             (0.0, 8.0),
         ]
     };
-    let (mut taken, mut refused) = (0, 0);
     for y in [0.0, 0.0004, -0.0004, 0.01] {
         for deg in 0..360 {
             let p = job(&[&stored(&notch(y), f64::from(deg), (20.0, -7.0))]);
@@ -388,13 +391,10 @@ fn a_corner_on_another_wall_is_saved_just_where_it_has_a_roof() {
                 let want = (!roofed).then_some("walls_touch");
                 assert_eq!(got, want, "{y} m, {deg} deg");
             }
-            if y == 0.01 {
-                assert!(roofed, "1 cm off the wall, {deg} deg");
-            }
-            *(if roofed { &mut taken } else { &mut refused }) += 1;
+            assert_eq!(roofed, y == 0.01, "{y} m off the wall, {deg} deg");
+            assert_eq!(got.is_none(), y == 0.01, "{y} m, {deg} deg: {got:?}");
         }
     }
-    assert!(taken > 360 && refused > 360, "{taken} {refused}");
     let was = job(&[&notch(0.0)]);
     let edit = |f: &dyn Fn(&mut Project)| {
         let mut p = was.clone();
