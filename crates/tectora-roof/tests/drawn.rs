@@ -1647,3 +1647,155 @@ fn a_pair_typed_to_the_millimetre_goes_to_centimetres_in_one_of_a_thousand() {
     assert!(went <= 1.9e-3, "a corner went {went} m");
     assert!(between <= 3.0e-3 + 1e-9, "{between} m between the two");
 }
+
+/// A U house of 12 by 9 m.
+const U_HOUSE: [(f64, f64); 8] = [
+    (0.0, 0.0),
+    (12.0, 0.0),
+    (12.0, 9.0),
+    (8.5, 9.0),
+    (8.5, 4.0),
+    (3.5, 4.0),
+    (3.5, 9.0),
+    (0.0, 9.0),
+];
+
+/// `ring` turned by `deg` about `centre` and stored to `grid`.
+fn turned_about(ring: &[(f64, f64)], deg: f64, centre: (f64, f64), grid: f64) -> Vec<V2> {
+    let (s, c) = deg.to_radians().sin_cos();
+    let on = |v: f64| (v / grid).round() * grid;
+    (ring.iter())
+        .map(|&(x, y)| (x - centre.0, y - centre.1))
+        .map(|(x, y)| V2::new(on(x * c - y * s + centre.0), on(x * s + y * c + centre.1)))
+        .collect()
+}
+
+/// The U house turned by 0.0027 degrees and stored to the millimetre: its wall
+/// of 9 m, stored 9 m long to a nanometre, is 9 m long (MODEL-026). Read as
+/// drawn along the axes with one wall a step aside it came out 8.999 m.
+#[test]
+fn a_wall_of_nine_metres_turned_by_a_hair_is_nine_metres_long() {
+    let drawn = turned_about(&U_HOUSE, 0.0027, (1.234, 0.777), 1e-3);
+    let out = on_lines(&drawn);
+    let wall = |p: &[V2]| (p[2] - p[1]).len();
+    assert!((wall(&drawn) - 9.0).abs() < 1e-7, "stored {}", wall(&drawn));
+    let got = wall(&out);
+    assert!((got - 9.0).abs() < 1e-9, "{got} m for 9 m");
+}
+
+/// A drawing on whole centimetres turned by a hair, up to 0.2 degrees to either
+/// side of an axis or of 45 degrees, and stored once is given back whole like in
+/// any other turn (MODEL-012, MODEL-026). Where every corner is rounded back to
+/// its place the stored drawing is the drawn one, along the axes, and nothing of
+/// it moves.
+#[test]
+fn a_drawing_turned_by_a_hair_comes_back_whole() {
+    let house = rect(10.0, 8.0);
+    let ell = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 5.0),
+        (4.0, 5.0),
+        (4.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let shapes: [(&str, &[(f64, f64)]); 5] = [
+        ("a rectangle", &house),
+        ("a square of 2 m", &rect(2.0, 2.0)),
+        ("an L", &ell),
+        ("the T house", &T_HOUSE),
+        ("a U", &U_HOUSE),
+    ];
+    let turns = [
+        (0.0, (0.0, 0.0)),
+        (0.0, (5.0, 4.0)),
+        (0.0, (3.3, -1.7)),
+        (45.0, (0.0, 0.0)),
+        (90.0, (1.234, 0.777)),
+        (180.0, (1.234, 0.777)),
+        (270.0, (1.234, 0.777)),
+    ];
+    let (mut wrong, mut unturned) = (Vec::new(), 0);
+    for (what, ring) in shapes {
+        for (axis, centre) in turns {
+            for grid in [1e-3, 1e-4] {
+                for hair in (-2000..=2000).map(|k| f64::from(k) * 1e-4) {
+                    let drawn = turned_about(ring, axis + hair, centre, grid);
+                    let out = straightened(std::slice::from_ref(&drawn));
+                    if otherwise(&drawn, ring) < 1e-9 {
+                        unturned += 1;
+                        assert!(out.is_none(), "{what} at {axis} and {hair} moved");
+                        continue;
+                    }
+                    let Some(out) = out else {
+                        // An exact drawing of its own (below).
+                        let off = otherwise(&drawn, ring);
+                        if off > EXACT_AS_STORED {
+                            wrong.push(format!(
+                                "{what} at {axis} and {hair:.4}: {off:.6} as stored"
+                            ));
+                        }
+                        continue;
+                    };
+                    let off = otherwise(&out[0], ring);
+                    if off > 1e-9 {
+                        wrong.push(format!("{what} at {axis} and {hair:.4}: {off:.6} m off"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(unturned > 1_000, "{unturned} as drawn");
+    let first = wrong[..wrong.len().min(6)].join("\n");
+    assert!(
+        wrong.is_empty(),
+        "{} drawings not whole:\n{first}",
+        wrong.len()
+    );
+}
+
+/// How far a corner of a drawing whose walls are exactly square as stored, and
+/// whole steps of its grid long to a micrometre (`SURFACE_EPS`) along each of its
+/// two directions, lies off its place at the most, metres.
+const EXACT_AS_STORED: f64 = std::f64::consts::SQRT_2 * 1e-6;
+
+/// Rounding leaves a square turned and stored exactly square now and then, and a
+/// rectangle in fewer turns: an exact drawing, which stays as it is stored
+/// (MODEL-026). Its walls are within a micrometre of what was drawn, no more: a
+/// pyramid of 8 m sides turned by atan(1 / 10) and stored to a tenth of a
+/// millimetre has them half a micrometre short. In every other turn it comes
+/// back whole.
+#[test]
+fn a_square_stored_exactly_square_stays_within_a_micrometre() {
+    let tenth = (0.1_f64).atan().to_degrees();
+    for (w, d) in [(10.0, 10.0), (8.0, 8.0), (12.0, 8.0)] {
+        let ring = rect(w, d);
+        for grid in [1e-3, 5e-4, 1e-4] {
+            let mut exact = 0;
+            let turns = (1..9_000).map(|k| f64::from(k) * 1e-2);
+            for deg in turns.chain([tenth]) {
+                let drawn = turned(&ring, deg, grid);
+                let what = format!("{w} by {d} at {grid}, {deg}");
+                match straightened(std::slice::from_ref(&drawn)) {
+                    Some(out) => {
+                        let off = otherwise(&out[0], &ring);
+                        assert!(off < 1e-9, "{what}: {off} m off");
+                    }
+                    None => {
+                        let off = otherwise(&drawn, &ring);
+                        assert!(off <= EXACT_AS_STORED, "{what}: {off} m off");
+                        exact += 1;
+                    }
+                }
+            }
+            assert!(
+                exact > 0 && exact < 300,
+                "{w} by {d} at {grid}: {exact} exact"
+            );
+        }
+    }
+    let pyramid = turned(&rect(8.0, 8.0), tenth, 1e-4);
+    assert!(straightened(std::slice::from_ref(&pyramid)).is_none());
+    let side = (pyramid[1] - pyramid[0]).len();
+    assert!((side - 7.999_999_5).abs() < 1e-8, "{side} m");
+}
