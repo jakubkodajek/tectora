@@ -1053,6 +1053,173 @@ proptest! {
     }
 }
 
+// ------------------------------------------------ turned and stored to 1 mm
+
+/// A house with wings: its corners and which walls are the ends of its arms.
+type Arms = (Vec<(f64, f64)>, Vec<usize>);
+
+/// An L, T or U house with arms at least 4 m wide and 3 m long. Every measure
+/// is a whole number of `step` metres; two arms in three draws are equally wide, so
+/// their ridges meet at one height.
+fn arms(step: f64) -> impl Strategy<Value = Arms> {
+    let m = move |from: f64, to: f64| {
+        let steps = move |v: f64| (v / step).round() as i64;
+        (steps(from)..=steps(to)).prop_map(move |k| k as f64 * step)
+    };
+    (
+        0..3u8,
+        m(4.0, 9.0),
+        m(4.0, 9.0),
+        0..3u8,
+        m(3.0, 8.0),
+        m(3.0, 8.0),
+        m(4.0, 9.0),
+    )
+        .prop_map(|(shape, w, other, alike, a, b, c)| {
+            // `w` deep is the house, `v` wide the wing.
+            let v = if alike < 2 { w } else { other };
+            match shape {
+                0 => (
+                    vec![
+                        (0.0, 0.0),
+                        (v + a, 0.0),
+                        (v + a, w),
+                        (v, w),
+                        (v, w + b),
+                        (0.0, w + b),
+                    ],
+                    vec![1, 4],
+                ),
+                1 => (
+                    vec![
+                        (0.0, 0.0),
+                        (a + v + b, 0.0),
+                        (a + v + b, w),
+                        (a + v, w),
+                        (a + v, w + c),
+                        (a, w + c),
+                        (a, w),
+                        (0.0, w),
+                    ],
+                    vec![1, 4, 7],
+                ),
+                _ => (
+                    vec![
+                        (0.0, 0.0),
+                        (v + c + v, 0.0),
+                        (v + c + v, w + a),
+                        (v + c, w + a),
+                        (v + c, w),
+                        (v, w),
+                        (v, w + b),
+                        (0.0, w + b),
+                    ],
+                    vec![2, 6],
+                ),
+            }
+        })
+}
+
+/// Such a house under one pitch with one eave height, each arm ending in a gable
+/// or a hip, its overhang on whole centimetres: roofs with ridges, hips,
+/// valleys, eaves and verges and nothing refused.
+fn winged_house(step: f64) -> impl Strategy<Value = Project> {
+    (
+        arms(step),
+        20..=55i32,
+        0..=80i32,
+        prop::collection::vec(any::<bool>(), 3),
+    )
+        .prop_map(|((corners, ends), pitch, over, gables)| {
+            let over = f64::from(over) / 100.0;
+            let edges = corners.iter().enumerate().map(|(k, &(x, y))| {
+                let end = ends.iter().position(|&e| e == k);
+                let gable = end.is_some_and(|e| gables[e]);
+                let pitch = if gable { 90.0 } else { f64::from(pitch) };
+                edge(Point2::new(x, y), pitch, 3.0, over)
+            });
+            project(edges.collect())
+        })
+}
+
+/// `p` turned by `deg` with its corners stored to the millimetre.
+fn stored(p: &Project, deg: f64) -> Project {
+    let (s, c) = deg.to_radians().sin_cos();
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let to = |v: Point2| Point2::new(mm(v.x * c - v.y * s), mm(v.x * s + v.y * c));
+    transform(p, to, |a| a)
+}
+
+/// The roofs of `p` as drawn and as [`stored`]. None of them may be refused.
+fn drawn_and_stored(p: &Project, deg: f64) -> Result<Posed, TestCaseError> {
+    let (a, b) = poses(p, &stored(p, deg))?;
+    prop_assert!(!a[0].faces.is_empty(), "no roof\n{}", describe(p));
+    Ok((a, b))
+}
+
+proptest! {
+    #![proptest_config(config(256))]
+
+    /// Drawn on whole centimetres, turned by any angle and stored to the
+    /// millimetre, a house has the figures it has as drawn, to the last digit
+    /// (MODEL-012, MODEL-026).
+    #[test]
+    fn a_house_on_whole_centimetres_turned_and_stored_keeps_its_figures(
+        p in winged_house(0.01),
+        deg in 0.0..360.0f64,
+    ) {
+        let (drawn, turned) = drawn_and_stored(&p, deg)?;
+        let (want, got) = (totals(&drawn), totals(&turned));
+        let off = |a: f64, b: f64| (a - b).abs() > 1e-6;
+        let line = |t: &(BTreeMap<String, f64>, f64), c: &String| t.0.get(c).copied().unwrap_or(0.0);
+        let wrong = want.0.keys().chain(got.0.keys()).any(|c| off(line(&got, c), line(&want, c)));
+        if wrong || off(got.1, want.1) {
+            let what = format!("turned by {deg}: {got:?}\nfor {want:?}");
+            return Err(fail(&p, what));
+        }
+    }
+
+    /// Drawn on whole millimetres its distances cannot be read back: the
+    /// figures stay within what a wall line moved by `q` changes (MODEL-012).
+    /// `q` is what rounding moves it by, `r = 0.71 mm`, and the most it goes to
+    /// a whole centimetre that it lies on by chance (`MM_ALIGNED`, 1.5 mm). The
+    /// area changes by `q` times the eave outline over the cosine of the pitch, a
+    /// line by `4 q` along a ridge and `2 sqrt(2) q` over that cosine else.
+    #[test]
+    fn a_house_on_whole_millimetres_turned_and_stored_stays_within_its_bounds(
+        p in winged_house(0.001),
+        deg in 0.0..360.0f64,
+    ) {
+        let (drawn, turned) = drawn_and_stored(&p, deg)?;
+        let q = 0.5e-3 * std::f64::consts::SQRT_2 + 1.5e-3;
+        let edges = &p.parts[0].edges;
+        let cos = edges.iter().map(|e| e.pitch_deg.to_radians().cos()).fold(0.0, f64::max);
+        let pts = p.parts[0].outline();
+        let around: f64 = (0..pts.len()).map(|i| pts[i].distance(pts[(i + 1) % pts.len()])).sum();
+        // Four corners more turn out than in.
+        let around = around + 8.0 * edges[0].overhang;
+        let (want, got) = (totals(&drawn), totals(&turned));
+        let count = |geos: &[RoofGeometry], c: &str| {
+            geos.iter().flat_map(|g| &g.lines).filter(|l| l.dacad_code() == c).count()
+        };
+        let mut wrong = Vec::new();
+        if (got.1 - want.1).abs() > q * around / cos {
+            wrong.push(format!("area {} for {}", got.1, want.1));
+        }
+        for c in want.0.keys().chain(got.0.keys()) {
+            let [a, b] = [&got, &want].map(|t| t.0.get(c).copied().unwrap_or(0.0));
+            let lines = count(&drawn, c).max(count(&turned, c));
+            let within = lines as f64 * q * f64::max(4.0, 2.0 * std::f64::consts::SQRT_2 / cos);
+            if (a - b).abs() > within {
+                wrong.push(format!("{c} {a} for {b} within {within}"));
+            }
+        }
+        if !wrong.is_empty() {
+            return Err(fail(&p, format!("turned by {deg}: {wrong:?}")));
+        }
+    }
+}
+
 /// A gable house with a gable or shed dormer on its south plane and
 /// chimneys, some of them on the dormer.
 fn dormer_project() -> impl Strategy<Value = Project> {
