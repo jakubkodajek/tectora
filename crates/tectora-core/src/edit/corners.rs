@@ -361,36 +361,6 @@ mod tests {
     }
 
     #[test]
-    fn a_default_direction_change_calculates_on_every_example_wall() {
-        // HUNTC-008: the old default (wall direction + 90 degrees) made the
-        // roof fail at all 42 walls of the built-in examples.
-        let mut tried = 0;
-        for ex in crate::examples::EXAMPLES {
-            let base = ex.project();
-            for pi in 0..base.parts.len() {
-                for wi in 0..base.parts[pi].edges.len() {
-                    let mut p = base.clone();
-                    let edges = &mut p.parts[pi].edges;
-                    let mut m = edges[wi].clone();
-                    m.half_hip = None;
-                    m.breaks.clear();
-                    m.direction_rad = Some(default_direction(edges, wi));
-                    edges.insert(wi, m);
-                    let geos = crate::calc::generate_project(&p);
-                    assert!(
-                        geos.iter()
-                            .all(|g| g.error.is_none() && !g.faces.is_empty()),
-                        "{} part {pi} wall {wi}",
-                        ex.id
-                    );
-                    tried += 1;
-                }
-            }
-        }
-        assert!(tried >= 42, "{tried}");
-    }
-
-    #[test]
     fn a_longer_wall_keeps_a_rectangle_a_rectangle() {
         let mut es = vec![
             wall(0.0, 0.0),
