@@ -70,6 +70,7 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-27: `walls_touch` is refused by the calculation's own test, except where a building only lost corners, which is a step on the way - Fable (INP-007; 1ff0df8, 76dc045)
 - 2026-12-27: `set_outline` reads an outline of as many corners as the old one moved, turned or scaled, wall by wall; a wall that is no old one gets the building's most common eave, never a gable - Fable (INP-007; 497044c)
 - 2026-12-27: A verge is square within 5 mm/m, and overhangs of two buildings cross only by more than 5 mm, so rounding to millimetres does not decide the roof; fronts in one line, one a little askew, are one surface where nowhere more than 5 mm apart - Fable (MODEL-010, MODEL-018; 9b22217, 16f9f60, 7ad438d)
+- 2026-12-29: On a roof of tiles and another covering the Results, the Calculation tab and the plan sheet give each covering's lines apart, as the price list has given the tiles' alone since 2026-12-22 (PROD-007). Jakub chose "tiles apart, sheet metal apart" on a decision card. Each line counts by its length along a covering's faces; an eave, verge or shed top belongs to its own building's faces, any other line to every covering it lies between
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 

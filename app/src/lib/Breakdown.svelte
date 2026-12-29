@@ -11,7 +11,7 @@
   import { materialName } from "./materials";
   import { lineName } from "./linecodes";
   import { partLabel } from "./partname";
-  import { SHOWN_NAME_CHARS, shownName } from "./results";
+  import { SHOWN_NAME_CHARS, coveringNames, coveringSharesText, shownName } from "./results";
   import Modal from "./Modal.svelte";
   import BreakdownDetail from "./BreakdownDetail.svelte";
   import type { BreakdownDetail as Detail, CalcBreakdown, CalcResult, PartDeductions, PlanMark, Project } from "./types";
@@ -77,6 +77,8 @@
   };
   const a2 = (v: number) => `${num(v)} m²`;
   const len = (v: number) => `${num(v)} m`;
+  /** A covering's name as the Results' headings give it. */
+  const coveringName = (m: number) => shownName(materialName(project, m));
   /** A sum's sign and decimals: digits 0 means it adds up only to float noise. */
   const sumFmt = (digits: number) => ({ d: digits || (data?.decimals.sum_max ?? 12), eq: digits ? "=" : "≈" });
   /** Terms of a sum as written: "a + b − c". */
@@ -365,7 +367,7 @@
                 {#if l.tower}
                   <tr data-testid="bd-tower-line">
                     <td class="no">{li + 1}</td>
-                    <td class="delta">{t("bd.towerLine", { n: l.tower[0] + 1, k: l.tower[1] + 1 })}</td>
+                    <td class="delta">{t("bd.towerLine", { n: l.tower[0] + 1, k: l.tower[1] + 1 })}{#if l.coverings?.length}<span class="tag">{coveringNames(l.coverings, l.length, coveringName, len)}</span>{/if}</td>
                     <td class="v">{fixed(l.length, sf.d)}</td>
                   </tr>
                 {:else}
@@ -391,7 +393,7 @@
                 >
                   <td class="no">{li + 1}</td>
                   <td class="delta">
-                    {#if l.typed}{t("bd.typed")}{:else}{t("bd.lineOpen")}{/if}{#if l.part === null}<span class="tag">{t("bd.manual")}</span>{/if}
+                    {#if l.typed}{t("bd.typed")}{:else}{t("bd.lineOpen")}{/if}{#if l.part === null}<span class="tag">{t("bd.manual")}</span>{/if}{#if l.coverings?.length}<span class="tag">{coveringNames(l.coverings, l.length, coveringName, len)}</span>{/if}
                   </td>
                   <td class="v">{fixed(l.length, sf.d)}</td>
                 </tr>
@@ -404,6 +406,10 @@
             {sf.eq} <b>{fixed(g.sum, sf.d)}</b> ≐ <b>{len(g.total)}</b>
           </div>
         </details>
+        <!-- Tiles and another covering: whose the total is, as the Results' rows (PROD-007). -->
+        {#if g.coverings?.length}
+          <p class="by" title={t("bd.lineCoverings")} data-testid="bd-line-coverings">{coveringSharesText(g.coverings, coveringName, len)}</p>
+        {/if}
       {/each}
     </section>
     {/if}
@@ -648,6 +654,12 @@
   }
   details.lines .sum {
     padding: 4px 0 8px;
+  }
+  .by {
+    margin: 2px 0 6px 30px;
+    color: var(--text-3);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
   }
   .check {
     display: flex;

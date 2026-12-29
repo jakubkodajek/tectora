@@ -4,6 +4,7 @@
 // Results legend, the Calculation tab, the Export dialog and the sheet's
 // legend (review UX-013: WV, WS and WH were all "wall abutment").
 import { t } from "./i18n.svelte";
+import { defaultMaterialName } from "./materials";
 
 const KEY: Record<string, string> = {
   T: "res.eave",
@@ -35,6 +36,17 @@ export function lineName(code: string): string {
 /** Code → name of every named code, for the legend of the plan sheet. */
 export function lineNames(): Record<string, string> {
   return Object.fromEntries(NAMED_CODES.map((c) => [c, lineName(c)]));
+}
+
+/**
+ * `lineNames` and the default names of the materials (`material.<n>`):
+ * the plan sheet names each covering other than the tiles in a foot row
+ * of its own (`PROD-007`), unless the job names it itself. Every number a
+ * job can hold (a byte), so none is shown as a bare key.
+ */
+export function sheetNames(): Record<string, string> {
+  const materials = Array.from({ length: 255 }, (_, i) => [`material.${i + 1}`, defaultMaterialName(i + 1)]);
+  return { ...lineNames(), ...Object.fromEntries(materials) };
 }
 
 /** The sub-codes of a Results row (O: OL, OR, OS; W: WV, WS, WH), in this order. */

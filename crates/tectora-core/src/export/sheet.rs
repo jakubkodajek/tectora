@@ -193,14 +193,35 @@ pub fn plan_sheet_named_of(
     }
     // The foot grows by a row for every FOOT_PER_ROW line codes, so no
     // total is ever left out of the sheet (UX-002).
-    let codes: Vec<(String, f64)> = crate::quantities::dacad_line_totals(project)
-        .into_iter()
-        .filter(|(_, v)| v.abs() > 1e-9)
-        .collect();
-    let foot_extra = foot_rows(codes.len()).saturating_sub(1) as f64 * FOOT_ROW_H;
-    let legend = legend_rows(&codes, names);
+    // On a roof of tiles and another covering the totals are the tiles',
+    // and under them the tiles' area and each other covering's area and
+    // lines have rows of their own (`PROD-007`).
+    let covering = covering_lines_of(project, geos);
+    let codes: Vec<(String, f64)> = match &covering {
+        Some(c) => c.tiles.codes.clone(),
+        None => crate::quantities::dacad_line_totals(project),
+    }
+    .into_iter()
+    .filter(|(_, v)| v.abs() > 1e-9)
+    .collect();
+    let areas = crate::quantities::roof_totals_of(geos, project).area_by_material;
+    let other_rows = covering_rows(project, covering.as_ref(), &areas, names, d);
+    let code_rows = foot_rows(codes.len()) + other_rows.len();
+    let foot_extra = code_rows.saturating_sub(1) as f64 * FOOT_ROW_H;
+    // The legend names the other coverings' codes too.
+    let mut named = codes.clone();
+    for (code, v) in covering
+        .iter()
+        .flat_map(|c| &c.other)
+        .flat_map(|o| &o.lines.codes)
+    {
+        if v.abs() > 1e-9 && !named.iter().any(|(c, _)| c == code) {
+            named.push((code.clone(), *v));
+        }
+    }
+    let legend = legend_rows(&named, names);
     // The legend's rows start under the totals; the foot grows with them.
-    let legend_y = 18.0 + foot_rows(codes.len()) as f64 * FOOT_ROW_H;
+    let legend_y = 18.0 + code_rows as f64 * FOOT_ROW_H;
     let legend_end = legend_y + legend.len().saturating_sub(1) as f64 * LEGEND_ROW_H + 8.0;
     let foot_h = (46.0 + foot_extra).max(if legend.is_empty() { 0.0 } else { legend_end });
     let (bx0, by0, bx1, by1) = (
@@ -619,6 +640,20 @@ pub fn plan_sheet_named_of(
             text: format!("{} m", num(*v, d)),
         });
     }
+    for (i, row) in other_rows.into_iter().enumerate() {
+        shapes.push(Shape::Text {
+            at: [
+                MARGIN + 150.0,
+                fy + 18.0 + (foot_rows(codes.len()) + i) as f64 * FOOT_ROW_H,
+            ],
+            angle: 0.0,
+            size: 9.0,
+            color: MUTED,
+            bold: false,
+            anchor: 0.0,
+            text: row,
+        });
+    }
     shapes.push(Shape::Text {
         at: [MARGIN, fy + 36.0 + foot_extra],
         angle: 0.0,
@@ -640,6 +675,89 @@ pub fn plan_sheet_named_of(
         });
     }
     shapes
+}
+
+/// The foot's rows by covering on a roof of tiles and another covering:
+/// the tiles' area ("Taška: 152,74 m²"; their lines are the totals above),
+/// then each other covering's area and lines, "Plech: 23,59 m² · OL 3,30 m
+/// · T 7,15 m", wrapped to the sheet's width. `areas` is the roof area per
+/// material ([`crate::result::RoofQuantities::area_by_material`]), so the
+/// rows add up to the sheet's "A =". The job's own name of the material
+/// wins, then the caller's (`names`, key `material.<number>`), then the
+/// English default MCP answers with (`PROD-007`). No row on a roof of one
+/// covering.
+pub(super) fn covering_rows(
+    project: &Project,
+    covering: Option<&CoveringLines>,
+    areas: &[(u8, f64)],
+    names: &BTreeMap<String, String>,
+    d: usize,
+) -> Vec<String> {
+    let Some(covering) = covering else {
+        return Vec::new();
+    };
+    let width = PAGE_W - 2.0 * MARGIN - 150.0;
+    let name = |m: u8| -> String {
+        let own = (project.material_names)
+            .get(usize::from(m.saturating_sub(1)))
+            .filter(|s| !s.trim().is_empty());
+        let name = own
+            .or_else(|| names.get(&format!("material.{m}")))
+            .cloned()
+            .unwrap_or_else(|| project.material_label(m));
+        let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
+        name.trim().to_string()
+    };
+    let area = |m: u8| {
+        areas
+            .iter()
+            .find(|x| crate::result::counted_material(x.0) == m)
+            .map(|x| x.1)
+            .filter(|a| a.abs() > 1e-9)
+    };
+    let tiles = crate::model::DEFAULT_MATERIAL;
+    let mut rows: Vec<String> = Vec::new();
+    if let Some(a) = area(tiles) {
+        rows.push(format!("{}: {} m²", name(tiles), num(a, d)));
+    }
+    // Every other covering with an area or a line, by material number.
+    let mut others: Vec<u8> = areas
+        .iter()
+        .map(|x| crate::result::counted_material(x.0))
+        .chain(covering.other.iter().map(|o| o.material))
+        .filter(|m| *m != tiles)
+        .collect();
+    others.sort_unstable();
+    others.dedup();
+    for m in others {
+        let items = area(m)
+            .map(|a| format!("{} m²", num(a, d)))
+            .into_iter()
+            .chain(
+                covering
+                    .other
+                    .iter()
+                    .filter(|o| o.material == m)
+                    .flat_map(|o| &o.lines.codes)
+                    .filter(|(_, v)| v.abs() > 1e-9)
+                    .map(|(code, v)| format!("{code} {} m", num(*v, d))),
+            );
+        let mut row = format!("{}:", name(m));
+        let mut first = true;
+        for item in items {
+            let longer = format!("{row}{}{item}", if first { " " } else { " · " });
+            if first || text_width(&ansi(&longer), 9.0, false) <= width {
+                row = longer;
+            } else {
+                rows.push(std::mem::replace(&mut row, item));
+            }
+            first = false;
+        }
+        if !first {
+            rows.push(row);
+        }
+    }
+    rows
 }
 
 /// Size and row height of the legend at the foot, pt.

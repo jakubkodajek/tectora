@@ -747,8 +747,13 @@ Calculation tab does: every face as plan area / cos(pitch) less openings,
 every line as the 3D distance of its ends, and how they sum per material and
 per line code. A part's `cutouts` (when present) lists what each chimney,
 roof opening and tower shaft takes off, by its index (`kind` chimney, hole
-or tower). Use it when the user asks how an area was calculated or wants
-to check a result.
+or tower). With tiles and another covering, each line code's
+`coverings` gives how much of its `total` is each material's (1 the tiles,
+the figures of `calc`'s `covering_lines_m`; a line between two coverings
+counts for both) and each line's `coverings` the length it counts with for each: a line
+partly along tiles and partly along sheet metal counts for each by its part.
+Use it when the user asks how an area was calculated or wants to check a
+result.
 `line_details` gives what the app shows when the user points at a roof line:
 its kind and code, end points, true and plan length, its own slope, the
 heights of its ends above the ground (`z_low`, `z_high`: e.g. the ridge
@@ -779,6 +784,10 @@ lines of each material's faces, with the lengths `line_details` counts
 (the corrections where a chimney, opening or tower shaft stands on a line
 come off its material too, so with one material they equal the totals);
 the hand-drawn lines are only in the totals.
+With tiles and another covering, `covering_lines_m` gives the line rows the
+app shows: `tiles` as the price list has them (hand-drawn lines count
+here, they carry no covering) and each `other` covering apart; `groups` are
+the O (verges) and W (abutments) rows.
 `heights_m` gives each part's level eave heights, pitch-break heights and
 highest point.
 

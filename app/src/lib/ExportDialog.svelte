@@ -13,7 +13,7 @@
   import { exportPreview, listsTilesOnly, stampNow } from "./exportlist";
   import { sequence } from "./latest";
   import { numberLocale, t } from "./i18n.svelte";
-  import { lineName, lineNames } from "./linecodes";
+  import { lineName, sheetNames } from "./linecodes";
   import { materialName } from "./materials";
   import { notify, notifyError } from "./notify.svelte";
   import type { Project } from "./types";
@@ -139,7 +139,7 @@
     const path = await save({ defaultPath: `${baseName}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (!path) return;
     try {
-      await api.exportPlanFile($state.snapshot(project) as Project, stamp, path, lineNames());
+      await api.exportPlanFile($state.snapshot(project) as Project, stamp, path, sheetNames());
       notify({ kind: "info", title: t("export.saved"), message: path });
     } catch (e) {
       notifyError(e, "export");

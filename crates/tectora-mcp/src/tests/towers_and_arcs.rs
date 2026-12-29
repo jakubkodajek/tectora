@@ -212,6 +212,30 @@ fn m07_calc_lists_a_towers_lines_by_material() {
     assert_eq!(slate["lines_by_dacad_code_m"]["T"], json!(8.0), "{slate}");
 }
 
+/// `PROD-007`: with tiles and another covering `calc` gives the app's line
+/// rows, the tiles' lines apart from the slate tower's.
+#[test]
+fn calc_gives_the_apps_line_rows_by_covering() {
+    let (mut s, id) = setup();
+    let one = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    assert!(one["total"].get("covering_lines_m").is_none(), "{one}");
+    s.call_tool(
+        "set_tower",
+        &json!({ "id": id, "summary": "t", "center": [50, 50], "width": 2, "base_height": 5,
+        "tiers": [{ "rise": 2, "top_width": 0, "material": 4 }] }),
+    )
+    .unwrap();
+    let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    let by = &c["total"]["covering_lines_m"];
+    // The tower stands apart, so the tiles' eave is the one it was.
+    assert_eq!(
+        by["tiles"]["codes"]["T"], one["total"]["lines_by_dacad_code_m"]["T"],
+        "{c}"
+    );
+    assert_eq!(by["other"][0]["material"], json!(4), "{c}");
+    assert_eq!(by["other"][0]["codes"]["T"], json!(8.0), "{c}");
+}
+
 /// Audit 2026-12-13 ERR-001: a subnormal curve from an AI client gave a
 /// tower of NaN figures (written as null), and the job could not leave the
 /// draft. It is a straight tier now: a finite area, and the job moves on.

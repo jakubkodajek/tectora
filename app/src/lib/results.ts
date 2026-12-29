@@ -7,7 +7,7 @@ import { twoNames } from "./errors";
 import { num } from "./format";
 import { t } from "./i18n.svelte";
 import { partLabel } from "./partname";
-import type { CalcResult, Project, RoofWarning, RoofWindow } from "./types";
+import type { CalcResult, CoveringShare, LineSums, Project, RoofWarning, RoofWindow } from "./types";
 import { hasBuilding } from "./offer";
 import { lineName } from "./linecodes";
 
@@ -464,4 +464,44 @@ export function chimneyRowLabel(chimneys: number, shafts: number): string {
   if (!shafts) return t("res.obj.chimneys", { n: chimneys });
   if (!chimneys) return t("res.obj.shafts", { k: shafts });
   return t("res.obj.chimneysShafts", { n: chimneys, k: shafts });
+}
+
+/** The codes of the Results line rows, in their order. */
+export const LINE_ROW_CODES = ["T", "F", "G", "K", "O", "P", "c", "S", "W"] as const;
+
+/** A Results row's length of one covering (core `covering_lines`): O and W are the core's grouped sums. */
+export function coveringRowValue(lines: LineSums, code: string): number {
+  const from: Record<string, number> = code === "O" || code === "W" ? lines.groups : lines.codes;
+  return Object.hasOwn(from, code) ? from[code] : 0;
+}
+
+/** Each covering other than the tiles on a roof of both, with the rows that have a length (PROD-007). */
+export function otherCoverings(result: CalcResult | null): { material: number; codes: { [code: string]: number }; rows: { code: string; value: number }[] }[] {
+  return (result?.covering_lines?.other ?? [])
+    .map((o) => ({
+      material: o.material,
+      codes: o.codes,
+      rows: LINE_ROW_CODES.map((code) => ({ code, value: coveringRowValue(o, code) })).filter((r) => r.value >= 0.005),
+    }))
+    .filter((c) => c.rows.length > 0);
+}
+
+/**
+ * "Taška 32,73 m · Plech 7,15 m": each covering's part of a line code's
+ * total in the Calculation tab, the figures of the Results' line rows
+ * (core `breakdown::LineGroup::coverings`, PROD-007). Empty on a roof of
+ * one covering.
+ */
+export function coveringSharesText(shares: CoveringShare[] | undefined, name: (material: number) => string, length: (m: number) => string): string {
+  return (shares ?? []).map((s) => `${name(s.material)} ${length(s.total)}`).join(" · ");
+}
+
+/**
+ * "Taška, Plech": the coverings whose rows count a line of the Calculation
+ * tab, each with its length where the line is not wholly along it
+ * ("Taška 4,00 m, Plech 8,00 m"); empty on a roof of one covering.
+ */
+export function coveringNames(shares: CoveringShare[] | undefined, line: number, name: (material: number) => string, length: (m: number) => string): string {
+  const part = (s: CoveringShare) => Math.abs(s.total - line) >= 0.005;
+  return (shares ?? []).map((s) => (part(s) ? `${name(s.material)} ${length(s.total)}` : name(s.material))).join(", ");
 }

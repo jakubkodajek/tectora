@@ -19,6 +19,8 @@ const ALLOWED: Record<string, string> = {
   "Icon.svelte:paths": "constant table, keyed by icon names written in the code",
   "StandardRoofForm.svelte:invalid": "keyed by the form's own field labels",
   "TransformForm.svelte:invalid": "keyed by the form's own field names (dx, dy, angle, …)",
+  "Results.svelte:ROW_LOOK": "constant table, read with the Results rows' own codes (LINE_ROW_CODES)",
+  "results.ts:from": "the core's line sums by code, read only through `Object.hasOwn` (coveringRowValue)",
   "Results.svelte:by": "keyed by the core's opening kinds (a fixed enum)",
   "lineinfo.ts:LINE_TOKENS": "constant table, keyed by the core's line kinds (a fixed enum), read with a `??` fallback",
   "lineinfo.ts:OWN": "constant table, keyed by line codes, read only through `Object.hasOwn` (lineTitle)",

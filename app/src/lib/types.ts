@@ -686,6 +686,12 @@ export interface ObjectNotice {
   value: number;
 }
 
+/** Line lengths by code and the grouped rows O (verges) and W (abutments) (core `export::LineSums`). */
+export interface LineSums {
+  codes: Record<string, number>;
+  groups: Record<string, number>;
+}
+
 export interface CalcResult {
   parts: {
     name: string;
@@ -711,6 +717,8 @@ export interface CalcResult {
   codes: Record<string, number>;
   /** The O and W rows' totals from the core (`quantities::line_group_totals`): the sum of their codes' rounded totals, else the rounded verge / abutment total (r24 ARCH-2304). */
   code_groups?: { O: number; W: number };
+  /** On a roof of tiles and another covering, the tiles' lines (the price list's) and each other covering's; null on a roof of one covering (core `export::covering_lines_of`, PROD-007). */
+  covering_lines?: { tiles: LineSums; other: ({ material: number } & LineSums)[] } | null;
   problems: Problem[];
   /** The objects on the roof, off it and left out, by index (core `quantities::object_counts`). */
   objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
@@ -1056,6 +1064,8 @@ export interface CalcBreakdown {
     sum: number;
     digits: number;
     total: number;
+    /** On a roof of tiles and another covering, each covering's part of `total`, the tiles first: the Results' line rows (core `breakdown::LineGroup::coverings`, PROD-007). */
+    coverings?: CoveringShare[];
   }[];
   roof_area: number;
   digits: number;
@@ -1160,6 +1170,14 @@ export interface BreakdownLine {
   /** Decimals for the squares and their sum. */
   sq_digits: number;
   typed?: boolean;
+  /** On a roof of tiles and another covering, the length each covering's line row counts of this line, the tiles first (core `breakdown::LineStep::coverings`, PROD-007). */
+  coverings?: CoveringShare[];
+}
+
+/** One covering's part of a line code's total (core `breakdown::CoveringShare`). */
+export interface CoveringShare {
+  material: number;
+  total: number;
 }
 
 /** A face or line the plan highlights while the breakdown points at it. */

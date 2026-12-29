@@ -7,7 +7,7 @@
   import { numberLocale, t } from "./i18n.svelte";
   import { untrack } from "svelte";
   import { materialName, materialToken } from "./materials";
-  import { areaListShown, areaRows, shownName, SHOWN_NAME_CHARS, towerRows, towersOnRoof, failedParts, chimneyRowLabel, isFacesOnly, joinedWith, lineRowsShown, missingResult, objectCounts, resultWarnings, roofState } from "./results";
+  import { areaListShown, areaRows, shownName, SHOWN_NAME_CHARS, towerRows, towersOnRoof, failedParts, chimneyRowLabel, isFacesOnly, joinedWith, lineRowsShown, missingResult, coveringRowValue, LINE_ROW_CODES, otherCoverings, objectCounts, resultWarnings, roofState } from "./results";
   import type { Described } from "./errors";
   import { inputWarnings } from "./plausible";
   import { legend, lineName, SUB_CODES } from "./linecodes";
@@ -177,27 +177,53 @@
     before = now;
     return now;
   });
+  /**
+   * On a roof of tiles and another covering, the tiles' lines alone, as the
+   * price list gives them; the other coverings' follow in rows of their
+   * own (PROD-007). Null on a roof of one covering.
+   */
+  const tileLines = $derived(result?.covering_lines?.tiles ?? null);
+  const others = $derived(otherCoverings(result));
   /** The core's lengths by code (OL, OR, WV, …), for the parts of the O and W rows and the legend. */
-  const codes = $derived(result?.codes ?? {});
+  const codes = $derived(tileLines?.codes ?? result?.codes ?? {});
+  /** A row's length: the tiles' on a roof of several coverings, else the totals'. */
+  const lineValue = (code: string, total: number) => (tileLines ? coveringRowValue(tileLines, code) : total);
+  /** Colour and name of each Results line row. */
+  const ROW_LOOK: Record<string, { color: string; key: string }> = {
+    T: { color: "var(--line-eave)", key: "res.eave" },
+    F: { color: "var(--line-ridge)", key: "res.ridge" },
+    G: { color: "var(--line-hip)", key: "res.hipShort" },
+    K: { color: "var(--line-valley)", key: "res.valleyShort" },
+    O: { color: "var(--line-verge)", key: "res.verge" },
+    P: { color: "var(--line-pult)", key: "res.pult" },
+    c: { color: "var(--line-knick)", key: "res.knick" },
+    S: { color: "var(--line-gorge)", key: "res.gorge" },
+    W: { color: "var(--line-abutment)", key: "res.abutment" },
+  };
+  const row = (code: string, value: number, n: number | null = null) => ({ code, color: ROW_LOOK[code].color, label: t(ROW_LOOK[code].key), value, n });
   const rows = $derived(
     totals
       ? [
-          { code: "T", color: "var(--line-eave)", label: t("res.eave"), value: totals.eave_length, n: null },
-          { code: "F", color: "var(--line-ridge)", label: t("res.ridge"), value: totals.ridge_length, n: null },
-          { code: "G", color: "var(--line-hip)", label: t("res.hipShort"), value: totals.hip_length, n: totals.hip_count },
-          { code: "K", color: "var(--line-valley)", label: t("res.valleyShort"), value: totals.valley_length, n: totals.valley_count },
-          { code: "O", color: "var(--line-verge)", label: t("res.verge"), value: result?.code_groups?.O ?? totals.verge_length, n: null },
-          { code: "P", color: "var(--line-pult)", label: t("res.pult"), value: totals.pult_length, n: null },
-          { code: "c", color: "var(--line-knick)", label: t("res.knick"), value: totals.knick_length, n: null },
-          { code: "S", color: "var(--line-gorge)", label: t("res.gorge"), value: totals.gorge_length ?? 0, n: null },
-          { code: "W", color: "var(--line-abutment)", label: t("res.abutment"), value: result?.code_groups?.W ?? totals.abutment_length, n: null },
+          row("T", lineValue("T", totals.eave_length)),
+          row("F", lineValue("F", totals.ridge_length)),
+          // The counts are of every covering's lines: none beside the tiles' lengths.
+          row("G", lineValue("G", totals.hip_length), tileLines ? null : totals.hip_count),
+          row("K", lineValue("K", totals.valley_length), tileLines ? null : totals.valley_count),
+          row("O", lineValue("O", result?.code_groups?.O ?? totals.verge_length)),
+          row("P", lineValue("P", totals.pult_length)),
+          row("c", lineValue("c", totals.knick_length)),
+          row("S", lineValue("S", totals.gorge_length ?? 0)),
+          row("W", lineValue("W", result?.code_groups?.W ?? totals.abutment_length)),
         ].filter((r) => r.value >= 0.005 || !["P", "c", "S", "W"].includes(r.code))
       : [],
   );
   const shownRows = $derived(lineRowsShown(rows, facesOnly && !none));
   /** "Napojení čelní 2,60 m · boční …": the W row split by kind, which matter for the flashing (UX-013). */
-  const subRows = (code: string) =>
-    (SUB_CODES[code] ?? []).filter((c) => (codes[c] ?? 0) >= 0.005).map((c) => ({ code: c, label: lineName(c), value: codes[c] }));
+  const subRows = (code: string, of: { [code: string]: number } = codes) =>
+    (SUB_CODES[code] ?? []).filter((c) => (of[c] ?? 0) >= 0.005).map((c) => ({ code: c, label: lineName(c), value: of[c] }));
+  /** Every code on screen, the other coverings' too, for the legend. */
+  const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c))));
+  const legendCodes = $derived(Object.assign({}, ...others.map((o) => o.codes), codes));
 </script>
 
 <div class="results" class:pending={pending && !!result} aria-busy={pending}>
@@ -328,7 +354,7 @@
 
   <!-- No lines (a job of hand-drawn faces only): no empty section and no "Line codes: ." (UX-1904). -->
   {#if shownRows.length}
-  <h4>{t("res.lines")}</h4>
+  <h4>{tileLines ? t("res.linesOf", { name: shownName(materialName(project, 1)) }) : t("res.lines")}</h4>
   <table data-testid="res-lines">
     <tbody>
       {#each shownRows as r}
@@ -343,7 +369,27 @@
       {/each}
     </tbody>
   </table>
-  <p class="note" data-testid="res-legend">{legend(shownRows.map((r) => r.code), codes)}</p>
+  {/if}
+  <!-- Also where the tiles have no line of their own (a hand-drawn face beside a metal tower). -->
+  {#each others as o}
+    <h4 data-testid="res-lines-other">{t("res.linesOf", { name: shownName(materialName(project, o.material)) })}</h4>
+    <table data-testid="res-lines-other-{o.material}">
+      <tbody>
+        {#each o.rows as r}
+          <tr>
+            <td class="code"><i style="background:{ROW_LOOK[r.code].color}"></i>{r.code}</td>
+            <td>{t(ROW_LOOK[r.code].key)}
+              {#if r.code === "W" && !failed && subRows("W", o.codes).length}
+                <small class="joined">{subRows("W", o.codes).map((s) => `${s.code} ${s.label} ${m(s.value)}`).join(" · ")}</small>
+              {/if}</td>
+            <td class="v">{none ? NONE : m(r.value)}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/each}
+  {#if shownCodes.length}
+  <p class="note" data-testid="res-legend">{legend(shownCodes, legendCodes)}</p>
   {/if}
 
   {#if stored}

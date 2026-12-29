@@ -92,6 +92,9 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
         "codes": codes,
         // The O and W rows' totals (audit r24 ARCH-2304).
         "code_groups": groups,
+        // Tiles' lines and each other covering's, on a roof of both
+        // (`null` otherwise): the Results panel's line rows.
+        "covering_lines": crate::export::covering_lines_of(project, geos),
         "problems": project.problems(),
         // The objects on the roof, off it and left out, as MCP counts them.
         "objects": crate::quantities::object_counts(project, geos),

@@ -418,8 +418,9 @@ pub fn line_group_totals(
 }
 
 /// Line lengths per roof material, keyed by DACAD's line codes and rounded
-/// to centimetres: a line counts for the material of every face it bounds,
-/// so a line between tiles and sheet metal counts for both. An offer for one
+/// to centimetres: every stretch of a line counts for the material of the
+/// faces it runs along (`linecover`), so a ridge between tiles and sheet
+/// metal counts for both. An offer for one
 /// material (tiles only, say) takes its lines from here instead of from the
 /// totals, which also count the other materials' parts. Each line counts
 /// with the length the line details give it (`lineinfo`): DACAD's
@@ -438,14 +439,9 @@ pub fn lines_by_material_in(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
-    let cut = crate::lineinfo::cut_outlines(project);
-    let counted: Vec<Vec<f64>> = geos
-        .iter()
-        .map(|g| crate::lineinfo::counted_lengths(project, &cut, g))
-        .collect();
     lines_by_material_with(
         geos,
-        Some(&counted),
+        &crate::linecover::of_project(project, geos),
         crate::tower::lines_by_material(project),
     )
 }
@@ -455,46 +451,33 @@ pub fn lines_by_material_in(
 pub fn lines_by_material_of(
     geos: &[crate::result::RoofGeometry],
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
-    lines_by_material_with(geos, None, Vec::new())
+    let stretches: Vec<Vec<_>> = (geos.iter().enumerate())
+        .map(|(gi, g)| {
+            (g.lines.iter())
+                .map(|l| crate::linecover::stretches(geos, gi, l))
+                .collect()
+        })
+        .collect();
+    lines_by_material_with(geos, &stretches, Vec::new())
 }
 
-/// `counted`: per roof, the length each of its lines counts with (as
-/// drawn without it).
+/// `stretches`: per roof and line, its stretches (`linecover`).
 fn lines_by_material_with(
     geos: &[crate::result::RoofGeometry],
-    counted: Option<&[Vec<f64>]>,
+    stretches: &[Vec<Vec<crate::linecover::Stretch>>],
     extra: Vec<(u8, &'static str, f64)>,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
-    let faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
     let mut by: std::collections::BTreeMap<u8, std::collections::BTreeMap<String, f64>> =
         Default::default();
-    let materials_at = |a: [f64; 3], b: [f64; 3]| -> Vec<u8> {
-        let m = [
-            (a[0] + b[0]) / 2.0,
-            (a[1] + b[1]) / 2.0,
-            (a[2] + b[2]) / 2.0,
-        ];
-        let mut mats: Vec<u8> = faces
-            .iter()
-            .filter(|f| bounds(f, m))
-            .map(|f| f.material)
-            .collect();
-        mats.sort_unstable();
-        mats.dedup();
-        mats
-    };
-    for (gi, g) in geos.iter().enumerate() {
-        for (li, line) in g.lines.iter().enumerate() {
-            let len = counted
-                .and_then(|c| c.get(gi))
-                .and_then(|c| c.get(li))
-                .copied()
-                .unwrap_or_else(|| line.length());
-            for mat in materials_at(line.a, line.b) {
-                *by.entry(mat)
-                    .or_default()
-                    .entry(line.dacad_code().to_string())
-                    .or_default() += len;
+    for (g, of) in geos.iter().zip(stretches) {
+        for (line, of) in g.lines.iter().zip(of) {
+            for s in of {
+                for mat in &s.materials {
+                    *by.entry(*mat)
+                        .or_default()
+                        .entry(line.dacad_code().to_string())
+                        .or_default() += s.counted;
+                }
             }
         }
     }
@@ -514,32 +497,43 @@ fn lines_by_material_with(
         .collect()
 }
 
-/// Whether the point `m` (the middle of a roof line) lies on `face`: on its
+/// How near a point lies to a face to be on it, m in plan; twice that in
+/// height.
+const TOL: f64 = 0.02;
+
+/// Whether the point `m` lies on the line from `a` to `b`.
+pub(crate) fn on_segment(a: [f64; 3], b: [f64; 3], m: [f64; 3]) -> bool {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let l2 = dx * dx + dy * dy;
+    let t = if l2 < 1e-12 {
+        0.0
+    } else {
+        (((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
+    };
+    let q = [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])];
+    (m[0] - q[0]).hypot(m[1] - q[1]) < TOL && (m[2] - q[2]).abs() < TOL * 2.0
+}
+
+/// Whether the point `m` lies on the outline of `face`.
+pub(crate) fn on_outline(face: &crate::result::RoofFace, m: [f64; 3]) -> bool {
+    let poly = &face.polygon;
+    let n = poly.len();
+    n >= 3 && (0..n).any(|i| on_segment(poly[i], poly[(i + 1) % n], m))
+}
+
+/// Whether the point `m` of a roof line lies on `face`: on its
 /// outline, or inside it in plan on the face's plane. Face outlines are not
 /// cut where another roof or an opening hides them, so the lines there
 /// (valleys between two roofs, the edges of an opening) lie inside the
 /// faces they bound. A face that passes above or below the point does not
 /// count.
 pub(crate) fn bounds(face: &crate::result::RoofFace, m: [f64; 3]) -> bool {
-    const TOL: f64 = 0.02;
     let poly = &face.polygon;
     let n = poly.len();
     if n < 3 {
         return false;
     }
-    let on_outline = (0..n).any(|i| {
-        let (a, b) = (poly[i], poly[(i + 1) % n]);
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let l2 = dx * dx + dy * dy;
-        let t = if l2 < 1e-12 {
-            0.0
-        } else {
-            (((m[0] - a[0]) * dx + (m[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
-        };
-        let q = [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])];
-        (m[0] - q[0]).hypot(m[1] - q[1]) < TOL && (m[2] - q[2]).abs() < TOL * 2.0
-    });
-    if on_outline {
+    if on_outline(face, m) {
         return true;
     }
     // Newell's normal of the face; a vertical face has no height over a
