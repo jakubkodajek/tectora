@@ -155,3 +155,58 @@ test.describe("issue 130: edits of a hand-drawn line and face run in the edit qu
     await expect(app.toasts()).toHaveCount(0);
   });
 });
+
+test.describe("issue 131: the reason of a refused place is in a live region outside the svg", () => {
+  const region = (page: Page) => page.getByTestId("plan-refused-reason");
+  for (const locale of LOCALES) {
+    test(`issue 131: there and empty before, the translated reason on a refused place, empty after (${locale})`, async ({ app, page }) => {
+      const id = await createExample("gable", "Důvod");
+      const p = await loadProject(id);
+      p.chimneys = [{ corners: [[4, 1.5], [5, 1.5], [5, 2.5], [4, 2.5]].map(([x, y]) => ({ x, y })), height: 9 }];
+      await bridge("save_project", { id, project: p });
+      await app.open({ locale });
+      await app.openJob("Důvod");
+      await firstArea(page);
+      const live = region(page);
+      await expect(live).toHaveCount(1);
+      await expect(live).toHaveAttribute("role", "status");
+      await expect(live).toHaveAttribute("aria-live", "polite");
+      await expect(live).toHaveText("");
+      expect(await live.evaluate((e) => e.closest("svg") === null && e.namespaceURI === "http://www.w3.org/1999/xhtml")).toBe(true);
+      // The same node all along: a region mounted with its text is not read.
+      await live.evaluate((e) => ((e as any).first = true));
+      const at = await planMap(page);
+      await page.getByRole("button", { name: tr(locale, "tool.window"), exact: true }).first().click();
+      await page.mouse.move(at(4.4, 1.7).x, at(4.4, 1.7).y, { steps: 3 });
+      // The sentence of the language; how it starts and writes its nouns is that language's.
+      const taken = tr(locale, "opening.taken", { over: tr(locale, "opening.chimney"), m: 1 });
+      await expect.poll(async () => (await live.textContent())?.toLowerCase()).toBe(taken.toLowerCase());
+      await page.mouse.move(at(4.4, -4).x, at(4.4, -4).y, { steps: 3 });
+      await expect(live).toHaveText(tr(locale, "opening.offRoof.title"));
+      await expect(page.getByTestId("plan-refused").locator("text")).toHaveCSS("opacity", "0");
+      await expect(page.locator('svg [role="status"]')).toHaveCount(0);
+      // Out of sight and out of the way: a pixel, clipped.
+      const box = (await live.boundingBox())!;
+      expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(1);
+      await page.mouse.move(at(2, 1.7).x, at(2, 1.7).y, { steps: 3 });
+      await expect(live).toHaveText("");
+      expect(await live.evaluate((e) => (e as any).first)).toBe(true);
+      await expect(app.toasts()).toHaveCount(0);
+    });
+  }
+
+  test("issue 131: a wall drawn across another one is read too", async ({ app, page }) => {
+    await createExample("gable", "Kreslení");
+    await openEditor(app, "Kreslení");
+    await tool(page, "tool.draw").click();
+    for (let i = 0; i < 4; i++) await page.keyboard.press("-");
+    for (const [x, y] of [[14, -6], [24, -6], [24, 2]] as const) await clickPlan(page, x, y);
+    await expect(region(page)).toHaveText("");
+    const across = await planXY(page, 18, -10);
+    await page.mouse.move(across.x, across.y);
+    await expect(region(page)).toHaveText(cs("draw.crosses"));
+    const sound = await planXY(page, 14, 2);
+    await page.mouse.move(sound.x, sound.y);
+    await expect(region(page)).toHaveText("");
+  });
+});

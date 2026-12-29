@@ -18,5 +18,21 @@
   ],
   "status": "fixed",
   "issue": 130
+ },
+ {
+  "id": "R2-UI-002",
+  "title": "The reason of a refused place is a status element mounted on demand inside the plan's svg, so screen readers may not read it",
+  "severity": "C",
+  "source": "GitHub issue #131",
+  "repro": "GitHub issue #131",
+  "decision": "fix",
+  "decision_text": "One live region outside the svg, always mounted and empty while nothing is refused, carries the reason of a refused place and of a refused drawn wall; the svg texts are no status any more (INP-006).",
+  "package": "ui",
+  "oracle": [
+   "issue 131: there and empty before, the translated reason on a refused place, empty after (${locale})",
+   "issue 131: a wall drawn across another one is read too"
+  ],
+  "status": "fixed",
+  "issue": 131
  }
 ]
