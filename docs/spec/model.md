@@ -910,7 +910,9 @@ from another corner changes no area, no line total and no face count by more
 than 1e-6 of its value (1e-6 below one unit). This is `GEO-008` for one
 building under the own core.
 
-It holds in the whole range of coordinates a job may have (`MAX_COORD`, 1000 km).
+It holds in the whole range of coordinates the calculation takes (`MAX_COORD`,
+1000 km); a job file with one beyond 100 km (`MAX_ABS_VALUE`) is refused before
+that.
 An area is a sum of products of two coordinates, so its last digit is 5e-7 m² at
 50 km and 2e-4 m² at 1000 km: at 50 km the upright face of a gable, which has no
 area in plan, had one of 2.4e-7 m², more than the 1e-7 the self-check allows it
@@ -1015,7 +1017,11 @@ puts the lines of the walls:
 
 A drawing on whole centimetres, turned and stored once to the millimetre, is
 given back whole (`MODEL-026`, whole centimetres): it has the figures it has
-as drawn, to 1e-6. The bounds above are for what is not given back. Open: a
+as drawn, to 1e-6. But where storing leaves an outline exactly square and of whole
+steps to a micrometre (`SURFACE_EPS`) along each side, it is an exact drawing
+and stays as stored: a corner is then up to `q = √2` µm off, the area up to
+`q · L / cos p` and a line up to `2·√2·q / cos p` (the pyramid C06, stored to
+a tenth of a millimetre: 1.3e-5 of 90.51 m² and 2.3e-6 of 32 m). The bounds above are for what is not given back. Open: a
 drawing that is not given back (lengths typed to the millimetre, one rounded
 coarser, one turned and stored twice, whose corners are up to `2r` off) still
 gets other codes where a wall or a joint lies exactly under a ridge or on
@@ -1083,6 +1089,12 @@ first may change with a millimetre. The port keeps both.
 - Oracle: `crates/tectora-roof/tests/poses.rs::a_comparison_on_its_tolerance_is_decided_alike_in_every_pose`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_house_and_its_wing_turned_one_after_the_other_keep_their_roof`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_step_of_one_centimetre_is_on_one_side_of_the_limit_in_every_pose`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_turned_by_a_hair_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_cross_gable_from_points_keeps_its_roof_however_far_out`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::directions_that_are_said_keep_their_roof_however_far_out`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_stored_finer_than_a_millimetre_keeps_its_roof`
 
 ### MODEL-013 One table of tolerances
 
@@ -1093,9 +1105,9 @@ Every geometric decision of the own core's kernel is made in
 | --- | --- | --- |
 | `POINT_EPS` | 1e-7 m | two points are one; in the eave outline the side of a wall without length is a point while it has not come to this length when the walls have taken their places (`MODEL-021`) |
 | `HEIGHT_EPS` | 1e-9 m | two heights are one level; any two are that or one is above the other, by their difference (`height_above`) |
-| `PARALLEL_EPS` | 1e-9 | two unit directions are parallel, two planes have one gradient |
+| `PARALLEL_EPS` | 1e-9 | two unit directions are parallel, two planes have one gradient; in the roof the side of a wall without length does not grow when it would by less than this per metre of height, less than `POINT_EPS` in 100 m (`MODEL-021`) |
 | `SQUARE_EPS` | 1e-9 | the cosine of the angle between two walls: above it the angle is no right one (`MODEL-017`, scope) |
-| `RATE_EPS`, `SLOPE_EPS` | 1e-12 | a rate is zero, two slopes are one |
+| `RATE_EPS`, `SLOPE_EPS` | 1e-12 | a rate is zero (but for the side of a wall without length, `PARALLEL_EPS`), two slopes are one |
 | `SURFACE_EPS` | 1e-6 m | a point lies in a roof plane (`MODEL-017`, `MODEL-018`); two planes are at one height on the line of their walls, a tie (`MODEL-008`) |
 | `BESIDE_EPS` | 1e-4 m | how far beside a line its two sides are looked at (`MODEL-018`); two pieces of the roof outside the walls are joined across a side they share at least this long (`MODEL-017`, rule 2) |
 | `LEVEL_EPS` | 1e-9 m | two eaves are at one height: neither wall stands back for the other, and their overhangs are put on together (`MODEL-017`) |
@@ -1111,7 +1123,7 @@ Every geometric decision of the own core's kernel is made in
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`) |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within `√2/2` of its grid of them (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
@@ -5078,7 +5090,12 @@ In the eave outline such a side stays a point as long as it has not come
 to a length of `POINT_EPS` by the time the walls have taken their places;
 where two of the three eave lines are all but parallel their crossing is
 known far worse than the lines, and the roof must not depend on it
-(`MODEL-012`).
+(`MODEL-012`). In the roof such a side does not grow either while its rate is
+no more than `PARALLEL_EPS`: between the planes of two walls in one line it
+stands still, and its rate comes out as what the digits of the corners leave
+in the two directions (1e-12 at 10 km from the origin). Before 2026-12-29
+that was a growing side from 1e-12 on, and C59 turned and stored was refused in
+82 of 136 poses 3 km out and farther.
 
 Open: a roof with such a wall and, elsewhere, a gable without length in
 line with a gable whose overhang differs by millimetres is refused
@@ -5123,6 +5140,8 @@ A wall without length that says no direction is refused by name.
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_waiting_wall_does_not_come_in_across_a_wall_without_length`
 - Oracle: `crates/tectora-roof/tests/invariance.rs::waiting_walls_give_the_same_lines_from_every_start`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_cross_gable_from_points_keeps_its_roof_however_far_out`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::directions_that_are_said_keep_their_roof_however_far_out`
 
 ### MODEL-022 A clad gable counts its upright face
 
@@ -5566,8 +5585,25 @@ everything after it is exact.
   - A drawing rounded to more than a millimetre is not asked: it is put on
     common lines and no more. One whose corners lie within 0.71 mm of a
     centimetre outline is one stored to the millimetre, whatever coarser grid
-    they happen to lie on too. Nor is an exact frame asked, which is as it is
-    drawn.
+    they happen to lie on too. An exact frame all of whose walls run exactly
+    along it (to `SURFACE_EPS`) stays as it is stored.
+  - An exact frame on a grid with a wall a step aside is asked too: turned
+    by a hair (a few hundredths of a degree) and stored, most walls of a house
+    run along the axes and some a step aside. So is one of several outlines
+    that lies exactly along a direction which is none of the grid's own: each
+    was rounded exactly square, and they lie a part of a step off each other
+    (C49 at 0.027 degrees, 0.5 mm). What is on no whole centimetres stays as
+    drawn, a single wall askew with it. Its cost: a house on whole
+    centimetres, drawn along the axes with one corner a millimetre aside in x,
+    in y or in both, is taken for a turned one, always (100 % of 20,000
+    rectangles, L, T and U houses each; 2 mm aside never), and the millimetre
+    goes. Of as many typed to the millimetre with a corner so moved it is
+    5.8 % of the rectangles, 5.0 % of the four sides in five walls, 0.29 % of the
+    L houses and under 0.1 % of the T and U houses, no wall by more than 1.0 mm
+    and no corner by more than 1.4 mm. One without a corner moved stays.
+    Before 2026-12-29 201 of 6,528 fixtures turned by thousandths of a degree
+    had another roof (C46 at 0.018 degrees: 9.47 m of valley, code `K`, as `S`,
+    without a notice).
   - All this is read from the corners relative to each other and never from
     where the drawing lies (`MODEL-012`).
 
@@ -5602,11 +5638,21 @@ everything after it is exact.
   box that ends under the ridge) had 2.00 m of shed top in 137 of 899 turns
   and C66 (a box to the verge line) 1.96 m of verge more in 17.
 
+  In a chain each link allows as much again: two buildings of a pair come to
+  lie up to `4r` (2.8 mm) other beside each other than they were stored, of
+  which storing each once makes up `2r`, and two that are `k` links apart up
+  to `4r·k`. No corner is moved by more than `CM_SHIFT`: a line that would
+  take one farther is given up (below, corners).
+
+  So a step drawn between two buildings on whole centimetres goes away
+  once both are turned and stored: one of up to `2r` (1.4 mm) in every turn,
+  one of up to `4r` in some. Along the axes, as drawn, it stays.
+
   Two buildings typed to the millimetre are taken for ones on whole
-  centimetres in 0.11 % of the turns at the most (20,000 random pairs of a
-  house and a wing at its wall, turned one by one: 21; of two apart, turned
-  together: 14), less than one house alone, since each has to lie there by
-  chance. No corner moved by more than 1.9 mm from where it was stored, and no
+  centimetres in about 0.1 % of the turns (20,000 random pairs of a house and
+  a wing at its wall, turned one by one: 0.11 and 0.065 % in two samples; of
+  two apart, turned together: 0.07 %), less than one house alone, since each
+  has to lie there by chance. No corner moved by more than 1.9 mm from where it was stored, and no
   distance between the two came out more than 3.0 mm other than typed.
 - **A direction that is said.** A wall without length stored in a building
   says its direction (`MODEL-021`), and the editor turns it exactly, while
@@ -5812,6 +5858,15 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_house_and_its_wing_turned_one_after_the_other_keep_their_roof`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::two_thousand_walls_go_to_their_whole_centimetres_far_below_the_bound`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::three_buildings_in_a_chain_go_onto_one_lattice`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_building_on_no_whole_centimetres_leaves_the_others_as_they_were`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::two_centimetre_buildings_too_far_off_each_other_stay_apart`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_pair_typed_to_the_millimetre_goes_to_centimetres_in_one_of_a_thousand`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_wall_of_nine_metres_turned_by_a_hair_is_nine_metres_long`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_turned_by_a_hair_comes_back_whole`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_square_stored_exactly_square_stays_within_a_micrometre`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof`
 
 ### MODEL-027 A wing a few centimetres off the house's plane is in it
 
