@@ -31,6 +31,43 @@ describe("describeError", () => {
     expect(d.detail).toBe("dum: project not found");
   });
 
+  // PROD-004 (review 2026-12-27 GAP-ERR-003): the edit of a failed save is
+  // only in the editor; "your data is safe" was said of it.
+  it("a save that failed inside says that the edit is not saved, in every language", () => {
+    const claims: Record<Locale, RegExp> = { cs: /v pořádku/i, sk: /v poriadku/i, en: /\bsafe\b/i, de: /sicher/i };
+    const notSaved: Record<Locale, RegExp> = { cs: /není uložena/, sk: /nie je uložená/, en: /not saved/, de: /nicht gespeichert/ };
+    for (const l of ["cs", "sk", "en", "de"] as Locale[]) {
+      setLocale(l);
+      for (const e of [{ code: "internal", detail: "the check failed" }, new Error("something else")]) {
+        const d = describeError(e, "save");
+        expect(d.message, l).toBe(DICTS[l]["err.save_internal"]);
+        expect(d.message, l).toMatch(notSaved[l]);
+        expect(d.message, l).not.toMatch(claims[l]);
+        expect(d.title, l).toBe(DICTS[l]["err.action.save"]);
+        expect(d.detail, l).toBe(e instanceof Error ? e.message : e.detail);
+      }
+      // Reading a job changes none: the texts of the other actions stay.
+      expect(describeError({ code: "internal" }, "load").message, l).toBe(DICTS[l]["err.internal"]);
+      expect(describeError(new Error("something else"), "load").message, l).toBe(DICTS[l]["err.unknown"]);
+    }
+    setLocale("en");
+  });
+
+  it("settings held by another Tectora say so and to try again, in every language (ARCH-001)", () => {
+    const seen = new Set<string>();
+    for (const l of ["cs", "sk", "en", "de"] as Locale[]) {
+      setLocale(l);
+      // The settings commands reject with the bare code.
+      const d = describeError("busy", "settings");
+      expect(d.message, l).toBe(DICTS[l]["settings.err.busy"]);
+      expect(d.message, l).not.toBe(DICTS[l]["err.busy"]);
+      seen.add(d.message);
+      expect(describeError({ code: "busy" }, "revert").message, l).toBe(DICTS[l]["err.busy"]);
+    }
+    expect(seen.size).toBe(4);
+    setLocale("en");
+  });
+
   it("revert_out_of_limits says the job is fine, not damaged, in every language (audit 2026-11-23 HUNT-1402)", () => {
     const detail = "dum: the earlier version is outside the current limits and cannot be restored; the job itself is unchanged (value 1000000000 at `parts[0].edges[0].start.x` is out of range)";
     const seen = new Set<string>();

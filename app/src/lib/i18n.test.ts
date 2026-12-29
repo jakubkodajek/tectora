@@ -48,6 +48,36 @@ describe("translations", () => {
   });
 });
 
+// Texts of the saves held for 1.0.0: each its own in every language.
+describe("texts that tell what could not be read or written", () => {
+  for (const key of ["err.save_internal", "history.unread", "lib.reviewUnread", "lib.reviewUnreadHint", "settings.err.busy", "ai.live.baseline_not_written"]) {
+    it(`${key} exists in four languages`, () => {
+      const texts = Object.values(DICTS).map((d) => d[key]?.trim());
+      expect(texts.every((v) => !!v), String(texts)).toBe(true);
+      expect(new Set(texts).size, String(texts)).toBe(4);
+    });
+  }
+
+  it("the line of a baseline that was not written names the file", () => {
+    for (const [loc, d] of Object.entries(DICTS)) expect(placeholders(d["ai.live.baseline_not_written"] ?? ""), loc).toEqual(["name"]);
+  });
+});
+
+// A pitch is an eave's up to 89.999° (`check_eave_pitch`): 89.9995° is under
+// 90° and refused, so "below 90°" is not the limit.
+describe("the largest pitch", () => {
+  it("is told as it is, not as below 90°", () => {
+    const below = /(méně než|menej ako|below|less than|under|unter|weniger als)\s*90/i;
+    for (const [loc, d] of Object.entries(DICTS)) {
+      for (const key of ["dormer.err.bad_pitch", "edge.pitchRange"]) {
+        expect(d[key], `${loc} ${key}`).not.toMatch(below);
+        expect(d[key], `${loc} ${key}`).toContain(loc === "en" ? "89.999°" : "89,999°");
+      }
+      expect(d["edge.pitchRange"], loc).toContain("90°");
+    }
+  });
+});
+
 // Edge-cases class 4 (tools that look alike, TEST-012): "Building" draws a
 // building with a calculated roof, "Manual face" adds one face with a pitch,
 // "Flat roof" switches the whole job. A roofer must tell them apart by label
