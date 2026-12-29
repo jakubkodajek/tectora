@@ -10,6 +10,7 @@
     "package": "linecover",
     "oracle": [
       "a_shallow_lean_to_gets_no_eave_from_the_house_above_it",
+      "a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house",
       "the_split_is_the_one_derived_line_by_line",
       "a_shed_top_two_coverings_share_counts_for_both_at_any_pitch",
       "a_lean_to_falling_to_the_house_keeps_its_foot",

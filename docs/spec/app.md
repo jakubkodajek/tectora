@@ -1034,8 +1034,9 @@ two buildings share one edge and the core gives it once (sheds back to back,
 or side by side in one plane) it counts for both. An eave is shared only by
 faces that rise from it and a shed top only by faces that fall from it,
 however shallow or narrow they are: where a lean-to's top meets a house's
-eave, that eave belongs to the house's covering alone. Any other line (ridge,
-hip, valley, pitch break, abutment) counts for every covering it lies between.
+eave, that eave belongs to the house's covering alone. A face steeper than
+about 89.94° shares no other building's eave or shed top. Any other line
+(ridge, hip, valley, pitch break, abutment) counts for every covering it lies between.
 Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
@@ -1064,6 +1065,7 @@ Results' row, and each covering's length of every line (`coverings`).
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::an_edge_a_centimetre_above_another_roof_is_not_its_edge`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_lean_to_gets_no_eave_from_the_house_above_it`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shed_top_two_coverings_share_counts_for_both_at_any_pitch`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_lean_to_falling_to_the_house_keeps_its_foot`
 - Oracle: `crates/tectora-core/src/linecover.rs::a_faces_foot_and_top_are_told_at_any_pitch_and_depth`

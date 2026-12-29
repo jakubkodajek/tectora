@@ -465,7 +465,9 @@ fn materials_at(geos: &[RoofGeometry], own: usize, l: &RoofLine, p: [f64; 3]) ->
             .flat_map(|g| &g.lines)
             .any(|x| !std::ptr::eq(x, l) && dist_to_segment(p, x.a, x.b) < 0.04);
         // The same edge: an eave the other face rises from, a top it
-        // falls from, by more than `on_edge` lets the two be apart.
+        // falls from, by more than `on_edge` lets the two be apart. Told
+        // here by the corners' heights against the point, a derivation of
+        // its own: `linecover` goes by the slope of the face's plane.
         let same = |f: &RoofFace| {
             let high = f.polygon.iter().any(|q| q[2] > p[2] + 0.003);
             let low = f.polygon.iter().any(|q| q[2] < p[2] - 0.003);
@@ -1000,8 +1002,8 @@ fn an_edge_a_centimetre_above_another_roof_is_not_its_edge() {
 
 /// A tile gable house of 10 × 8 m (35°, eaves at 5 m, the one at y = 4 its
 /// wall 0) and a metal lean-to over `depth` m of the 10 m before that wall.
-/// `foot` says where the lean-to's eave is: at the wall or away from it; `z`
-/// is the lean-to's height at the wall.
+/// `at_wall` says where the lean-to's eave is: at the wall or away from it;
+/// `z` is the lean-to's height at the wall.
 fn tile_house_and_metal_lean_to(pitch: f64, depth: f64, at_wall: bool, z: f64) -> Project {
     let house = moved(
         standard_roof(StandardRoof::Gable, 10.0, 8.0, 35.0, 5.0, 0.0),
@@ -1122,6 +1124,41 @@ fn a_shallow_lean_to_gets_no_eave_from_the_house_above_it() {
             "{depth}"
         );
     }
+}
+
+/// The reverse roof: a metal house and a shallow tile lean-to whose top meets
+/// the house's eave. By hand, the lean-to is 10 m wide and 1 m deep at 2°:
+/// - tiles: its own eave, `T` 10.00, and its two verges of 1 / cos 2° =
+///   1.0006 m, `OL` 1.00 and `OR` 1.00; its top is the house's eave, no line
+///   of its own;
+/// - metal: the house's two eaves `T` 2 × 10 = 20.00, its ridge `F` 10.00 and
+///   on each side two verges of 4 / cos 35° = 4.8831 m, `OL` and `OR` 9.77.
+///
+/// The text list's LÍNIE are the tiles' three rows; until issue #127 its `T`
+/// was 20.00, with the metal house's eave in it.
+#[test]
+fn a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house() {
+    let mut p = tile_house_and_metal_lean_to(2.0, 1.0, false, 5.0);
+    for (part, material) in p.parts.iter_mut().zip([2, 1]) {
+        for e in &mut part.edges {
+            e.material = material;
+        }
+    }
+    assert_split(
+        "metal house",
+        &p,
+        &[("T", 10.0), ("OL", 1.0), ("OR", 1.0)],
+        &[("T", 20.0), ("F", 10.0), ("OL", 9.77), ("OR", 9.77)],
+        &[],
+    );
+    let list = list_summary(&p, &ListOptions::new("", "29.12.2026 10:00"));
+    let mut rows: Vec<(String, String)> = (list.lines.iter())
+        .filter(|l| l.length > 0.004)
+        .map(|l| (l.code.clone(), format!("{:.2}", l.length)))
+        .collect();
+    rows.sort();
+    let want = [("OL", "1.00"), ("OR", "1.00"), ("T", "10.00")];
+    assert_eq!(rows, want.map(|(k, l)| (k.to_string(), l.to_string())));
 }
 
 /// Two sheds back to back share the one top the core gives: it stays the

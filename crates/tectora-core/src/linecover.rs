@@ -313,16 +313,25 @@ pub(crate) fn of_project(
 mod tests {
     use super::*;
 
-    /// A roof over `x` 0 to 10 and `y` 0 to `depth`, rising from `y` = 0.
-    fn face(pitch: f64, depth: f64, turned: bool) -> RoofFace {
+    /// The plan turned by `deg` round the origin.
+    fn turned(p: [f64; 3], deg: f64) -> [f64; 3] {
+        let (s, c) = deg.to_radians().sin_cos();
+        [c * p[0] - s * p[1], s * p[0] + c * p[1], p[2]]
+    }
+
+    /// A roof over `x` 0 to 10 and `y` 0 to `depth`, rising from `y` = 0,
+    /// its corners in either order, turned by `deg` in plan.
+    fn face(pitch: f64, depth: f64, backwards: bool, deg: f64) -> RoofFace {
         let top = depth * pitch.to_radians().tan();
-        let mut polygon = vec![
+        let mut polygon = [
             [0.0, 0.0, 0.0],
             [10.0, 0.0, 0.0],
             [10.0, depth, top],
             [0.0, depth, top],
-        ];
-        if turned {
+        ]
+        .map(|p| turned(p, deg))
+        .to_vec();
+        if backwards {
             polygon.reverse();
         }
         RoofFace {
@@ -335,39 +344,49 @@ mod tests {
         }
     }
 
-    /// Whether a line of `kind` from `a` to `b` is the face's edge too.
+    /// Whether a line of `kind` between `a` and `b`, drawn either way, is
+    /// the face's edge too.
     fn same(kind: LineKind, f: &RoofFace, a: [f64; 3], b: [f64; 3]) -> bool {
-        let l = RoofLine {
-            kind,
-            side: None,
-            a,
-            b,
+        let one = |a, b| {
+            let l = RoofLine {
+                kind,
+                side: None,
+                a,
+                b,
+            };
+            same_edge(&l, f, &[at(&l, 0.25), at(&l, 0.75)])
         };
-        same_edge(&l, f, &[at(&l, 0.25), at(&l, 0.75)])
+        let there = one(a, b);
+        assert_eq!(there, one(b, a), "{kind:?} {a:?} {b:?}");
+        there
     }
+
+    /// The faces as drawn and turned by 30°, their corners in either order.
+    const POSES: [(bool, f64); 4] = [(false, 0.0), (true, 0.0), (false, 30.0), (true, 30.0)];
 
     /// The foot is an eave and no top, the top a shed top and no eave, and
     /// a verge neither, at every pitch and depth, 1 cm beside the line in
-    /// height as on it.
+    /// height as on it, whichever way the face is turned.
     #[test]
     fn a_faces_foot_and_top_are_told_at_any_pitch_and_depth() {
         use LineKind::{Eave, Pult};
         for pitch in [0.01, 1.0, 2.0, 20.0, 89.9] {
             for depth in [0.05, 0.3, 1.0, 4.0] {
-                for turned in [false, true] {
-                    let f = face(pitch, depth, turned);
+                for (backwards, deg) in POSES {
+                    let f = face(pitch, depth, backwards, deg);
                     let top = depth * f64::to_radians(pitch).tan();
+                    let line = |a, b| (turned(a, deg), turned(b, deg));
+                    let what = format!("{pitch}° over {depth} m, {backwards}, turned {deg}°");
                     for off in [-0.01, 0.0, 0.01] {
-                        let what = format!("{pitch}° over {depth} m, {off} m, {turned}");
-                        let (a, b) = ([0.0, 0.0, off], [10.0, 0.0, off]);
-                        assert!(same(Eave, &f, a, b) && same(Eave, &f, b, a), "{what}");
-                        assert!(!same(Pult, &f, a, b), "{what}");
-                        let (a, b) = ([0.0, depth, top + off], [10.0, depth, top + off]);
-                        assert!(same(Pult, &f, a, b) && same(Pult, &f, b, a), "{what}");
-                        assert!(!same(Eave, &f, a, b), "{what}");
+                        let (a, b) = line([0.0, 0.0, off], [10.0, 0.0, off]);
+                        assert!(same(Eave, &f, a, b), "{what}, {off} m");
+                        assert!(!same(Pult, &f, a, b), "{what}, {off} m");
+                        let (a, b) = line([0.0, depth, top + off], [10.0, depth, top + off]);
+                        assert!(same(Pult, &f, a, b), "{what}, {off} m");
+                        assert!(!same(Eave, &f, a, b), "{what}, {off} m");
                     }
-                    let (a, b) = ([0.0, 0.0, 0.0], [0.0, depth, top]);
-                    assert!(!same(Eave, &f, a, b) && !same(Pult, &f, a, b));
+                    let (a, b) = line([0.0, 0.0, 0.0], [0.0, depth, top]);
+                    assert!(!same(Eave, &f, a, b) && !same(Pult, &f, a, b), "{what}");
                 }
             }
         }
@@ -376,11 +395,14 @@ mod tests {
     /// A level face has its foot and its top on every side.
     #[test]
     fn a_level_faces_sides_are_eaves_and_tops() {
-        for off in [-0.01, 0.0, 0.01] {
-            for y in [0.0, 1.0] {
-                for kind in [LineKind::Eave, LineKind::Pult] {
-                    let f = face(0.0, 1.0, false);
-                    assert!(same(kind, &f, [0.0, y, off], [10.0, y, off]));
+        for (backwards, deg) in POSES {
+            let f = face(0.0, 1.0, backwards, deg);
+            for off in [-0.01, 0.0, 0.01] {
+                for y in [0.0, 1.0] {
+                    let (a, b) = (turned([0.0, y, off], deg), turned([10.0, y, off], deg));
+                    for kind in [LineKind::Eave, LineKind::Pult] {
+                        assert!(same(kind, &f, a, b), "{kind:?} {y} {off} {deg}");
+                    }
                 }
             }
         }
