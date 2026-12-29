@@ -178,6 +178,8 @@ fn calc(
     let totals = q::roof_totals_of(&geos, project);
     let area_by_pitch = q::area_by_pitch_in(&geos, project);
     let by_line_material = q::lines_by_material_in(&geos, project);
+    // As MCP `calc`'s `covering_lines_m` (PROD-007).
+    let covering_lines = tectora_core::export::covering_lines_of(project, &geos);
     // Warnings that belong to no building, as MCP `calc` (ERR-1901).
     let job = tectora_core::check::job_warnings(project, &geos);
     // What MCP `calc` lists as `input_notices`: unusually large values (a
@@ -234,8 +236,7 @@ fn calc(
             "area_by_material": by_material,
         },
     });
-    // As MCP `calc`'s `covering_lines_m` (PROD-007).
-    if let Some(c) = tectora_core::export::covering_lines_of(project, &geos) {
+    if let Some(c) = covering_lines {
         out["quantities"]["covering_lines"] = json!(c);
     }
     if by_line_material.len() > 1 {
