@@ -9,7 +9,7 @@
 mod fixture_jobs;
 mod support;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use fixture_jobs::{fixtures_in, project};
 use support::{Roof, calc};
@@ -300,19 +300,12 @@ fn house_and_wing(house: &Walls, wing: &Walls, eaves: [f64; 2], overhang: f64) -
 
 /// A house and its wing turned one after the other, each about its own centre,
 /// and put together again are stored as two drawings: the wing lies up to `2 r`
-/// from its place at the house, and in one turn of five no one drawing on
-/// whole centimetres lies within `r` of both (MODEL-026). The roof has the
-/// lines and the notices it has as drawn in every turn all the same, and its
-/// figures within the bounds of a rounded house (MODEL-012, `q = r`): the area
-/// by `r L / cos p`, `L` the length of all eave outlines, and each line by
-/// `2 sqrt(2) r / cos p`.
-///
-/// Not so where the wing ends exactly under the ridge inside the house or on its
-/// verge line (C63, C66): MODEL-012 leaves that open.
+/// from its place at the house. They are one drawing on whole centimetres all
+/// the same (MODEL-026), and the roof is the one as drawn in every turn: its
+/// lines, its notices and its figures.
 #[test]
 fn a_house_and_its_wing_turned_one_after_the_other_keep_their_roof() {
     const G: f64 = support::G;
-    let r = 1e-3 * std::f64::consts::SQRT_2 / 2.0;
     let gabled = [
         (0.0, 0.0, 40.0),
         (10.0, 0.0, G),
@@ -347,37 +340,43 @@ fn a_house_and_its_wing_turned_one_after_the_other_keep_their_roof() {
         let shared = if wing[0].1 < 0.0 { wing[3] } else { wing[0] };
         let at = Point2::new(shared.0, shared.1);
         let drawn = calc(&job);
-        let round = |walls: &Walls| {
-            let (w, d) = (walls[1].0 - walls[0].0, walls[2].1 - walls[1].1);
-            2.0 * (w + d) + 8.0 * overhang
-        };
-        let area = r * (round(&house) + round(&wing)) / support::cos(40.0);
-        let mut count: BTreeMap<String, u32> = BTreeMap::new();
-        for line in drawn.geos.iter().flat_map(|g| &g.lines) {
-            *count.entry(line.dacad_code().to_string()).or_default() += 1;
-        }
-        let mut whole = 0;
-        let turns = turns();
-        for &deg in &turns {
-            let what = format!("{name}, turned by {deg}");
+        for deg in turns() {
             let roof = calc(&turned_one_by_one(&job, deg, at));
-            assert_eq!(said(&roof), said(&drawn), "{what}");
-            let codes = |r: &Roof| r.lines.keys().cloned().collect::<Vec<_>>();
-            assert_eq!(codes(&roof), codes(&drawn), "{what}");
-            let off = (roof.area - drawn.area).abs();
-            assert!(
-                off <= area + SAME,
-                "{what}: area {off} m2 off, {area} may be"
-            );
-            for (code, n) in &count {
-                let each = 2.0 * std::f64::consts::SQRT_2 * r / support::cos(40.0);
-                let may = f64::from(*n) * each + SAME;
-                let off = (roof.line(code) - drawn.line(code)).abs();
-                assert!(off <= may, "{what}: {code} {off} m off, {may} may be");
-            }
-            whole += usize::from(differs(&roof, &drawn, SAME).is_empty());
+            let off = differs(&roof, &drawn, SAME);
+            assert!(off.is_empty(), "{name}, turned by {deg}: {off:?}");
         }
-        let some = turns.len() * 2 / 3..turns.len();
-        assert!(some.contains(&whole), "{name}: {whole} given back whole");
     }
+}
+
+/// So has every fixture of two or three buildings without anything on its roof,
+/// a box that ends exactly under the ridge (C63) and one on the verge line (C66)
+/// among them: 137 and 17 of 899 turns had 2.00 m of shed top and 1.96 m of
+/// verge more before the two were put on one lattice (MODEL-026).
+#[test]
+fn every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof() {
+    let mut wrong = Vec::new();
+    let mut names = Vec::new();
+    for sub in ["dacad_cases", "multiroof"] {
+        for (name, case) in fixtures_in(sub) {
+            let job = project(&name, &case);
+            let objects = job.chimneys.len() + job.windows.len() + job.roof_openings.len();
+            if objects + job.dormers.len() > 0 || job.parts.len() < 2 {
+                continue;
+            }
+            let drawn = calc(&job);
+            let at = job.parts[1].edges[0].start;
+            for deg in turns() {
+                let off = differs(&calc(&turned_one_by_one(&job, deg, at)), &drawn, SAME);
+                if !off.is_empty() {
+                    wrong.push(format!("{name} at {deg}: {}", off.join("; ")));
+                }
+            }
+            names.push(name);
+        }
+    }
+    assert_eq!(names.len(), 30, "the fixtures looked at: {names:?}");
+    let has = |n: &str| names.iter().any(|name| name.starts_with(n));
+    assert!(has("C63_") && has("C66_"), "{names:?}");
+    let first = wrong[..wrong.len().min(8)].join("\n");
+    assert!(wrong.is_empty(), "{} roofs differ:\n{first}", wrong.len());
 }
