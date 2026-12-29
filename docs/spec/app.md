@@ -811,7 +811,8 @@ string in another language. The price-sheet list export is the one intended
 exception: its Slovak section heads, line and material names stay as TERRAN's
 sheet reads them, in every UI language.
 A warning names a tower by its own name, else by its number, in Results and
-in the roof check.
+in the roof check; `objects_overlap`, which names the first two objects in
+one place, and a problem of the input name it by kind and number.
 
 - Status: enforced (`scripts/i18n_sweep.py` runs in `make sweeps`, which CI
   runs; `make check` does not)
