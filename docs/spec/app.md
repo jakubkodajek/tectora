@@ -42,7 +42,9 @@ Their values never stop a job from opening or calculating. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`); a
-revert leaves it out of the version it puts back; one
+revert leaves it out of the version it puts back, and out of the versions of
+the change log it compares with the job, so such a result is never an edit
+that stands in the revert's way (two results that could be are); one
 that is only old or differs from the roof stays. `null` is what a writer makes
 of a figure that is no number and is read as one; a value of another JSON type
 (a string, an object) or a number too large for a 64-bit float (`1e400`) is a
@@ -56,6 +58,9 @@ damaged file, which does not open.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_still_stops_at_two_possible_stored_results`
+- Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_reverts_past_an_impossible_stored_result`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
