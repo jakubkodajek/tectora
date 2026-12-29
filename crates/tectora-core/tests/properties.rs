@@ -162,11 +162,11 @@ fn finite(geos: &[RoofGeometry]) -> Result<(), String> {
     Ok(())
 }
 
-/// Totals of one roof entered in two ways may differ by DACAD's own
-/// resolution: near-simultaneous sweep events within its centimetre
-/// tolerances are taken in input order.
-const LINE_TOL: f64 = 0.011;
-const AREA_TOL: f64 = 0.02;
+/// Totals of one roof entered in two ways are the same to what
+/// `docs/spec/roof.md` compares results to: lengths to 1 mm, areas to
+/// 0.01 m².
+const LINE_TOL: f64 = 0.001;
+const AREA_TOL: f64 = 0.01;
 
 /// Relative tolerance of closed-form quantities: DACAD's core reads the
 /// RD2 with four decimals and writes its results as f32.
@@ -838,7 +838,8 @@ macro_rules! invariance_tests {
                 same_totals(&a, &b, false).map_err(|e| fail(&p, e))?;
             }
 
-            /// Entering the outline clockwise is normalised to the same roof.
+            /// The outline entered clockwise gives the same roof (`GEO-007`):
+            /// it goes to the calculation as drawn, not turned round here.
             #[test]
             fn orientation_does_not_matter(p in $gen) {
                 let mut q = p.clone();
@@ -852,7 +853,6 @@ macro_rules! invariance_tests {
                     edges.push(e);
                 }
                 part.edges = edges;
-                part.normalize_ccw();
                 let (a, b) = poses(&p, &q)?;
                 let (a, b) = (totals(&a), totals(&b));
                 same_totals(&a, &b, false).map_err(|e| fail(&p, e))?;
