@@ -1170,8 +1170,8 @@ export interface BreakdownLine {
   /** Decimals for the squares and their sum. */
   sq_digits: number;
   typed?: boolean;
-  /** On a roof of tiles and another covering, the materials (1 the tiles) whose line rows count this line (core `breakdown::LineStep::coverings`, PROD-007). */
-  coverings?: number[];
+  /** On a roof of tiles and another covering, the length each covering's line row counts of this line, the tiles first (core `breakdown::LineStep::coverings`, PROD-007). */
+  coverings?: CoveringShare[];
 }
 
 /** One covering's part of a line code's total (core `breakdown::CoveringShare`). */

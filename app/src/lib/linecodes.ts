@@ -4,7 +4,7 @@
 // Results legend, the Calculation tab, the Export dialog and the sheet's
 // legend (review UX-013: WV, WS and WH were all "wall abutment").
 import { t } from "./i18n.svelte";
-import { DACAD_MATERIALS, defaultMaterialName } from "./materials";
+import { defaultMaterialName } from "./materials";
 
 const KEY: Record<string, string> = {
   T: "res.eave",
@@ -41,10 +41,11 @@ export function lineNames(): Record<string, string> {
 /**
  * `lineNames` and the default names of the materials (`material.<n>`):
  * the plan sheet names each covering other than the tiles in a foot row
- * of its own (`PROD-007`), unless the job names it itself.
+ * of its own (`PROD-007`), unless the job names it itself. Every number a
+ * job can hold (a byte), so none is shown as a bare key.
  */
 export function sheetNames(): Record<string, string> {
-  const materials = Array.from({ length: DACAD_MATERIALS }, (_, i) => [`material.${i + 1}`, defaultMaterialName(i + 1)]);
+  const materials = Array.from({ length: 255 }, (_, i) => [`material.${i + 1}`, defaultMaterialName(i + 1)]);
   return { ...lineNames(), ...Object.fromEntries(materials) };
 }
 

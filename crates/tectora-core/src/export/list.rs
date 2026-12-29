@@ -454,8 +454,8 @@ impl LineSums {
 }
 
 /// [`CoveringLines`] of roofs already calculated; `None` on a roof of one
-/// covering, whose totals are its lines (bug report 2026-12-29: the Results panel counted the metal lean-to's eave and verges with
-/// the tiles').
+/// covering, whose totals are its lines (bug report 2026-12-29: the Results
+/// panel counted the metal lean-to's eave and verges with the tiles').
 pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<CoveringLines> {
     let c = collect(project, geos);
     if c.covering_faces.is_empty() {
@@ -489,18 +489,26 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
     let mut dormer_faces = Vec::new();
     let dormer_roof = geos.len() + 1;
     let mut wall_offset = 0usize;
-    let all_faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
-    let cut = crate::lineinfo::cut_outlines(project);
+    let stretches = crate::linecover::of_project(project, geos);
     for (pi, geo) in geos.iter().enumerate() {
-        let counted = crate::lineinfo::counted_lengths(project, &cut, geo);
-        for (li, l) in geo.lines.iter().enumerate() {
-            let covers = crate::quantities::line_materials(&all_faces, l.a, l.b);
-            lines.push(ListLine {
-                code: l.dacad_code().to_string(),
-                length: sol_value(l.length()),
-                covers: Some(covers),
-                minus_share: counted.get(li).map_or(0.0, |c| (l.length() - c).max(0.0)),
-            });
+        for (l, of) in geo.lines.iter().zip(&stretches[pi]) {
+            // The stretches add up to the line's own figure, so a list of
+            // every line is the same however a line is cut.
+            let mut left = sol_value(l.length());
+            for (k, s) in of.iter().enumerate() {
+                let length = if k + 1 == of.len() {
+                    left
+                } else {
+                    sol_value(s.length)
+                };
+                left -= length;
+                lines.push(ListLine {
+                    code: l.dacad_code().to_string(),
+                    length,
+                    covers: Some(s.materials.clone()),
+                    minus_share: (s.length - s.counted).max(0.0),
+                });
+            }
         }
         for (code, len) in &geo.minus_lines {
             *minus.entry(code.clone()).or_default() += len;

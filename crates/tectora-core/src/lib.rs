@@ -20,6 +20,7 @@ pub mod flat;
 pub mod geom;
 pub mod jobcommands;
 pub mod library;
+mod linecover;
 pub mod lineinfo;
 mod material_split;
 pub mod merge;

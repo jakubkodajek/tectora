@@ -5338,10 +5338,10 @@ the join parted them (where other lines meet it, where the
 faces beside it change), so a count of lines (`valley_count`,
 `hip_count`) counts straight lines and no length changes. Where the
 faces beside its pieces differ the line is still one; the faces it names
-(line details, the lines per material) are those at its middle, the rule
-every line is read by (`lineinfo`, `quantities::bounds`). Before (an
-end-to-end check of the own core's figures, 2026-12-19) a valley of two
-joined buildings came in three pieces and counted three.
+(line details) are those at its middle (`lineinfo`, `quantities::bounds`),
+while the lengths per covering follow it stretch by stretch (`PROD-007`).
+Before (an end-to-end check of the own core's figures, 2026-12-19) a valley
+of two joined buildings came in three pieces and counted three.
 
 A whole line no longer than `DRAWN_EPS` (with `SURFACE_EPS`, 5.001 mm) is
 no line of the roof, in every result of the own core, joined or not:

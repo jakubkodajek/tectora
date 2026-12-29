@@ -2,11 +2,10 @@
 //! another way on every kind of roof and every way to cover it (review of
 //! the bug report of 2026-12-29).
 //!
-//! The split judges a line by the faces its middle lies on
-//! (`quantities::bounds`). Here every line is judged again at five points
-//! along it with a test of its own: a line that lies on no face, or on
-//! other coverings along its length than at its middle, fails. Where the
-//! buildings stand apart the tiles' rows must be the totals of the roof
+//! The split cuts a line where it meets the faces' sides (`linecover`).
+//! Here every line is walked in steps with a test of its own at each point,
+//! and where the coverings change is found by halving; a line that lies on
+//! no face fails. Where the buildings stand apart the tiles' rows must be the totals of the roof
 //! without the other covering's buildings, and the text list's LÍNIE are
 //! the tiles' rows.
 
@@ -19,7 +18,7 @@ use tectora_core::export::{CoveringLines, ListOptions, covering_lines_of, list_s
 use tectora_core::geom::Point2;
 use tectora_core::model::{ManualFace, ManualLine};
 use tectora_core::quantities::dacad_line_totals_of;
-use tectora_core::roof::{RoofFace, RoofGeometry};
+use tectora_core::roof::{RoofFace, RoofGeometry, RoofLine};
 use tectora_core::tower::Tower;
 use tectora_core::{Chimney, PitchBreak, Project, RoofWindow};
 
@@ -168,6 +167,13 @@ fn roofs() -> Vec<(String, Project)> {
     ));
     out.push(("two buildings wall to wall".into(), touch));
 
+    // Edges two buildings share in part: a lean-to against the middle of an
+    // eave at its height, sheds back to back and side by side in one plane,
+    // and a shed lying across an eave (bug hunt 2026-12-29).
+    for (name, p) in shared_edges() {
+        out.push((name.into(), p));
+    }
+
     let mut joined = Project::new("joined");
     joined.parts.push(standard_roof(
         StandardRoof::Gable,
@@ -274,6 +280,91 @@ fn roofs() -> Vec<(String, Project)> {
     out
 }
 
+/// A gable house of 12 × 8 m (35°, eaves at 3 m).
+fn house() -> tectora_core::RoofPart {
+    standard_roof(StandardRoof::Gable, 12.0, 8.0, 35.0, 3.0, 0.0)
+}
+
+/// A shed roof over the rectangle from `x`, `y`, rising away from its eave
+/// (wall 0), turned by `turns` quarter turns.
+fn shed(
+    x: f64,
+    y: f64,
+    w: f64,
+    d: f64,
+    pitch: f64,
+    eave: f64,
+    turns: u8,
+) -> tectora_core::RoofPart {
+    let mut s = standard_roof(StandardRoof::Shed, w, d, pitch, eave, 0.0);
+    for _ in 0..turns {
+        for e in s.edges.iter_mut() {
+            e.start = Point2::new(-e.start.y, e.start.x);
+        }
+    }
+    let x0 = s.edges.iter().fold(f64::MAX, |a, e| a.min(e.start.x));
+    let y0 = s.edges.iter().fold(f64::MAX, |a, e| a.min(e.start.y));
+    moved(s, x - x0, y - y0)
+}
+
+fn shared_edges() -> Vec<(&'static str, Project)> {
+    let rise = |d: f64, pitch: f64| d * pitch.to_radians().tan();
+    let of = |name: &str, parts: Vec<tectora_core::RoofPart>| {
+        let mut p = Project::new(name);
+        p.parts = parts;
+        p
+    };
+    vec![
+        (
+            "lean-to against the middle of an eave",
+            of(
+                "m1",
+                vec![
+                    house(),
+                    shed(4.0, -3.0, 4.0, 3.0, 10.0, 3.0 - rise(3.0, 10.0), 0),
+                ],
+            ),
+        ),
+        (
+            "lean-to a millimetre off the eave's height",
+            of(
+                "m1-off",
+                vec![house(), shed(4.0, -3.0, 4.0, 3.0, 10.0, 2.47, 0)],
+            ),
+        ),
+        (
+            "sheds back to back",
+            of(
+                "m6",
+                vec![
+                    shed(0.0, 0.0, 8.0, 4.0, 25.0, 3.0, 0),
+                    shed(0.0, 4.0, 8.0, 4.0, 25.0, 3.0, 2),
+                ],
+            ),
+        ),
+        (
+            "sheds side by side in one plane",
+            of(
+                "m4",
+                vec![
+                    shed(0.0, 0.0, 10.0, 6.0, 25.0, 3.0, 0),
+                    shed(0.0, 0.0, 6.0, 6.0, 25.0, 3.0, 0),
+                ],
+            ),
+        ),
+        (
+            "shed crossing the plane of a house",
+            of(
+                "x1",
+                vec![
+                    standard_roof(StandardRoof::Gable, 12.0, 8.0, 45.0, 3.0, 0.0),
+                    shed(3.0, -3.0, 6.0, 3.0, 10.0, 3.0 - rise(3.0, 10.0), 1),
+                ],
+            ),
+        ),
+    ]
+}
+
 fn dist_to_segment(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
@@ -286,6 +377,13 @@ fn dist_to_segment(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
     ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
 }
 
+/// Whether `p` lies within two millimetres of the outline of `face` in space.
+fn on_edge(face: &RoofFace, p: [f64; 3]) -> bool {
+    let poly = &face.polygon;
+    let n = poly.len();
+    (0..n).any(|i| dist_to_segment(p, poly[i], poly[(i + 1) % n]) < 0.002)
+}
+
 /// Whether `p` lies on `face`: within a centimetre of its outline in
 /// space, or on its plane inside it (winding number in plan).
 fn on_face(face: &RoofFace, p: [f64; 3]) -> bool {
@@ -294,7 +392,7 @@ fn on_face(face: &RoofFace, p: [f64; 3]) -> bool {
     if n < 3 {
         return false;
     }
-    if (0..n).any(|i| dist_to_segment(p, poly[i], poly[(i + 1) % n]) < 0.01) {
+    if on_edge(face, p) {
         return true;
     }
     // The plane through the face (least squares would be overkill: the
@@ -315,7 +413,7 @@ fn on_face(face: &RoofFace, p: [f64; 3]) -> bool {
         return false;
     }
     let off = (nrm[0] * (p[0] - c[0]) + nrm[1] * (p[1] - c[1]) + nrm[2] * (p[2] - c[2])) / len;
-    if off.abs() > 0.01 {
+    if off.abs() > 0.002 {
         return false;
     }
     let mut wn = 0i32;
@@ -333,13 +431,88 @@ fn on_face(face: &RoofFace, p: [f64; 3]) -> bool {
     wn != 0
 }
 
-/// The materials (0 counted as 1) of the faces a point lies on.
-fn materials_at(geos: &[RoofGeometry], p: [f64; 3]) -> BTreeSet<u8> {
-    geos.iter()
-        .flat_map(|g| &g.faces)
-        .filter(|f| on_face(f, p))
-        .map(|f| f.material.max(1))
-        .collect()
+/// The materials (0 counted as 1) line `l` of roof `own` counts for at its
+/// point `p`: an eave, verge or shed top for the faces whose edge it is
+/// (another building's only where that has no line of its own), any other
+/// line for every face it lies on.
+fn materials_at(geos: &[RoofGeometry], own: usize, l: &RoofLine, p: [f64; 3]) -> BTreeSet<u8> {
+    let of = |keep: &dyn Fn(usize, &RoofFace) -> bool| -> BTreeSet<u8> {
+        geos.iter()
+            .enumerate()
+            .flat_map(|(gi, g)| g.faces.iter().map(move |f| (gi, f)))
+            .filter(|(gi, f)| keep(*gi, f))
+            .map(|(_, f)| f.material.max(1))
+            .collect()
+    };
+    if matches!(l.dacad_code(), "T" | "P" | "OL" | "OR" | "OS") {
+        let lined = |gi: usize| {
+            geos[gi]
+                .lines
+                .iter()
+                .any(|x| dist_to_segment(p, x.a, x.b) < 0.01)
+        };
+        // The same edge: an eave the other face rises from, a top it
+        // falls from.
+        let same = |f: &RoofFace| {
+            let high = f.polygon.iter().any(|q| q[2] > p[2] + 0.02);
+            let low = f.polygon.iter().any(|q| q[2] < p[2] - 0.02);
+            match l.dacad_code() {
+                "T" => high || !low,
+                "P" => low || !high,
+                _ => true,
+            }
+        };
+        let m = of(&|gi, f| on_edge(f, p) && (gi == own || (same(f) && !lined(gi))));
+        if !m.is_empty() {
+            return m;
+        }
+        let m = of(&|gi, f| gi == own && on_face(f, p));
+        if !m.is_empty() {
+            return m;
+        }
+    }
+    of(&|_, f| on_face(f, p))
+}
+
+/// The lengths of line `l` per material, walked in steps of 10 cm; a point
+/// a line only crosses (under 5 cm) is no length along it.
+fn walked(geos: &[RoofGeometry], own: usize, l: &RoofLine) -> BTreeMap<u8, f64> {
+    let len = l.length();
+    let at = |t: f64| std::array::from_fn(|k| l.a[k] + t * (l.b[k] - l.a[k]));
+    let m = |t: f64| materials_at(geos, own, l, at(t));
+    let n = ((len / 0.1).ceil() as usize).max(2);
+    // Not at the very ends, where the neighbouring faces' outlines start.
+    let t = |i: usize| (i as f64 + 0.5) / n as f64;
+    let mut runs: Vec<(f64, BTreeSet<u8>)> = vec![(0.0, m(t(0)))];
+    for i in 1..n {
+        let (mut lo, mut hi) = (t(i - 1), t(i));
+        let (before, after) = (m(lo), m(hi));
+        if before == after {
+            continue;
+        }
+        for _ in 0..24 {
+            let c = 0.5 * (lo + hi);
+            if m(c) == before {
+                lo = c;
+            } else {
+                hi = c;
+            }
+        }
+        runs.push((hi, after));
+    }
+    let mut out: BTreeMap<u8, f64> = BTreeMap::new();
+    let mut last: BTreeSet<u8> = BTreeSet::new();
+    for i in 0..runs.len() {
+        let to = runs.get(i + 1).map_or(1.0, |r| r.0);
+        let run = (to - runs[i].0) * len;
+        if (run >= 0.05 || runs.len() == 1) && !runs[i].1.is_empty() {
+            last = runs[i].1.clone();
+        }
+        for x in &last {
+            *out.entry(*x).or_default() += run;
+        }
+    }
+    out
 }
 
 struct Split {
@@ -347,9 +520,8 @@ struct Split {
     other: BTreeMap<u8, Codes>,
 }
 
-/// The split derived here: every calculated line judged at five points.
-/// `Err` names a line that lies on no face, or on other coverings along
-/// its length than at its middle.
+/// The split derived here: every calculated line walked along its length.
+/// `Err` names a line that lies on no face.
 fn derived(project: &Project, geos: &[RoofGeometry]) -> Result<Split, String> {
     let mut s = Split {
         tiles: Codes::new(),
@@ -357,32 +529,8 @@ fn derived(project: &Project, geos: &[RoofGeometry]) -> Result<Split, String> {
     };
     for (gi, g) in geos.iter().enumerate() {
         for (li, l) in g.lines.iter().enumerate() {
-            let at = |t: f64| {
-                [
-                    l.a[0] + t * (l.b[0] - l.a[0]),
-                    l.a[1] + t * (l.b[1] - l.a[1]),
-                    l.a[2] + t * (l.b[2] - l.a[2]),
-                ]
-            };
-            let mid = materials_at(geos, at(0.5));
-            // A sample keeps 10 cm from the line's ends, where the
-            // neighbouring faces' outlines start.
-            let len = l.length();
-            if len >= 0.4 {
-                for t in [0.1f64.max(0.1 / len), 0.3, 0.7, 0.9f64.min(1.0 - 0.1 / len)] {
-                    let m = materials_at(geos, at(t));
-                    if m != mid {
-                        return Err(format!(
-                            "line {li} of roof {gi} ({} {:.2} m, {:?} to {:?}) lies on {mid:?} at its middle and on {m:?} at {t}",
-                            l.dacad_code(),
-                            l.length(),
-                            l.a,
-                            l.b
-                        ));
-                    }
-                }
-            }
-            if mid.is_empty() {
+            let by = walked(geos, gi, l);
+            if by.is_empty() {
                 return Err(format!(
                     "line {li} of roof {gi} ({} {:.2} m, {:?} to {:?}) lies on no face",
                     l.dacad_code(),
@@ -391,13 +539,13 @@ fn derived(project: &Project, geos: &[RoofGeometry]) -> Result<Split, String> {
                     l.b
                 ));
             }
-            for m in mid {
+            for (m, len) in by {
                 let to = if m == 1 {
                     &mut s.tiles
                 } else {
                     s.other.entry(m).or_default()
                 };
-                *to.entry(l.dacad_code().to_string()).or_default() += l.length();
+                *to.entry(l.dacad_code().to_string()).or_default() += len;
             }
         }
     }
@@ -629,7 +777,11 @@ fn apart_the_tiles_rows_are_the_roof_without_the_other_buildings() {
     let mut checked = 0;
     for (name, base) in roofs() {
         // Wall to wall at one height the roofs share their verges.
-        if base.parts.len() < 2 || !base.towers.is_empty() || name.contains("wall to wall") {
+        if base.parts.len() < 2
+            || !base.towers.is_empty()
+            || name.contains("wall to wall")
+            || shared_edges().iter().any(|x| x.0 == name)
+        {
             continue;
         }
         let geos = generate_project(&base);
@@ -683,4 +835,49 @@ fn apart_the_tiles_rows_are_the_roof_without_the_other_buildings() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(checked >= 4, "{checked}");
+}
+
+/// Figures by hand: a covering has the lengths along its own faces, not
+/// the whole of a line another covering shares (bug hunt 2026-12-29).
+#[test]
+fn a_line_counts_for_each_covering_by_the_length_along_its_faces() {
+    let in_metal = |name: &str, pi: usize| -> CoveringLines {
+        let (_, mut p) = shared_edges().into_iter().find(|x| x.0 == name).unwrap();
+        for e in &mut p.parts[pi].edges {
+            e.material = 2;
+        }
+        covering_lines_of(&p, &generate_project(&p)).expect(name)
+    };
+    let is = |c: &Codes, want: &[(&str, f64)], what: &str| {
+        let want: Codes = want.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+        assert_eq!(differs(c, &want, 0.011), None, "{what}: {c:?}");
+    };
+    let slope = |d: f64, pitch: f64| d / pitch.to_radians().cos();
+    let (v, w) = (2.0 * slope(4.0, 35.0), slope(3.0, 10.0));
+    let house = [("T", 24.0), ("F", 12.0), ("OL", v), ("OR", v)];
+    // At exactly one height the core gives the common edge as the house's
+    // eave alone, which is no eave of the lean-to.
+    let lean = [("T", 4.0), ("OL", w), ("OR", w)];
+    let topped = [("T", 4.0), ("P", 4.0), ("OL", w), ("OR", w)];
+    for (name, lean) in [
+        ("lean-to against the middle of an eave", &lean[..]),
+        ("lean-to a millimetre off the eave's height", &topped[..]),
+    ] {
+        let c = in_metal(name, 0);
+        is(&c.tiles.codes, lean, "tile lean-to");
+        is(&c.other[0].lines.codes, &house, "metal house");
+        let c = in_metal(name, 1);
+        is(&c.tiles.codes, &house, "tile house");
+        is(&c.other[0].lines.codes, lean, "metal lean-to");
+    }
+
+    // The core gives the shared top once; it is the top of both sheds,
+    // whichever of them is the metal one.
+    let s = slope(4.0, 25.0);
+    let one = [("T", 8.0), ("P", 8.0), ("OL", s), ("OR", s)];
+    for pi in 0..2 {
+        let c = in_metal("sheds back to back", pi);
+        is(&c.tiles.codes, &one, "tile shed");
+        is(&c.other[0].lines.codes, &one, "metal shed");
+    }
 }

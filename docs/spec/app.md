@@ -882,19 +882,25 @@ No API, path or shortcut that works on only one of macOS and Windows;
 
 When a roof has faces of tiles and of another covering (sheet metal, slate,
 …), the price list's LÍNIE, the Results panel's line rows and the plan
-sheet's line totals hold only the lines that bound a tile face (a line
-between tiles and the other covering stays). Each other covering's lines
-are shown apart: in the Results panel under a heading of their own, on the
-plan sheet in a foot row of their own with the covering's area ("Plech:
-23,59 m² · T 7,15 m · …") under a row of the tiles' area ("Taška: 152,74
-m²"), as the sheet's "A =" is the area of every covering; the text
-list leaves them out. A roof of one covering keeps every line in its totals
-and gets no split. A hand-drawn line or face
-carries no covering and counts with the tiles. MCP `calc` gives the split as
+sheet's line totals hold only the lines along tile faces. A line counts by
+its length along the faces: an eave half beside tiles and half beside sheet
+metal is half the tiles', and a line that only crosses a face is not that
+face's. An edge (eave, verge, shed top) counts for the faces of its own
+building, so a tile lean-to against a metal eave gets no eave from it; where
+two buildings share one edge and the core gives it once (sheds back to back,
+or side by side in one plane) it counts for both. Any other line (ridge, hip,
+valley, pitch break, abutment) counts for every covering it lies between.
+Each other covering's lines are shown apart: in the Results panel under a
+heading of their own, on the plan sheet in a foot row of their own with the
+covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
+area ("Taška: 152,74 m²"), as the sheet's "A =" is the area of every
+covering; the text list leaves them out. A roof of one covering keeps every
+line in its totals and gets no split. A hand-drawn line or face carries no
+covering and counts with the tiles. MCP `calc` gives the split as
 `covering_lines_m`, the CLI as `covering_lines`. The Calculation tab (MCP
-`calc_breakdown`) explains each line code's total of every covering; on
-such a roof it names each covering's share of the total, the figure of the
-Results' row, and the coverings of every line (`coverings`).
+`calc_breakdown`) explains each line code's total of every covering; on such
+a roof it names each covering's share of the total, the figure of the
+Results' row, and each covering's length of every line (`coverings`).
 
 - Status: enforced
 - Kind: decision
@@ -909,4 +915,6 @@ Results' row, and the coverings of every line (`coverings`).
 - Oracle: `crates/tectora-core/src/export/mod.rs::the_sheets_foot_gives_each_coverings_area`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_line_codes_total_names_each_coverings_share_as_the_results_rows`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_roof_of_one_covering_has_no_shares_by_covering`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::a_line_counts_for_each_covering_by_the_length_along_its_faces`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
 - Oracle: `app/src/lib/covering.test.ts`

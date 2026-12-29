@@ -6,7 +6,8 @@
 //!
 //! Display only: nothing here changes the roof. The lines are the core's
 //! ([`RoofGeometry::lines`]); a line belongs to a face when its middle lies
-//! on that face (the rule [`crate::quantities::lines_by_material`] uses).
+//! on that face. The lengths per covering are finer: they follow the line
+//! stretch by stretch (`linecover`).
 //!
 //! [`RoofGeometry::lines`]: crate::result::RoofGeometry::lines
 
@@ -233,25 +234,7 @@ pub(crate) fn counted_lengths(
     if geo.minus_lines.is_empty() {
         return out;
     }
-    let objects: Vec<Vec<Point2>> = (cut.iter().map(|c| c.to_vec()))
-        .chain(geo.footprints.iter().cloned())
-        // A tower's shaft, cut out of the roof like a chimney
-        // (`calc::with_tower_shafts`, audit MATH-013).
-        .chain(
-            project
-                .towers
-                .iter()
-                .filter(|t| t.problems().is_empty())
-                .map(|t| t.footprint()),
-        )
-        // A dormer's walls closed along the roof wall it stands on.
-        .chain(project.dormers.iter().map(|d| {
-            let mut o: Vec<Point2> = d.edges.iter().map(|e| e.start).collect();
-            o.push(d.end);
-            o
-        }))
-        .filter(|c| c.len() >= 3)
-        .collect();
+    let objects = objects_of(project, cut, geo);
     let mut minus: BTreeMap<&str, f64> = BTreeMap::new();
     for (code, len) in &geo.minus_lines {
         *minus.entry(code.as_str()).or_default() += len;
@@ -306,6 +289,33 @@ pub(crate) fn counted_lengths(
     out
 }
 
+/// The outlines in plan of what takes lengths off the lines of `geo`.
+pub(crate) fn objects_of(
+    project: &Project,
+    cut: &[&[Point2]],
+    geo: &RoofGeometry,
+) -> Vec<Vec<Point2>> {
+    (cut.iter().map(|c| c.to_vec()))
+        .chain(geo.footprints.iter().cloned())
+        // A tower's shaft, cut out of the roof like a chimney
+        // (`calc::with_tower_shafts`, audit MATH-013).
+        .chain(
+            project
+                .towers
+                .iter()
+                .filter(|t| t.problems().is_empty())
+                .map(|t| t.footprint()),
+        )
+        // A dormer's walls closed along the roof wall it stands on.
+        .chain(project.dormers.iter().map(|d| {
+            let mut o: Vec<Point2> = d.edges.iter().map(|e| e.start).collect();
+            o.push(d.end);
+            o
+        }))
+        .filter(|c| c.len() >= 3)
+        .collect()
+}
+
 /// Plan distance between the line from `a` to `b` and the outline `poly`
 /// (0 where they touch or the line runs inside).
 fn distance(poly: &[Point2], a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -334,7 +344,7 @@ fn distance(poly: &[Point2], a: [f64; 3], b: [f64; 3]) -> f64 {
 
 /// How much of the line from `a` to `b` lies on or inside any of `polys`
 /// in plan, as a share from 0 to 1.
-fn covered(polys: &[Vec<Point2>], a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn covered(polys: &[Vec<Point2>], a: [f64; 3], b: [f64; 3]) -> f64 {
     const ON: f64 = 1e-4;
     let (pa, pb) = (Point2::new(a[0], a[1]), Point2::new(b[0], b[1]));
     let d = Point2::new(pb.x - pa.x, pb.y - pa.y);

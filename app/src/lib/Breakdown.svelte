@@ -367,7 +367,7 @@
                 {#if l.tower}
                   <tr data-testid="bd-tower-line">
                     <td class="no">{li + 1}</td>
-                    <td class="delta">{t("bd.towerLine", { n: l.tower[0] + 1, k: l.tower[1] + 1 })}{#if l.coverings?.length}<span class="tag">{coveringNames(l.coverings, coveringName)}</span>{/if}</td>
+                    <td class="delta">{t("bd.towerLine", { n: l.tower[0] + 1, k: l.tower[1] + 1 })}{#if l.coverings?.length}<span class="tag">{coveringNames(l.coverings, l.length, coveringName, len)}</span>{/if}</td>
                     <td class="v">{fixed(l.length, sf.d)}</td>
                   </tr>
                 {:else}
@@ -393,7 +393,7 @@
                 >
                   <td class="no">{li + 1}</td>
                   <td class="delta">
-                    {#if l.typed}{t("bd.typed")}{:else}{t("bd.lineOpen")}{/if}{#if l.part === null}<span class="tag">{t("bd.manual")}</span>{/if}{#if l.coverings?.length}<span class="tag">{coveringNames(l.coverings, coveringName)}</span>{/if}
+                    {#if l.typed}{t("bd.typed")}{:else}{t("bd.lineOpen")}{/if}{#if l.part === null}<span class="tag">{t("bd.manual")}</span>{/if}{#if l.coverings?.length}<span class="tag">{coveringNames(l.coverings, l.length, coveringName, len)}</span>{/if}
                   </td>
                   <td class="v">{fixed(l.length, sf.d)}</td>
                 </tr>

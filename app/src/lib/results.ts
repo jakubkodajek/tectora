@@ -496,7 +496,12 @@ export function coveringSharesText(shares: CoveringShare[] | undefined, name: (m
   return (shares ?? []).map((s) => `${name(s.material)} ${length(s.total)}`).join(" · ");
 }
 
-/** "Taška, Plech": the coverings whose rows count a line of the Calculation tab; empty on a roof of one covering. */
-export function coveringNames(coverings: number[] | undefined, name: (material: number) => string): string {
-  return (coverings ?? []).map(name).join(", ");
+/**
+ * "Taška, Plech": the coverings whose rows count a line of the Calculation
+ * tab, each with its length where the line is not wholly along it
+ * ("Taška 4,00 m, Plech 8,00 m"); empty on a roof of one covering.
+ */
+export function coveringNames(shares: CoveringShare[] | undefined, line: number, name: (material: number) => string, length: (m: number) => string): string {
+  const part = (s: CoveringShare) => Math.abs(s.total - line) >= 0.005;
+  return (shares ?? []).map((s) => (part(s) ? `${name(s.material)} ${length(s.total)}` : name(s.material))).join(", ");
 }

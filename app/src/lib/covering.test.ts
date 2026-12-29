@@ -1,3 +1,5 @@
+import { sheetNames } from "./linecodes";
+import { defaultMaterialName } from "./materials";
 import { describe, expect, it } from "vitest";
 import { coveringNames, coveringRowValue, coveringSharesText, otherCoverings } from "./results";
 import type { CalcResult } from "./types";
@@ -62,14 +64,26 @@ describe("line totals by covering in the Calculation tab (PROD-007)", () => {
   });
 
   it("names the coverings of a line", () => {
-    expect(coveringNames([1, 2], name)).toBe("Taška, Plech");
-    expect(coveringNames([2], name)).toBe("Plech");
+    const both = [
+      { material: 1, total: 5 },
+      { material: 2, total: 5 },
+    ];
+    expect(coveringNames(both, 5, name, length)).toBe("Taška, Plech");
+    expect(coveringNames([{ material: 2, total: 5 }], 5, name, length)).toBe("Plech");
+  });
+
+  it("says how much of a line is along each covering", () => {
+    const shares = [
+      { material: 1, total: 4 },
+      { material: 2, total: 8 },
+    ];
+    expect(coveringNames(shares, 12, name, length)).toBe("Taška 4,00 m, Plech 8,00 m");
   });
 
   it("says nothing on a roof of one covering", () => {
     expect(coveringSharesText(undefined, name, length)).toBe("");
     expect(coveringSharesText([], name, length)).toBe("");
-    expect(coveringNames(undefined, name)).toBe("");
+    expect(coveringNames(undefined, 5, name, length)).toBe("");
   });
 
   it("shows the shares and the lines' coverings in the tab", () => {
@@ -77,4 +91,12 @@ describe("line totals by covering in the Calculation tab (PROD-007)", () => {
     expect(src).toMatch(/data-testid="bd-line-coverings"[^>]*>\{coveringSharesText\(g\.coverings/);
     expect(src.match(/coveringNames\(l\.coverings/g)?.length).toBe(2);
   });
+});
+
+// PROD-007: an own material past the five default ones, never named, has a
+// name on the plan sheet too, not the bare "material 6".
+it("names every material a job can hold on the plan sheet", () => {
+  const names = sheetNames();
+  expect(names["material.6"]).toBe(defaultMaterialName(6));
+  expect(names["material.255"]).toBe(defaultMaterialName(255));
 });

@@ -412,12 +412,12 @@ pub struct LineStep {
     /// A hand-drawn line whose length was typed in.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub typed: bool,
-    /// On a roof of tiles and another covering, the coverings (material
-    /// numbers, 1 the tiles) whose line rows count this line: those of the
-    /// faces it bounds; a hand-drawn line, which carries no covering,
+    /// On a roof of tiles and another covering, the length each covering's
+    /// line row counts of this line: along the faces of that covering
+    /// (`linecover`); a hand-drawn line, which carries no covering,
     /// counts with the tiles (`PROD-007`). Empty on a roof of one covering.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub coverings: Vec<u8>,
+    pub coverings: Vec<CoveringShare>,
 }
 
 fn is_zero(v: &usize) -> bool {
@@ -638,21 +638,16 @@ fn line_step(part: Option<usize>, a: [f64; 3], b: [f64; 3], length: f64, typed: 
     }
 }
 
-/// The coverings a line of the materials `materials` counts for in the
-/// line rows by covering: each once, material 0 as the tiles, and the
-/// tiles for a line that bounds no face (as `export::list::tiles_only`
-/// keeps it).
-fn counted_coverings(materials: &[u8]) -> Vec<u8> {
-    let mut c: Vec<u8> = materials
-        .iter()
-        .map(|m| crate::result::counted_material(*m))
-        .collect();
-    c.sort_unstable();
-    c.dedup();
-    if c.is_empty() {
-        c.push(crate::model::DEFAULT_MATERIAL);
+/// The lengths `of` (material, m) of a line's stretches added up per
+/// covering, the tiles first.
+fn coverings_of(of: impl Iterator<Item = (u8, f64)>) -> Vec<CoveringShare> {
+    let mut by: BTreeMap<u8, f64> = BTreeMap::new();
+    for (m, length) in of {
+        *by.entry(crate::result::counted_material(m)).or_default() += length;
     }
-    c
+    by.into_iter()
+        .map(|(material, total)| CoveringShare { material, total })
+        .collect()
 }
 
 fn round_cm(v: f64) -> f64 {
@@ -674,7 +669,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
     // Tiles and another covering: each line names its coverings and each
     // code's total its shares, as the results' rows (`PROD-007`).
     let covering = crate::export::covering_lines_of(project, geos);
-    let all_faces: Vec<&crate::result::RoofFace> = geos.iter().flat_map(|g| &g.faces).collect();
+    let stretches = (covering.is_some()).then(|| crate::linecover::of_project(project, geos));
 
     for (pi, (part, geo)) in project.parts.iter().zip(geos).enumerate() {
         let outline = part.outline();
@@ -782,11 +777,13 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
         let part_area = geo.faces.iter().map(|f| f.area).sum::<f64>() + geo.clad_area;
         roof_area += part_area;
 
-        for l in &geo.lines {
+        for (li, l) in geo.lines.iter().enumerate() {
             let mut step = line_step(Some(pi), l.a, l.b, l.length(), false);
-            if covering.is_some() {
-                step.coverings =
-                    counted_coverings(&crate::quantities::line_materials(&all_faces, l.a, l.b));
+            if let Some(of) = stretches.as_ref().map(|s| &s[pi][li]) {
+                step.coverings = coverings_of(
+                    of.iter()
+                        .flat_map(|s| s.materials.iter().map(|m| (*m, s.length))),
+                );
             }
             add_line(&mut lines, l.dacad_code(), step, l.length());
         }
@@ -960,7 +957,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
                 if l.code == "c" && l.tier > 0 && l.at_bottom {
                     m.push(tier(l.tier - 1));
                 }
-                step.coverings = counted_coverings(&m);
+                step.coverings = coverings_of(m.into_iter().map(|m| (m, l.length)));
             }
             add_line(&mut lines, l.code, step, l.length);
         }
@@ -982,7 +979,8 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
     for l in project.manual_lines.iter().filter(|l| l.counted()) {
         let mut step = line_step(None, l.a, l.b, l.length(), l.length.is_some());
         if covering.is_some() {
-            step.coverings = counted_coverings(&[]);
+            step.coverings =
+                coverings_of([(crate::model::DEFAULT_MATERIAL, l.length())].into_iter());
         }
         add_line(&mut lines, &l.code, step, l.length());
     }
@@ -1205,8 +1203,9 @@ mod tests {
                 let lines: f64 = g
                     .items
                     .iter()
-                    .filter(|l| l.coverings.contains(&m))
-                    .map(|l| l.length)
+                    .flat_map(|l| &l.coverings)
+                    .filter(|c| c.material == m)
+                    .map(|c| c.total)
                     .sum();
                 assert!(
                     (lines - row.unwrap_or(0.0)).abs() < 0.011,
@@ -1218,13 +1217,14 @@ mod tests {
         }
         // The pult is the lean-to's alone, the hand-drawn line the tiles'.
         let pult = b.lines.iter().find(|g| g.code == "P").unwrap();
-        assert_eq!(pult.items[0].coverings, vec![2]);
+        let of = |l: &LineStep| -> Vec<u8> { l.coverings.iter().map(|c| c.material).collect() };
+        assert_eq!(of(&pult.items[0]), vec![2]);
         assert_eq!(share(pult, 1), None);
         let hand = eave
             .items
             .iter()
             .find(|l| l.part.is_none() && l.tower.is_none());
-        assert_eq!(hand.unwrap().coverings, vec![1]);
+        assert_eq!(of(hand.unwrap()), vec![1]);
         let v = serde_json::to_value(&b).unwrap();
         assert!(v["lines"][0]["coverings"].is_array(), "{}", v["lines"][0]);
     }
