@@ -885,7 +885,9 @@ When a roof has faces of tiles and of another covering (sheet metal, slate,
 sheet's line totals hold only the lines that bound a tile face (a line
 between tiles and the other covering stays). Each other covering's lines
 are shown apart: in the Results panel under a heading of their own, on the
-plan sheet in a foot row of their own ("Plech: T 7,15 m · …"); the text
+plan sheet in a foot row of their own with the covering's area ("Plech:
+23,59 m² · T 7,15 m · …") under a row of the tiles' area ("Taška: 152,74
+m²"), as the sheet's "A =" is the area of every covering; the text
 list leaves them out. A roof of one covering keeps every line in its totals
 and gets no split. A hand-drawn line or face
 carries no covering and counts with the tiles. MCP `calc` gives the split as
@@ -904,6 +906,7 @@ Results' row, and the coverings of every line (`coverings`).
 - Oracle: `crates/tectora-core/src/export/mod.rs::a_roof_of_one_covering_has_no_covering_lines`
 - Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_gives_the_apps_line_rows_by_covering`
 - Oracle: `crates/tectora-core/src/export/mod.rs::sheet_metal_faces_and_lines_stay_out_of_the_tile_rows`
+- Oracle: `crates/tectora-core/src/export/mod.rs::the_sheets_foot_gives_each_coverings_area`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_line_codes_total_names_each_coverings_share_as_the_results_rows`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_roof_of_one_covering_has_no_shares_by_covering`
 - Oracle: `app/src/lib/covering.test.ts`

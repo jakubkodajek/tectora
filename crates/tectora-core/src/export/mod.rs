@@ -1209,6 +1209,66 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         );
     }
 
+    /// The sheet's "A =" is the area of every covering, beside line totals
+    /// that are the tiles' alone: on a roof of tiles and another covering
+    /// the foot gives each covering's area, the tiles' in a row of its own
+    /// and the other's at the head of its row (`PROD-007`; review of the
+    /// bug report of 2026-12-29: the metal's area read as tiles there). A
+    /// covering without a line of its own (a clad gable) has its row too.
+    #[test]
+    fn the_sheets_foot_gives_each_coverings_area() {
+        let names: BTreeMap<String, String> = [("material.1", "Taška"), ("material.2", "Plech")]
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .into();
+        let info = SheetInfo {
+            stamp: "x".into(),
+            decimals: 2,
+        };
+        let texts = |p: &Project| -> Vec<String> {
+            plan_sheet_named(p, &info, &names)
+                .into_iter()
+                .filter_map(|s| match s {
+                    Shape::Text { text, .. } => Some(text),
+                    _ => None,
+                })
+                .collect()
+        };
+        let area = |p: &Project, m: u8| {
+            let q = crate::quantities::roof_totals(p);
+            num(q.area_by_material.iter().find(|x| x.0 == m).unwrap().1, 2)
+        };
+        let p = house_with_metal_lean_to();
+        let t = texts(&p);
+        assert!(t.contains(&format!("Taška: {} m²", area(&p, 1))), "{t:?}");
+        let metal = t.iter().find(|x| x.starts_with("Plech: ")).expect("metal");
+        assert!(
+            metal.starts_with(&format!("Plech: {} m² · ", area(&p, 2)))
+                && metal.contains("T 7,15 m"),
+            "{metal}"
+        );
+        // A tile roof with one gable clad in sheet metal: no line is the
+        // metal's alone, its area still is.
+        let mut p = crate::examples::find("gable").unwrap().project();
+        let gable = p.parts[0].edges.iter().position(|e| e.is_gable()).unwrap();
+        p.parts[0].edges[gable].clad = true;
+        p.parts[0].edges[gable].material = 2;
+        let t = texts(&p);
+        assert!(t.contains(&format!("Taška: {} m²", area(&p, 1))), "{t:?}");
+        assert!(t.contains(&format!("Plech: {} m²", area(&p, 2))), "{t:?}");
+        // One covering: the total is its area, no row.
+        for m in [1u8, 2] {
+            for e in &mut p.parts[0].edges {
+                e.material = m;
+            }
+            let t = texts(&p);
+            assert!(
+                !t.iter()
+                    .any(|x| x.starts_with("Taška: ") || x.starts_with("Plech: ")),
+                "{t:?}"
+            );
+        }
+    }
+
     /// A roof of one covering has no split: its rows are its totals.
     #[test]
     fn a_roof_of_one_covering_has_no_covering_lines() {

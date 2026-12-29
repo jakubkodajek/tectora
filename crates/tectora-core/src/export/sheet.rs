@@ -194,7 +194,8 @@ pub fn plan_sheet_named_of(
     // The foot grows by a row for every FOOT_PER_ROW line codes, so no
     // total is ever left out of the sheet (UX-002).
     // On a roof of tiles and another covering the totals are the tiles',
-    // and each other covering has a row of its own under them (`PROD-007`).
+    // and under them the tiles' area and each other covering's area and
+    // lines have rows of their own (`PROD-007`).
     let covering = covering_lines_of(project, geos);
     let codes: Vec<(String, f64)> = match &covering {
         Some(c) => c.tiles.codes.clone(),
@@ -203,7 +204,8 @@ pub fn plan_sheet_named_of(
     .into_iter()
     .filter(|(_, v)| v.abs() > 1e-9)
     .collect();
-    let other_rows = covering_rows(project, covering.as_ref(), names, d);
+    let areas = crate::quantities::roof_totals_of(geos, project).area_by_material;
+    let other_rows = covering_rows(project, covering.as_ref(), &areas, names, d);
     let code_rows = foot_rows(codes.len()) + other_rows.len();
     let foot_extra = code_rows.saturating_sub(1) as f64 * FOOT_ROW_H;
     // The legend names the other coverings' codes too.
@@ -675,31 +677,74 @@ pub fn plan_sheet_named_of(
     shapes
 }
 
-/// The foot's rows of each covering other than the tiles, "Plech: T 7,15 m
-/// · OL 3,30 m", wrapped to the sheet's width. The job's own name of the
-/// material wins, then the caller's (`names`, key `material.<number>`),
-/// then the English default MCP answers with (`PROD-007`).
+/// The foot's rows by covering on a roof of tiles and another covering:
+/// the tiles' area ("Taška: 152,74 m²"; their lines are the totals above),
+/// then each other covering's area and lines, "Plech: 23,59 m² · OL 3,30 m
+/// · T 7,15 m", wrapped to the sheet's width. `areas` is the roof area per
+/// material ([`crate::result::RoofQuantities::area_by_material`]), so the
+/// rows add up to the sheet's "A =". The job's own name of the material
+/// wins, then the caller's (`names`, key `material.<number>`), then the
+/// English default MCP answers with (`PROD-007`). No row on a roof of one
+/// covering.
 pub(super) fn covering_rows(
     project: &Project,
     covering: Option<&CoveringLines>,
+    areas: &[(u8, f64)],
     names: &BTreeMap<String, String>,
     d: usize,
 ) -> Vec<String> {
+    let Some(covering) = covering else {
+        return Vec::new();
+    };
     let width = PAGE_W - 2.0 * MARGIN - 150.0;
-    let mut rows: Vec<String> = Vec::new();
-    for o in covering.iter().flat_map(|c| &c.other) {
+    let name = |m: u8| -> String {
         let own = (project.material_names)
-            .get(usize::from(o.material.saturating_sub(1)))
+            .get(usize::from(m.saturating_sub(1)))
             .filter(|s| !s.trim().is_empty());
         let name = own
-            .or_else(|| names.get(&format!("material.{}", o.material)))
+            .or_else(|| names.get(&format!("material.{m}")))
             .cloned()
-            .unwrap_or_else(|| project.material_label(o.material));
+            .unwrap_or_else(|| project.material_label(m));
         let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
-        let mut row = format!("{}:", name.trim());
+        name.trim().to_string()
+    };
+    let area = |m: u8| {
+        areas
+            .iter()
+            .find(|x| crate::result::counted_material(x.0) == m)
+            .map(|x| x.1)
+            .filter(|a| a.abs() > 1e-9)
+    };
+    let tiles = crate::model::DEFAULT_MATERIAL;
+    let mut rows: Vec<String> = Vec::new();
+    if let Some(a) = area(tiles) {
+        rows.push(format!("{}: {} m²", name(tiles), num(a, d)));
+    }
+    // Every other covering with an area or a line, by material number.
+    let mut others: Vec<u8> = areas
+        .iter()
+        .map(|x| crate::result::counted_material(x.0))
+        .chain(covering.other.iter().map(|o| o.material))
+        .filter(|m| *m != tiles)
+        .collect();
+    others.sort_unstable();
+    others.dedup();
+    for m in others {
+        let items = area(m)
+            .map(|a| format!("{} m²", num(a, d)))
+            .into_iter()
+            .chain(
+                covering
+                    .other
+                    .iter()
+                    .filter(|o| o.material == m)
+                    .flat_map(|o| &o.lines.codes)
+                    .filter(|(_, v)| v.abs() > 1e-9)
+                    .map(|(code, v)| format!("{code} {} m", num(*v, d))),
+            );
+        let mut row = format!("{}:", name(m));
         let mut first = true;
-        for (code, v) in o.lines.codes.iter().filter(|(_, v)| v.abs() > 1e-9) {
-            let item = format!("{code} {} m", num(*v, d));
+        for item in items {
             let longer = format!("{row}{}{item}", if first { " " } else { " · " });
             if first || text_width(&ansi(&longer), 9.0, false) <= width {
                 row = longer;
