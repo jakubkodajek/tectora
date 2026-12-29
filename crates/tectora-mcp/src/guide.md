@@ -206,7 +206,8 @@ The tools cover every operation of the Tectora editor:
   front and cheek overhangs together, `front_overhang` and `side_overhang`
   apart. A trapezoid's `back_width` (its shed roof's width where it meets
   the roof, in `section`) sets the cheek pitch instead of `pitch_deg`.
-  Every dormer pitch it uses must be 2° to below 90° (`dormer_pitch`), and
+  Every dormer pitch it uses must be at least 2° and below 89.999°, like
+  a wall's (`dormer_pitch`), and
   its eave must not lie below the roof under its front (front wall height
   0 or more, `dormer_below_roof`): such a dormer is refused, as in the
   editor's dormer bar. So are a front narrower than 0.1 m (`dormer_width`),

@@ -97,7 +97,7 @@ hook in cloud sessions, `make check`, CI) and need nothing from anyone:
 
 | check | what it catches | where |
 | --- | --- | --- |
-| edit fuzzer | random MCP edit sequences, arguments generated from each tool's schema: a panic, a hang, a refused write that saved something, an accepted write the editor's write check refuses, a new input problem, a job over the limits | `crates/tectora-mcp/src/tests/edit_fuzz.rs`; 28 sequences in every test run, 3,000 with a new seed every night (`hunt.yml`) |
+| edit fuzzer | random MCP edit sequences, arguments generated from each tool's schema: a panic, a hang, a refused write that saved something, an accepted write the editor's write check refuses, a new input problem, a job over the limits, a revert to a stored job that is refused or gives another job | `crates/tectora-mcp/src/tests/edit_fuzz.rs`; 28 sequences in every test run, 3,000 with a new seed every night (`hunt.yml`) |
 | hunt ledgers | a fixed bug's regression test deleted or renamed, a status moved back, `verified` without a verifier | `scripts/hunt_ledger.py` in `make spec` and `spec.yml` |
 | property and invariant tests, new seed nightly | roof geometry counterexamples | `core-stress.yml` |
 | mutation tests, weekly | checks and refusals (`check/`, `calc/`, `edit/`) no test notices when changed | `mutants.yml` |
