@@ -1576,3 +1576,97 @@ fn revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out() {
         let _ = fs::remove_dir_all(&store.dir);
     }
 }
+
+/// An offer with the AI's note as its last change, whose log entry and job
+/// file both hold the stored roof area `after` and `file` (a hand-edited or
+/// foreign file); the version before the note keeps the offer's own result.
+fn offer_noted_with(
+    store: &Store,
+    after: &serde_json::Value,
+    file: &serde_json::Value,
+) -> (String, Project) {
+    let (id, p) = old_offer(store);
+    let mut q = p.clone();
+    q.notes = "AI note".into();
+    store
+        .save_as(Some(id.clone()), &q, "claude", "Note")
+        .unwrap();
+    let log = store.activity_path(&id).unwrap();
+    let mut entry: serde_json::Value =
+        serde_json::from_str(fs::read_to_string(&log).unwrap().trim()).unwrap();
+    entry["after"]["result_snapshot"]["roof_area"] = after.clone();
+    fs::write(&log, format!("{entry}\n")).unwrap();
+    let job = store.path(&id).unwrap();
+    let mut v: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&job).unwrap()).unwrap();
+    v["result_snapshot"]["roof_area"] = file.clone();
+    fs::write(&job, v.to_string()).unwrap();
+    (id, p)
+}
+
+/// `INP-003`, issue #132: the job is read without its impossible stored
+/// result, so the log's version with the same one is compared without it
+/// too. The revert then puts back the version before the change whole, with
+/// the valid result it had, and a later edit of the user stays.
+#[test]
+fn a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back() {
+    type Back = fn(&Store, &str, u64) -> Result<Project, StoreError>;
+    // With the review's baseline file, a job file changed by hand is another
+    // program's save, which Revert all refuses (R10); without one, as an older
+    // Tectora leaves the job, the baseline is made from the log.
+    let ways: [(&str, bool, Back); 4] = [
+        ("last", true, |s, id, _| s.revert_last(id, USER_ACTOR, None)),
+        ("last", false, |s, id, _| {
+            s.revert_last(id, USER_ACTOR, None)
+        }),
+        ("to", false, |s, id, ts| {
+            s.revert_to(id, ts, USER_ACTOR, None)
+        }),
+        ("review", false, |s, id, ts| {
+            s.revert_review(id, ts, USER_ACTOR, None).map(|r| r.project)
+        }),
+    ];
+    for bad in [serde_json::json!(1e10), serde_json::Value::Null] {
+        for (way, baseline, back) in ways {
+            for edited in [false, true] {
+                let what = format!("{bad}, {way}, baseline: {baseline}, edited: {edited}");
+                let store = temp_store("revert-past-bad-figure");
+                let (id, mut want) = offer_noted_with(&store, &bad, &bad);
+                if !baseline {
+                    fs::remove_file(store.baseline_path(&id).unwrap()).unwrap();
+                }
+                if edited {
+                    let path = store.path(&id).unwrap();
+                    let mut v: serde_json::Value =
+                        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+                    v["job"]["customer"] = "Novak".into();
+                    fs::write(&path, v.to_string()).unwrap();
+                    want.job.customer = "Novak".into();
+                }
+                assert!(want.result_snapshot.is_some());
+                let ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
+                let got = back(&store, &id, ts);
+                assert_eq!(got.as_ref(), Ok(&want), "{what}");
+                assert_eq!(store.load(&id).unwrap(), want, "{what}");
+                let _ = fs::remove_dir_all(&store.dir);
+            }
+        }
+    }
+}
+
+/// Two different results a roof can have are still an edit the revert does
+/// not throw away: nothing is written.
+#[test]
+fn a_revert_still_stops_at_two_possible_stored_results() {
+    let store = temp_store("revert-two-figures");
+    let (id, _) = offer_noted_with(&store, &serde_json::json!(100.0), &serde_json::json!(200.0));
+    let now = store.load(&id).unwrap();
+    match store.revert_last(&id, USER_ACTOR, None) {
+        Err(StoreError::RevertConflict { detail, .. }) => {
+            assert_eq!(detail, "result_snapshot.roof_area");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(store.load(&id).unwrap(), now);
+    let _ = fs::remove_dir_all(&store.dir);
+}

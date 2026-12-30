@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use tectora_core::roof::LineKind;
 use tectora_core::settings::Settings;
-use tectora_drawing::{Drawing, Overlay, OverlayFill, OverlayLine, RectMm, Turn, round};
+use tectora_drawing::{
+    Drawing, MAX_SHEET_MM, Overlay, OverlayFill, OverlayLine, RectMm, Turn, round,
+};
 
 use crate::Server;
 use crate::args::arg_f64;
@@ -63,7 +65,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_info",
-            "description": "Pages of a PDF drawing: sheet size in mm, paper size, rotation and kind. `vector_with_text`: text can be read with drawing_lines; `vector_outlined_text`: read numbers from view_drawing crops, measure with measure_drawing; `raster` (scan): only view_drawing, measurements are estimates.",
+            "description": "Pages of a PDF drawing: sheet size in mm, paper size, rotation and kind. `vector_with_text`: text can be read with drawing_lines; `vector_outlined_text`: read numbers from view_drawing crops, measure with measure_drawing; `raster` (scan): only view_drawing, measurements are estimates. A page whose size in the file is no real sheet (over 100 m a side, or no number) has an `error` in place of its size and cannot be read; the other pages can.",
             "inputSchema": schema(source_props(), &[]),
         }),
         json!({
@@ -210,17 +212,36 @@ impl Server {
         Ok((path, d, page))
     }
 
+    /// [`Server::open_drawing`] for a tool that reads the page: one without
+    /// a usable size is refused (`INP-004`).
+    fn open_page(&self, args: &Value) -> Result<(Drawing, usize), String> {
+        let (_, d, page) = self.open_drawing(args)?;
+        d.page_size_mm(page).map_err(|e| e.to_string())?;
+        Ok((d, page))
+    }
+
     pub(crate) fn drawing_info(&self, args: &Value) -> ToolResult {
         let (path, d, _) = self.open_drawing(args)?;
-        let pages: Result<Vec<_>, _> = (0..d.page_count()).map(|i| d.page_info(i)).collect();
-        Ok(json!({
-            "path": path.display().to_string(),
-            "pages": pages.map_err(|e| e.to_string())?,
-        }))
+        let read: Vec<_> = (0..d.page_count()).map(|i| d.page_info(i)).collect();
+        // One page that cannot be read leaves the others usable (`INP-004`).
+        if read.iter().all(Result::is_err)
+            && let Some(Err(e)) = read.first()
+        {
+            return Err(e.to_string());
+        }
+        let pages: Vec<Value> = read
+            .iter()
+            .enumerate()
+            .map(|(i, p)| match p {
+                Ok(p) => json!(p),
+                Err(e) => json!({ "index": i, "error": e.to_string() }),
+            })
+            .collect();
+        Ok(json!({ "path": path.display().to_string(), "pages": pages }))
     }
 
     pub(crate) fn view_drawing(&self, args: &Value) -> ToolResult {
-        let (_, d, page) = self.open_drawing(args)?;
+        let (d, page) = self.open_page(args)?;
         let overlay = match args.get("overlay") {
             None | Some(Value::Null) => None,
             Some(o) => Some(self.roof_overlay(o)?),
@@ -435,7 +456,7 @@ impl Server {
     }
 
     pub(crate) fn drawing_lines(&self, args: &Value) -> ToolResult {
-        let (_, d, page) = self.open_drawing(args)?;
+        let (d, page) = self.open_page(args)?;
         let region = region_arg(args)?.ok_or("missing argument `region`")?;
         let min_len = arg_f64(args, "min_length_mm")?.unwrap_or(2.0).max(0.0);
         let limit = args
@@ -503,7 +524,7 @@ impl Server {
     }
 
     pub(crate) fn measure_drawing(&self, args: &Value) -> ToolResult {
-        let (_, d, page) = self.open_drawing(args)?;
+        let (d, page) = self.open_page(args)?;
         let from = point_arg(args, "from")?;
         let to = point_arg(args, "to")?;
         let snap = arg_f64(args, "snap_mm")?
@@ -546,7 +567,7 @@ impl Server {
 
 impl Server {
     pub(crate) fn drawing_dimensions(&self, args: &Value) -> ToolResult {
-        let (_, d, page) = self.open_drawing(args)?;
+        let (d, page) = self.open_page(args)?;
         let region = region_arg(args)?;
         let scale = scale_arg(args)?;
         let min_len = arg_f64(args, "min_length_mm")?.unwrap_or(2.0).max(0.0);
@@ -589,7 +610,7 @@ impl Server {
     }
 
     pub(crate) fn trace_outline(&self, args: &Value) -> ToolResult {
-        let (_, d, page) = self.open_drawing(args)?;
+        let (d, page) = self.open_page(args)?;
         let pts: Vec<[f64; 2]> = args
             .get("points")
             .and_then(Value::as_array)
@@ -600,7 +621,7 @@ impl Server {
                 p.as_array()
                     .filter(|a| a.len() == 2)
                     .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-                    .filter(|p| p.iter().all(|x| x.is_finite() && x.abs() <= 100_000.0))
+                    .filter(|p| p.iter().all(|x| x.is_finite() && x.abs() <= MAX_SHEET_MM))
                     .ok_or_else(|| "each point must be [x, y] in sheet mm".to_string())
             })
             .collect::<Result<_, _>>()?;
@@ -951,7 +972,7 @@ pub(crate) fn region_arg(args: &Value) -> Result<Option<RectMm>, String> {
         .map(|a| a.iter().filter_map(Value::as_f64).collect())
         .filter(|a: &Vec<f64>| a.len() == 4 && a.iter().all(|x| x.is_finite()))
         .ok_or("`region` must be [x, y, width, height] in mm")?;
-    if a[2] <= 0.0 || a[3] <= 0.0 || a.iter().any(|x| x.abs() > 100_000.0) {
+    if a[2] <= 0.0 || a[3] <= 0.0 || a.iter().any(|x| x.abs() > MAX_SHEET_MM) {
         return Err("`region` needs a positive width and height within the sheet".into());
     }
     Ok(Some(RectMm::new(a[0], a[1], a[2], a[3])))
@@ -962,7 +983,7 @@ pub(crate) fn point_arg(args: &Value, key: &str) -> Result<[f64; 2], String> {
         .and_then(Value::as_array)
         .filter(|a| a.len() == 2)
         .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
-        .filter(|p| p.iter().all(|x| x.is_finite() && x.abs() <= 100_000.0))
+        .filter(|p| p.iter().all(|x| x.is_finite() && x.abs() <= MAX_SHEET_MM))
         .ok_or_else(|| format!("`{key}` must be [x, y] in sheet mm"))
 }
 

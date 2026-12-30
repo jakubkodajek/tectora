@@ -110,6 +110,7 @@ const CODES: &[&str] = &[
     "relative_path",
     "not_pdf",
     "no_page",
+    "page_size",
     "region_outside",
     "encode",
     "no_job",
@@ -141,7 +142,7 @@ pub(crate) fn error_code(e: &str) -> String {
         return c.to_string();
     }
     // Fixed texts of the tools, which hold no user data.
-    const KNOWN: [(&str, &str); 9] = [
+    const KNOWN: [(&str, &str); 10] = [
         ("so Tectora now asks the user to allow it", "asked_user"),
         (
             "the request to the user could not be stored",
@@ -151,6 +152,7 @@ pub(crate) fn error_code(e: &str) -> String {
         ("not a readable PDF file", "not_pdf"),
         ("the PDF file is larger than", "too_large"),
         ("does not exist (the drawing has", "no_page"),
+        ("has no usable size", "page_size"),
         ("the region lies outside the page", "region_outside"),
         ("cannot encode the image", "encode"),
         ("no design with id", "no_job"),
@@ -402,6 +404,9 @@ mod tests {
             error_code("`page` must be a whole number from 0"),
             "bad_argument"
         );
+        let page = tectora_drawing::DrawingError::PageSize(2).to_string();
+        assert_eq!(error_code(&page), "page_size");
+        assert_eq!(error_code("page_size: page 2"), "page_size");
         assert_eq!(error_code("C:\\x\\a.pdf: something else"), "error");
         for e in [asked, "C:\\x\\a.pdf: (os error 5)"] {
             assert!(!error_code(e).contains("Users") && !error_code(e).contains("a.pdf"));

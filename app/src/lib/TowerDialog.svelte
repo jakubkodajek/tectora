@@ -3,7 +3,7 @@
   // shape and the roof's tiers, with a section sketch and the areas from
   // the core (`tower_preview`). OK stores it through `set_tower` (the MCP
   // tool of the same name); nothing of the roof is calculated here.
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { api } from "./api";
   import { toAppError, towerRefusal, type DialogRefusal } from "./errors";
@@ -52,6 +52,14 @@
   /** Bumped when rows are added, removed or moved, so the tier fields are made anew for their rows. */
   let rev = $state(0);
   let seq = 0;
+  let closed = false;
+  // An answer that comes once the dialog is closed (the preview's, a
+  // preset's, a tier's pitch) is no news any more: no error of a tower
+  // nobody edits (PROD-006, as the Workings tab).
+  onDestroy(() => {
+    seq++;
+    closed = true;
+  });
   let presetBusy = $state(false);
   /** Why the last preset was not used (the tower stays as it was). */
   let presetWhy = $state<DialogRefusal | null>(null);
@@ -195,11 +203,13 @@
     return track(
       api.towerTierRise(snap, i, pitch).then(
         (rise) => {
+          if (closed) return undefined;
           if (rev !== asked.rev || geometry($state.snapshot(tower) as Tower) !== asked.geometry || !tower.tiers[i]) return t("tower.pitchStale");
           setTier(i, { rise });
           return undefined;
         },
         (e) => {
+          if (closed) return undefined;
           const r = towerRefusal(e);
           if (!r) {
             notifyError(e, "calc");
@@ -288,11 +298,13 @@
         }
       }
       const p = await api.towerPreset(kind, { ...tower.center }, tower.width, tower.base_height);
+      if (closed) return;
       tower = { ...p, label: tower.label, rotation_deg: tower.rotation_deg, ...(tower.overhang ? { overhang: tower.overhang } : {}) };
       baseTiers = tiersOf($state.snapshot(tower) as Tower);
       presetWhy = null;
       rebuilt();
     } catch (e) {
+      if (closed) return;
       // A preset the core refuses leaves the tower as it was, which OK can
       // still store: a note, not a block, cleared by the next edit (audit ERR-004).
       const r = towerRefusal(e);

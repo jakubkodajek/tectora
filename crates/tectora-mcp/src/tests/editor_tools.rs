@@ -1246,6 +1246,57 @@ fn a_hand_drawn_face_becomes_a_building_in_one_save() {
     );
 }
 
+/// Issue #133, GAP-ARCH-002 (`INP-007`): 89.999 was saved as a building of
+/// gables only, which has no roof.
+#[test]
+fn a_face_becomes_no_building_with_a_pitch_no_new_wall_takes() {
+    let (mut s, id) = setup();
+    let mut p = s.store.load(&id).unwrap();
+    p.manual_faces.push(tectora_core::model::ManualFace {
+        points: [(30.0, 0.0), (40.0, 0.0), (40.0, 6.0), (30.0, 6.0)]
+            .map(|(x, y)| tectora_core::geom::Point2::new(x, y))
+            .to_vec(),
+        // Stored by an older release.
+        pitch_deg: 89.9995,
+        label: String::new(),
+        material: 1,
+    });
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let before = s.store.load(&id).unwrap();
+    let log = s.store.activity(&id).unwrap().len();
+    let made = |s: &mut Server, pitch: f64| {
+        s.call_tool(
+            "face_to_part",
+            &json!({ "id": id, "index": 0, "pitch_deg": pitch, "eave_height": 3, "overhang": 0.4, "summary": "Garage" }),
+        )
+    };
+    for bad in [89.999, 1.999] {
+        let e = made(&mut s, bad).unwrap_err();
+        assert!(e.contains(&format!("pitch_deg {bad} must be")), "{e}");
+        assert_eq!(s.store.load(&id).unwrap(), before, "{bad}");
+        assert_eq!(s.store.activity(&id).unwrap().len(), log, "{bad}");
+    }
+    let parts = before.parts.len();
+    for good in [89.9, 2.0] {
+        made(&mut s, good).unwrap();
+        let p = s.store.load(&id).unwrap();
+        assert_eq!(p.parts.len(), parts + 1);
+        assert_eq!(p.parts[parts].edges[0].pitch_deg, good);
+        s.call_tool(
+            "revert_last_change",
+            &json!({ "id": id, "summary": "Back to the face" }),
+        )
+        .unwrap();
+    }
+    // The stored face can be deleted as it is.
+    s.call_tool(
+        "delete_items",
+        &json!({ "id": id, "items": [{ "kind": "manual_face", "index": 0 }], "summary": "No garage" }),
+    )
+    .unwrap();
+    assert!(s.store.load(&id).unwrap().manual_faces.is_empty());
+}
+
 #[test]
 fn a_part_index_that_is_not_a_whole_number_is_refused_not_applied_to_part_0() {
     // ERR-007: `"part": "1"` edited the first building.

@@ -215,7 +215,7 @@ readings, edited outside Tectora) does not block the roof: the check reads
 none of it and answers `evidence_over_limit`, and `set_evidence` replaces
 it.
 
-The evidence lives in the job file (format 5) and does not count as an input
+The evidence lives in the job file (since format 5) and does not count as an input
 of the roof: `snapshot::input_digest` leaves it out, so recording it never
 makes a stored result stale; the change list shows it as one `evidence`
 entry. The Results tab has a "Roof check" section that runs the same check

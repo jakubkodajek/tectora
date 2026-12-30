@@ -7,7 +7,7 @@
   import { numberLocale, t } from "./i18n.svelte";
   import { untrack } from "svelte";
   import { materialName, materialToken } from "./materials";
-  import { areaListShown, areaRows, shownName, SHOWN_NAME_CHARS, towerRows, towersOnRoof, failedParts, chimneyRowLabel, isFacesOnly, joinedWith, lineRowsShown, missingResult, coveringRowValue, LINE_ROW_CODES, otherCoverings, objectCounts, resultWarnings, roofState } from "./results";
+  import { areaListShown, areaRows, shownName, SHOWN_NAME_CHARS, towerRows, towersOnRoof, failedParts, chimneyRowLabel, isFacesOnly, joinedWith, lineRowsShown, missingResult, coveringRowValue, LINE_ROW_CODES, legendLengths, otherCoverings, objectCounts, resultWarnings, roofState } from "./results";
   import type { Described } from "./errors";
   import { inputWarnings } from "./plausible";
   import { legend, lineName, SUB_CODES } from "./linecodes";
@@ -223,7 +223,7 @@
     (SUB_CODES[code] ?? []).filter((c) => (of[c] ?? 0) >= 0.005).map((c) => ({ code: c, label: lineName(c), value: of[c] }));
   /** Every code on screen, the other coverings' too, for the legend. */
   const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c))));
-  const legendCodes = $derived(Object.assign({}, ...others.map((o) => o.codes), codes));
+  const legendCodes = $derived(legendLengths(codes, others));
 </script>
 
 <div class="results" class:pending={pending && !!result} aria-busy={pending}>

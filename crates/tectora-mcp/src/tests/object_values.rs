@@ -940,6 +940,27 @@ fn description(tool: &str) -> String {
     t.unwrap()["description"].as_str().unwrap().to_string()
 }
 
+/// GEO-005: the `calc` description says that a window with `no_face` is in
+/// neither figure, and promises the list's whole window only for the others.
+#[test]
+fn the_calc_description_tells_a_window_on_no_face_apart() {
+    let text = description("calc");
+    let at = text.find("`window_past_face`").unwrap();
+    let clause = &text[at..at + text[at..].find("`tower_roof_blocked`").unwrap()];
+    let (past, on_none) = clause.split_once("with `code` `no_face`").expect(clause);
+    assert!(
+        past.contains("export_list books the whole window"),
+        "{past}"
+    );
+    assert!(!past.contains("ridge itself"), "{past}");
+    for part in [
+        "the ridge or the top edge of the roof",
+        "export_list has no row for it either",
+    ] {
+        assert!(on_none.contains(part), "{on_none}");
+    }
+}
+
 /// The guide with its line breaks taken out.
 fn guide() -> String {
     let words: Vec<&str> = crate::GUIDE.split_whitespace().collect();
@@ -1005,4 +1026,13 @@ fn the_calc_description_names_no_limit_of_the_former_core() {
     assert!(!calc.contains("split them"), "{calc}");
     assert!(!calc.contains("area and lines too large"), "{calc}");
     assert!(calc.contains("inward corner is cut out as drawn"), "{calc}");
+}
+
+/// Issue #133: the descriptions name the line rows by covering the tools
+/// answer, and no list that is never in the answer (ADR-0015).
+#[test]
+fn the_calc_descriptions_name_the_rows_by_covering() {
+    let calc = description("calc");
+    assert!(calc.contains("covering_lines_m"), "{calc}");
+    assert!(description("calc_breakdown").contains("`coverings`"));
 }

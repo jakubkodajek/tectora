@@ -823,6 +823,44 @@ fn mcp_opens_a_job_whose_stored_result_has_an_impossible_figure() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// `INP-003`, issue #132: the same impossible figure in the change log and
+/// in the job file does not stop `revert_last_change`; the offer's own
+/// result, from before the change, is back.
+#[test]
+fn mcp_reverts_past_an_impossible_stored_result() {
+    let mut s = server();
+    let id = example(&mut s, "gable");
+    call(
+        &mut s,
+        "update_job",
+        json!({ "id": id, "status": "offer", "summary": "Offer sent" }),
+    );
+    let offer = s.store.load(&id).unwrap();
+    assert!(offer.result_snapshot.is_some());
+    call(
+        &mut s,
+        "update_job",
+        json!({ "id": id, "notes": "AI note", "summary": "Note" }),
+    );
+    let file = s.store.dir.join(format!("{id}.tectora"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["result_snapshot"]["roof_area"] = json!(1e10);
+    std::fs::write(&file, v.to_string()).unwrap();
+    let log = s.store.dir.join(".activity").join(format!("{id}.jsonl"));
+    let lines = std::fs::read_to_string(&log).unwrap();
+    let (first, last) = lines.trim_end().rsplit_once('\n').unwrap();
+    let mut entry: Value = serde_json::from_str(last).unwrap();
+    entry["after"]["result_snapshot"]["roof_area"] = json!(1e10);
+    std::fs::write(&log, format!("{first}\n{entry}\n")).unwrap();
+    call(
+        &mut s,
+        "revert_last_change",
+        json!({ "id": id, "summary": "No note" }),
+    );
+    assert_eq!(s.store.load(&id).unwrap(), offer);
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 /// Audit 2026-11-23 ARCH-902: a stored result with an impossible date
 /// is left out when the job is read; over MCP the read and the write
 /// that then saves the job without it say so.

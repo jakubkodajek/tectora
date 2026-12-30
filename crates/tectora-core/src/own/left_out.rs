@@ -7,7 +7,7 @@ use tectora_roof::RoofError;
 
 use crate::check::{RoofWarning, WarningKind};
 use crate::geom::Point2;
-use crate::model::{Dormer, Project};
+use crate::model::{Dormer, Project, RoofWindow};
 use crate::planar::inside;
 use crate::result::{CalcError, CalcErrorKind, RoofGeometry};
 
@@ -169,7 +169,7 @@ impl<'a> Job<'a> {
     /// The roofs of the buildings `parts` with the job's dormers `ids`, and
     /// with the chimneys, openings and windows that reach into the box
     /// `objects` (none of them for `None`), under the job's numbers of its
-    /// dormers and buildings.
+    /// dormers, windows and buildings.
     fn run(
         &self,
         parts: &[usize],
@@ -181,6 +181,7 @@ impl<'a> Job<'a> {
         some.towers.clear();
         some.parts = parts.iter().map(|&k| p.parts[k].clone()).collect();
         some.dormers = ids.iter().map(|&i| p.dormers[i].clone()).collect();
+        let mut windows = Vec::new();
         if let Some(b) = objects {
             let over = |c: &&crate::model::Chimney| {
                 let around = |b, c: &Point2| grown(b, c.x, c.y, 0.0);
@@ -189,10 +190,11 @@ impl<'a> Job<'a> {
             some.chimneys = p.chimneys.iter().filter(over).cloned().collect();
             some.roof_openings = p.roof_openings.iter().filter(over).cloned().collect();
             // A window turns with the face it lies on about its corner.
-            some.windows = (p.windows.iter())
-                .filter(|w| meet(b, grown(EMPTY, w.x, w.y, w.width + w.height)))
-                .cloned()
+            let near = |w: &RoofWindow| meet(b, grown(EMPTY, w.x, w.y, w.width + w.height));
+            windows = (0..p.windows.len())
+                .filter(|&i| near(&p.windows[i]))
                 .collect();
+            some.windows = windows.iter().map(|&i| p.windows[i].clone()).collect();
         }
         covers(&some)?;
         let mut geos = generate_without_towers(&some)?;
@@ -201,6 +203,7 @@ impl<'a> Job<'a> {
             return Err(OwnError::Roof(RoofError::Internal(what)));
         }
         for g in &mut geos {
+            g.renumber_windows(|i| windows.get(i).copied().unwrap_or(i));
             for j in &mut g.joined_with {
                 *j = parts.get(*j).copied().unwrap_or(*j);
             }

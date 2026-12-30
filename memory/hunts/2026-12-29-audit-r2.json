@@ -1,0 +1,289 @@
+[
+  {
+    "id": "R2-MATH-002",
+    "title": "A shallow metal lean-to whose top meets a tile house's eave gets the house's eave as its own",
+    "severity": "A",
+    "source": "GitHub issue #127",
+    "repro": "GitHub issue #127",
+    "decision": "fix",
+    "decision_text": "PROD-007: an eave is shared only by faces that rise from it and a shed top by faces that fall from it, told by the way the face's plane falls beside its own side there, not by its mean height within 2 cm.",
+    "package": "linecover",
+    "oracle": [
+      "a_shallow_lean_to_gets_no_eave_from_the_house_above_it",
+      "a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house",
+      "the_split_is_the_one_derived_line_by_line",
+      "a_shed_top_two_coverings_share_counts_for_both_at_any_pitch",
+      "a_lean_to_falling_to_the_house_keeps_its_foot",
+      "a_faces_foot_and_top_are_told_at_any_pitch_and_depth",
+      "a_level_faces_sides_are_eaves_and_tops"
+    ],
+    "status": "verified",
+    "issue": 127,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "ERR-003",
+    "title": "A revert stops at an impossible stored result that the change log and the job file both hold",
+    "severity": "A",
+    "source": "GitHub issue #132",
+    "repro": "GitHub issue #132",
+    "decision": "fix",
+    "decision_text": "undo_onto compares and merges the log's versions as a job file is read, without an impossible stored result (INP-003); two possible results stay a conflict. Severity A: Revert all of such a job without a baseline file dropped the user's unlogged edit in silence.",
+    "package": "inputs",
+    "oracle": [
+      "a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back",
+      "a_revert_still_stops_at_two_possible_stored_results",
+      "mcp_reverts_past_an_impossible_stored_result"
+    ],
+    "status": "verified",
+    "issue": 132,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "GAP-ARCH-001",
+    "title": "A PDF page with an extreme page box answers null sizes and an image of one pixel",
+    "severity": "B",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133",
+    "decision": "refuse",
+    "decision_text": "A page whose displayed size is not a finite positive size of at most 100 m a side is refused by name; the file's other pages stay usable (INP-004).",
+    "package": "inputs",
+    "oracle": [
+      "a_page_without_a_usable_size_is_refused",
+      "a_page_box_without_an_area_is_read_as_a4",
+      "a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable"
+    ],
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "GAP-ARCH-002",
+    "title": "face_to_part makes a building of gables only from a pitch of 89.999 degrees",
+    "severity": "B",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133",
+    "decision": "refuse",
+    "decision_text": "The walls are held to check_new_wall in the core's edit operation, for the editor and MCP (INP-007).",
+    "package": "inputs",
+    "oracle": [
+      "a_face_becomes_a_building_only_with_walls_a_new_building_takes",
+      "a_face_becomes_no_building_with_a_pitch_no_new_wall_takes"
+    ],
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "DOC-01",
+    "title": "The calc tools' descriptions leave out the line rows by covering",
+    "severity": "C",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133",
+    "decision": "fix",
+    "decision_text": "calc names covering_lines_m, calc_breakdown names coverings; the integration guide says evidence is in the file since format 5.",
+    "package": "inputs",
+    "oracle": [
+      "the_calc_descriptions_name_the_rows_by_covering"
+    ],
+    "status": "fixed",
+    "issue": 133
+  },
+  {
+    "id": "ERR-004",
+    "title": "Revert all stops at an impossible stored result when another program saved the job during the review",
+    "severity": "B",
+    "source": "target/work/review2/report-inputs.md",
+    "repro": "A review with a baseline file is open and the baseline has a valid stored result; the last logged job, whose digest the baseline keeps, has roof_area 1e10; another program saves that job with a customer added. revert_review answers RevertConflict result_snapshot.",
+    "decision": "other_thread",
+    "decision_text": "fold_outside rebases the baseline on versions it did not read as a job file is read (OPEN-012). The thread that owns the rest of store/baseline.rs has it.",
+    "package": "inputs",
+    "oracle": [],
+    "status": "other_thread",
+    "issue": 132
+  },
+  {
+    "id": "R2-MATH-001",
+    "title": "A window on a split plane is taken for an earlier one of its size on a dormer, so its area comes off the wrong covering",
+    "severity": "A",
+    "source": "GitHub issue #126",
+    "repro": "GitHub issue #126",
+    "decision": "fix",
+    "decision_text": "A WindowCut carries the number of its window in the job; the windows of a split plane are looked up by it (GEO-005, GEO-009, DEP-003).",
+    "package": "split",
+    "oracle": [
+      "a_window_on_a_split_plane_is_not_taken_for_one_of_its_size_on_a_dormer",
+      "the_order_of_the_windows_changes_no_figure",
+      "a_window_cut_names_its_window_by_its_number_in_the_job"
+    ],
+    "status": "verified",
+    "issue": 126,
+    "class": "S1",
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-MATH-001A",
+    "title": "cut_exceeds_face names a window of the same size on the house, not the one too large for its dormer",
+    "severity": "B",
+    "source": "found while fixing GitHub issue #126",
+    "repro": "the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it",
+    "decision": "fix",
+    "decision_text": "The warning names the window by the number its cut carries (GEO-005).",
+    "package": "split",
+    "oracle": [
+      "the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it"
+    ],
+    "status": "verified",
+    "issue": 126,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-MATH-001B",
+    "title": "In a building of two rooms window_past_face names the wrong window, and what a face of the second room is short of counts on a face of the first",
+    "severity": "B",
+    "source": "found while fixing GitHub issue #126",
+    "repro": "a_window_past_its_face_is_named_in_a_building_of_two_rooms",
+    "decision": "fix",
+    "decision_text": "A cut carries what the roof lost to its window, and the faces it is short on are renumbered with its own face when the rooms are put together (GEO-005, INP-007).",
+    "package": "split",
+    "oracle": [
+      "a_window_past_its_face_is_named_in_a_building_of_two_rooms",
+      "a_window_too_large_for_the_second_room_is_told_of_its_own_face"
+    ],
+    "status": "verified",
+    "issue": 126,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-MATH-001C",
+    "title": "A window with its foot a hair under the ridge of a split plane is listed on the wrong covering, or the split is given up and 35 m2 of sheet metal become tiles",
+    "severity": "A",
+    "source": "math review of c908dc4 (issue #126)",
+    "repro": "a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner",
+    "decision": "fix",
+    "decision_text": "The window is booked on the part its corner lies on, as GEO-005 says, and what it takes is counted however little it is.",
+    "package": "split",
+    "oracle": [
+      "a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner",
+      "a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told"
+    ],
+    "status": "fixed",
+    "issue": 126
+  },
+  {
+    "id": "R2-MATH-001D",
+    "title": "With a window without a size stored first, window_past_face is told of the wrong window or missing",
+    "severity": "B",
+    "source": "math review of c908dc4 (issue #126)",
+    "repro": "a_window_cut_names_its_window_by_its_number_in_the_job",
+    "decision": "fix",
+    "decision_text": "The warnings already told are compared by the windows' numbers in the cleaned job (INP-007).",
+    "package": "split",
+    "oracle": [
+      "a_window_cut_names_its_window_by_its_number_in_the_job"
+    ],
+    "status": "verified",
+    "issue": 126,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-MATH-001E",
+    "title": "A window on a dormer is refused as larger than what is left of the house's face under it, though the job calculates without a warning",
+    "severity": "B",
+    "source": "math review of c908dc4 (issue #126)",
+    "repro": "One building, corners (0, 0), (3, 0), (3, 4), (0, 4) m, eave height 3 m, no overhang; the walls from (0, 0) and (3, 4) are eaves of 40 degrees, the other two gables. One shed dormer without overhang: front from (0.3, 0.3) to (2.7, 0.3), pitch 15 degrees, eave height 4.108 m, its sides gables (90 degrees) with direction_rad 4.71238898038469 at the start and 1.5707963267948966 at the end. Add window 1 at (0.4, 0.4), 1.0 x 1.6 m, which is taken, then window 2 at (1.5, 0.4), 1.0 x 1.6 m: the edit refuses it; a job file with both windows calculates without a warning.",
+    "decision": "other_thread",
+    "decision_text": "edit::check_windows / oversize_windows (edit/mod.rs) judge a window by the first face under it in plan, the house's. On a gable of 3 x 4 m at 40 degrees with a shed dormer the second window of 1.0 x 1.6 m is refused (1.54 m2 left). crates/tectora-core/src/edit is another thread's area.",
+    "package": "split",
+    "oracle": [],
+    "status": "other_thread",
+    "issue": 126
+  },
+  {
+    "id": "R2-UI-001",
+    "title": "Switching a hand-drawn line's type T, F, T while the core answers stores F, and four quick edits drop the type",
+    "severity": "A",
+    "source": "GitHub issue #130",
+    "repro": "GitHub issue #130",
+    "decision": "fix",
+    "decision_text": "Every edit of a hand-drawn line and face from its bar goes through the edit queue as a patch of the fields typed; the bar shows the values still queued (PROD-002, PROD-006).",
+    "package": "ui",
+    "oracle": [
+      "issue 130: the type switched T, ${other}, T while the core answers ends as T with T's ends",
+      "issue 130: a type and four edits typed while the core answers are all stored, each with its line",
+      "issue 130: a value put back while the one before is not stored yet is the one stored",
+      "issue 130: four edits, one before each answer of the core, do not drop the type",
+      "issue 130: a face's values typed one after the other while an edit before them waits are all stored",
+      "shows the last value chosen of each field, also one put back",
+      "issue 130: a length typed, ${how} and typed again while the core answers is stored",
+      "issue 130: a line left and selected again shows the type still waiting, also after another line was deleted",
+      "shows the measured length when it is emptied while the typed one is out, and takes the same length again"
+    ],
+    "status": "verified",
+    "issue": 130,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-UI-002",
+    "title": "The reason of a refused place is a status element mounted on demand inside the plan's svg, so screen readers may not read it",
+    "severity": "C",
+    "source": "GitHub issue #131",
+    "repro": "GitHub issue #131",
+    "decision": "fix",
+    "decision_text": "One live region outside the svg, always mounted and empty while nothing is refused, carries the reason of a refused place and of a refused drawn wall; the svg texts are no status any more (INP-006).",
+    "package": "ui",
+    "oracle": [
+      "issue 131: there and empty before, the translated reason on a refused place, empty after (${locale})",
+      "issue 131: a wall drawn across another one is read too"
+    ],
+    "status": "verified",
+    "issue": 131,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-GAP-UI-003",
+    "title": "The Results legend leaves out a code that is 0 under the tiles and has a length under another covering",
+    "severity": "C",
+    "source": "GitHub issue #133",
+    "repro": "GitHub issue #133 (ui_legend_probe.tectora)",
+    "decision": "fix",
+    "decision_text": "The legend names every code with a length other than zero in any covering shown (PROD-007).",
+    "package": "ui",
+    "oracle": [
+      "names a code that is 0 under the tiles and has a length under another covering",
+      "issue 133: the legend names a code that is 0 under the tiles and has a length under another covering"
+    ],
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-NOTE-UI-01",
+    "title": "A tower preview, preset or tier's pitch that fails after the dialog was closed shows an error toast",
+    "severity": "C",
+    "source": "GitHub issue #133 (minor notes)",
+    "repro": "GitHub issue #133",
+    "decision": "fix",
+    "decision_text": "Closing the dialog makes its open answers stale, as the Workings tab does since issue #111 (PROD-006).",
+    "package": "ui",
+    "oracle": [
+      "issue 133: a tower ${what} that fails after the dialog was closed says nothing"
+    ],
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
+  },
+  {
+    "id": "R2-SUSP-UI-01",
+    "title": "The dormer's type list may read pointed after gable was chosen",
+    "severity": "C",
+    "source": "repeated E2E runs on base 5baff68 (before this branch)",
+    "repro": "app/e2e/objects.e2e.ts, test 'place, change every kind and its fields, step, delete with the button and the Delete key': 1 of 12 runs on 5baff68 failed; after gable was chosen the list read pointed and stayed so for the 8 s wait",
+    "decision": "",
+    "decision_text": "Not investigated. Possibly a display bug in app/src/lib/DormerBar.svelte; not caused by the changes of this branch.",
+    "package": "ui",
+    "oracle": [],
+    "status": "open",
+    "class": "suspicion"
+  }
+]

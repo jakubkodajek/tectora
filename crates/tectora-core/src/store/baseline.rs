@@ -1290,12 +1290,24 @@ pub(super) fn is_open(b: &Baseline, now: Option<&Project>) -> bool {
     b.created || now != Some(&b.project)
 }
 
+/// A version of the change log as a job file is read: without a stored
+/// result no roof has (`INP-003`).
+fn as_read(version: Option<&Project>) -> Option<Project> {
+    let mut p = version?.clone();
+    drop_impossible(&mut p);
+    Some(p)
+}
+
 /// The job `current` without the entries `log[pos..]` (the user's
 /// put-back of the offer's figures after `pos` kept): the inverse of each
 /// is merged onto it, latest first, with the version it saved as the base,
 /// so edits saved after it without a log entry stay (ERR-001). `None` for
 /// `current` (a file that cannot be read): the version before `log[pos]`.
 /// What [`Store::revert_to`] writes.
+///
+/// `current` was read without a stored result no roof has, so the versions
+/// of the log are compared and merged without theirs too (INP-003): a file
+/// and an entry with the same one looked like an edit made since.
 pub(super) fn undo_onto(
     id: &str,
     log: &[ActivityEntry],
@@ -1311,13 +1323,11 @@ pub(super) fn undo_onto(
     let mut target = None;
     let undo: Vec<&ActivityEntry> = reverted_entries(log.get(pos..).unwrap_or_default()).collect();
     for entry in undo.into_iter().rev() {
-        let earlier = entry
-            .before
-            .clone()
+        let earlier = as_read(entry.before.as_ref())
             .ok_or_else(|| StoreError::RevertCreated(id.to_string()))?;
-        let undone = match (entry.after.as_ref(), current.as_ref()) {
-            (Some(after), Some(cur)) if cur != after => {
-                let merged = crate::merge::merge3(&value(after)?, &value(cur)?, &value(&earlier)?)
+        let undone = match (as_read(entry.after.as_ref()), current.as_ref()) {
+            (Some(after), Some(cur)) if *cur != after => {
+                let merged = crate::merge::merge3(&value(&after)?, &value(cur)?, &value(&earlier)?)
                     .map_err(|paths| StoreError::RevertConflict {
                         id: id.to_string(),
                         detail: paths.join(", "),
@@ -1335,8 +1345,7 @@ pub(super) fn undo_onto(
         target = Some(undone);
     }
     let mut target = target.ok_or_else(|| StoreError::NothingToRevert(id.to_string()))?;
-    // The log is a file like the job: a stored result no roof has is left
-    // out of its versions too, never written back into the job (INP-003).
+    // Nor is one the merge put together written back into the job.
     drop_impossible(&mut target);
     Ok(target)
 }

@@ -641,7 +641,7 @@ export interface RoofWarning {
   other_face?: number;
   /** line_not_level, line_below_ground, line_typed_length, doubled_line about a hand-drawn line, manual_without_building (the first one): its index in `manual_lines`. */
   line?: number;
-  /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are near one height (`value` m apart), else absent; merged_materials: `flat_roof` on a flat roof; unusual_face_size: `distance` where the face lies far from every building. */
+  /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are near one height (`value` m apart), else absent; merged_materials: `flat_roof` on a flat roof; unusual_face_size: `distance` where the face lies far from every building; window_past_face: `no_face` where the window lies on no face, its foot on the ridge or the top edge of the roof. */
   code?: string;
   /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof; tower_roof_blocked: the tower, then the one it runs into, if any; unusual_tower_height, unusual_tower_size, tower_tier_on_point, tower_without_building: the tower. */
   towers?: number[];
