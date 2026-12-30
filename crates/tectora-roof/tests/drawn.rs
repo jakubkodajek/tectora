@@ -1388,12 +1388,20 @@ fn an_exact_house_on_tenths_of_a_millimetre_does_not_move() {
 }
 
 /// A drawing turned and stored twice has corners up to `2 r` off, and nothing
-/// gives its centimetres back but where every corner happens to lie within `r`
-/// (MODEL-012, Open), 2,074 of the 3,595 looked at: else it is put on common
-/// lines as any other, each at the mean of its corners. Two turns that come to a
-/// right angle leave it along the axes, an exact drawing, and are not looked at.
+/// gives its centimetres back but where every corner happens to lie in the
+/// square of half a step round its whole centimetre (MODEL-012, Open; MODEL-026):
+/// else it is put on common lines as any other, each at the mean of its corners.
+/// Two turns that come to a right angle leave it along the axes, an exact
+/// drawing, and are not looked at.
 ///
-/// In one of the 3,595 (45 and 47.7 degrees) the two ends of the back wall lie
+/// Of the 3,592 turns looked at 535 have every corner inside the squares of x
+/// and y and come back whole. 50 more have one on the edge itself, to `EDGE`:
+/// the edge counts, but its last nanometres are not asked for here. 3 have one
+/// outside and come back whole all the same: their walls lie on a grid turned
+/// another way too, and in the squares of that one, within the half diagonal
+/// that holds for every grid.
+///
+/// In one of the 3,592 (45 and 47.7 degrees) the two ends of the back wall lie
 /// 3.8 mm apart across the house, more than storing once can bring: that wall
 /// is askew and stays on its line as it is drawn, the others go onto theirs.
 #[test]
@@ -1407,7 +1415,9 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
         &[5, 6],
         &[7, 0],
     ];
-    let (mut whole, mut as_before, mut askew) = (0, 0, 0);
+    const EDGE: f64 = 1e-8;
+    let (mut inside, mut on_edge, mut other_grid) = (0, 0, 0);
+    let (mut as_before, mut askew) = (0, 0);
     for first in [10.0, 33.3, 45.0, 71.2] {
         let once: Vec<_> = (turned(&T_HOUSE, first, 1e-3).iter())
             .map(|p| (p.x, p.y))
@@ -1416,10 +1426,19 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
             let drawn = turned(&once, deg, 1e-3);
             let out = on_lines(&drawn);
             let what = format!("{first} and {deg}");
-            if laid_on(&drawn, &T_HOUSE) <= STORED {
-                whole += 1;
-                let off = otherwise(&out, &T_HOUSE);
-                assert!(off < 1e-9, "{what}: {off} m off");
+            let (off, left) = (stored_off(&drawn, &T_HOUSE), otherwise(&out, &T_HOUSE));
+            let whole = left < 1e-9;
+            if off < 0.5e-3 - EDGE {
+                inside += 1;
+                assert!(whole, "{what}: {left} m off");
+            } else if off < 0.5e-3 + EDGE {
+                on_edge += 1;
+            } else if whole {
+                other_grid += 1;
+                let off = laid_on(&drawn, &T_HOUSE);
+                assert!(off <= STORED, "{what}: {off} off whole centimetres");
+            }
+            if whole {
                 continue;
             }
             as_before += 1;
@@ -1449,10 +1468,10 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
             }
         }
     }
-    let turns = (whole, as_before, askew);
+    assert_eq!((inside, on_edge, other_grid), (535, 50, 3));
     assert!(
-        whole > 1_000 && as_before > 1_000 && askew <= 1,
-        "{turns:?}"
+        as_before > 3_000 && askew <= 1,
+        "{as_before}, {askew} askew"
     );
 }
 
