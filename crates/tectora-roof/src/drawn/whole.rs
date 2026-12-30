@@ -314,9 +314,23 @@ impl Placed {
 
     /// The same without the move.
     fn turned(&self, c: &Corner) -> V2 {
+        self.back(c.drawn - self.about) - (c.to - self.about)
+    }
+
+    /// `v` of the drawing as it runs beside the whole centimetres.
+    fn back(&self, v: V2) -> V2 {
         let (s, k) = self.turn.sin_cos();
-        let v = c.drawn - self.about;
-        v * k - v.left() * s - (c.to - self.about)
+        v * k - v.left() * s
+    }
+
+    /// How the drawing was `stored`, beside the whole centimetres: the grid turns
+    /// back with the corners. Left as it is, its squares stand askew to them by
+    /// the turn, and one on the edge is nanometres outside.
+    fn beside(&self, stored: Stored) -> Stored {
+        Stored {
+            u: self.back(stored.u),
+            ..stored
+        }
     }
 
     /// How far the corner lies off where it is laid, as a part of how far it may
@@ -324,6 +338,7 @@ impl Placed {
     /// round the corner reaches at 1.
     fn size(&self, l: &Laid, stored: Stored) -> f64 {
         let off = self.off(l.corner);
+        let stored = self.beside(stored);
         let across = |n: V2| off.dot(n).abs() / (stored.half * stored.width(n));
         let both = || across(stored.u).max(across(stored.u.left()));
         l.along.map_or_else(both, across)
@@ -390,6 +405,7 @@ impl Placed {
             by: V2::new(0.0, 0.0),
         };
         work::tick(corners.len());
+        let stored = placed.beside(stored);
         // How far across each of the directions that count the corners lie.
         let normal = normal.unwrap_or(stored.u);
         let ways = [stored.u, stored.u.left(), normal, normal.left()];
