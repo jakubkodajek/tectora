@@ -605,9 +605,12 @@ mod manual_face_crossing {
             "{report}"
         );
         assert_eq!(report["warnings"][0]["face"], 1);
-        // In order: nothing.
+        // In order: nothing but that notice.
         p.manual_faces.remove(1);
-        assert!(tectora_core::report::calc(&p).get("warnings").is_none());
+        assert_eq!(
+            tectora_core::report::calc(&p)["warnings"],
+            serde_json::json!([{ "kind": "manual_only", "value": 1.0, "face": 0 }])
+        );
 
         // Two buildings, the face beside the second: on the second, none
         // at job level.
