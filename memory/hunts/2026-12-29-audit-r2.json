@@ -17,8 +17,9 @@
       "a_faces_foot_and_top_are_told_at_any_pitch_and_depth",
       "a_level_faces_sides_are_eaves_and_tops"
     ],
-    "status": "fixed",
-    "issue": 127
+    "status": "verified",
+    "issue": 127,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "ERR-003",
@@ -34,8 +35,9 @@
       "a_revert_still_stops_at_two_possible_stored_results",
       "mcp_reverts_past_an_impossible_stored_result"
     ],
-    "status": "fixed",
-    "issue": 132
+    "status": "verified",
+    "issue": 132,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "GAP-ARCH-001",
@@ -51,8 +53,9 @@
       "a_page_box_without_an_area_is_read_as_a4",
       "a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable"
     ],
-    "status": "fixed",
-    "issue": 133
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "GAP-ARCH-002",
@@ -67,8 +70,9 @@
       "a_face_becomes_a_building_only_with_walls_a_new_building_takes",
       "a_face_becomes_no_building_with_a_pitch_no_new_wall_takes"
     ],
-    "status": "fixed",
-    "issue": 133
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "DOC-01",
@@ -112,9 +116,10 @@
       "the_order_of_the_windows_changes_no_figure",
       "a_window_cut_names_its_window_by_its_number_in_the_job"
     ],
-    "status": "fixed",
+    "status": "verified",
     "issue": 126,
-    "class": "S1"
+    "class": "S1",
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-MATH-001A",
@@ -128,8 +133,9 @@
     "oracle": [
       "the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it"
     ],
-    "status": "fixed",
-    "issue": 126
+    "status": "verified",
+    "issue": 126,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-MATH-001B",
@@ -144,8 +150,9 @@
       "a_window_past_its_face_is_named_in_a_building_of_two_rooms",
       "a_window_too_large_for_the_second_room_is_told_of_its_own_face"
     ],
-    "status": "fixed",
-    "issue": 126
+    "status": "verified",
+    "issue": 126,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-MATH-001C",
@@ -175,8 +182,9 @@
     "oracle": [
       "a_window_cut_names_its_window_by_its_number_in_the_job"
     ],
-    "status": "fixed",
-    "issue": 126
+    "status": "verified",
+    "issue": 126,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-MATH-001E",
@@ -211,8 +219,9 @@
       "issue 130: a line left and selected again shows the type still waiting, also after another line was deleted",
       "shows the measured length when it is emptied while the typed one is out, and takes the same length again"
     ],
-    "status": "fixed",
-    "issue": 130
+    "status": "verified",
+    "issue": 130,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-UI-002",
@@ -227,8 +236,9 @@
       "issue 131: there and empty before, the translated reason on a refused place, empty after (${locale})",
       "issue 131: a wall drawn across another one is read too"
     ],
-    "status": "fixed",
-    "issue": 131
+    "status": "verified",
+    "issue": 131,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-GAP-UI-003",
@@ -243,8 +253,9 @@
       "names a code that is 0 under the tiles and has a length under another covering",
       "issue 133: the legend names a code that is 0 under the tiles and has a length under another covering"
     ],
-    "status": "fixed",
-    "issue": 133
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-NOTE-UI-01",
@@ -258,8 +269,9 @@
     "oracle": [
       "issue 133: a tower ${what} that fails after the dialog was closed says nothing"
     ],
-    "status": "fixed",
-    "issue": 133
+    "status": "verified",
+    "issue": 133,
+    "verified_by": "independent verifier (FIXED lens): reproduced on 90dd08b, fixed on f573e46, with variations"
   },
   {
     "id": "R2-SUSP-UI-01",
