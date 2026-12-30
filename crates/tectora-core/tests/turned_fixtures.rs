@@ -477,13 +477,16 @@ fn none_wrong(wrong: &[String], roofs: usize) {
 /// step, turned by thousandths of a degree about a point of the plan and stored
 /// to the millimetre (MODEL-012). Read as drawn along the axes with a wall a
 /// step aside they had 9.47 m (C46), 2.83 m (C55, C56) and 10.44 m (C63 to C65) of
-/// lines more or less.
+/// lines more or less. Each building of C49 comes out exactly square, a part of
+/// a step off the other (MODEL-026).
 #[test]
 fn a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof() {
     let (origin, beside) = ((0.0, 0.0), (3.3, -1.7));
     let mut wrong = Vec::new();
     let cases = [
         ("C46_", 0.018, beside),
+        ("C49_", 0.027, origin),
+        ("C49_", 0.027, beside),
         ("C55_", 0.003, origin),
         ("C56_", 0.003, origin),
         ("C60_", 0.003, origin),
