@@ -41,6 +41,7 @@ pub use manual::{FAR, FAR_FACE, ON_GROUND, UNUSUAL_FACE_AREA};
 pub use objects::*;
 pub use outline::*;
 pub use overlaps::overlapping_objects;
+pub use past::NO_FACE;
 use past::objects_partly_off;
 pub(crate) use past::windows_past_faces;
 pub use planes::*;
@@ -322,8 +323,9 @@ pub enum WarningKind {
     /// A roof window runs past the roof face it is deducted from, over a
     /// ridge, a hip or a valley (`INP-007`): the face loses only what lies on
     /// it (`MODEL-019`), while the price-sheet list books the whole window
-    /// (`GEO-005`), so the two differ. `item`: its index in
-    /// `project.windows`. `value`: the area not taken off the roof, m².
+    /// (`GEO-005`), so the two differ. With `code` [`NO_FACE`] it lies on no
+    /// face, its foot on the ridge or the top edge of the roof: neither books
+    /// any of it. `item`: its index in `project.windows`. `value`: the area not taken off the roof, m².
     WindowPastFace,
     /// A tower's roof runs into the shaft of another tower that goes on above
     /// it, or into a building beside it whose roof is higher there
@@ -479,7 +481,7 @@ pub struct RoofWarning {
     pub objects: Vec<crate::edit::transform::ItemRef>,
     /// The line code the finding is about ([`WarningKind::LineLengthNegative`]),
     /// or what else a kind is about ([`EAVE_HEIGHT`], [`FLAT_ROOF`],
-    /// [`FAR`]).
+    /// [`FAR`], [`NO_FACE`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
@@ -567,8 +569,9 @@ const MIN_PIECE: f64 = 0.01;
 /// Height difference below which two faces count as touching, m.
 const Z_TOL: f64 = 0.02;
 
-/// `z = a x + b y + c` of a face, from its Newell normal.
-fn plane_of(poly: &[[f64; 3]]) -> Option<[f64; 3]> {
+/// `z = a x + b y + c` of a face, from its Newell normal; none for one
+/// steeper than about 89.9°.
+pub(crate) fn plane_of(poly: &[[f64; 3]]) -> Option<[f64; 3]> {
     let n = poly.len();
     let mut nv = [0.0; 3];
     let mut c = [0.0; 3];

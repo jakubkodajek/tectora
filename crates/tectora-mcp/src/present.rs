@@ -118,7 +118,7 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
 /// A plausibility warning of a calculated roof (`tectora_core::check`),
 /// with what it means for whoever reads the result.
 pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
-    use tectora_core::check::{EAVE_HEIGHT, FAR, FLAT_ROOF, ON_GROUND, WarningKind};
+    use tectora_core::check::{EAVE_HEIGHT, FAR, FLAT_ROOF, NO_FACE, ON_GROUND, WarningKind};
     let message = match w.kind {
         WarningKind::OutsideOutline => format!(
             "part of the roof lies up to {:.2} m outside the eave outline; check pitches and overhangs",
@@ -193,6 +193,11 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
         WarningKind::ObjectPartlyOffRoof => format!(
             "{} (0-based) lies partly off the roof: {:.2} m2 of its plan has no roof under it, as after an edit of the walls. What it takes off the roof may not be what was meant; tell the user, and move it onto the roof, make it smaller or delete it",
             one_named(&w.objects),
+            w.value
+        ),
+        WarningKind::WindowPastFace if w.code.as_deref() == Some(NO_FACE) => format!(
+            "roof window {} (0-based) lies on no roof face, because its foot is on the ridge or the top edge of the roof: none of its {:.2} m2 is taken off the roof area, and export_list has no row for it either. Tell the user; move the window down the slope",
+            w.item.unwrap_or(0),
             w.value
         ),
         WarningKind::WindowPastFace => format!(

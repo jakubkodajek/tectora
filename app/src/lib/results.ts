@@ -36,7 +36,8 @@ export function warningText(w: RoofWarning, result: { towers?: { label?: string 
       return t("res.warn.object_partly_off_roof", { what, n: (o?.index ?? 0) + 1, v: num(w.value) });
     }
     case "window_past_face":
-      return t("res.warn.window_past_face", { n: (w.item ?? 0) + 1, v: num(w.value) });
+      // Past its face, or with `no_face` on none, its foot on the ridge or the top edge of the roof (GEO-005).
+      return t(w.code === "no_face" ? "res.warn.window_no_face" : "res.warn.window_past_face", { n: (w.item ?? 0) + 1, v: num(w.value) });
     case "unusual_face_size":
       // Its area, or with `distance` how far it lies from every building.
       return t(w.code === "distance" ? "res.warn.unusual_face_far" : "res.warn.unusual_face_size", { n: (w.face ?? 0) + 1, v: num(w.value) });
@@ -484,6 +485,19 @@ export function otherCoverings(result: CalcResult | null): { material: number; c
       rows: LINE_ROW_CODES.map((code) => ({ code, value: coveringRowValue(o, code) })).filter((r) => r.value >= 0.005),
     }))
     .filter((c) => c.rows.length > 0);
+}
+
+/**
+ * The lengths by code the Results legend names its codes from (`linecodes`
+ * `legend`): `codes` are the ones of the main rows, `others` the other
+ * coverings'. Of a code that several coverings have, the longest: 0,00 m
+ * under the tiles does not hide the metal's 5,00 m (PROD-007).
+ */
+export function legendLengths(codes: { [code: string]: number }, others: { codes: { [code: string]: number } }[]): { [code: string]: number } {
+  const longest = new Map<string, number>();
+  for (const covering of [codes, ...others.map((o) => o.codes)])
+    for (const [code, v] of Object.entries(covering)) if (Math.abs(v) > Math.abs(longest.get(code) ?? 0) || !longest.has(code)) longest.set(code, v);
+  return Object.fromEntries(longest);
 }
 
 /**

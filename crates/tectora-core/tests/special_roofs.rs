@@ -1065,6 +1065,37 @@ fn a_window_on_the_ridge_is_told_with_its_whole_area() {
     assert!(kinds(&p).contains(&K::WindowPastFace), "{:?}", kinds(&p));
 }
 
+/// GEO-005: on the top edge of a lean-to against a higher gable a window lies
+/// on no face either: nothing is deducted for it, and the list has no row.
+#[test]
+fn a_window_on_the_top_edge_of_a_lean_to_lies_on_no_face() {
+    let e = |x, y, pitch| plain_edge(Point2::new(x, y), pitch, 3.0, 0.0);
+    let mut p = Project::new("Lean-to");
+    p.parts.push(building(0.0, 0.0, 10.0, 8.0, 6.0, 0.0));
+    let lean_to = vec![
+        e(10.0, 0.0, 90.0),
+        e(14.0, 0.0, 15.0),
+        e(14.0, 8.0, 90.0),
+        e(10.0, 8.0, 90.0),
+    ];
+    p.parts.push(RoofPart::new("Lean-to", lean_to));
+    let bare = p.clone();
+    p.windows.push(RoofWindow {
+        x: 10.0,
+        y: 2.0,
+        width: 0.8,
+        height: 1.0,
+    });
+    let w = only(&p);
+    assert_eq!((w.kind, w.item), (K::WindowPastFace, Some(0)));
+    assert_eq!(w.code.as_deref(), Some("no_face"));
+    near(w.value, 0.8);
+    near(roof_totals(&p).roof_area, roof_totals(&bare).roof_area);
+    let options = tectora_core::export::ListOptions::new("", "21.11.2026 13:00");
+    let list = |p: &Project| tectora_core::export::dacad_list(p, &options);
+    assert_eq!(list(&p), list(&bare));
+}
+
 /// No object on a roof is silently left out of the figures: whatever lies on
 /// a grid of 0.5 m, its edges on the eaves and the ridge, is deducted or told.
 #[test]

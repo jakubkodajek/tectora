@@ -82,6 +82,12 @@ fn select_texts_filters_and_sorts_labels() {
 /// A one-page A4 PDF with a 100 × 50 mm rectangle (1:1 lines).
 fn rect_pdf() -> Vec<u8> {
     let mm = 72.0 / 25.4;
+    rect_pages(&[(210.0 * mm, 297.0 * mm)])
+}
+
+/// [`rect_pdf`] with a page of each of these sizes, pt.
+fn rect_pages(sizes: &[(f64, f64)]) -> Vec<u8> {
+    let mm = 72.0 / 25.4;
     let content = format!(
         "1 w {} {} {} {} re S",
         20.0 * mm,
@@ -89,34 +95,95 @@ fn rect_pdf() -> Vec<u8> {
         100.0 * mm,
         50.0 * mm
     );
-    let objs = [
+    let kids: Vec<String> = (0..sizes.len()).map(|i| format!("{} 0 R", i + 4)).collect();
+    let mut objs = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
         format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Contents 4 0 R /Resources << >> >>",
-            210.0 * mm,
-            297.0 * mm
+            "<< /Type /Pages /Kids [{}] /Count {} >>",
+            kids.join(" "),
+            sizes.len()
         ),
         format!(
             "<< /Length {} >>\nstream\n{content}\nendstream",
             content.len()
         ),
     ];
+    for (w, h) in sizes {
+        objs.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Contents 3 0 R /Resources << >> >>"
+        ));
+    }
     let mut out = b"%PDF-1.4\n".to_vec();
     let mut offsets = Vec::new();
     for (i, o) in objs.iter().enumerate() {
         offsets.push(out.len());
         out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
     }
-    let xref = out.len();
-    out.extend(b"xref\n0 5\n0000000000 65535 f \n");
+    let (xref, n) = (out.len(), objs.len() + 1);
+    out.extend(format!("xref\n0 {n}\n0000000000 65535 f \n").as_bytes());
     for o in offsets {
         out.extend(format!("{o:010} 00000 n \n").as_bytes());
     }
     out.extend(
-        format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        format!("trailer\n<< /Size {n} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
     );
     out
+}
+
+/// Issue #133, GAP-ARCH-001 (`INP-004`): a page box over the largest 32-bit
+/// float gave `null` sizes and an image of one pixel.
+#[test]
+fn a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable() {
+    let mut s = super::session::server();
+    let dir = s.store.dir.clone();
+    let (alone, mixed) = (dir.join("alone.pdf"), dir.join("mixed.pdf"));
+    std::fs::write(&alone, rect_pages(&[(1e39, 842.0)])).unwrap();
+    std::fs::write(
+        &mixed,
+        rect_pages(&[(1e39, 842.0), (595.0, 842.0), (1e20, 842.0)]),
+    )
+    .unwrap();
+    let (alone, mixed) = (alone.display().to_string(), mixed.display().to_string());
+    let point = json!([20, 30]);
+    let square = json!([[20, 30], [120, 30], [120, 80]]);
+    for (path, page) in [(&alone, 0), (&mixed, 0), (&mixed, 2)] {
+        for (tool, args) in [
+            ("view_drawing", json!({})),
+            ("view_drawing", json!({ "region": [0, 0, 100, 100] })),
+            ("drawing_lines", json!({ "region": [0, 0, 100, 100] })),
+            ("drawing_dimensions", json!({})),
+            ("measure_drawing", json!({ "from": point, "to": [120, 30] })),
+            ("trace_outline", json!({ "points": square })),
+        ] {
+            let mut args = args;
+            args["path"] = json!(path);
+            args["page"] = json!(page);
+            let e = s.call_tool(tool, &args).unwrap_err();
+            let want = format!("page {page} has no usable size");
+            assert!(e.contains(&want), "{tool}: {e}");
+        }
+    }
+    let e = s
+        .call_tool("drawing_info", &json!({ "path": alone }))
+        .unwrap_err();
+    assert!(e.contains("page 0 has no usable size"), "{e}");
+    let info = s
+        .call_tool("drawing_info", &json!({ "path": mixed }))
+        .unwrap();
+    assert!(!info.to_string().contains("null"), "{info}");
+    let pages = info["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 3, "{info}");
+    for i in [0, 2] {
+        assert_eq!(pages[i]["index"], i, "{info}");
+        let e = pages[i]["error"].as_str().unwrap();
+        assert!(e.contains("no usable size"), "{info}");
+        assert!(pages[i].get("width_mm").is_none(), "{info}");
+    }
+    assert_eq!(pages[1]["paper"], "A4", "{info}");
+    assert!(pages[1].get("error").is_none(), "{info}");
+    s.call_tool("view_drawing", &json!({ "path": mixed, "page": 1 }))
+        .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 fn call(s: &mut Server, name: &str, args: Value) -> Value {

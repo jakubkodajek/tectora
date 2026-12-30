@@ -522,3 +522,15 @@ walls on top of each other (a strip 0.25 m deep) carry the warning
 
 - Status: open
 - Source: owner decision 2026-12-24 (`INP-005`), which leaves the pair of dormers aside
+
+### OPEN-012 Revert all can stop at an impossible stored result after another program's save
+
+`INP-003` leaves a stored result no roof has out of the versions the undo of
+logged changes compares. The review's baseline does not do so yet where it
+takes over a save of another program (`fold_outside`): with such a result in
+the job as last logged and a valid one in the baseline, that save reads as a
+removal of the result, and Revert all answers `revert_conflict`
+(`result_snapshot`) with nothing written.
+
+- Status: open
+- Source: `crates/tectora-core/src/store/baseline.rs` (`fold_outside`); reproduced 2026-12-29 (issue #132)

@@ -625,7 +625,7 @@ pub fn check_reverted_objects(
 
 /// The values of a new roof wall as every creating command takes them
 /// (the app's New job and standard roof dialog, MCP `create_standard_roof`
-/// and `add_shape_part`): a pitch from [`crate::model::MIN_PITCH_DEG`] to
+/// and `add_shape_part`, and [`face_to_part`]): a pitch from [`crate::model::MIN_PITCH_DEG`] to
 /// below 90, an eave height and an overhang from 0 to
 /// [`crate::model::MAX_HEIGHT`] and [`crate::model::MAX_WALL_OVERHANG`]
 /// (ARCH-007, UI-010, `INP-007`).
@@ -1094,7 +1094,8 @@ pub fn check_windows_change(
 /// and a part named `name` takes its place, every wall an eave with the
 /// given pitch, eave height and overhang, so its roof is calculated. One
 /// change, as the editor's "Make it a building". Returns the new part's
-/// index.
+/// index. The values are held to [`check_new_wall`] (`INP-007`); the face's
+/// own pitch is not one of them.
 pub fn face_to_part(
     project: &mut Project,
     index: usize,
@@ -1110,6 +1111,7 @@ pub fn face_to_part(
     if face.points.len() < 3 {
         return Err(format!("hand-drawn face {index} has fewer than 3 corners"));
     }
+    check_new_wall(pitch_deg, eave_height, overhang)?;
     let mut part = crate::model::RoofPart {
         height: None,
         drawn_to: 0.0,

@@ -335,6 +335,17 @@ fn shared_edges() -> Vec<(&'static str, Project)> {
             ),
         ),
         (
+            // It drops 3.5 cm in all (issue #127).
+            "shallow lean-to against an eave",
+            of(
+                "m127",
+                vec![
+                    house(),
+                    shed(0.0, -1.0, 12.0, 1.0, 2.0, 3.0 - rise(1.0, 2.0), 0),
+                ],
+            ),
+        ),
+        (
             "sheds back to back",
             of(
                 "m6",
@@ -454,10 +465,12 @@ fn materials_at(geos: &[RoofGeometry], own: usize, l: &RoofLine, p: [f64; 3]) ->
             .flat_map(|g| &g.lines)
             .any(|x| !std::ptr::eq(x, l) && dist_to_segment(p, x.a, x.b) < 0.04);
         // The same edge: an eave the other face rises from, a top it
-        // falls from.
+        // falls from, by more than `on_edge` lets the two be apart. Told
+        // here by the corners' heights against the point, a derivation of
+        // its own: `linecover` goes by the slope of the face's plane.
         let same = |f: &RoofFace| {
-            let high = f.polygon.iter().any(|q| q[2] > p[2] + 0.02);
-            let low = f.polygon.iter().any(|q| q[2] < p[2] - 0.02);
+            let high = f.polygon.iter().any(|q| q[2] > p[2] + 0.003);
+            let low = f.polygon.iter().any(|q| q[2] < p[2] - 0.003);
             match l.dacad_code() {
                 "T" => high || !low,
                 "P" => low || !high,
@@ -984,5 +997,217 @@ fn an_edge_a_centimetre_above_another_roof_is_not_its_edge() {
     for parts in [[&house, &shed], [&shed, &house]] {
         let c = tiles(parts);
         assert!((of(&c, "T") - 2.5).abs() < 0.011, "{c:?}");
+    }
+}
+
+/// A tile gable house of 10 × 8 m (35°, eaves at 5 m, the one at y = 4 its
+/// wall 0) and a metal lean-to over `depth` m of the 10 m before that wall.
+/// `at_wall` says where the lean-to's eave is: at the wall or away from it;
+/// `z` is the lean-to's height at the wall.
+fn tile_house_and_metal_lean_to(pitch: f64, depth: f64, at_wall: bool, z: f64) -> Project {
+    let house = moved(
+        standard_roof(StandardRoof::Gable, 10.0, 8.0, 35.0, 5.0, 0.0),
+        0.0,
+        4.0,
+    );
+    let drop = depth * pitch.to_radians().tan();
+    let mut lean = if at_wall {
+        shed(0.0, 4.0 - depth, 10.0, depth, pitch, z, 2)
+    } else {
+        shed(0.0, 4.0 - depth, 10.0, depth, pitch, z - drop, 0)
+    };
+    for e in &mut lean.edges {
+        e.material = 2;
+    }
+    let mut p = Project::new("lean-to");
+    p.parts = vec![house, lean];
+    p
+}
+
+/// The split of `p` is `tiles` and `metal`, whichever building was drawn
+/// first, and the two together with what `shared` counts twice are the
+/// roof's totals.
+fn assert_split(
+    name: &str,
+    p: &Project,
+    tiles: &[(&str, f64)],
+    metal: &[(&str, f64)],
+    shared: &[(&str, f64)],
+) {
+    let codes =
+        |v: &[(&str, f64)]| -> Codes { v.iter().map(|(k, l)| (k.to_string(), *l)).collect() };
+    for turned in [false, true] {
+        let mut p = p.clone();
+        if turned {
+            p.parts.reverse();
+        }
+        let geos = generate_project(&p);
+        assert!(geos.iter().all(|g| g.error.is_none()), "{name}");
+        let got = covering_lines_of(&p, &geos).expect(name);
+        let [other] = got.other.as_slice() else {
+            panic!("{name}: {:?}", got.other);
+        };
+        assert_eq!(other.material, 2, "{name}");
+        let what = format!("{name}, turned {turned}");
+        assert_eq!(
+            differs(&got.tiles.codes, &codes(tiles), 0.011),
+            None,
+            "{what}: tiles"
+        );
+        assert_eq!(
+            differs(&other.lines.codes, &codes(metal), 0.011),
+            None,
+            "{what}: metal"
+        );
+        let mut sum = dacad_line_totals_of(&geos, &p);
+        for (k, l) in shared {
+            *sum.entry(k.to_string()).or_default() += l;
+        }
+        let mut both = got.tiles.codes.clone();
+        for (k, l) in &other.lines.codes {
+            *both.entry(k.clone()).or_default() += l;
+        }
+        assert_eq!(differs(&both, &sum, 0.021), None, "{what}: the sum");
+    }
+}
+
+/// From the flattest pitch the calculation takes.
+const PITCHES: [f64; 3] = [2.0, 5.0, 20.0];
+const DEPTHS: [f64; 3] = [0.3, 1.0, 4.0];
+
+/// The house's rows: two eaves, the ridge and its four verges.
+fn house_rows() -> [(&'static str, f64); 4] {
+    let v = 8.0 / 35f64.to_radians().cos();
+    [("T", 20.0), ("F", 10.0), ("OL", v), ("OR", v)]
+}
+
+/// The job of issue #127: a lean-to of 2° and 1 m whose top is the house's
+/// eave.
+const ISSUE_127: &str = r#"{"schema_version":6,"name":"shallow-leanto-top-at-eave","parts":[{"name":"house","edges":[{"start":{"x":0.0,"y":4.0},"pitch_deg":35.0,"eave_height":5.0,"overhang":0.0,"material":1},{"start":{"x":10.0,"y":4.0},"pitch_deg":90.0,"eave_height":5.0,"overhang":0.0,"material":1},{"start":{"x":10.0,"y":12.0},"pitch_deg":35.0,"eave_height":5.0,"overhang":0.0,"material":1},{"start":{"x":0.0,"y":12.0},"pitch_deg":90.0,"eave_height":5.0,"overhang":0.0,"material":1}]},{"name":"leanto","edges":[{"start":{"x":0.0,"y":3.0},"pitch_deg":2.0,"eave_height":4.965079230508252,"overhang":0.0,"material":2},{"start":{"x":10.0,"y":3.0},"pitch_deg":90.0,"eave_height":4.9,"overhang":0.0,"material":2},{"start":{"x":10.0,"y":4.0},"pitch_deg":90.0,"eave_height":4.9,"overhang":0.0,"material":2},{"start":{"x":0.0,"y":4.0},"pitch_deg":90.0,"eave_height":4.9,"overhang":0.0,"material":2}]}]}"#;
+
+/// The house's eave at the lean-to's top is the house's alone, however
+/// little the lean-to drops (issue #127: at 2° over 1 m the metal got 20 m
+/// of eave for its 10).
+#[test]
+fn a_shallow_lean_to_gets_no_eave_from_the_house_above_it() {
+    let issue: Project = serde_json::from_str(ISSUE_127).unwrap();
+    let side = 1.0 / 2f64.to_radians().cos();
+    assert_split(
+        "issue 127",
+        &issue,
+        &house_rows(),
+        &[("T", 10.0), ("OL", side), ("OR", side)],
+        &[],
+    );
+    for pitch in PITCHES {
+        for depth in DEPTHS {
+            let side = depth / pitch.to_radians().cos();
+            assert_split(
+                &format!("{pitch}° over {depth} m"),
+                &tile_house_and_metal_lean_to(pitch, depth, false, 5.0),
+                &house_rows(),
+                &[("T", 10.0), ("OL", side), ("OR", side)],
+                &[],
+            );
+        }
+    }
+    // Under 2° a wall has no roof (`pitch_range`): the house keeps its rows
+    // and there is nothing to split.
+    for depth in DEPTHS {
+        let p = tile_house_and_metal_lean_to(1.0, depth, false, 5.0);
+        let geos = generate_project(&p);
+        assert!(covering_lines_of(&p, &geos).is_none(), "{depth}");
+        let rows = house_rows().map(|(k, l)| (k.to_string(), l));
+        assert_eq!(
+            differs(&dacad_line_totals_of(&geos, &p), &rows.into(), 0.011),
+            None,
+            "{depth}"
+        );
+    }
+}
+
+/// The reverse roof: a metal house and a shallow tile lean-to whose top meets
+/// the house's eave. By hand, the lean-to is 10 m wide and 1 m deep at 2°:
+/// - tiles: its own eave, `T` 10.00, and its two verges of 1 / cos 2° =
+///   1.0006 m, `OL` 1.00 and `OR` 1.00; its top is the house's eave, no line
+///   of its own;
+/// - metal: the house's two eaves `T` 2 × 10 = 20.00, its ridge `F` 10.00 and
+///   on each side two verges of 4 / cos 35° = 4.8831 m, `OL` and `OR` 9.77.
+///
+/// The text list's LÍNIE are the tiles' three rows; until issue #127 its `T`
+/// was 20.00, with the metal house's eave in it.
+#[test]
+fn a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house() {
+    let mut p = tile_house_and_metal_lean_to(2.0, 1.0, false, 5.0);
+    for (part, material) in p.parts.iter_mut().zip([2, 1]) {
+        for e in &mut part.edges {
+            e.material = material;
+        }
+    }
+    assert_split(
+        "metal house",
+        &p,
+        &[("T", 10.0), ("OL", 1.0), ("OR", 1.0)],
+        &[("T", 20.0), ("F", 10.0), ("OL", 9.77), ("OR", 9.77)],
+        &[],
+    );
+    let list = list_summary(&p, &ListOptions::new("", "29.12.2026 10:00"));
+    let mut rows: Vec<(String, String)> = (list.lines.iter())
+        .filter(|l| l.length > 0.004)
+        .map(|l| (l.code.clone(), format!("{:.2}", l.length)))
+        .collect();
+    rows.sort();
+    let want = [("OL", "1.00"), ("OR", "1.00"), ("T", "10.00")];
+    assert_eq!(rows, want.map(|(k, l)| (k.to_string(), l.to_string())));
+}
+
+/// Two sheds back to back share the one top the core gives: it stays the
+/// top of both, however shallow they are.
+#[test]
+fn a_shed_top_two_coverings_share_counts_for_both_at_any_pitch() {
+    for pitch in PITCHES {
+        for depth in DEPTHS {
+            let mut p = Project::new("back to back");
+            p.parts = vec![
+                shed(0.0, 0.0, 10.0, depth, pitch, 3.0, 0),
+                shed(0.0, depth, 10.0, depth, pitch, 3.0, 2),
+            ];
+            for e in &mut p.parts[1].edges {
+                e.material = 2;
+            }
+            let side = depth / pitch.to_radians().cos();
+            let one = [("T", 10.0), ("P", 10.0), ("OL", side), ("OR", side)];
+            let name = format!("{pitch}° over {depth} m");
+            assert_split(&name, &p, &one, &one, &[("P", 10.0)]);
+        }
+    }
+}
+
+/// The mirrored lean-to, which falls to the house: against the wall under
+/// the eave its foot is an abutment of its own (`WH`) and the house keeps
+/// its eave; at the eave's height the two make one gutter (`S`), which lies
+/// between both coverings and is no eave of either.
+#[test]
+fn a_lean_to_falling_to_the_house_keeps_its_foot() {
+    let v = 8.0 / 35f64.to_radians().cos();
+    for pitch in PITCHES {
+        for depth in DEPTHS {
+            let side = depth / pitch.to_radians().cos();
+            let metal = |foot| [(foot, 10.0), ("P", 10.0), ("OL", side), ("OR", side)];
+            assert_split(
+                &format!("{pitch}° over {depth} m under the eave"),
+                &tile_house_and_metal_lean_to(pitch, depth, true, 4.0),
+                &house_rows(),
+                &metal("WH"),
+                &[],
+            );
+            assert_split(
+                &format!("{pitch}° over {depth} m at the eave"),
+                &tile_house_and_metal_lean_to(pitch, depth, true, 5.0),
+                &[("T", 10.0), ("S", 10.0), ("F", 10.0), ("OL", v), ("OR", v)],
+                &metal("S"),
+                &[("S", 10.0)],
+            );
+        }
     }
 }

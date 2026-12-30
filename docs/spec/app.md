@@ -42,7 +42,11 @@ Their values never stop a job from opening or calculating. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`); a
-revert leaves it out of the version it puts back; one
+revert leaves it out of the version it puts back, and the undo of logged
+changes, step by step (`undo_onto`), also out of the versions of the change
+log it compares with the job, so it is no edit in the way of that undo (one of
+two results that could be is). Open is Revert all of a review whose baseline
+took over another program's save (`OPEN-012`); one
 that is only old or differs from the roof stays. `null` is what a writer makes
 of a figure that is no number and is read as one; a value of another JSON type
 (a string, an object) or a number too large for a 64-bit float (`1e400`) is a
@@ -56,6 +60,9 @@ damaged file, which does not open.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_still_stops_at_two_possible_stored_results`
+- Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_reverts_past_an_impossible_stored_result`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 
 ### INP-004 Every calculation an app command or MCP tool starts is bounded
@@ -82,6 +89,12 @@ Only the checks of hand-drawn faces have a budget of their own
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
 page box with a small slack around it, and looking for the marks along a line
 takes no more steps than there are marks, whatever numbers the file holds.
+A page whose displayed size is not a finite positive size of at most 100 m a
+side, the bound of every sheet coordinate the drawing tools take, is refused
+with a named error, never answered with `null` figures; the other pages of the
+file stay usable (`drawing_info` names the refused one in its place in the
+list, and is an error itself when no page can be used). A page box without an
+area, or one that is no box, is displayed as A4 and is read as that.
 
 - Status: enforced
 - Kind: invariant
@@ -98,6 +111,9 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-drawing/src/tests.rs::a_line_of_thousands_of_kilometres_is_read_on_the_sheet`
 - Oracle: `crates/tectora-drawing/src/tests.rs::a_line_that_leaves_the_sheet_keeps_its_marks_on_it`
 - Oracle: `crates/tectora-drawing/src/tests.rs::an_extreme_page_is_read_in_bounded_steps`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_page_without_a_usable_size_is_refused`
+- Oracle: `crates/tectora-drawing/src/tests.rs::a_page_box_without_an_area_is_read_as_a4`
+- Oracle: `crates/tectora-mcp/src/tests/drawings.rs::a_page_without_a_usable_size_is_an_error_and_the_others_stay_usable`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
@@ -234,6 +250,13 @@ A building of the job that is moved, turned, mirrored or copied is as wide as
 it was: its corners are rounded to millimetres there, which may take up to 2 mm
 off its width, and it is not refused for that. An outline given with corners
 rounded to millimetres is judged by these corners.
+
+A hand-drawn face made into a building (`edit::face_to_part`, the editor and
+MCP) gives walls held to the checks of any new wall (`edit::check_new_wall`):
+a pitch from 2 (`MIN_PITCH_DEG`) to below 89.999 degrees (`GABLE_PITCH_DEG`),
+an eave height and an overhang in their ranges. The face's own pitch is not
+judged there: one stored with any pitch opens, is deleted and is made into a
+building with a pitch a wall takes.
 
 A wall is shifted parallel to itself (`edit::transform::shift_wall`, the editor
 and MCP `edit_walls`), its neighbours stretched to meet it. A rounded corner at
@@ -425,8 +448,8 @@ What stands in a stored job, or an edit of the walls leaves behind, is told by
 the calculation and never refused. Warnings: `object_partly_off_roof` (a
 window, chimney or opening with a part of its plan beside the roof),
 `window_past_face` (a window deducted only in part, because it runs past its
-face, or not at all, its foot on the ridge itself, while the price-sheet list
-takes it whole), `tower_roof_blocked` (a
+face, while the price-sheet list takes it whole; with `code` `no_face` one
+deducted neither here nor in the list, its foot on the ridge or the top edge of the roof, `GEO-005`), `tower_roof_blocked` (a
 tower's roof through another tower's shaft or a higher building beside it),
 `doubled_line` with `line` (a hand-drawn line on a calculated line of its code,
 a tower's too, or on another hand-drawn line; up to 5 cm beside it, a step of
@@ -528,6 +551,8 @@ too complex to calculate the dormer goes alone.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world)
+- Oracle: `crates/tectora-core/tests/buildable.rs::a_face_becomes_a_building_only_with_walls_a_new_building_takes`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_becomes_no_building_with_a_pitch_no_new_wall_takes`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/shapes_in_every_pose.rs`
 - Oracle: `crates/tectora-mcp/src/tests/buildable.rs::a_wall_is_shifted_parallel_to_itself_or_not_at_all`
@@ -615,6 +640,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/lines_go_along.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_corner_turret_goes_with_its_house`
 - Oracle: `crates/tectora-core/tests/same_place.rs::a_flatter_wall_that_pushes_one_window_into_another_is_refused`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_window_past_its_face_is_named_in_a_building_of_two_rooms`
 
 ## DATA: job files and the library
 
@@ -636,9 +662,11 @@ danger colour, the drop goes back, the dialog's field says why), at its save
 and in every MCP write. Off the roof or over another object (`INP-005`), the
 plan shows the place only in red: no words beside it, and a drop or click
 where it was red goes back with no notice (owner 2026-12-29: "it only turns
-red, people get it"); its reason is read to screen readers. While a drag is
-under way the Results list the warnings from before it, so the drawn place
-adds none. A drop or click
+red, people get it"); its reason is read to screen readers, from one live
+region that is always in the page, outside the drawing, and empty while no
+place is refused (it also reads why a wall being drawn is refused). While a
+drag is under way the Results list the warnings from before it, so the drawn
+place adds none. A drop or click
 the plan had not yet shown red, and every other way in (a field, a dialog,
 the arrow keys, MCP), still says why. Only what a write introduces is
 judged: a job stored with an object off the roof opens as it is, the
@@ -654,6 +682,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Status: enforced
 - Kind: decision
 - Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `app/e2e/no-overlap.e2e.ts`
@@ -963,7 +992,10 @@ Number fields go through `use:numeric`, never a native `type="number"`. The
 value is committed before the press that changes the selection, however the
 field is left (`.claude/skills/tectora-review/edge-cases.md`, class 1).
 A chimney's width and top typed one after the other both land, also while the
-core still answers for the first.
+core still answers for the first. So do the type, length, label and covering of
+a hand-drawn line and the values of a hand-drawn face: every edit from their bar
+goes through the queue of the other bars, none is dropped because the core
+answers slowly, and the type stored is the one chosen last.
 
 - Status: enforced
 - Kind: decision
@@ -971,6 +1003,8 @@ core still answers for the first.
 - Oracle: `app/src/lib/numeric.test.ts`
 - Oracle: `app/e2e/fields.e2e.ts`
 - Oracle: `app/e2e/audit-1229-ui.e2e.ts`
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
+- Oracle: `app/src/lib/manual.kind.test.ts`
 
 ### PROD-003 Colours only through the theme tokens, with contrast
 
@@ -1012,13 +1046,18 @@ No API, path or shortcut that works on only one of macOS and Windows;
   drawn. A field is marked refused only until it shows a value accepted
   since, and its tooltip says why it was refused.
 - Figures asked for by a panel that was closed meanwhile change nothing when
-  they come: the panel opened again shows the roof as it is now.
+  they come: the panel opened again shows the roof as it is now. Nor does a
+  closed tower dialog say that its preview, a preset or a tier's pitch failed.
+- The bar of a hand-drawn line or face shows the values chosen last, also while
+  they wait for the core and when it is left and selected again; one that is
+  refused goes back to the stored value.
 
 - Status: enforced
 - Kind: decision
 - Source: nonsense hunt 2026-12-26 (UI-01 to UI-10)
 - Oracle: `app/e2e/editor-honest.e2e.ts`
 - Oracle: `app/e2e/audit-1229-ui.e2e.ts`
+- Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `app/src/lib/numeric.field.test.ts`
 
 ### PROD-007 On a roof of tiles and another covering, the line totals are the tiles'
@@ -1031,14 +1070,20 @@ metal is half the tiles', and a line that only crosses a face is not that
 face's. An edge (eave, verge, shed top) counts for the faces of its own
 building, so a tile lean-to against a metal eave gets no eave from it; where
 two buildings share one edge and the core gives it once (sheds back to back,
-or side by side in one plane) it counts for both. Any other line (ridge, hip,
-valley, pitch break, abutment) counts for every covering it lies between.
+or side by side in one plane) it counts for both. An eave is shared only by
+faces that rise from it and a shed top only by faces that fall from it,
+however shallow or narrow they are: where a lean-to's top meets a house's
+eave, that eave belongs to the house's covering alone. A face steeper than
+about 89.94° shares no other building's eave or shed top. A level face shares
+every one of its sides, as an eave and as a top. Any other line
+(ridge, hip, valley, pitch break, abutment) counts for every covering it lies between.
 Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
 area ("Taška: 152,74 m²"), as the sheet's "A =" is the area of every
-covering; the text list leaves them out. A roof of one covering keeps every
-line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
+covering; the text list leaves them out. The legend under the Results' rows
+names every code that has a length other than zero in any covering shown. A
+roof of one covering keeps every line in its totals and gets no split. A hand-drawn line or face counts with its own covering (`PROD-008`). MCP `calc` gives the split as
 `covering_lines_m`, the CLI as `covering_lines`. The Calculation tab (MCP
 `calc_breakdown`) explains each line code's total of every covering; on such
 a roof it names each covering's share of the total, the figure of the
@@ -1060,6 +1105,12 @@ Results' row, and each covering's length of every line (`coverings`).
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_line_counts_for_each_covering_by_the_length_along_its_faces`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::an_edge_a_centimetre_above_another_roof_is_not_its_edge`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_lean_to_gets_no_eave_from_the_house_above_it`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shed_top_two_coverings_share_counts_for_both_at_any_pitch`
+- Oracle: `crates/tectora-core/tests/covering_lines.rs::a_lean_to_falling_to_the_house_keeps_its_foot`
+- Oracle: `crates/tectora-core/src/linecover.rs::a_faces_foot_and_top_are_told_at_any_pitch_and_depth`
+- Oracle: `crates/tectora-core/src/linecover.rs::a_level_faces_sides_are_eaves_and_tops`
 - Oracle: `app/src/lib/covering.test.ts`
 
 ### PROD-008 A hand-drawn line or face has a covering of its own

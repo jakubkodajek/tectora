@@ -480,6 +480,11 @@
     });
   });
   onDestroy(() => askDraft.stop());
+  /** The drawn wall the words are about; the closing wall is only a proposal until the footprint is closed: red, without words. */
+  const draftSaid = $derived(
+    drawing && draftPoints && draftFaults?.n === draftPoints.length ? draftFaults.walls.find((w) => w.wall < draftPoints.length - 1) : undefined,
+  );
+  const draftFaultText = (w: { code: string }) => t(w.code === "walls_cross" ? "draw.crosses" : "draw.overlaps");
 
   // Drawing or placing finished: drop its guides.
   $effect(() => {
@@ -1183,6 +1188,8 @@
 </script>
 
 <div class="wrap" bind:this={wrapEl} bind:clientWidth={width} bind:clientHeight={height}>
+  <!-- Why the place under the pointer is refused, for screen readers (INP-006): always mounted and outside the svg, as a region that comes with its text, or lies in role="application", is not read reliably. -->
+  <div class="sr-only" role="status" aria-live="polite" data-testid="plan-refused-reason">{refused?.text ?? (draftSaid ? draftFaultText(draftSaid) : "")}</div>
   <svg
     bind:this={svg}
     {width}
@@ -1495,7 +1502,7 @@
       {@const right = sx(cursorWorld.x) < width / 2}
       <g class="refused-place" data-testid="plan-refused">
         {#if refused.outline.length > 2}<path d={"M" + refused.outline.map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"} />{/if}
-        <text role="status" class:unsaid={refused.words === false} x={sx(cursorWorld.x) + (right ? 14 : -14)} y={Math.max(16, sy(cursorWorld.y) - 14)} text-anchor={right ? "start" : "end"}>{refused.text}</text>
+        <text class:unsaid={refused.words === false} x={sx(cursorWorld.x) + (right ? 14 : -14)} y={Math.max(16, sy(cursorWorld.y) - 14)} text-anchor={right ? "start" : "end"}>{refused.text}</text>
       </g>
     {/if}
     {#if drawing}
@@ -1517,8 +1524,7 @@
         {/if}
         {#if draftPoints && draftFaults && draftFaults.n === draftPoints.length && draftFaults.walls.length}
           {@const pts = draftPoints}
-          <!-- The closing wall is only a proposal until the footprint is closed: red, without the words. -->
-          {@const said = draftFaults.walls.find((w) => w.wall < pts.length - 1)}
+          {@const said = draftSaid}
           <g class="refused-place" data-testid="draft-refused">
             {#each draftFaults.walls as w (w.wall)}
               {@const a = pts[w.wall]}
@@ -1528,7 +1534,7 @@
             {#if said}
               {@const e = pts[said.wall + 1]}
               {@const right = sx(e.x) < width / 2}
-              <text role="status" x={sx(e.x) + (right ? 14 : -14)} y={Math.max(16, sy(e.y) - 14)} text-anchor={right ? "start" : "end"}>{t(said.code === "walls_cross" ? "draw.crosses" : "draw.overlaps")}</text>
+              <text x={sx(e.x) + (right ? 14 : -14)} y={Math.max(16, sy(e.y) - 14)} text-anchor={right ? "start" : "end"}>{draftFaultText(said)}</text>
             {/if}
           </g>
         {/if}

@@ -20,13 +20,21 @@
 //! - Any other line (ridge, hip, valley, pitch break, abutment) is where
 //!   faces meet and counts for every one of them.
 
-use crate::geom::Point2;
+use crate::check::plane_of;
+use crate::geom::{Point2, signed_area};
 use crate::quantities::{bounds, on_outline, on_segment};
 use crate::result::{LineKind, RoofFace, RoofGeometry, RoofLine, counted_material};
 
 /// Stretches shorter than this belong to the one beside them: the reach
 /// within which [`bounds`] takes a point for one on a face.
 const MIN_STRETCH: f64 = 0.02;
+/// A face that rises less than this per metre is level: far above what the
+/// digits of its corners leave of a slope, far below any pitch typed (0.01°
+/// is 1.7e-4).
+const LEVEL_GRADE: f64 = 1e-6;
+/// A side of a face runs in a line's direction when the sine of the angle
+/// between them is no more than this; its corner's other side does not.
+const ALONG: f64 = 0.1;
 
 /// One stretch of a line.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,17 +94,51 @@ fn near(l: &RoofLine, face: &RoofFace) -> bool {
     })
 }
 
-/// Whether an edge of the kind `kind` through `p` is the same edge of
+/// Whether the edge `l` through the plan points `pts` is the same edge of
 /// `face`: an eave its foot, a shed top its top. The top of a lean-to
 /// against an eave is no eave of the lean-to.
-fn same_edge(kind: LineKind, face: &RoofFace, p: [f64; 3]) -> bool {
-    let n = face.polygon.len() as f64;
-    let mid = face.polygon.iter().map(|q| q[2] / n).sum::<f64>();
-    match kind {
-        LineKind::Eave => mid >= p[2] - MIN_STRETCH,
-        LineKind::Pult => mid <= p[2] + MIN_STRETCH,
-        _ => true,
+///
+/// Told by the way the face's plane falls beside its own side there, never
+/// by heights against the line: a lean-to of 2° over 1 m drops 3.5 cm, less
+/// than what [`on_outline`] takes for one height. A level face has its foot
+/// and its top all round, and a side the face neither rises nor falls from
+/// (a verge) is neither.
+fn same_edge(l: &RoofLine, face: &RoofFace, pts: &[[f64; 3]; 2]) -> bool {
+    let rises = match l.kind {
+        LineKind::Eave => 1.0,
+        LineKind::Pult => -1.0,
+        _ => return true,
+    };
+    let Some([gx, gy, _]) = plane_of(&face.polygon) else {
+        return false;
+    };
+    if gx.hypot(gy) <= LEVEL_GRADE {
+        return true;
     }
+    let outline: Vec<Point2> = (face.polygon.iter())
+        .map(|q| Point2::new(q[0], q[1]))
+        .collect();
+    let turn = signed_area(&outline).signum();
+    let d = [l.b[0] - l.a[0], l.b[1] - l.a[1]];
+    let n = face.polygon.len();
+    // The side the line runs along: the nearest of those in its direction.
+    (0..n)
+        .map(|i| (face.polygon[i], face.polygon[(i + 1) % n]))
+        .filter(|(a, b)| pts.iter().any(|p| on_segment(*a, *b, *p)))
+        .filter_map(|(a, b)| {
+            let e = [b[0] - a[0], b[1] - a[1]];
+            let len = e[0].hypot(e[1]);
+            let along = (d[0] * e[1] - d[1] * e[0]).abs() <= ALONG * len * d[0].hypot(d[1]);
+            if len <= 0.0 || !along {
+                return None;
+            }
+            let off = |p: &[f64; 3]| ((p[0] - a[0]) * e[1] - (p[1] - a[1]) * e[0]).abs() / len;
+            // How the face rises from that side inwards.
+            let grade = turn * (gy * e[0] - gx * e[1]) / len;
+            Some((off(&pts[0]).max(off(&pts[1])), grade))
+        })
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .is_some_and(|(_, grade)| rises * grade > LEVEL_GRADE)
 }
 
 /// Whether a line other than `l` runs along the stretch through `pts`: then
@@ -172,7 +214,7 @@ pub(crate) fn stretches(geos: &[RoofGeometry], own: usize, l: &RoofLine) -> Vec<
         if edge {
             materials = of(&|gi, f| {
                 pts.iter().all(|p| on_outline(f, *p))
-                    && (gi == own || same_edge(l.kind, f, pts[0]) && !has_line(geos, l, &pts))
+                    && (gi == own || same_edge(l, f, &pts) && !has_line(geos, l, &pts))
             });
             if materials.is_empty() {
                 materials = of(&|gi, f| gi == own && on(f));
@@ -265,4 +307,104 @@ pub(crate) fn of_project(
                 .collect()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The plan turned by `deg` round the origin.
+    fn turned(p: [f64; 3], deg: f64) -> [f64; 3] {
+        let (s, c) = deg.to_radians().sin_cos();
+        [c * p[0] - s * p[1], s * p[0] + c * p[1], p[2]]
+    }
+
+    /// A roof over `x` 0 to 10 and `y` 0 to `depth`, rising from `y` = 0,
+    /// its corners in either order, turned by `deg` in plan.
+    fn face(pitch: f64, depth: f64, backwards: bool, deg: f64) -> RoofFace {
+        let top = depth * pitch.to_radians().tan();
+        let mut polygon = [
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [10.0, depth, top],
+            [0.0, depth, top],
+        ]
+        .map(|p| turned(p, deg))
+        .to_vec();
+        if backwards {
+            polygon.reverse();
+        }
+        RoofFace {
+            edge: 0,
+            pitch_deg: pitch,
+            polygon,
+            area: 1.0,
+            deducted: 0.0,
+            material: 1,
+        }
+    }
+
+    /// Whether a line of `kind` between `a` and `b`, drawn either way, is
+    /// the face's edge too.
+    fn same(kind: LineKind, f: &RoofFace, a: [f64; 3], b: [f64; 3]) -> bool {
+        let one = |a, b| {
+            let l = RoofLine {
+                kind,
+                side: None,
+                a,
+                b,
+            };
+            same_edge(&l, f, &[at(&l, 0.25), at(&l, 0.75)])
+        };
+        let there = one(a, b);
+        assert_eq!(there, one(b, a), "{kind:?} {a:?} {b:?}");
+        there
+    }
+
+    /// The faces as drawn and turned by 30°, their corners in either order.
+    const POSES: [(bool, f64); 4] = [(false, 0.0), (true, 0.0), (false, 30.0), (true, 30.0)];
+
+    /// The foot is an eave and no top, the top a shed top and no eave, and
+    /// a verge neither, at every pitch and depth, 1 cm beside the line in
+    /// height as on it, whichever way the face is turned.
+    #[test]
+    fn a_faces_foot_and_top_are_told_at_any_pitch_and_depth() {
+        use LineKind::{Eave, Pult};
+        for pitch in [0.01, 1.0, 2.0, 20.0, 89.9] {
+            for depth in [0.05, 0.3, 1.0, 4.0] {
+                for (backwards, deg) in POSES {
+                    let f = face(pitch, depth, backwards, deg);
+                    let top = depth * f64::to_radians(pitch).tan();
+                    let line = |a, b| (turned(a, deg), turned(b, deg));
+                    let what = format!("{pitch}° over {depth} m, {backwards}, turned {deg}°");
+                    for off in [-0.01, 0.0, 0.01] {
+                        let (a, b) = line([0.0, 0.0, off], [10.0, 0.0, off]);
+                        assert!(same(Eave, &f, a, b), "{what}, {off} m");
+                        assert!(!same(Pult, &f, a, b), "{what}, {off} m");
+                        let (a, b) = line([0.0, depth, top + off], [10.0, depth, top + off]);
+                        assert!(same(Pult, &f, a, b), "{what}, {off} m");
+                        assert!(!same(Eave, &f, a, b), "{what}, {off} m");
+                    }
+                    let (a, b) = line([0.0, 0.0, 0.0], [0.0, depth, top]);
+                    assert!(!same(Eave, &f, a, b) && !same(Pult, &f, a, b), "{what}");
+                }
+            }
+        }
+    }
+
+    /// A level face has its foot and its top on every side.
+    #[test]
+    fn a_level_faces_sides_are_eaves_and_tops() {
+        for (backwards, deg) in POSES {
+            let f = face(0.0, 1.0, backwards, deg);
+            for off in [-0.01, 0.0, 0.01] {
+                for y in [0.0, 1.0] {
+                    let (a, b) = (turned([0.0, y, off], deg), turned([10.0, y, off], deg));
+                    for kind in [LineKind::Eave, LineKind::Pult] {
+                        assert!(same(kind, &f, a, b), "{kind:?} {y} {off} {deg}");
+                    }
+                }
+            }
+        }
+    }
 }
