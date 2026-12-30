@@ -23,7 +23,11 @@ app, restart the AI app, and try again.
    roof faces, without walls, heights or sections (`topic: roof-plan`): never
    trace its faces with `set_manual`, which calculates no roof and gives no 3D
    model. Hand-drawn faces and lines are only for additions the model cannot
-   express.
+   express. On such a plan let a low roof run a few centimetres into the slope
+   it stands against (else `doubled_line`), keep a stepped eave of one plane in
+   one outline with exactly parallel eaves (`merged_planes` confirms it),
+   compare the verges as OL + OR + OS together, and correct the one job
+   (`set_outline`, `update_edges`) instead of creating trial jobs.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings
    inbox). `get_settings` gives the user's usual `roof_defaults` (pitch, eave
    height, overhang); say when you used one. Do not change them with

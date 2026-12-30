@@ -950,7 +950,7 @@ What an edit leaves behind counts until it is deleted: `manual_without_building`
 after a building was deleted or moved, `tower_without_building` (`towers`)
 after a wall moved away from a tower. Move or delete them, or tell the user.
 Notices about a roof drawn by hand: `manual_only` (`value` hand-drawn faces that
-count and no building, `face` the first): no roof is calculated and there is no
+count and no building, `face` the first): they calculate no roof and give no
 3D model, so build the walls (`topic: roof-plan`), or `face_to_part` for a traced
 footprint, unless the user asked for a flat take-off; `view_drawing` refuses an
 `overlay` of such a job with `no_roof_to_draw`. `manual_line_material` (`lines` on
@@ -1346,18 +1346,24 @@ trace its faces with `set_manual` (`manual_only`).
 - **Eave or gable.** A wall under an eave line (T) is an eave with the pitch
   of the face above it; a wall under a verge (OL, OR) is a gable.
 - **Parts.** One part per wing or ridge. One outline over several ridges can
-  give a total that looks right with wrong lines.
+  give a total that looks right with wrong lines. An eave that steps while the
+  roof stays one plane is one outline: its eaves exactly parallel, at heights
+  that put them in one plane (`merged_planes` confirms it).
 - **Heights.** None given: take one base eave height (3.0 m) and write it into
   the notes as an assumption. Every other eave follows from the line its face
   shares with the base roof: the height of that ridge, or of a point on that
   valley, minus tan(pitch) × plan distance from the eave to it.
 - **A low sheet-metal roof** against the main roof: a shed dormer, or a part
-  of its own, with `material` 2.
+  of its own, with `material` 2. Let the part run a few centimetres into the
+  slope; ending exactly on its line gives `doubled_line`.
 - **Only an outlined part is asked for.** Model that part. An edge where the
   real roof goes on is calculated as a verge: tell the user its length to
   subtract.
 - **Self-check.** Compare `calc`'s `area_by_pitch_m2` face by face, and the
-  ridge (F) and valley (K) lengths, with the plan, not only the total.
+  ridge (F), valley (K) and verge (OL + OR + OS together: the side codes may
+  differ from the plan's) lengths, with the plan, not only the total.
+- **Correct the one job** with `set_outline` and `update_edges`; create no
+  trial jobs.
 
 <!-- guide: topic=steps roles=builder title="The six steps" -->
 **The six steps:**
