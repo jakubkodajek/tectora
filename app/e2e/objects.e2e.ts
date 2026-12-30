@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import { bar, clickPlan, confirmDormer, dormerDialog, firstArea, manualTool, openEditor, selectWall, setField, shownArea, tool } from "./editor";
 import { bridge, createExample, expect, loadProject, test, waitForProject } from "./fixtures";
 import { cs } from "./i18n";
+import { parseDormer, wallRise } from "../src/lib/dormers";
 
 async function areaMatchesCore(page: Page, id: string) {
   await expect
@@ -14,6 +15,21 @@ async function areaMatchesCore(page: Page, id: string) {
       return Math.abs((await shownArea(page)) - r.totals.roof_area);
     })
     .toBeLessThan(0.01);
+}
+
+/** The saved kind of the job's only dormer; a pointed one is saved as a gable. */
+const storedKind = async (id: string) => parseDormer((await loadProject(id)).dormers[0]).kind;
+/** How high its front wall stands over the hip roof (35 degrees from 3 m at 0.5 m outside) at `y` = 1. */
+const frontWall = async (id: string) => {
+  const d = parseDormer((await loadProject(id)).dormers[0]);
+  return d.eave_height + wallRise(d) - (3 + 1.5 * Math.tan((35 * Math.PI) / 180));
+};
+/** Picks "pointed" and waits until its eave is saved on the roof. */
+async function pickPointed(page: Page, id: string) {
+  const list = bar(page, "dormer.title").getByLabel(cs("dormer.kind"));
+  await list.selectOption("pointed");
+  await expect.poll(async () => Math.abs(await frontWall(id))).toBeLessThan(0.01);
+  await expect(list).toHaveValue("pointed");
 }
 
 test.describe("dormers", () => {
@@ -39,11 +55,18 @@ test.describe("dormers", () => {
     await db.getByLabel(cs("edge.material")).selectOption("2");
     await areaMatchesCore(page, id);
 
-    for (const kind of ["hip", "half_hip", "shed", "trapezoid", "pointed", "round", "gable"]) {
+    // Each is saved before the next is picked. Pointed comes last: it takes the
+    // front wall away, and a gable without one is pointed (the test after this).
+    for (const kind of ["hip", "half_hip", "shed", "trapezoid", "round", "gable"]) {
       await db.getByLabel(cs("dormer.kind")).selectOption(kind);
+      await expect.poll(() => storedKind(id)).toBe(kind);
       await expect(db.getByLabel(cs("dormer.kind"))).toHaveValue(kind);
       await areaMatchesCore(page, id);
     }
+    expect(await frontWall(id)).toBeGreaterThan(0.5);
+    await pickPointed(page, id);
+    expect(await storedKind(id)).toBe("gable");
+    await areaMatchesCore(page, id);
     p = await loadProject(id);
     expect(p.dormers).toHaveLength(1);
 
@@ -64,6 +87,32 @@ test.describe("dormers", () => {
     await page.keyboard.press("Delete");
     await waitForProject(id, (p) => p.dormers.length === 0);
     await areaMatchesCore(page, id);
+  });
+
+  test("a pointed dormer made a gable one stays pointed: a new kind keeps the front wall, and it has none (INP-007)", async ({ app, page }) => {
+    const id = await createExample("hip", "Valba");
+    await openEditor(app, "Valba");
+    await tool(page, "tool.dormer").click();
+    await clickPlan(page, 4, 1);
+    await confirmDormer(page);
+    await waitForProject(id, (p) => p.dormers.length === 1);
+    await pickPointed(page, id);
+    const before = (await loadProject(id)).dormers[0];
+    const db = bar(page, "dormer.title");
+    const list = db.getByLabel(cs("dormer.kind"));
+    // The browser shows "gable" at once; the core's answer puts the list back.
+    const judged = page.waitForResponse((r) => r.url().endsWith("/check_dormer"));
+    await list.selectOption("gable");
+    expect((await judged).ok()).toBe(true);
+    await expect(list).toHaveValue("pointed");
+    await areaMatchesCore(page, id);
+    expect((await loadProject(id)).dormers[0].edges).toEqual(before.edges);
+    // A width typed next is saved after it: still on the roof, still pointed.
+    await setField(db.getByLabel(cs("dormer.width")), 2.4);
+    await expect.poll(async () => parseDormer((await loadProject(id)).dormers[0]).width).toBeCloseTo(2.4, 6);
+    expect((await loadProject(id)).dormers[0].edges.map((e) => e.eave_height)).toEqual(before.edges.map((e) => e.eave_height));
+    await expect(list).toHaveValue("pointed");
+    await expect(app.toasts()).toHaveCount(0);
   });
 
   test("the dormer window places a dormer by its front height and depth, Cancel places nothing", async ({ app, page }) => {
