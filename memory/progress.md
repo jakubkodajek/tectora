@@ -1296,7 +1296,7 @@ sessions that use it know where things stand.
 - Trials over MCP with fresh Opus clients that had no skill: before the change one found nothing in the guidance against tracing with `set_manual`. On the fixed server one built three buildings from the same plan, never called `set_manual` and quoted the instructions sentence as decisive: area 244.43 m² (plan 244.87), F 25.07 m (25.06), K 13.63 m (13.61). One client per state, so no rate.
 - Not verified: any client that is not Claude (the report came from ChatGPT); the build of the Tauri crate; macOS and Windows.
 - Next: the verifier's verdict on AIR-01 to AIR-04, then the pull request; a trial with the Gemini CLI on the owner's machine.
-- Decided, not built: the wall kind "roof continues, not counted" (owner, 2026-12-30). Field `roof_continues` on a plain gable wall, the verge goes to a list of uncounted lines, rule PROD-013, file format 7. Plan: `target/work/continues-edge/plan.md` (git-ignored). Until then the guide has the AI tell the user the length to subtract.
+- Decided (built since, next entry): the wall kind "roof continues, not counted" (owner, 2026-12-30). Field `roof_continues` on a plain gable wall, the verge goes to a list of uncounted lines, rule PROD-013, file format 7. Plan: `target/work/continues-edge/plan.md` (git-ignored). Until then the guide has the AI tell the user the length to subtract.
 - Open:
   - One outline over several ridges gives a silently wrong roof: the area is close, F and the area by pitch are wrong, no warning. Only the guide's self-check catches it.
   - `inside_another` warns on a shed part built as the guide says (a few centimetres into the slope).
@@ -1307,3 +1307,15 @@ sessions that use it know where things stand.
   - No dry run for a trial variant, so a client may create trial jobs; the guide only asks it not to.
   - The PDF renderer drops `ě` and `ř` on a PDF that Tectora made.
   - The Results box shows notices under the heading for warnings.
+
+## 2026-12-30 - continues-edge (a gable past which the roof goes on)
+- Done, on the local branch `feat/continues-edge` (868e88b6 to its tip): `roof_continues` on a plain gable (PROD-013, DEP-003). The roof is that of a plain gable; `own/continues.rs` moves the verge stretch along the wall from `geometry.lines` to `geometry.uncounted_lines`, which no sum reads. File format 7: 1.0.0 refuses every job a newer version saved.
+- MCP `roof_continues` and `uncounted_lines_m`, CLI `uncounted_lines`, wall bar tick, Results and Calculation rows, history, guide topic `roof-plan` and the end-user skill.
+- The ridge height still reads the uncounted lines: a flag never lowers the building.
+- The roof of the bug report with the cut edge flagged: tiles OR 13.17 m (18.26 without the flag), OL 13.16 as before, uncounted OR 5.10, area 245.08 as before.
+- State: `scripts/check.sh` exit 0 at adb269a3 (Rust 3691 passed, 0 failed, 2 ignored; vitest 1376; check_spec 111 entries, 0 problems), `make sweeps` exit 0, edit fuzzer with 300 cases and three seeds green. E2E 1131 passed, 1 failed (three shards): `roofcontinues.e2e.ts:92` looks for the results row while the app shows its AI tab, as it does after every AI edit; with the Results tab opened first it passes. The test is not changed.
+- Open:
+  - A gable that still has pitch breaks from a stored job takes the flag (its break is calculated as a half-hip); PROD-013 names the half-hip only.
+  - The helper "point in space" and snapping to a line read the counted lines, so the eave end of an uncounted verge is offered only as a corner of a face.
+  - The owner's labels for the pull request: `human-approved:tests` (`target/work/continues-edge/changed-tests.md`).
+- Next: roof-math review of `own/continues.rs` in a fresh context, architecture and code review, then the pull request.
