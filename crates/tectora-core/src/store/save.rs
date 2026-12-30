@@ -430,6 +430,27 @@ impl Store {
             .map(|(id, _)| id)
     }
 
+    /// [`Store::save_as`] of a new job whose review state has to be written
+    /// (a copy): else nothing of the job is left.
+    pub(super) fn save_new_with_review(
+        &self,
+        project: &Project,
+        actor: &str,
+        summary: &str,
+    ) -> Result<String, StoreError> {
+        let _creating = self.creation_lock()?;
+        let id = self.free_id(&project.name)?;
+        let lock = self.lock(&id)?;
+        let (_, written) =
+            self.log_and_write_untold(&id, None, project, actor, summary, None, None, None, None)?;
+        drop(lock);
+        if let Err(e) = written {
+            let _ = self.purge(&id);
+            return Err(e);
+        }
+        Ok(id)
+    }
+
     /// [`Store::save_as`] that also says whether the review state beside the
     /// job could not be written (`DATA-004`).
     pub fn save_as_reported(

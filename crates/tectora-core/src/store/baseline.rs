@@ -1199,11 +1199,16 @@ impl Store {
     /// ([`Store::open_review`]), to its copy `to`, whose job is `copy` (owner decision 2 of round 20, UX-1905): the copy's log gets
     /// the source's entries from the review's start and its baseline is the
     /// source's with the copy's own changes (name, job, status) applied, so
-    /// it shows the same banner and Revert all. Best effort: a copy whose
-    /// review could not be written opens without it.
-    pub(super) fn copy_review(&self, review: Option<OpenReview>, to: &str, copy: &Project) {
+    /// it shows the same banner and Revert all. An error when it could not be
+    /// written: the caller takes the copy away again.
+    pub(super) fn copy_review(
+        &self,
+        review: Option<OpenReview>,
+        to: &str,
+        copy: &Project,
+    ) -> Result<(), StoreError> {
         let Some((mut b, Some(src), log)) = review else {
-            return;
+            return Ok(());
         };
         // The copy's own changes (name, job data, draft status, no stored
         // result) win over the baseline's values: the copy is a new job.
@@ -1222,27 +1227,20 @@ impl Store {
             .filter_map(|e| serde_json::to_string(e).ok())
             .map(|l| l + "\n")
             .collect();
-        let Ok(path) = self.activity_path(to) else {
-            return;
-        };
-        if lines.is_empty() || own_folder(&self.activity_dir()).is_err() {
-            return;
+        let io = |e| StoreError::io(Some(to), e);
+        let path = self.activity_path(to)?;
+        // A log that no longer holds the review's entries: the baseline alone
+        // has it.
+        if !lines.is_empty() {
+            own_folder(&self.activity_dir()).map_err(io)?;
+            let mut f =
+                open_regular_for_write(&path, fs::OpenOptions::new().write(true).create_new(true))
+                    .map_err(io)?;
+            f.write_all(lines.as_bytes())
+                .and_then(|()| sync_file(&f))
+                .map_err(io)?;
         }
-        let Ok(mut f) =
-            open_regular_for_write(&path, fs::OpenOptions::new().write(true).create_new(true))
-        else {
-            return;
-        };
-        if f.write_all(lines.as_bytes())
-            .and_then(|()| sync_file(&f))
-            .is_err()
-        {
-            drop(f);
-            let _ = fs::remove_file(&path);
-            return;
-        }
-        let written = self.write_baseline(to, log.last().map_or(0, |e| e.ts_ms), Some(&b));
-        self.baseline_written_or_notice(to, written);
+        self.write_baseline(to, log.last().map_or(0, |e| e.ts_ms), Some(&b))
     }
 }
 

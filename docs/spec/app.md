@@ -976,8 +976,9 @@ card says that the review is not known (`review_unread`) and never that
 nothing waits; the editor keeps the banner it had, says once that it could
 not find out and reads again. While it lasts, nothing that needs the log is
 written: an MCP write, a revert, Revert all, Accept, the recalculation of a
-stored result, an export and a copy of the job with its review end with the
-error and change no file. The editor's own save is written (`DATA-002`) and
+stored result, an export and a copy of the job, the user's or an AI's, end with the
+error and change no file. A copy is also not made, and nothing of it is left,
+when the review that goes with it, or an AI's copy waits with, cannot be written. The editor's own save is written (`DATA-002`) and
 leaves the review's baseline file as it is, so the review is open or closed
 as before once the log can be read again, with that save in it as the user's
 edit (ADR-0007, R10). A line of the log that is torn or no entry costs that
@@ -997,6 +998,9 @@ blocks nothing (`DATA-004`).
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_write_while_the_log_cannot_be_read_saves_nothing`
+- Oracle: `crates/tectora-core/src/store/tests/unread_log.rs::no_copy_is_made_while_the_log_or_the_baseline_cannot_be_read`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_copy_whose_review_cannot_be_written_leaves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_copy_is_not_made_while_the_log_cannot_be_read`
 
 ### DATA-011 A change of the settings waits a bounded time and checks folders first
 
