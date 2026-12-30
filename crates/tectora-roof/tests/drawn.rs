@@ -2055,3 +2055,78 @@ fn a_rectangle_on_no_grid_goes_to_its_centimetres_whatever_its_size() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("; "));
 }
+
+/// Outlines two centimetres small, corners upon each other, whose lines have
+/// corners spread by exactly what a line may reach over: the last digit of that does
+/// not stop the kernel (INP-004, MODEL-026).
+#[test]
+fn corners_spread_by_just_what_a_line_reaches_do_not_stop_the_kernel() {
+    let outlines: [&[&[(f64, f64)]]; 5] = [
+        &[&[
+            (0.0, 0.02),
+            (-0.02, 0.0),
+            (0.0, 0.0),
+            (-0.01, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+        ]],
+        &[&[
+            (0.02, 0.01),
+            (0.02, 0.0),
+            (0.02, 0.0),
+            (0.02, 0.0),
+            (0.02, 0.02),
+            (0.0, 0.0),
+            (0.01, 0.0),
+        ]],
+        &[
+            &[
+                (0.0, 0.01),
+                (0.0, 0.01),
+                (-0.01, 0.01),
+                (-0.01, 0.01),
+                (-0.01, 0.01),
+            ],
+            &[(0.0, 0.02), (0.0, 0.02), (0.0, 0.0), (-0.02, 0.0)],
+            &[
+                (-0.02, 0.01),
+                (-0.02, 0.01),
+                (-0.02, 0.0),
+                (-0.02, 0.0),
+                (-0.02, 0.0),
+            ],
+        ],
+        &[
+            &[
+                (0.02, 0.01),
+                (0.01, 0.0),
+                (0.0, 0.0),
+                (0.02, 0.0),
+                (0.01, 0.0),
+            ],
+            &[(0.02, 0.0), (0.0, 0.02), (0.01, 0.0), (0.01, 0.02)],
+        ],
+        &[&[
+            (-0.02, 0.0),
+            (-0.02, 0.0),
+            (-0.02, 0.02),
+            (-0.01, 0.02),
+            (-0.02, 0.02),
+            (-0.02, 0.02),
+            (-0.02, 0.02),
+            (0.0, 0.02),
+        ]],
+    ];
+    for loops in outlines {
+        let loops: Vec<_> = loops.iter().map(|ring| points(ring)).collect();
+        let s = straighten(&loops);
+        for (to, from) in s.outlines.iter().flatten().zip(&loops) {
+            assert_eq!(to.len(), from.len());
+            for (p, q) in to.iter().zip(from) {
+                let went = (*p - *q).len();
+                assert!(went <= 0.01 + 1e-9, "{q:?} went {went} m");
+            }
+        }
+    }
+}
