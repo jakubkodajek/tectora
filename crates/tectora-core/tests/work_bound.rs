@@ -204,3 +204,63 @@ fn two_thousand_walls_go_to_their_whole_centimetres_far_below_the_bound() {
     let (_, used) = taken(&houses);
     assert!((2000..LIMIT / 10).contains(&used), "houses: {used}");
 }
+
+/// The outlines of `m` houses of 9.51 by 7.52 m, one behind the other every 9 m
+/// and 5 cm aside, turned by 33.3 degrees and stored to the millimetre: the
+/// first third drawn 4 mm aside in both directions, the last 1.2 mm in one. So
+/// they lie on two lattices, and no house of one joins the other.
+fn two_lattices(m: usize) -> Vec<Vec<tectora_roof::V2>> {
+    (0..m)
+        .map(|k| {
+            let (x, y) = match k {
+                _ if k < m / 3 => (0.004, 0.004),
+                _ if k + 1 == m => (0.0012, 0.0),
+                _ => (0.0, 0.0),
+            };
+            let (x, y) = (x + 0.05 * k as f64, y + 9.0 * k as f64);
+            let house = [(0.0, 0.0), (9.51, 0.0), (9.51, 7.52), (0.0, 7.52)];
+            stored(&house.map(|(a, b)| (a + x, b + y)), 33.3)
+        })
+        .collect()
+}
+
+/// MODEL-026, its cost: a turned house of up to 8 walls takes 7,000 steps at the
+/// most, and beyond that a drawing takes no more than eight for each pair of its
+/// walls. As many houses as a job may have, turned one after the other and on two
+/// lattices, keep to that: 200 times 7,000 and 8 for each of the 319,600 pairs of
+/// 800 walls, 3.96 million.
+#[test]
+fn two_hundred_houses_on_two_lattices_are_straightened_in_eight_steps_a_pair_of_walls() {
+    thread_local! {
+        static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    let count = |n: u64| STEPS.with(|s| s.set(s.get() + n));
+    for m in [60, 100, 200] {
+        STEPS.with(|s| s.set(0));
+        let outlines = two_lattices(m);
+        tectora_roof::work::metered(count, || tectora_roof::straighten(&outlines));
+        let used = STEPS.with(std::cell::Cell::get);
+        let (houses, walls) = (m as u64, 4 * m as u64);
+        let most = 7_000 * houses + 8 * (walls * (walls - 1) / 2);
+        assert!(used <= most, "{m} houses: {used} steps, {most} at the most");
+    }
+}
+
+/// INP-004: the same 200 houses are a job inside every limit and have a roof.
+#[test]
+fn two_hundred_houses_on_two_lattices_have_a_roof() {
+    let mut p = Project::new("two lattices");
+    for (k, ring) in two_lattices(200).iter().enumerate() {
+        let edges = ring.iter().map(|c| edge(c.x, c.y)).collect();
+        p.parts.push(RoofPart::new(format!("P{k}"), edges));
+    }
+    p.check_limits().expect("inside every count limit");
+    let (r, used) = bounded_by(LIMIT, || {
+        let geos = tectora_core::calc::generate_project(&p);
+        let roofs = geos
+            .iter()
+            .filter(|g| g.error.is_none() && !g.faces.is_empty());
+        roofs.count()
+    });
+    assert_eq!(r, Ok(200), "{used} of {LIMIT} steps");
+}
