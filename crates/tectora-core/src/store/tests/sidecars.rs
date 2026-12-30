@@ -5,6 +5,7 @@
 //! library card (the summary) is made from.
 
 use super::*;
+use std::collections::BTreeMap;
 
 /// What stands in place of a sidecar file.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -410,4 +411,183 @@ fn a_baseline_that_is_written_tells_nothing() {
         assert_eq!(store.load(&id).unwrap(), accepted, "{lost}");
     }
     let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// The editor's save without a base, as it saves a job of which it has read
+/// nothing yet (review 2026-12-30 TEST-007).
+#[test]
+fn a_baseline_that_cannot_be_written_is_told_beside_a_plain_save() {
+    let store = temp_store("sidecar-unwritten-plain");
+    let (id, _) = reviewed_job(&store);
+    let mut mine = store.load(&id).unwrap();
+    mine.job.customer = "Novák".into();
+    while_unwritable(|| store.save(Some(id.clone()), &mine).unwrap());
+    assert_eq!(store.load(&id).unwrap(), mine);
+    assert!(told(&store, &id).is_some(), "{:?}", store.live());
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// An AI's save says it in its answer too, for the client that made it
+/// (review 2026-12-30 ERR-005): the live line is written over by the next.
+#[test]
+fn an_ais_save_answers_that_the_baseline_was_not_written() {
+    let store = temp_store("sidecar-unwritten-ai");
+    let (id, a1) = reviewed_job(&store);
+    let save = |number: &str| {
+        let was = store.load(&id).unwrap();
+        let mut p = was.clone();
+        p.job.number = number.into();
+        store
+            .save_as_checked(&id, &p, "claude", "Number", Some(&was))
+            .unwrap()
+    };
+    let saved = while_unwritable(|| save("N-1"));
+    assert_eq!(store.load(&id).unwrap().job.number, "N-1");
+    assert_eq!(not_written(&saved), Some(true), "{saved:?}");
+    // Nothing of the review is lost, and a save that writes it says nothing.
+    let saved = save("N-2");
+    assert_eq!(not_written(&saved), None, "{saved:?}");
+    let review = store.pending_review(&id).unwrap().expect("waits");
+    assert_eq!((review.since_ts_ms, review.count), (a1, 3));
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// Every file of the library by its name in it, without the live line and
+/// the locks.
+fn library_files(store: &Store) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        for e in fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(root, &p, out);
+                continue;
+            }
+            let name = p.strip_prefix(root).unwrap().to_string_lossy().into_owned();
+            if !name.contains("live") && !name.contains("lock") {
+                out.insert(name, fs::read(&p).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(&store.dir, &store.dir, &mut out);
+    out
+}
+
+/// A revert that puts an AI's change back after its removal was accepted opens
+/// a review only by its baseline (ADR-0007, R8), which no later read finds in
+/// the log: while that cannot be written nothing is, and nothing is told that
+/// would not come true (review 2026-12-30 ERR-002).
+#[test]
+fn a_change_put_back_whose_review_cannot_be_written_is_not_put_back() {
+    type Act = fn(&Store, &str, u64) -> Result<RevertedChanges, StoreError>;
+    let acts: [(&str, Act); 2] = [
+        ("Revert of the revert", |s, id, ts| {
+            s.revert_to_counted(id, ts, USER_ACTOR, None)
+        }),
+        ("the revert taken back", |s, id, ts| {
+            s.take_back_revert(id, ts, ts, USER_ACTOR)
+        }),
+    ];
+    for (name, act) in acts {
+        let store = temp_store("sidecar-put-back");
+        let (id, _) = reviewed_job(&store);
+        store.revert_last(&id, USER_ACTOR, None).unwrap();
+        let ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
+        store.mark_reviewed(&id, ts).unwrap();
+        assert!(store.pending_review(&id).unwrap().is_none());
+        quiet(&store);
+        let before = library_files(&store);
+        let got = while_unwritable(|| act(&store, &id, ts));
+        match got {
+            Ok(r) => panic!(
+                "{name}: put back ({:?}) with the review {:?}",
+                r.project.notes,
+                store.pending_review(&id).unwrap().map(|p| p.count)
+            ),
+            Err(e) => assert_eq!(e.code(), "io", "{name}: {e:?}"),
+        }
+        assert!(library_files(&store) == before, "{name}: written");
+        assert!(told(&store, &id).is_none(), "{name}: {:?}", store.live());
+        // Once it can be written the change is back and waits.
+        assert_eq!(act(&store, &id, ts).unwrap().project.notes, "A1", "{name}");
+        assert!(store.pending_review(&id).unwrap().is_some(), "{name}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// The user's copy carries the review that waits, an AI's waits as its own new
+/// job: one whose review cannot be written is no copy, and nothing of it is
+/// left, in the trash neither (review 2026-12-30 ERR-003).
+#[test]
+fn a_copy_whose_review_cannot_be_written_leaves_nothing() {
+    for logged in [None, Some(("claude", "Copied"))] {
+        let store = temp_store("sidecar-copy");
+        let (id, _) = reviewed_job(&store);
+        store.add_attachment(&id, "plan.pdf", b"%PDF-1.4").unwrap();
+        let copy = store.load(&id).unwrap();
+        let before = library_files(&store);
+        let got = while_unwritable(|| store.copy_job(&id, &copy, true, logged));
+        assert!(got.is_err(), "{logged:?}: copied as {got:?}");
+        let now = library_files(&store);
+        let left: Vec<_> = now.keys().filter(|k| !before.contains_key(*k)).collect();
+        assert!(left.is_empty(), "{logged:?}: {left:?}");
+        assert!(now == before, "{logged:?}: the source was written");
+        let new = store.copy_job(&id, &copy, true, logged).unwrap();
+        assert!(store.pending_review(&new).unwrap().is_some(), "{logged:?}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+// ---- the record of a recalculated offer (DATA-010) ----
+
+/// A record that is there and cannot be read is not "never recalculated": who
+/// asks gets the error, and a save that stores another result leaves the file
+/// alone, with the offer's figures in it (review 2026-12-30 ERR-006).
+#[test]
+fn a_record_of_the_offer_that_cannot_be_read_is_an_error_and_is_kept() {
+    // What makes it unreadable: a folder in its place, and where there are
+    // links one to itself, which a write would replace.
+    let ways: &[&str] = if cfg!(unix) {
+        &["folder", "link"]
+    } else {
+        &["folder"]
+    };
+    for &way in ways {
+        let store = temp_store("sidecar-origin");
+        let (id, _) = old_offer(&store);
+        store.refresh_entry(&id).unwrap().expect("recalculated");
+        let known = store.recalculation(&id).unwrap().expect("known");
+        let path = store.result_origin_path(&id).unwrap();
+        let aside = path.with_extension("aside");
+        fs::rename(&path, &aside).unwrap();
+        #[cfg(unix)]
+        if way == "link" {
+            std::os::unix::fs::symlink(&path, &path).unwrap();
+        }
+        if way == "folder" {
+            fs::create_dir(&path).unwrap();
+        }
+        let got = store.recalculation(&id);
+        assert!(got.is_err(), "{way}: answered {got:?}");
+        // The user stores the result anew: saved, the record stays.
+        let was = store.load(&id).unwrap();
+        let mut mine = was.clone();
+        let taken = was.result_snapshot.as_ref().unwrap().taken_ms;
+        mine.result_snapshot = Some(crate::snapshot::take(&mine));
+        mine.result_snapshot.as_mut().unwrap().taken_ms = taken + 1;
+        store.save_checked(&id, &mine, &was).unwrap();
+        assert_eq!(store.load(&id).unwrap(), mine, "{way}");
+        let kind = fs::symlink_metadata(&path).unwrap().file_type();
+        assert!(!kind.is_file(), "{way}: the record was written over");
+        // Readable again it is the one it was.
+        if kind.is_dir() {
+            fs::remove_dir(&path).unwrap();
+        } else {
+            fs::remove_file(&path).unwrap();
+        }
+        fs::rename(&aside, &path).unwrap();
+        store.save_checked(&id, &was, &mine).unwrap();
+        assert_eq!(store.recalculation(&id).unwrap(), Some(known), "{way}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
 }

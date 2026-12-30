@@ -394,3 +394,93 @@ fn a_building_put_back_keeps_its_wall_when_edited_since() {
         }
     }
 }
+
+// ---- The states themselves ----
+
+/// The list comes from outside the core: at most 32 states, as of the steps
+/// (`MAX_SAVE_STEPS`), counted before any work.
+#[test]
+fn more_than_32_states_put_back_are_refused() {
+    let p = house();
+    let back = |n: usize| gone_over(&vec![&p; n]);
+    assert_eq!(back(32).states.len(), 32);
+    assert_eq!(check_write_restoring(Some(&p), &p, &back(32)), Ok(()));
+    let e = check_write_restoring(Some(&p), &p, &back(33)).unwrap_err();
+    assert_eq!(e.code, "too_many", "{e:?}");
+}
+
+/// A state over the limits (`INP-001`) was none of the job's: the two windows
+/// on each other that it holds are not excused by it.
+#[test]
+fn a_state_over_the_limits_excuses_nothing() {
+    let file = house();
+    let pair = holding(&[], &[window(4.0, 1.0), window(4.4, 1.0)]);
+    on_each_other(check_write(Some(&file), &pair));
+    check_write_restoring(Some(&file), &pair, &gone_over(&[&pair, &file]))
+        .expect("a sound state excuses its pair");
+    let mut far = pair.clone();
+    let mut part = file.parts[0].clone();
+    part.edges[0].start.x = 1e300;
+    far.parts.push(part);
+    let mut back = gone_over(&[&pair, &file]);
+    back.states[0].parts = far.parts;
+    on_each_other(check_write_restoring(Some(&file), &pair, &back));
+}
+
+/// Two buildings of 35 and 40 degrees on one place, with a window larger than
+/// its face on the joined roof, stored so: one of them deleted and put back
+/// with its states, also when a third one was drawn since, and also when the
+/// state put back held that building alone.
+#[test]
+fn a_window_comes_back_on_the_roof_of_two_buildings_with_its_states() {
+    let box_of = |x: f64, w: f64, pitch: f64, eave: f64| {
+        let e = |x, y| plain_edge(Point2::new(x, y), pitch, eave, 0.5);
+        let corners = vec![e(x, 0.0), e(x + w, 0.0), e(x + w, 8.0), e(x, 8.0)];
+        RoofPart::new("House", corners)
+    };
+    let mut stored = job_of(&[box_of(0.0, 12.0, 35.0, 3.0), box_of(2.5, 9.5, 40.0, 6.0)]);
+    stored.windows.push(RoofWindow {
+        x: 0.2,
+        y: 0.2,
+        width: 1.7,
+        height: 7.5,
+    });
+    check_write(None, &stored).expect_err("no new job may have it");
+    let mut more = stored.clone();
+    more.parts.push(box_of(60.0, 10.0, 35.0, 3.0));
+    for gone in [0, 1] {
+        let mut bare = stored.clone();
+        bare.parts.remove(gone);
+        let mut alone = stored.clone();
+        alone.parts = vec![stored.parts[gone].clone()];
+        for (what, after, state) in [
+            ("put back", &stored, &stored),
+            ("and one more drawn", &more, &stored),
+            ("put back alone", &stored, &alone),
+        ] {
+            let got = check_write_restoring(Some(&bare), after, &gone_over(&[state]));
+            assert_eq!(got, Ok(()), "{what}, building {gone}");
+        }
+    }
+}
+
+/// A window stored beside the roof, a wall edited and the window deleted, both
+/// in one save, then Undo of the deletion alone: the state it goes back to was
+/// never stored, but the window in it was. The stored state it came from
+/// excuses the window; nothing at all would refuse the Undo (`INP-005`, Undo
+/// is never refused).
+#[test]
+fn undo_to_a_step_between_two_saves_is_excused_by_the_stored_state_before_it() {
+    let stored = holding(&[], &[window(40.0, 1.0)]);
+    let mut between = stored.clone();
+    between.parts[0].edges[1].overhang = 0.8;
+    check_write(Some(&stored), &between).expect("a stored window may stay there");
+    let mut file = between.clone();
+    file.windows.clear();
+    check_write(Some(&stored), &file).expect("both in one save");
+    let none = RestoredObjects::default();
+    let e = check_write_restoring(Some(&file), &between, &none).unwrap_err();
+    assert!(e.detail.contains("object_off_roof"), "{e:?}");
+    let back = gone_over(&[&stored]);
+    assert_eq!(check_write_restoring(Some(&file), &between, &back), Ok(()));
+}

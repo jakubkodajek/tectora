@@ -615,3 +615,134 @@ fn a_card_with_an_unknown_review_keeps_its_figures() {
     assert_eq!(now.roof_area, first.roof_area);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// The same for an AI's copy: the job it copies may hold a change nobody has
+/// accepted, which its answer could not say (review 2026-12-30 ERR-003). And
+/// for either copy while the review's baseline cannot be read.
+#[test]
+fn no_copy_is_made_while_the_log_or_the_baseline_cannot_be_read() {
+    const BY: [Option<(&str, &str)>; 2] = [None, Some(("claude", "Copied"))];
+    for logged in BY {
+        let refused = |how: Block, store: &Store, id: &str| {
+            let copy = store.load(id).unwrap();
+            let got = store.copy_job(id, &copy, false, logged);
+            assert!(got.is_err(), "{logged:?}, {how:?}: copied as {got:?}");
+            assert_eq!(
+                store.scan().unwrap().0.len(),
+                1,
+                "{logged:?}, {how:?}: a copy is left"
+            );
+        };
+        for &how in BLOCKS {
+            let store = temp_store("unread-log-copy");
+            let (id, _) = waiting(&store);
+            while_unread(&store, &id, how, || refused(how, &store, &id));
+            let copy = store.load(&id).unwrap();
+            store.copy_job(&id, &copy, false, logged).unwrap();
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+        for kind in KINDS {
+            let store = temp_store("unread-base-copy");
+            let (id, _) = waiting(&store);
+            while_baseline_unread(kind, || refused(Block::Switch(kind), &store, &id));
+            let copy = store.load(&id).unwrap();
+            store.copy_job(&id, &copy, false, logged).unwrap();
+            let _ = fs::remove_dir_all(&store.dir);
+        }
+    }
+}
+
+// ---- the check file, the revert taken back (review 2026-12-30 TEST-004, TEST-006) ----
+
+const BRIEF: &str = "10 x 8 m hip roof, 35 degrees, eave 3 m";
+
+#[test]
+fn a_check_is_not_known_while_the_log_cannot_be_read() {
+    for &how in BLOCKS {
+        let store = temp_store("unread-log-check");
+        let (id, _) = waiting(&store);
+        store.start_check(&id, "Claude (check)", BRIEF).unwrap();
+        let file = || store.check_status(&id).unwrap().file.to_string();
+        assert_eq!(file(), "ok");
+        if let Some(got) = while_unread(&store, &id, how, file) {
+            assert_eq!(got, "unreadable", "{how:?}");
+        }
+        assert_eq!(file(), "ok", "{how:?}: readable again");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+#[test]
+fn no_check_starts_while_the_log_cannot_be_read() {
+    for &how in BLOCKS {
+        let store = temp_store("unread-log-start");
+        let (id, _) = waiting(&store);
+        let start = || store.start_check(&id, "Claude (check)", BRIEF).map(|_| ());
+        let file = store.activity_dir().join(format!("{id}.check.json"));
+        if let Some(got) = while_unread(&store, &id, how, start) {
+            assert!(got.is_err(), "{how:?}: started");
+            assert!(!file.exists(), "{how:?}: a check file is left");
+        }
+        start().unwrap();
+        assert!(file.exists());
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// The reason is the log's, not that another change came meanwhile.
+#[test]
+fn a_revert_is_not_taken_back_while_the_log_cannot_be_read() {
+    for &how in BLOCKS {
+        let store = temp_store("unread-log-back");
+        let (id, _) = waiting(&store);
+        store.revert_last(&id, USER_ACTOR, None).unwrap();
+        let ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
+        let before = files(&store, &id);
+        let back = || store.take_back_revert(&id, ts, ts, USER_ACTOR);
+        if let Some(got) = while_unread(&store, &id, how, back) {
+            how.check("the revert taken back", got);
+            assert!(files(&store, &id) == before, "{how:?}: written");
+        }
+        assert_eq!(back().unwrap().project.notes, "A1");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// A link to nowhere in place of the library's `.activity` folder is no job
+/// without a log.
+#[cfg(unix)]
+#[test]
+fn a_dangling_link_in_place_of_the_activity_folder_is_no_empty_log() {
+    let store = temp_store("unread-log-folder");
+    let (id, _) = waiting(&store);
+    let dir = store.activity_dir();
+    let aside = store.dir.join("aside");
+    fs::rename(&dir, &aside).unwrap();
+    std::os::unix::fs::symlink(store.dir.join("nowhere"), &dir).unwrap();
+    let got = store.activity(&id);
+    assert!(got.is_err(), "{:?}", got.map(|l| l.len()));
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// The library's filter "waiting for review" keeps a job of which that is not
+/// known.
+#[test]
+fn the_filter_of_waiting_reviews_keeps_a_job_whose_review_is_not_known() {
+    let query = crate::library::Query {
+        review_pending: true,
+        ..Default::default()
+    };
+    for &how in BLOCKS {
+        let store = temp_store("unread-log-filter");
+        let (id, _) = waiting(&store);
+        let found = || {
+            let (cards, _) = store.scan().unwrap();
+            crate::library::search(cards, &query).unwrap().len()
+        };
+        if let Some(n) = while_unread(&store, &id, how, found) {
+            assert_eq!(n, 1, "{how:?}");
+        }
+        assert_eq!(found(), 1, "{how:?}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}

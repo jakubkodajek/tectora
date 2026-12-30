@@ -2630,6 +2630,34 @@ fn update_settings_says_busy_when_the_settings_are_held() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// `DATA-011`: a folder no change may name is refused for what it is, also
+/// while another Tectora holds the settings; the call does not wait for the
+/// lock first and does not say `busy` (review 2026-12-30 TEST-008).
+#[test]
+fn update_settings_refuses_a_bad_folder_while_the_settings_are_held() {
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let base = settings_sandbox("held-folder");
+    set_jobs_dir(&base.join("jobs"));
+    let path = tectora_core::settings::settings_path();
+    let before = std::fs::read(&path).unwrap();
+    let held = std::fs::File::create(path.with_extension("json.lock")).unwrap();
+    held.lock().expect("a file system with locks");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let args = json!({ "projects_dir": "no/whole/path", "summary": "Move the jobs." });
+        let _ = tx.send(Server::from_settings().call_tool("update_settings", &args));
+    });
+    let answer = rx.recv_timeout(std::time::Duration::from_secs(10)).ok();
+    drop(held);
+    let e = answer
+        .expect("it still waits")
+        .expect_err("a relative path");
+    assert!(e.contains("settings not saved"), "{e}");
+    assert!(!e.contains("right now"), "it waited for the lock: {e}");
+    assert!(std::fs::read(&path).unwrap() == before, "changed");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// ARCH-101 (2026-12-13 r2): after the jobs folder changes, the first
 /// library call by id is refused with both folders named, so a job of the
 /// same id in the new folder is never changed by surprise; a call without

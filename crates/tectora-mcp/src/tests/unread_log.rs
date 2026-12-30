@@ -153,3 +153,56 @@ fn the_list_says_that_the_review_of_a_job_is_not_known() {
     assert_ne!(c["review_unread"], true, "{c}");
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
+
+/// `DATA-004` for the client that wrote: a review state that could not be
+/// written stands in its answer (`review_not_written`, and in words in the
+/// `note` with the file), and the line the app shows for the write is the one
+/// that says it, not `changed` over it (review 2026-12-30 CODE-004, ERR-005).
+#[test]
+fn a_write_says_that_the_review_state_was_not_written() {
+    let mut s = server();
+    let id = job(&mut s);
+    let file = format!("{id}.baseline.json");
+    let path = s.store.dir.join(".activity").join(&file);
+    let good = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("someone's.txt"), "x").unwrap();
+    let r = edit(&mut s, &id, 32.0).expect("the write itself is done");
+    assert_eq!(r["saved"], true, "{r}");
+    assert_eq!(r["review_not_written"], true, "{r}");
+    assert!(r["note"].as_str().unwrap().contains(&file), "{}", r["note"]);
+    let line = s.store.live().expect("a live line");
+    assert_eq!(
+        line.kind.as_deref(),
+        Some("baseline_not_written"),
+        "{line:?}"
+    );
+    assert_eq!(line.project_id.as_deref(), Some(id.as_str()));
+    // Written again, nothing says it.
+    std::fs::remove_dir_all(&path).unwrap();
+    std::fs::write(&path, good).unwrap();
+    let r = edit(&mut s, &id, 33.0).unwrap();
+    assert!(r.get("review_not_written").is_none(), "{r}");
+    assert!(!r["note"].as_str().unwrap().contains(&file), "{r}");
+    let line = s.store.live().expect("a live line");
+    assert_eq!(line.kind.as_deref(), Some("changed"));
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
+/// `DATA-010`: an AI's copy of a job whose review cannot be read is not made.
+#[test]
+fn a_copy_is_not_made_while_the_log_cannot_be_read() {
+    let mut s = server();
+    let id = job(&mut s);
+    let args = json!({ "id": id, "name": "Copy", "summary": "Variant" });
+    while_unread(&mut s, &id, |s| {
+        match s.call_tool("duplicate_project", &args) {
+            Ok(r) => panic!("copied without a word: {r}"),
+            Err(e) => reason(&e, &id),
+        }
+        assert_eq!(s.store.scan().unwrap().0.len(), 1, "a copy is left");
+    });
+    s.call_tool("duplicate_project", &args).unwrap();
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}

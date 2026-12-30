@@ -2976,4 +2976,139 @@ mod tests {
         // Moved beside it: still a plain move.
         transform_part(&job, 0, PlanMap::Move { dx: 0.0, dy: -20.0 }, 0).expect("a free move");
     }
+
+    // ---- a save judged inside its work bound (`INP-004`, `INP-007`) ----
+
+    /// An L-shaped house, 10 x 10 m, with a roof window near its corner (10, 0).
+    fn l_house() -> Project {
+        let corners = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 10.0),
+            (0.0, 10.0),
+        ];
+        let wall =
+            |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+        let mut p = Project::new("House");
+        let part = crate::model::RoofPart::new("House", corners.iter().map(wall).collect());
+        p.parts.push(part);
+        p.windows.push(crate::model::RoofWindow {
+            x: 4.0,
+            y: 1.45,
+            width: 0.8,
+            height: 0.8,
+        });
+        p
+    }
+
+    fn moved_house(p: &Project, dx: f64, dy: f64) -> Project {
+        let map = crate::edit::transform::PlanMap::Move { dx, dy };
+        let answer = transform_part(p, 0, map, 0).unwrap();
+        serde_json::from_value(answer["project"].clone()).unwrap()
+    }
+
+    /// The steps `f` counts without a bound.
+    fn steps_of<T>(f: impl FnOnce() -> T) -> u64 {
+        crate::work::bounded_by(u64::MAX, f).1
+    }
+
+    /// Review 2026-12-30 CODE-003: the 32 states Undo went over used up the
+    /// bound, and the rules of the objects were then skipped for a job that
+    /// alone is judged with ease. The refusal of the save stands.
+    #[test]
+    fn states_put_back_that_use_up_the_work_do_not_excuse_a_refused_save() {
+        let before = l_house();
+        let states: Vec<Project> = (0..MAX_SAVE_STEPS)
+            .map(|i| {
+                let mut s = before.clone();
+                s.windows[0].x = 2.0 + 0.05 * i as f64;
+                s
+            })
+            .collect();
+        let mut after = states[MAX_SAVE_STEPS - 1].clone();
+        after.windows.push(crate::model::RoofWindow {
+            x: 1.0,
+            y: 0.5,
+            width: 20.0,
+            height: 20.0,
+        });
+        let back = RestoredObjects {
+            parts: before.parts.clone(),
+            windows: states.iter().map(|s| s.windows[0].clone()).collect(),
+            states: states
+                .iter()
+                .map(|s| RestoredState {
+                    parts: s.parts.clone(),
+                    windows: s.windows.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let plain = check_write(Some(&before), &after).expect_err("larger than the face");
+        assert_eq!(plain.code, "out_of_range", "{plain:?}");
+        let alone = steps_of(|| check_write(Some(&before), &after));
+        crate::work::with_limit(4 * alone, || {
+            check_write(Some(&before), &after).expect_err("judged inside the bound");
+            let got = check_write_restoring(Some(&before), &after, &back);
+            assert_eq!(got.map_err(|e| e.code), Err("out_of_range"));
+            // Also where the save brings its steps.
+            let got = check_write_stepwise(Some(&before), &states, &after, &back);
+            assert_eq!(got.map_err(|e| e.code), Err("out_of_range"));
+        });
+    }
+
+    /// GAP-ARCH-001: one save is one calculation's worth of work, not one for
+    /// each of its links. Over the bound the refusal is the one of the save as
+    /// one write.
+    #[test]
+    fn the_steps_of_one_save_share_one_work_bound() {
+        let job = l_house();
+        let mut cut = job.clone();
+        crate::edit::corners::delete_corner(&mut cut.parts[0].edges, 1);
+        // The corner deleted, then the building moved a little with each step.
+        let steps: Vec<Project> = (0..MAX_SAVE_STEPS)
+            .map(|i| moved_house(&cut, 0.1 * i as f64, 0.0))
+            .collect();
+        let after = moved_house(&cut, 7.0, 4.0);
+        let none = RestoredObjects::default();
+        let refused = check_write(Some(&job), &after).expect_err("as one write");
+        let save = || check_write_stepwise(Some(&job), &steps, &after, &none);
+        // With work enough every step passes.
+        crate::work::with_limit(2 * steps_of(save), || assert_eq!(save(), Ok(())));
+        // A few of the steps' worth is not enough for 33 different roofs.
+        let one = steps_of(|| check_write(Some(&job), &after))
+            .max(steps_of(|| check_write(Some(&steps[1]), &steps[2])));
+        crate::work::with_limit(4 * one, || assert_eq!(save(), Err(refused)));
+    }
+
+    /// ARCH, review 2026-12-30: a step too complex to judge is no step that
+    /// passed. Here the window is put off the roof while twenty other
+    /// buildings stand in the job, which are deleted again.
+    #[test]
+    fn a_step_too_complex_to_judge_passes_nothing() {
+        let job = l_house();
+        let mut after = job.clone();
+        after.windows[0].x += 40.0;
+        let mut heavy = after.clone();
+        for i in 1..=20 {
+            let mut part = job.parts[0].clone();
+            for e in &mut part.edges {
+                e.start.y += 30.0 * f64::from(i);
+            }
+            heavy.parts.push(part);
+        }
+        let refused = check_write(Some(&job), &after).expect_err("off the roof");
+        assert!(refused.detail.contains("object_off_roof"), "{refused:?}");
+        let one = steps_of(|| check_write(Some(&job), &after));
+        crate::work::with_limit(2 * one, || {
+            let none = RestoredObjects::default();
+            // Alone such a job is saved without the objects judged (ERR-003).
+            assert_eq!(check_write(Some(&job), &heavy), Ok(()));
+            let got = check_write_stepwise(Some(&job), &[heavy.clone()], &after, &none);
+            assert_eq!(got, Err(refused.clone()));
+        });
+    }
 }

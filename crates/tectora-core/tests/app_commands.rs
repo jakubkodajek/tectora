@@ -1175,3 +1175,21 @@ fn the_history_command_answers_with_its_error() {
     let arm = &arms["project_activity"];
     assert!(arm.contains("activity_items(&id()?)?"), "the bridge: {arm}");
 }
+
+/// What a file opened from the system lost on its way into the library is
+/// kept for the window as the files that did not open are, and taken by it
+/// (`INP-003`; review 2026-12-30 CODE-001): `take_open_warnings` answers
+/// `[{ name, warning }]`, each once.
+#[test]
+fn the_app_keeps_what_an_opened_file_lost_until_the_window_takes_it() {
+    let lib = read("app/src-tauri/src/lib.rs");
+    let opens = code_only(&fn_text(&lib, "open_files_now"));
+    assert!(opens.contains("load_warnings"), "dropped: {opens}");
+    let name = "take_open_warnings".to_string();
+    assert!(tauri_commands(&lib).contains(&name), "no command {name}");
+    let bridge = read("crates/tectora-core/examples/ui_bridge.rs");
+    assert!(
+        bridge_arms(&bridge).contains_key(&name),
+        "not in the bridge"
+    );
+}
