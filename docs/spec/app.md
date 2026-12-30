@@ -1032,6 +1032,8 @@ and a folder is only compared there (`DATA-007`), not made or written to.
 A change refused for its folder takes no lock. The values an older Tectora
 kept outside the settings file are carried over into it only once a change
 went through: after `busy` they stay in use, and the next start tries again.
+Values the settings refuse (`out_of_range`, `invalid_value`) are given up at
+once: the file's own are used from then on.
 
 - Status: enforced
 - Kind: decision

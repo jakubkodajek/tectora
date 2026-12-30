@@ -64,16 +64,23 @@ export const app = $state<{ view: AppSettingsView | null }>({ view: null });
 /**
  * Values an older Tectora kept in the browser storage that the settings file
  * has not taken yet (another Tectora held it, `busy`): they stay in use over
- * the file's until a later change or start carries them over (ERR-004).
+ * the file's until a later change or start carries them over (ERR-004). Values
+ * the settings refuse for good are given up: the file's apply then.
  */
 let carry: Partial<Pick<AppSettingsView["settings"], "locale" | "roof_defaults" | "follow_ai">> | null = null;
 
 /** Puts them into the file; the settings then, or null when nothing was carried over. */
 async function carryOver(): Promise<AppSettingsView | null> {
   if (carry && Object.keys(carry).length) {
-    const view = await api.updateSettings(carry).catch(() => null);
-    if (view) carried();
-    return view;
+    try {
+      const view = await api.updateSettings(carry);
+      carried();
+      return view;
+    } catch (e) {
+      const code = (e as { code?: string } | null)?.code;
+      if (code === "out_of_range" || code === "invalid_value") carried();
+      return null;
+    }
   }
   if (carry) carried();
   return null;
