@@ -15,10 +15,12 @@ export function createSaveSteps() {
     /** The editor is in state `s` now. Over the limit the oldest goes, which only makes the first step coarser. */
     note(s: string) {
       if (states.at(-1) === s) return;
-      states = [...states, s].slice(-MAX_SAVE_STEPS);
+      // One more than a save may bring: the state that is saved is no step.
+      states = [...states, s].slice(-MAX_SAVE_STEPS - 1);
     },
     /** The states to send with a save of `saved`, oldest first. */
     pending(saved: string): string[] {
+      if (states.at(-1) !== saved) states = states.slice(-MAX_SAVE_STEPS);
       const list = states.at(-1) === saved ? states.slice(0, -1) : [...states];
       asked.set(list, saved);
       return list;
@@ -37,9 +39,9 @@ export function createSaveSteps() {
       states = [];
       for (const s of old) this.note(change(s));
     },
-    /** The job came from outside: the steps before it lead nowhere. */
-    reset() {
-      states = [];
+    /** The job came from outside, or from the undo history by the steps `way`: those before it lead nowhere. */
+    reset(way: string[] = []) {
+      states = way;
     },
   };
 }
@@ -52,14 +54,31 @@ export function createSaveSteps() {
  */
 export function createStoredStates() {
   const held = new Set<string>();
+  /** The newest stored step of `history` from `at` backwards, else -1. */
+  const newest = (history: string[], at: number) => {
+    let i = Math.min(at, history.length - 1);
+    while (i >= 0 && !held.has(history[i])) i--;
+    return i;
+  };
   return {
     mark(s: string) {
       held.add(s);
     },
     /** The state that may excuse what step `at` of `history` holds: the newest stored one from there backwards, else null. */
     excuse(history: string[], at: number): string | null {
-      for (let i = Math.min(at, history.length - 1); i >= 0; i--) if (held.has(history[i])) return history[i];
-      return null;
+      return history[newest(history, at)] ?? null;
+    },
+    /**
+     * The way to step `at` from the stored state that excuses it, without the
+     * step itself: the core judges a step between two saves as the single saves
+     * would have been. Over what a save may bring, the oldest steps after that
+     * state go. Empty for a step that was stored, or with none before it.
+     */
+    path(history: string[], at: number): string[] {
+      const from = newest(history, at);
+      if (from < 0) return [];
+      const way = history.slice(from, at);
+      return way.length > MAX_SAVE_STEPS ? [way[0], ...way.slice(1 - MAX_SAVE_STEPS)] : way;
     },
   };
 }

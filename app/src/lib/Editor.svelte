@@ -1261,6 +1261,8 @@
     if (project) {
       const stored = storedStates.excuse(history, i);
       if (stored !== null) rememberRestored(JSON.parse(stored) as Project);
+      const way = storedStates.path(history, i);
+      if (way.length) saveSteps.reset(way);
       saveSteps.note(history[i]);
     }
     if (project && prev) jobEdits.own(() => JSON.parse(prev) as Project, project);
