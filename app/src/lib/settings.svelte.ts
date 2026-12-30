@@ -4,6 +4,7 @@
 // first paint is right; view state (layout, reviewed AI changes) stays local.
 
 import { api } from "./api";
+import { toAppError } from "./errors";
 import { LOCALES, i18n, setLocale, systemLocale, type Locale } from "./i18n.svelte";
 import { applyTheme } from "./theme.svelte";
 import type { AppSettingsView, Presets } from "./types";
@@ -61,43 +62,70 @@ export function reviewedAt(id: string): number {
 /** The app-wide settings as last read from / written to the settings file. */
 export const app = $state<{ view: AppSettingsView | null }>({ view: null });
 
+type Carried = Partial<Pick<AppSettingsView["settings"], "locale" | "roof_defaults" | "follow_ai">>;
+
+/**
+ * What the browser storage holds of an older Tectora, null once it was carried
+ * over. Read as this module loads: a `settings-changed` event that comes before
+ * the carry-over writes the storage over (CODE-005).
+ */
+function older(): Carried | null {
+  try {
+    if (localStorage.getItem("tectora.settingsMigrated") === "1") return null;
+    const patch: Record<string, unknown> = {};
+    if (localStorage.getItem("tectora.locale")) patch.locale = i18n.locale;
+    if (localStorage.getItem("tectora.presets")) patch.roof_defaults = $state.snapshot(presets);
+    if (localStorage.getItem("tectora.prefs")) patch.follow_ai = prefs.followAi;
+    return patch as Carried;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Values an older Tectora kept in the browser storage that the settings file
  * has not taken yet (another Tectora held it, `busy`): they stay in use over
  * the file's until a later change or start carries them over (ERR-004). Values
- * the settings refuse for good are given up: the file's apply then.
+ * the settings refuse for good are given up: the file's apply then. A language
+ * chosen in the file wins over the older one.
  */
-let carry: Partial<Pick<AppSettingsView["settings"], "locale" | "roof_defaults" | "follow_ai">> | null = null;
+let carry: Carried | null = older();
+let carrying: Promise<AppSettingsView> | null = null;
 
-/** Puts them into the file; the settings then, or null when nothing was carried over. */
-async function carryOver(): Promise<AppSettingsView | null> {
-  if (carry && Object.keys(carry).length) {
-    try {
-      const view = await api.updateSettings(carry);
-      carried();
-      return view;
-    } catch (e) {
-      const code = (e as { code?: string } | null)?.code;
-      if (code === "out_of_range" || code === "invalid_value") carried();
-      return null;
-    }
-  }
-  if (carry) carried();
-  return null;
+/** Puts them into the file, whose settings are `view`; the settings then. */
+function carryOver(view: AppSettingsView): Promise<AppSettingsView> {
+  carrying ??= carryEach(view).finally(() => (carrying = null));
+  return carrying;
 }
 
-function carried() {
+/** Each value by itself: one the settings refuse takes no other with it. */
+async function carryEach(view: AppSettingsView): Promise<AppSettingsView> {
+  if (!carry) return view;
+  if (view.settings.locale) delete carry.locale;
+  for (let key; (key = (Object.keys(carry) as (keyof Carried)[])[0]); ) {
+    const value = carry[key];
+    try {
+      view = await api.updateSettings({ [key]: value });
+    } catch (e) {
+      const { code } = toAppError(e);
+      // Held by another Tectora or not writable now: the next start tries again.
+      if (code !== "out_of_range" && code !== "invalid_value") return view;
+    }
+    // Unless the user changed it meanwhile: then that is sent too.
+    if (carry[key] === value) delete carry[key];
+  }
   carry = null;
   try {
     localStorage.setItem("tectora.settingsMigrated", "1");
   } catch {
     // Migrates again next time; harmless.
   }
+  return view;
 }
 
 /** Applies settings from the file to the running UI. */
 export function applySettings(read: AppSettingsView) {
-  const view = carry && !read.effective?.settings_error ? { ...read, settings: { ...read.settings, ...carry } } : read;
+  const view = carry && !read.effective?.settings_error ? { ...read, settings: { ...read.settings, ...carry, ...(read.settings.locale ? { locale: read.settings.locale } : {}) } } : read;
   const had = app.view?.settings.locale;
   app.view = view;
   // A file that cannot be read changes nothing in use: its defaults are no
@@ -121,40 +149,20 @@ export function applySettings(read: AppSettingsView) {
  * settings file existed (localStorage) are carried over into it.
  */
 export async function loadSettings(): Promise<void> {
-  let view = await api.getSettings();
-  let migrated = false;
-  try {
-    migrated = localStorage.getItem("tectora.settingsMigrated") === "1";
-  } catch {
-    migrated = true;
-  }
-  if (!migrated) {
-    const patch: Record<string, unknown> = {};
-    const raw = (k: string) => {
-      try {
-        return localStorage.getItem(k);
-      } catch {
-        return null;
-      }
-    };
-    if (!view.settings.locale && raw("tectora.locale")) patch.locale = i18n.locale;
-    if (raw("tectora.presets")) patch.roof_defaults = $state.snapshot(presets);
-    if (raw("tectora.prefs")) patch.follow_ai = prefs.followAi;
-    carry = patch;
-    view = (await carryOver()) ?? view;
-  }
-  applySettings(view);
+  applySettings(await carryOver(await api.getSettings()));
 }
 
 /** Saves a partial change; rejects with an error code (`settings.err.<code>`). */
 export async function updateSettings(patch: Record<string, unknown>): Promise<AppSettingsView> {
+  // An older value still on its way must not arrive after this one.
+  await carrying;
   let view = await api.updateSettings(patch);
   if (carry) {
     // What the user chose now is not written over by the older value.
     const { roof_defaults, ...rest } = carry;
     carry = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in patch)));
     if (roof_defaults) carry.roof_defaults = { ...roof_defaults, ...(patch.roof_defaults as object | undefined) };
-    view = (await carryOver()) ?? view;
+    view = await carryOver(view);
   }
   applySettings(view);
   return view;

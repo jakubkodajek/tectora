@@ -1059,8 +1059,12 @@ and a folder is only compared there (`DATA-007`), not made or written to.
 A change refused for its folder takes no lock. The values an older Tectora
 kept outside the settings file are carried over into it only once a change
 went through: after `busy` they stay in use, and the next start tries again.
-Values the settings refuse (`out_of_range`, `invalid_value`) are given up at
-once: the file's own are used from then on.
+Each of them (the language, the values for new roofs, "follow AI") is carried
+over by itself: one the settings refuse (`out_of_range`, `invalid_value`) is
+given up at once, the file's own is used from then on, and the others are
+carried over. They are read before anything else sets them, so a change of the
+settings by another program that arrives first does not take their place; only
+a language already in the file wins over the older one.
 
 - Status: enforced
 - Kind: decision
