@@ -8,6 +8,7 @@
 //! guessing; the pipeline shows that as the building's error (`DEP-006`,
 //! [`left_out`]).
 
+mod continues;
 mod dormer;
 mod far;
 mod gap;

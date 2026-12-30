@@ -98,6 +98,12 @@ pub struct RoofFace {
 pub struct RoofGeometry {
     pub faces: Vec<RoofFace>,
     pub lines: Vec<RoofLine>,
+    /// The verges along walls past which the roof goes on (`PROD-013`), taken
+    /// out of `lines`: they are drawn, and in no total. Whoever sums reads
+    /// `lines`; whoever draws the roof or needs its whole edge reads
+    /// [`RoofGeometry::all_lines`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncounted_lines: Vec<RoofLine>,
     /// Vertical gable walls above the eave line (for rendering).
     pub gables: Vec<Vec<[f64; 3]>>,
     /// Area of the clad gables above their eave (see [`EdgeDef::clad`](crate::model::EdgeDef::clad)),
@@ -155,6 +161,11 @@ pub struct RoofGeometry {
 }
 
 impl RoofGeometry {
+    /// Every line of the roof, the uncounted ones last.
+    pub fn all_lines(&self) -> impl Iterator<Item = &RoofLine> {
+        self.lines.iter().chain(&self.uncounted_lines)
+    }
+
     /// Gives the window cuts the numbers `of` has for their windows: from the
     /// windows of a part of a project to those of the whole one.
     pub(crate) fn renumber_windows(&mut self, of: impl Fn(usize) -> usize) {
@@ -503,6 +514,9 @@ impl RoofGeometry {
                     q.valley_count += 1;
                 }
             }
+        }
+        // The roof is as high as it is, whatever of it is counted.
+        for l in self.all_lines() {
             q.ridge_height = q.ridge_height.max(l.a[2]).max(l.b[2]);
         }
         q

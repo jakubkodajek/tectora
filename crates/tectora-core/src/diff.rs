@@ -144,6 +144,13 @@ fn edge_fields(pi: usize, ei: usize, a: &EdgeDef, b: &EdgeDef, out: &mut Vec<Cha
     if a.clad != b.clad {
         out.push(m("clad", json!(a.clad), json!(b.clad)));
     }
+    if a.roof_continues != b.roof_continues {
+        out.push(m(
+            "roof_continues",
+            json!(a.roof_continues),
+            json!(b.roof_continues),
+        ));
+    }
     if a.material != b.material {
         out.push(m("material", json!(a.material), json!(b.material)));
     }

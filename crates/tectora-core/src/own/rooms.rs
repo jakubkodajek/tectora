@@ -220,6 +220,12 @@ fn meet_only_there(a: &[Point2], b: &[Point2]) -> bool {
 }
 
 impl Rooms {
+    /// The buildings and rooms the core is given, each with the number of the
+    /// building it is or is a room of.
+    pub(super) fn with_their_building(&self) -> impl Iterator<Item = (usize, &RoofPart)> {
+        self.of.iter().map(|(k, _)| *k).zip(&self.job.parts)
+    }
+
     /// The roofs of the buildings of `project`, whose rooms have the roofs
     /// `geos`.
     pub(super) fn whole(&self, project: &Project, geos: Vec<RoofGeometry>) -> Vec<RoofGeometry> {

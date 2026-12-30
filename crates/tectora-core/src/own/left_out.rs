@@ -38,6 +38,8 @@ pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
         _ => Job::of(&whole).without_refused(),
     };
     say(&mut geos, notices);
+    // Last, on whole lines and by the walls they were made for.
+    super::continues::uncount(&whole, &mut geos);
     geos
 }
 

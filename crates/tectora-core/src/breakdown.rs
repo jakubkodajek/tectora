@@ -84,6 +84,10 @@ pub struct Breakdown {
     pub materials: Vec<MaterialStep>,
     /// Line lengths by line code, with every line they sum.
     pub lines: Vec<LineGroup>,
+    /// The verges past which the roof goes on, which `lines` does not have
+    /// (`PROD-013`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uncounted: Option<crate::quantities::UncountedLines>,
     /// Roof area of all parts and hand-added faces, m².
     pub roof_area: f64,
     /// Decimals for the sum of the parts and hand-added faces (see
@@ -145,6 +149,10 @@ pub struct WallInput {
     pub breaks: usize,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub clad: bool,
+    /// The roof goes on past this gable, whose verge is in no total
+    /// (`PROD-013`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub roof_continues: bool,
 }
 
 /// One roof face: `plan_area / cos(pitch) = gross`, `gross - deducted = area`.
@@ -691,6 +699,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
                 half_hip: e.half_hip.is_some(),
                 breaks: e.breaks.len(),
                 clad: e.clad,
+                roof_continues: !project.flat_roof && e.continues_roof(),
             })
             .collect();
 
@@ -1053,6 +1062,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
         towers,
         materials,
         lines,
+        uncounted: crate::quantities::uncounted_lines_of(geos),
         roof_area,
         digits,
     }

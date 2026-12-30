@@ -128,7 +128,7 @@ pub fn roof_lines(project: &Project) -> Vec<[[f64; 2]; 2]> {
 /// [`roof_lines`] of roofs already calculated.
 fn lines_of(geos: &[roof::RoofGeometry]) -> Vec<[[f64; 2]; 2]> {
     geos.iter()
-        .flat_map(|g| &g.lines)
+        .flat_map(roof::RoofGeometry::all_lines)
         .filter(|l| l.kind != roof::LineKind::Eave)
         .map(|l| [[l.a[0], l.a[1]], [l.b[0], l.b[1]]])
         .collect()

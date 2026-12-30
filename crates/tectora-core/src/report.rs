@@ -105,6 +105,10 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
         // details on hover (display only; `lineinfo`).
         "line_details": crate::lineinfo::line_details_of(project, geos),
     });
+    // The verges past which the roof goes on, which none of the above counts.
+    if let Some(u) = crate::quantities::uncounted_lines_of(geos) {
+        out["uncounted"] = serde_json::to_value(u).unwrap_or(Value::Null);
+    }
     // Warnings that belong to no building (a crossing hand-drawn face in a
     // job without one, ERR-1901).
     let job = crate::check::job_warnings(project, geos);

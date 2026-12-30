@@ -18,6 +18,9 @@
 //!   half-hip (owner decision 2 of audit r25, M-HHB): the calculation
 //!   would start the roof at the break, so a new one is refused and a
 //!   stored one gets the warning `break_below_half_hip`.
+//! - `roof_continues_not_plain_gable`: `roof_continues` on a wall that is no
+//!   gable of a building without a half-hip and cladding, where it means
+//!   nothing (`PROD-013`).
 
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};
 
@@ -25,8 +28,11 @@ use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};
 /// `EdgeDef::problems`: half of DACAD's 1 cm input step).
 const HEIGHT_EPS: f64 = 0.005;
 
+/// The code of the rule on `roof_continues` (`PROD-013`).
+pub const ROOF_CONTINUES: &str = "roof_continues_not_plain_gable";
+
 /// The rule codes [`check_walls_write`] judges, with their English texts.
-pub const WALL_RULES: [(&str, &str); 5] = [
+pub const WALL_RULES: [(&str, &str); 6] = [
     (
         "break_on_gable",
         "pitch breaks apply to an eave wall or a gable with a half-hip; make the wall an eave or give it a half-hip first",
@@ -37,6 +43,10 @@ pub const WALL_RULES: [(&str, &str); 5] = [
     (
         "break_below_half_hip",
         "pitch break lies at or below the half-hip",
+    ),
+    (
+        ROOF_CONTINUES,
+        "the roof can continue only past a gable wall of a building that has no half-hip and is not clad; make the wall such a gable, or set roof_continues to false",
     ),
 ];
 
@@ -54,8 +64,9 @@ pub fn break_below_half_hip(e: &EdgeDef) -> bool {
             .is_some_and(|h| e.breaks.iter().any(|b| b.height < h.height + HEIGHT_EPS))
 }
 
-/// The rule codes of [`WALL_RULES`] wall `e` breaks, in that order.
-pub fn wall_rule_codes(e: &EdgeDef) -> Vec<&'static str> {
+/// The rule codes of [`WALL_RULES`] wall `e` of a building or a dormer breaks,
+/// in that order.
+pub fn wall_rule_codes(owner: WallOwner, e: &EdgeDef) -> Vec<&'static str> {
     let problems: Vec<&str> = e.problems().map(|(c, _)| c).collect();
     WALL_RULES
         .iter()
@@ -63,6 +74,9 @@ pub fn wall_rule_codes(e: &EdgeDef) -> Vec<&'static str> {
         .filter(|c| match *c {
             "break_on_gable" => plain_gable_with_breaks(e),
             "break_below_half_hip" => break_below_half_hip(e),
+            ROOF_CONTINUES => {
+                e.roof_continues && (owner == WallOwner::Dormer || !e.continues_roof())
+            }
             c => problems.contains(&c),
         })
         .collect()
@@ -135,17 +149,18 @@ pub fn first_new_wall_break(
     known: &[EdgeDef],
 ) -> Option<WallRefusal> {
     let old_walls = || {
-        before
-            .into_iter()
-            .flat_map(|b| {
-                (b.parts.iter().flat_map(|p| &p.edges))
-                    .chain(b.dormers.iter().flat_map(|d| &d.edges))
-            })
-            .chain(known)
+        before.into_iter().flat_map(|b| {
+            let of_parts = b.parts.iter().flat_map(|p| &p.edges);
+            let of_dormers = b.dormers.iter().flat_map(|d| &d.edges);
+            (of_parts.map(|e| (WallOwner::Part, e)))
+                .chain(of_dormers.map(|e| (WallOwner::Dormer, e)))
+        })
     };
-    // A wall that had this very definition and broke `code` before.
-    let carried = |e: &EdgeDef, code: &str| {
-        old_walls().any(|o| same_definition(e, o) && wall_rule_codes(o).contains(&code))
+    // A wall that had this very definition and broke `code` before. Whose a
+    // known wall was is not said: it is taken for one of the same kind.
+    let carried = |owner: WallOwner, e: &EdgeDef, code: &str| {
+        (old_walls().chain(known.iter().map(|o| (owner, o))))
+            .any(|(of, o)| same_definition(e, o) && wall_rule_codes(of, o).contains(&code))
     };
     let groups = |p: &Project| -> Vec<(WallOwner, usize, Vec<EdgeDef>)> {
         (p.parts.iter().enumerate())
@@ -171,9 +186,9 @@ pub fn first_new_wall_break(
         match was {
             Some(was) if was.len() == edges.len() => {
                 for (j, (e, w)) in edges.iter().zip(was).enumerate() {
-                    let had = wall_rule_codes(w);
-                    if let Some(code) = (wall_rule_codes(e).into_iter())
-                        .find(|c| !had.contains(c) && !carried(e, c))
+                    let had = wall_rule_codes(owner, w);
+                    if let Some(code) = (wall_rule_codes(owner, e).into_iter())
+                        .find(|c| !had.contains(c) && !carried(owner, e, c))
                     {
                         return Some(refusal(j, code));
                     }
@@ -182,12 +197,14 @@ pub fn first_new_wall_break(
             _ => {
                 let count = |es: &[EdgeDef], code: &str| {
                     es.iter()
-                        .filter(|e| wall_rule_codes(e).contains(&code))
+                        .filter(|e| wall_rule_codes(owner, e).contains(&code))
                         .count()
                 };
                 for (code, _) in WALL_RULES {
                     let new = (edges.iter().enumerate())
-                        .filter(|(_, e)| wall_rule_codes(e).contains(&code) && !carried(e, code))
+                        .filter(|(_, e)| {
+                            wall_rule_codes(owner, e).contains(&code) && !carried(owner, e, code)
+                        })
                         .map(|(j, _)| j)
                         .collect::<Vec<_>>();
                     let had = was.map_or(0, |w| count(w, code));
@@ -222,6 +239,16 @@ pub fn to_gable(e: &mut EdgeDef, keeps_half_hip: bool) {
         e.breaks.clear();
     }
     e.pitch_deg = GABLE_PITCH_DEG.ceil();
+}
+
+/// Makes `e` an eave of `pitch` (MCP `gable: false` or a `pitch_deg` on a gable;
+/// the app's `eavePatch` does the same): the half-hip and `roof_continues`, which
+/// belong to a gable, go. Its breaks stay, an eave may have them (audit r26
+/// MATH-2502).
+pub fn to_eave(e: &mut EdgeDef, pitch: f64) {
+    e.pitch_deg = pitch;
+    e.half_hip = None;
+    e.roof_continues = false;
 }
 
 /// Takes the half-hip off `e` (the bar's half-hip tick, MCP `half_hip:

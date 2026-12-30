@@ -365,7 +365,7 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             if len < 1e-4 {
                 continue;
             }
-            crate::work::tick(planes.len() + geo.lines.len());
+            crate::work::tick(planes.len() + geo.lines.len() + geo.uncounted_lines.len());
             // A side along another wall's eave line is that eave: a face
             // ending there at another height ends in the air under (or
             // over) that eave instead of at a wall.
@@ -396,12 +396,12 @@ pub fn sound(part: &RoofPart, geo: &RoofGeometry, fit: Fit) -> Result<(), String
             }
             sides += len;
             segs.push((a, b));
-            if len >= NEAR && !geo.lines.iter().any(|l| along(l.a, l.b, a, b)) {
+            if len >= NEAR && !geo.all_lines().any(|l| along(l.a, l.b, a, b)) {
                 return Err(format!("face {}: side {a:?}-{b:?} has no line", f.edge));
             }
         }
     }
-    for l in &geo.lines {
+    for l in geo.all_lines() {
         crate::work::tick(segs.len());
         let on_side = l.length() < NEAR
             || segs

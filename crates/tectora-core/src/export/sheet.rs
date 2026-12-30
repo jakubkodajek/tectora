@@ -23,8 +23,9 @@ pub(super) fn kind_color(kind: LineKind) -> &'static str {
     }
 }
 
-/// A line of the plan sheet: from, to, colour, dashed, length.
-pub(super) type DrawnLine = ([f64; 3], [f64; 3], &'static str, bool, f64);
+/// A line of the plan sheet: from, to, colour, dashed, the length to write on
+/// it.
+pub(super) type DrawnLine = ([f64; 3], [f64; 3], &'static str, bool, Option<f64>);
 
 /// The line kind of a DACAD line code, for its colour.
 pub(super) fn code_kind(code: &str) -> Option<LineKind> {
@@ -170,8 +171,7 @@ pub fn plan_sheet_named_of(
                 .flat_map(|f| f.polygon.iter().map(|p| [p[0], p[1]])),
         );
         pts.extend(
-            g.lines
-                .iter()
+            g.all_lines()
                 .flat_map(|l| [[l.a[0], l.a[1]], [l.b[0], l.b[1]]]),
         );
     }
@@ -426,16 +426,21 @@ pub fn plan_sheet_named_of(
     // Roof lines, then the hand-drawn lines (dashed where they do not
     // count, e.g. dimension lines).
     let label = (7.5_f64).min((scale * 0.45).max(5.0));
-    // (from, to, colour, dashed, length)
+    // (from, to, colour, dashed, length to write)
     let mut drawn: Vec<DrawnLine> = Vec::new();
     for g in geos {
         for l in &g.lines {
-            drawn.push((l.a, l.b, kind_color(l.kind), false, l.length()));
+            drawn.push((l.a, l.b, kind_color(l.kind), false, Some(l.length())));
+        }
+        // Without a length: whoever adds up the sheet's lines counts none of it
+        // (`PROD-013`).
+        for l in &g.uncounted_lines {
+            drawn.push((l.a, l.b, MUTED, true, None));
         }
     }
     for l in &project.manual_lines {
         let color = code_kind(&l.code).map_or(MUTED, kind_color);
-        drawn.push((l.a, l.b, color, !l.counted(), l.length()));
+        drawn.push((l.a, l.b, color, !l.counted(), Some(l.length())));
     }
     // Line labels: (from, to, colour, text) on the page.
     let mut line_labels: Vec<([f64; 2], [f64; 2], &'static str, String)> = Vec::new();
@@ -448,7 +453,9 @@ pub fn plan_sheet_named_of(
             width: if dashed { 0.8 } else { 1.4 },
             dashed,
         });
-        if (b[0] - a[0]).hypot(b[1] - a[1]) >= 18.0 {
+        if let Some(length) = length
+            && (b[0] - a[0]).hypot(b[1] - a[1]) >= 18.0
+        {
             line_labels.push((a, b, color, format!("{}m", num(length, d))));
         }
     }
