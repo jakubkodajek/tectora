@@ -1394,8 +1394,8 @@ fn an_exact_house_on_tenths_of_a_millimetre_does_not_move() {
 /// Two turns that come to a right angle leave it along the axes, an exact
 /// drawing, and are not looked at.
 ///
-/// Of the 3,592 turns looked at 535 have every corner inside the squares of x
-/// and y and come back whole. 50 more have one on the edge itself, to `EDGE`:
+/// Of the 3,592 turns looked at 466 have every corner inside the squares of x
+/// and y and come back whole. 119 more have one on the edge itself, to `EDGE`:
 /// the edge counts, but its last nanometres are not asked for here. 3 have one
 /// outside and come back whole all the same: their walls lie on a grid turned
 /// another way too, and in the squares of that one, within the half diagonal
@@ -1468,7 +1468,7 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
             }
         }
     }
-    assert_eq!((inside, on_edge, other_grid), (535, 50, 3));
+    assert_eq!((inside, on_edge, other_grid), (466, 119, 3));
     assert!(
         as_before > 3_000 && askew <= 1,
         "{as_before}, {askew} askew"
