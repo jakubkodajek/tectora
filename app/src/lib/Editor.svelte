@@ -452,6 +452,11 @@
     // The text of a save that failed inside names Undo (`err.save_internal`).
     return ["internal", "unknown"].includes(err.code) || /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
   }
+  /** The failed save is over (the job saved, or its edit not made): its notice goes with it. */
+  function clearFailedSave() {
+    if (failedSave) dismiss(failedSave.toast);
+    failedSave = null;
+  }
   /**
    * The file is readable again after a save failed because of it (a newer
    * Tectora's file, one Tectora cannot read): that save's advice is stale,
@@ -459,8 +464,7 @@
    */
   function retryFailedSave() {
     if (!failedSave || !["newer_format", "unreadable", "too_many"].includes(failedSave.code)) return;
-    dismiss(failedSave.toast);
-    failedSave = null;
+    clearFailedSave();
     if (saveState === "failed") void save();
   }
   /** Saves run one after another: two from the same base would conflict
@@ -1087,7 +1091,7 @@
               pushHistory();
               recalc();
               refreshActivity();
-              failedSave = null;
+              clearFailedSave();
               saveState = edits === seq ? "saved" : "dirty";
               mergeNotMade(why);
               return true;
@@ -1119,7 +1123,7 @@
         // Written: the file holds those objects now (a restore during the save stays).
         if (restoredObjects === restored) restoredObjects = null;
         saveSteps.written(sent);
-        failedSave = null;
+        clearFailedSave();
         // An edit made while this save was running is still unsaved.
         saveState = edits === seq ? "saved" : "dirty";
         // The other program's file the store could not read is gone now.
@@ -1132,7 +1136,10 @@
       // Keep the edits in memory; the status bar offers to try again.
       saveState = "failed";
       // Named: the notice may outlive the editor (UI-1503).
-      failedSave = { code: toAppError(e).code, toast: notifyError(e, "save", project?.name.trim() || id), undo: undoFrees(e) };
+      const toast = notifyError(e, "save", project?.name.trim() || id);
+      // Of the tries that failed only the last one's reason still holds.
+      if (failedSave && failedSave.toast !== toast) dismiss(failedSave.toast);
+      failedSave = { code: toAppError(e).code, toast, undo: undoFrees(e) };
       return false;
     }
   }
@@ -1619,8 +1626,7 @@
       if (refusedMerge) {
         // Nothing of the user's edit is left to save.
         clearTimeout(saveTimer);
-        if (failedSave) dismiss(failedSave.toast);
-        failedSave = null;
+        clearFailedSave();
         saveState = "saved";
         mergeNotMade(refusedMerge);
       }
