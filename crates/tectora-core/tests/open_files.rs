@@ -162,3 +162,45 @@ fn a_copy_of_a_job_named_at_the_limit_keeps_a_name_within_it() {
         .expect("the copy saves again");
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// A received job whose stored offer result no calendar or roof can have is
+/// added without it: `open_path_named` says so (the Import button), and so must
+/// opening the file from the system, with the job's name, for the job added has
+/// nothing left to say it (`INP-003`; review 2026-12-30 CODE-001).
+///
+/// `Opened::load_warnings: Vec<(String, LoadWarning)>`, the job's name with
+/// each warning, of every file that opened, in their order.
+#[test]
+fn a_file_opened_from_the_system_tells_that_its_stored_result_was_left_out() {
+    let dir = scratch("dropped");
+    let store = Store::new(dir.join("lib")).unwrap();
+    let file = |name: &str, taken_ms: Option<u64>| {
+        let mut p = tectora_core::examples::find("gable").unwrap().project();
+        p.name = name.to_string();
+        p.set_status(tectora_core::JobStatus::Offer);
+        if let Some(t) = taken_ms {
+            p.result_snapshot.as_mut().unwrap().taken_ms = t;
+        }
+        let path = dir.join(format!("{name}.tectora"));
+        fs::write(&path, p.to_json().unwrap()).unwrap();
+        path
+    };
+    // A time no calendar has.
+    let late = Some(8_640_000_000_000_001);
+    let [bad, worse] = ["Nabídka", "Druhá"].map(|n| file(n, late));
+    let good = file("Celá", None);
+    let named = bundle::open_path_named(&store, &bad).unwrap();
+    assert_eq!(named.load_warnings.len(), 1);
+    assert_eq!(named.load_warnings[0].code, "result_dropped");
+    // The one shown last is not the only one that says it.
+    let r = open_paths(&store, [bad, worse, good.clone()]);
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    let said = format!("{r:?}");
+    assert_eq!(said.matches("result_dropped").count(), 2, "{said}");
+    for name in ["Nabídka", "Druhá"] {
+        assert!(said.contains(name), "{name}: {said}");
+    }
+    let r = open_paths(&store, [good]);
+    assert!(!format!("{r:?}").contains("result_dropped"), "{r:?}");
+    let _ = fs::remove_dir_all(&dir);
+}

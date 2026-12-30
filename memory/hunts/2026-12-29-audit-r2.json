@@ -279,11 +279,11 @@
     "severity": "C",
     "source": "repeated E2E runs on base 5baff68 (before this branch)",
     "repro": "app/e2e/objects.e2e.ts, test 'place, change every kind and its fields, step, delete with the button and the Delete key': 1 of 12 runs on 5baff68 failed; after gable was chosen the list read pointed and stayed so for the 8 s wait",
-    "decision": "",
-    "decision_text": "Not investigated. Possibly a display bug in app/src/lib/DormerBar.svelte; not caused by the changes of this branch.",
+    "decision": "no_change",
+    "decision_text": "Wrong test, fixed in 65b48adb: a pointed dormer made a gable has no front wall and is shown as pointed (INP-007), and the test expected the \"gable\" the browser shows for a moment. Before that: Not investigated. Possibly a display bug in app/src/lib/DormerBar.svelte; not caused by the changes of this branch.",
     "package": "ui",
     "oracle": [],
-    "status": "open",
+    "status": "no_change",
     "class": "suspicion"
   }
 ]

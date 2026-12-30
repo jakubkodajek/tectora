@@ -87,7 +87,7 @@ programs; Codex in the ChatGPT desktop app can.
 | `line_details` | Every roof line's kind, code, length, slope, end heights and the faces it bounds (what the editor shows on hover) |
 | `create_standard_roof`, `create_project`, `create_from_example` | Create designs |
 | `add_part`, `add_shape_part`, `transform_part`, `delete_items`, `clear_roof` | Parts: add (standard roofs, regular polygons), move / rotate / mirror / copy (with the dormers, chimneys, windows, openings, towers and hand-drawn lines and faces on them), delete anything (a part with the towers standing on it and the dormers, chimneys, windows and openings on its roof; `removed_with_parts` lists them, and where the roof could not be calculated `removed_with_parts_note` says they were judged by the plan), clear the whole canvas. The dormers, chimneys, windows and openings that go with a part in a move, turn, mirror or copy are those the delete removes with it (those on its faces; no object goes with two parts); on a job too complex to calculate a mirror is refused; where the roof could not be calculated (too complex or failed) the plan judges them, a window by its corner and any other object by its centre, within the part's eaves and no other part's, and a move or turn says so in `objects_note` |
-| `update_edges`, `set_outline`, `edit_walls` | Walls and their roof definitions (incl. clad gable and the direction of a direction change); corners, lengths, direction changes, parallel shift, rounded corners and walls bent into an arc, an arc straightened (`straighten_arc`, a rounded corner back to its sharp corner) or changed (`reshape_arc`, `change_corner_radius`) |
+| `update_edges`, `set_outline`, `edit_walls` | Walls and their roof definitions (incl. clad gable; every wall is at least 1 cm long); corners (a direction change stored in an older job goes with its corner), lengths, parallel shift, rounded corners and walls bent into an arc, an arc straightened (`straighten_arc`, a rounded corner back to its sharp corner) or changed (`reshape_arc`, `change_corner_radius`) |
 | `set_tower` | Towers and turrets through the roof: shaft shape, base height, eave overhang and a stack of straight, bell or onion tiers (a tier by its rise or its `pitch_deg`; presets pyramid, octagon, cone, helm, onion, baroque); `calc` reports each shaft (`on_roof`, `roof_failed`, `base_below_roof`, `eave_below_roof`, with the warnings `tower_base_below_roof`, `tower_eave_below_roof`) and each tier (a rectangle's other sides as `depth_sides`), and `line_details` lists the tower lines. Limits and refusal codes in the guide (at most 50 towers and 120 tiers in a job, also for copies made with `transform_part` / `transform_items`); a new or moved tower over a chimney, window, opening or dormer is refused `tower_over_object` |
 | `set_part_height` | A building's height (`height`, top of the walls; the roof and the objects on it move with it, each eave keeps its offset) or every wall at one eave height (`eave_height`), in one save |
 | `add_dormer`, `update_dormer` | Dormers by kind (gable, pointed, hip, half-hip, shed, trapezoid, round), by eave height or, as the dormer window, by front wall height, depth or ridge length; front and side overhangs apart, a trapezoid by its back width |
@@ -554,7 +554,11 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   roof before) and `steps_stand` (false when the listed steps are history).
   The library card's `review_pending` is the number of waiting steps: the
   library's "waits for review" mark and filter and MCP `list_projects`
-  (`review_pending: true`) read it (owner decision 3 of round 21). A job of an older
+  (`review_pending: true`) read it (owner decision 3 of round 21). A change
+  log or baseline file that is there and cannot be read now is an error of
+  the history and the review, refuses every logged write, and marks the card
+  `review_unread` (`DATA-010`); a baseline that could not be written is told
+  in the live line (`baseline_not_written`, `DATA-004`). A job of an older
   Tectora (no baseline file) gets its review from the log once, by the
   round-19 rule, and the file is written at its next write. The file is
   read only as a regular file (never through a link) of bounded size; a
@@ -625,7 +629,8 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   one by one, latest first, the same way, so an edit the user made between
   two AI steps is kept too (or the whole revert is refused). An object that
   would come back onto one placed there since refuses the revert with
-  `objects_overlap` (`INP-005`).
+  `objects_overlap` (`INP-005`); two that overlapped and have too many corners
+  to compare refuse it with `objects_too_complex`.
 - A revert's change-log entry starts with the fixed English sentence the app
   translates (`Reverted: <summary>`, `Reverted <n> changes since: <summary>`);
   a revert of a revert says what it did and quotes the oldest change it
@@ -711,7 +716,9 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   never that offer figures were lost (audit r24 ARCH-2301).
 - A bundle imported into a library that already has its job (same name and
   number) overwrites nothing: the copy is named "… (2)", and `import_job`
-  answers `copy_of` and a `note` (owner decision 3 of audit r24).
+  answers `copy_of` and a `note` (owner decision 3 of audit r24). A stored
+  result left out of the received job is told once, by the import
+  (`load_warnings`, `result_dropped`, `INP-003`).
 - "Changed by AI" is one rule, `store::changed_by_ai`: the newest entry that
   is neither the engine's nor a restore of the offer's figures is an AI
   client's. `ProjectSummary.changed_by_ai` carries it for the library's

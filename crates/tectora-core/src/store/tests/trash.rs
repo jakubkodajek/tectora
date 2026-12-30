@@ -72,7 +72,7 @@ fn deletes_go_to_the_trash_which_forgets_after_a_month() {
     let back = store.restore(&e.entry).unwrap();
     assert_ne!(back, id);
     assert_eq!(store.attachments(&back).len(), 1);
-    assert_eq!(store.activity(&back).len(), 1);
+    assert_eq!(store.activity(&back).unwrap().len(), 1);
     assert!(store.trash().is_empty());
     assert_eq!(store.restore("nope").unwrap_err().code(), "not_found");
     let _ = fs::remove_dir_all(&store.dir);
@@ -100,7 +100,7 @@ fn a_delete_that_cannot_move_every_file_leaves_the_job_whole() {
         assert_eq!(e.code(), "permission_denied", "{}", stuck.display());
         assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), before);
         assert_eq!(store.attachments(&id).len(), 1, "{}", stuck.display());
-        assert_eq!(store.activity(&id).len(), 1, "{}", stuck.display());
+        assert_eq!(store.activity(&id).unwrap().len(), 1, "{}", stuck.display());
         assert_eq!(store.reviewed_at(&id), 7, "{}", stuck.display());
         assert!(store.trash().is_empty(), "{}", stuck.display());
     }
@@ -125,11 +125,11 @@ fn a_restore_that_cannot_move_every_file_keeps_the_trash_entry() {
         "permission_denied"
     );
     assert!(!store.exists(&id));
-    assert!(store.activity(&id).is_empty());
+    assert!(store.activity(&id).unwrap().is_empty());
     assert_eq!(store.trash().len(), 1);
     FAIL_MOVE.with(|f| f.borrow_mut().clear());
     assert_eq!(store.restore(&e.entry).unwrap(), id);
     assert_eq!(store.attachments(&id).len(), 1);
-    assert_eq!(store.activity(&id).len(), 1);
+    assert_eq!(store.activity(&id).unwrap().len(), 1);
     let _ = fs::remove_dir_all(&store.dir);
 }

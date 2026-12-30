@@ -148,6 +148,18 @@ export function unusualLines(project: Pick<Project, "manual_lines">): { line: nu
   });
 }
 
+/**
+ * The buildings stored with walls without length that say a direction, each
+ * at the first of them (core `notices::stored_direction_changes`, MCP
+ * `input_notices` kind `direction_change_stored`): no write makes one any more.
+ */
+export function storedDirectionChanges(project: Pick<Project, "parts">): { part: number; edge: number }[] {
+  return project.parts.flatMap((p, part) => {
+    const edge = p.edges.findIndex(isMarker);
+    return edge < 0 ? [] : [{ part, edge }];
+  });
+}
+
 /** The highest point of a part's calculated roof (its ridge), m; null without a roof. */
 export function ridgeOf(result: CalcResult | null | undefined, part: number): number | null {
   const p = result?.parts[part];
@@ -234,6 +246,7 @@ export function inputWarnings(project: Pick<Project, "parts" | "manual_lines"> |
   for (const u of unusualSizes(project)) out.push({ part: name(u.part), text: t("res.warn.unusual_size", { v: num(u.value) }) });
   // A hand-drawn line belongs to no building (core C5, toolbar check U9).
   for (const u of unusualLines(project)) out.push({ part: null, text: t("res.warn.unusual_line_length", { n: u.line + 1, v: num(u.value) }) });
+  for (const u of storedDirectionChanges(project)) out.push({ part: name(u.part), text: t("res.warn.direction_change_stored", { n: u.edge + 1 }) });
   for (const r of aboveRidgeIssues(project, result)) {
     const text =
       r.brk < 0

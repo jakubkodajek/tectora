@@ -7,65 +7,11 @@
 
 use super::is_marker;
 use crate::geom::Point2;
-use crate::model::{EdgeDef, MIN_WALL_LENGTH};
+use crate::model::{EdgeDef, MARKER_LEN, MIN_WALL_LENGTH};
 
-/// Corners that are the same point within 1e-6 m.
+/// Corners that are the same point within `tol` m.
 fn at(a: Point2, b: Point2, tol: f64) -> bool {
     (a.x - b.x).abs() < tol && (a.y - b.y).abs() < tol
-}
-
-/// The direction a new direction change at the start of wall `i` gets
-/// (radians, 0 to 2 pi): the bisector of the previous wall's direction and
-/// this wall's. Walls are cut by their own planes, so a marker at the
-/// previous wall's direction (or its reverse) never calculates, which the old
-/// default (this wall's direction + 90 degrees) was at every right-angled
-/// corner: all 42 default markers on the built-in examples failed, the
-/// bisector calculates all 42 (HUNTC-008). This is our choice; DACAD's own
-/// proposal in its direction dialog is not known. On a straight run the walls
-/// have one direction and the marker is turned 45 degrees from it.
-pub fn default_direction(edges: &[EdgeDef], i: usize) -> f64 {
-    use std::f64::consts::{FRAC_PI_4, TAU};
-    let n = edges.len();
-    let Some(this) = edges.get(i) else { return 0.0 };
-    let next = edges[(i + 1) % n].start;
-    let d_this = (next.y - this.start.y).atan2(next.x - this.start.x);
-    // The previous wall that has a direction (not a marker, not zero length).
-    let prev = (1..n)
-        .map(|k| &edges[(i + n - k) % n])
-        .find(|e| !is_marker(e) && !at(e.start, this.start, 1e-9));
-    let Some(prev) = prev else {
-        return (d_this + FRAC_PI_4).rem_euclid(TAU);
-    };
-    let d_prev = (this.start.y - prev.start.y).atan2(this.start.x - prev.start.x);
-    let (x, y) = (d_prev.cos() + d_this.cos(), d_prev.sin() + d_this.sin());
-    let ang = if x.hypot(y) < 1e-6 || ((d_prev - d_this).sin().abs() < 1e-9 && x > 0.0) {
-        d_this + FRAC_PI_4
-    } else {
-        y.atan2(x)
-    };
-    ang.rem_euclid(TAU)
-}
-
-/// A direction change inserted at the start of wall `i` (the editor's
-/// "Direction change" button and the MCP operation
-/// `insert_direction_change`, one function so that both save the same job):
-/// a zero-length marker wall with the wall's own definition, without its
-/// half-hip, pitch breaks and cladding, turned to [`default_direction`]. A
-/// gable's marker gets `eave_pitch_deg`, the pitch for new roofs of the
-/// settings. The wall and those after it move on by one index. Returns
-/// false for a wall that does not exist. O(n).
-pub fn insert_direction_change(es: &mut Vec<EdgeDef>, i: usize, eave_pitch_deg: f64) -> bool {
-    let Some(wall) = es.get(i) else { return false };
-    let mut marker = wall.clone();
-    marker.half_hip = None;
-    marker.breaks.clear();
-    marker.clad = false;
-    if wall.is_gable() {
-        marker.pitch_deg = eave_pitch_deg;
-    }
-    marker.direction_rad = Some(default_direction(es, i));
-    es.insert(i, marker);
-    true
 }
 
 /// A drawn footprint without repeated corners: a corner on the one before it
@@ -85,27 +31,33 @@ pub fn without_repeats(pts: &[Point2]) -> Vec<Point2> {
     out
 }
 
-/// Corner `v` and the direction changes (zero-length marker walls) on the
-/// same point next to it, sorted. Empty for a corner that does not exist. O(n).
+/// Whether wall `i` is a direction change the calculation takes as a point:
+/// one stored up to 1 cm long is on the corner after it (`MODEL-021`).
+pub fn is_point(es: &[EdgeDef], i: usize) -> bool {
+    let end = es[(i + 1) % es.len()].start;
+    is_marker(&es[i]) && es[i].start.distance(end) <= MARKER_LEN
+}
+
+/// Corner `v` and the direction changes on it ([`is_point`]), sorted. Empty
+/// for a corner that does not exist. O(n).
 pub fn corner_group(es: &[EdgeDef], v: usize) -> Vec<usize> {
     let n = es.len();
-    let Some(first) = es.get(v) else {
+    if v >= n {
         return Vec::new();
-    };
-    let p = first.start;
+    }
     let mut out = vec![v];
-    // Markers just before v on the same point.
+    // Direction changes just before v.
     for k in 1..n {
         let j = (v + n - k) % n;
-        if !is_marker(&es[j]) || !at(es[j].start, p, 1e-6) {
+        if !is_point(es, j) {
             break;
         }
         out.push(j);
     }
-    // v is a marker: the corners after it on the same point.
+    // v is a direction change: the corners after it.
     for k in 1..n {
         let (prev, j) = ((v + k - 1) % n, (v + k) % n);
-        if !is_marker(&es[prev]) || !at(es[j].start, p, 1e-6) {
+        if !is_point(es, prev) {
             break;
         }
         out.push(j);
@@ -134,13 +86,23 @@ pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
         .into_iter()
         .flatten()
         .any(|j| at(es[j].start, p, 0.005));
-    if !hit {
-        return false;
+    if hit {
+        delete_corner(es, v);
+    }
+    hit
+}
+
+/// Deletes corner `v` with the direction changes on it, so none of them gets
+/// a length (`INP-007`); a direction change alone, its corner stays. Nothing
+/// for a corner that does not exist. O(n).
+pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
+    if es.get(v).is_some_and(is_marker) {
+        es.remove(v);
+        return;
     }
     for j in corner_group(es, v).into_iter().rev() {
         es.remove(j);
     }
-    true
 }
 
 /// Wall `i` set to `len` metres with the outline's angles kept (DACAD:
@@ -342,81 +304,6 @@ mod tests {
             vec![p(0.0, 0.0), p(4.0, 0.0), p(4.0, 4.0)]
         );
         assert!(without_repeats(&[]).is_empty());
-    }
-
-    /// Was the editor's test of its own copy of the bisector (HUNTC-008):
-    /// the corners of a rectangle bisect at 45, 135 and 315 degrees.
-    #[test]
-    fn the_default_direction_is_the_bisector_at_a_rectangles_corners() {
-        let es = [
-            wall(0.0, 0.0),
-            wall(12.0, 0.0),
-            wall(12.0, 8.0),
-            wall(0.0, 8.0),
-        ];
-        for (i, deg) in [(1, 45.0), (2, 135.0), (0, 315.0f64)] {
-            let d = default_direction(&es, i);
-            assert!((d - deg.to_radians()).abs() < 1e-9, "wall {i}: {d}");
-        }
-    }
-
-    /// By hand: at the corner between the walls east (0) and north (90
-    /// degrees) of a square the bisector is 45 degrees; the marker keeps the
-    /// wall's height and overhang, not its break or cladding, and only a
-    /// gable's takes the given pitch.
-    #[test]
-    fn a_direction_change_is_a_marker_with_the_walls_definition() {
-        let mut es = square();
-        es[1].clad = true;
-        es[1].eave_height = 3.25;
-        es[1].breaks.push(crate::model::PitchBreak {
-            height: 4.0,
-            pitch_deg: 20.0,
-        });
-        let walls = es.clone();
-        assert!(insert_direction_change(&mut es, 1, 38.0));
-        assert_eq!(es.len(), 5);
-        let m = &es[1];
-        let d = m.direction_rad.unwrap();
-        assert!((d - std::f64::consts::FRAC_PI_4).abs() < 1e-15, "{d}");
-        assert_eq!((m.eave_height, m.clad, m.breaks.len()), (3.25, false, 0));
-        assert_eq!((m.start, m.pitch_deg), (walls[1].start, walls[1].pitch_deg));
-        es.remove(1);
-        assert_eq!(es, walls, "the walls stay as they were");
-        es[1].pitch_deg = 90.0;
-        assert!(insert_direction_change(&mut es, 1, 38.0));
-        assert_eq!((es[1].pitch_deg, es[2].pitch_deg), (38.0, 90.0));
-        assert!(!insert_direction_change(&mut es, 99, 38.0) && es.len() == 5);
-    }
-
-    #[test]
-    fn a_default_direction_change_calculates_on_every_example_wall() {
-        // HUNTC-008: the old default (wall direction + 90 degrees) made the
-        // roof fail at all 42 walls of the built-in examples.
-        let mut tried = 0;
-        for ex in crate::examples::EXAMPLES {
-            let base = ex.project();
-            for pi in 0..base.parts.len() {
-                for wi in 0..base.parts[pi].edges.len() {
-                    let mut p = base.clone();
-                    let edges = &mut p.parts[pi].edges;
-                    let mut m = edges[wi].clone();
-                    m.half_hip = None;
-                    m.breaks.clear();
-                    m.direction_rad = Some(default_direction(edges, wi));
-                    edges.insert(wi, m);
-                    let geos = crate::calc::generate_project(&p);
-                    assert!(
-                        geos.iter()
-                            .all(|g| g.error.is_none() && !g.faces.is_empty()),
-                        "{} part {pi} wall {wi}",
-                        ex.id
-                    );
-                    tried += 1;
-                }
-            }
-        }
-        assert!(tried >= 42, "{tried}");
     }
 
     #[test]

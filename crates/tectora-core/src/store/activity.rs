@@ -191,6 +191,38 @@ fn parse_log(bytes: &[u8]) -> Vec<ActivityEntry> {
         .collect()
 }
 
+/// The newest whole lines of the change log at `path` that fit in `max`
+/// bytes; `None` only when the job has no log (`DATA-010`). Anything that is
+/// there and cannot be read is an error, also a link to nowhere, whose read
+/// answers "not found".
+pub(crate) fn read_log_bytes(path: &Path, max: u64) -> Result<Option<Vec<u8>>, FileError> {
+    #[cfg(test)]
+    if let Some(kind) = FAIL_LOG_READ.with(std::cell::Cell::get) {
+        return Err(FileError::io(path, kind.into()));
+    }
+    none_if_missing(path, read_newest_lines(path, max))
+}
+
+/// What was read of the file at `path`; `None` when no file is there. A link to
+/// nowhere, the file or its folder, answers "not found" too and stays an error.
+pub(super) fn none_if_missing(
+    path: &Path,
+    read: Result<Vec<u8>, FileError>,
+) -> Result<Option<Vec<u8>>, FileError> {
+    let link = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    match read {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e)
+            if e.code == "file_not_found"
+                && !link(path)
+                && !path.parent().is_some_and(|dir| link(dir) && !dir.is_dir()) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// A change log as read before a save adds an entry.
 pub(super) struct LogRead {
     path: PathBuf,
@@ -253,8 +285,8 @@ pub(crate) fn trim_log(entries: &[ActivityEntry], window: u64) -> String {
 impl Store {
     /// The change log of `id` as the app's history shows it, newest first
     /// ([`Store::history`] with [`refresh_figures`]).
-    pub fn activity_items(&self, id: &str) -> Vec<ActivityItem> {
-        let log = self.history(id);
+    pub fn activity_items(&self, id: &str) -> Result<Vec<ActivityItem>, StoreError> {
+        let log = self.history(id)?;
         let ranges = revert_ranges(&log);
         let by = undone_by(&log, &ranges);
         let marks: Vec<bool> = (0..log.len())
@@ -296,21 +328,30 @@ impl Store {
             })
             .collect();
         out.reverse();
-        out
+        Ok(out)
     }
 
     /// The change log of `id` as [`Store::activity`] reads it, with what
     /// is needed to add an entry and to take it out again.
     pub(super) fn read_log(&self, id: &str) -> Result<LogRead, StoreError> {
         let path = self.activity_path(id)?;
-        let entries = read_newest_lines(&path, self.activity_window)
-            .map(|b| parse_log(&b))
-            .unwrap_or_default();
+        let entries = self.log_entries(id, &path)?;
         Ok(LogRead {
             there: fs::symlink_metadata(&path).is_ok(),
             path,
             entries,
         })
+    }
+
+    /// The entries of the log at `path` of job `id`: none only when there is
+    /// no log (`DATA-010`). Read as bytes, not a string: one torn or invalid
+    /// line (an interrupted write) must cost that line only, not the whole
+    /// history (ERR-005). Bounded, and never blocked by a pipe in its place
+    /// (ARCH-301).
+    fn log_entries(&self, id: &str, path: &Path) -> Result<Vec<ActivityEntry>, StoreError> {
+        read_log_bytes(path, self.activity_window)
+            .map(|b| parse_log(&b.unwrap_or_default()))
+            .map_err(|e| save::not_read(id, e))
     }
 
     /// Appends `entry` to the change log read as `log`. Returns how to take
@@ -382,31 +423,23 @@ impl Store {
         trim_log(entries, self.activity_window)
     }
 
-    /// Recorded changes of a project, oldest first.
-    pub fn activity(&self, id: &str) -> Vec<ActivityEntry> {
+    /// Recorded changes of a project, oldest first; an error when there is a
+    /// log and it cannot be read now (`DATA-010`).
+    pub fn activity(&self, id: &str) -> Result<Vec<ActivityEntry>, StoreError> {
         #[cfg(test)]
         LOG_READS.with(|n| n.set(n.get() + 1));
-        let Ok(path) = self.activity_path(id) else {
-            return Vec::new();
-        };
-        // Read bytes, not a string: one torn or invalid line (an interrupted
-        // write) must cost that line only, not the whole history (ERR-005).
-        // Bounded, and never blocked by a pipe in its place (ARCH-301).
-        let Ok(bytes) = read_newest_lines(&path, self.activity_window) else {
-            return Vec::new();
-        };
-        parse_log(&bytes)
+        self.log_entries(id, &self.activity_path(id)?)
     }
 
     /// The change log of `id` as the app's history and MCP `get_history`
     /// show it: [`Store::activity`] as the next save keeps it, at most
     /// [`ACTIVITY_KEEP`] entries. A longer log (another program wrote it)
     /// froze the job's AI panel and flooded an AI client (ARCH-503).
-    pub fn history(&self, id: &str) -> Vec<ActivityEntry> {
-        let log = self.activity(id);
+    pub fn history(&self, id: &str) -> Result<Vec<ActivityEntry>, StoreError> {
+        let log = self.activity(id)?;
         if log.len() <= ACTIVITY_KEEP {
-            return log;
+            return Ok(log);
         }
-        parse_log(self.trimmed_log(&log).as_bytes())
+        Ok(parse_log(self.trimmed_log(&log).as_bytes()))
     }
 }

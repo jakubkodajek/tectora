@@ -33,6 +33,14 @@ use tectora_core::{
 
 use error::{AppError, guard};
 
+/// What reading a file opened from the system left out of its job.
+#[derive(Debug, Clone, serde::Serialize)]
+struct OpenWarning {
+    /// The job's name.
+    name: String,
+    warning: AppError,
+}
+
 struct AppState {
     /// Replaced when the projects folder is changed in the settings.
     store: RwLock<Store>,
@@ -43,6 +51,9 @@ struct AppState {
     /// Files that did not open before the UI asked (start-up arguments);
     /// later ones go to the UI as `open-failed` events.
     open_errors: Mutex<Vec<AppError>>,
+    /// What the files that opened lost on their way into the library, until
+    /// the UI takes it.
+    open_warnings: Mutex<Vec<OpenWarning>>,
     /// Why the folder watcher could not start (AI and CLI edits then do not
     /// show up live).
     watcher_error: Mutex<Option<String>>,
@@ -125,8 +136,8 @@ fn startup_warnings(state: State<AppState>) -> Vec<AppError> {
 /// (`Store::activity_items`: the engine's recalculation with its figures
 /// old -> new).
 #[tauri::command(async)]
-fn project_activity(state: State<AppState>, id: String) -> Vec<store::ActivityItem> {
-    state.store().activity_items(&id)
+fn project_activity(state: State<AppState>, id: String) -> CmdResult<Vec<store::ActivityItem>> {
+    guard(|| Ok(state.store().activity_items(&id)?))
 }
 
 /// The engine's recalculation the job's stored result is, if it still is
@@ -134,8 +145,11 @@ fn project_activity(state: State<AppState>, id: String) -> Vec<store::ActivityIt
 /// the history's "put the offer's figures back" show for this alone
 /// (audit 2026-11-22 ERR-802, ARCH-802).
 #[tauri::command(async)]
-fn result_recalculation(state: State<AppState>, id: String) -> Option<store::Recalculation> {
-    state.store().recalculation(&id)
+fn result_recalculation(
+    state: State<AppState>,
+    id: String,
+) -> CmdResult<Option<store::Recalculation>> {
+    guard(|| Ok(state.store().recalculation(&id)?))
 }
 
 /// Puts the offer's own stored result back in place of the engine's
@@ -327,6 +341,7 @@ fn save_project(
     id: Option<String>,
     project: Project,
     restored: Option<commands::RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> CmdResult<String> {
     guard(|| {
         Ok(jobcommands::save_project(
@@ -334,6 +349,7 @@ fn save_project(
             id,
             &project,
             restored,
+            steps,
         )?)
     })
 }
@@ -349,6 +365,7 @@ fn save_project_checked(
     project: Project,
     base: Project,
     restored: Option<commands::RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> CmdResult<tectora_core::store::CheckedSave> {
     guard(|| {
         Ok(jobcommands::save_project_checked(
@@ -357,6 +374,7 @@ fn save_project_checked(
             &project,
             &base,
             restored,
+            steps,
         )?)
     })
 }
@@ -649,6 +667,18 @@ fn take_open_errors(state: State<AppState>) -> Vec<AppError> {
         .unwrap_or_default()
 }
 
+/// What the files opened from the system lost (`INP-003`), each once: the UI
+/// takes it when it starts and on every `open-project` event, which a file
+/// that opened always sends.
+#[tauri::command]
+fn take_open_warnings(state: State<AppState>) -> Vec<OpenWarning> {
+    state
+        .open_warnings
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
+}
+
 // Tauri passes each command argument separately from the UI's object.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
@@ -784,6 +814,27 @@ fn carry_dormer(before: Project, project: Project, from: usize, to: usize) -> Cm
 #[tauri::command(async)]
 fn check_wall_rules(before: Project, project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::check_wall_rules(&before, &project)?))
+}
+
+/// Whether the editor's save of `project` over `before` would be taken
+/// (`tectora_core::commands::check_write_stepwise`), without writing it: asked
+/// before unsaved edits are merged onto an outside version. `restored` and
+/// `steps` as in `save_project_checked`; refused with the save's error.
+#[tauri::command(async)]
+fn check_save(
+    before: Project,
+    project: Project,
+    restored: Option<commands::RestoredObjects>,
+    steps: Option<Vec<Project>>,
+) -> CmdResult<()> {
+    guard(|| {
+        Ok(commands::check_write_stepwise(
+            Some(&before),
+            &steps.unwrap_or_default(),
+            &project,
+            &restored.unwrap_or_default(),
+        )?)
+    })
 }
 
 /// The roof under dormer `index` for the dormer dialog
@@ -1042,10 +1093,11 @@ fn update_settings(app: tauri::AppHandle, patch: Value) -> Result<Value, String>
     // The user's own save: the one change that may write over a damaged
     // settings file, which the app has said is damaged (audit r3 ERR-301).
     // Over a damaged file a save that names no folder keeps the library in
-    // use, not the defaults' (review r4 CODE-001).
+    // use, not the defaults' (review r4 CODE-001). Its folder is checked
+    // before the lock is taken (`DATA-011`).
     let in_use = app.state::<AppState>().store().dir.clone();
-    let (_, next) = Settings::update_over_damaged(&in_use, |s| s.patched(&patch))
-        .map_err(|e| e.code().to_string())?;
+    let (_, next) =
+        Settings::update_patched(Some(&in_use), &patch).map_err(|e| e.code().to_string())?;
     switch_library(&app, &next).map_err(|_| "not_writable".to_string())?;
     Ok(next.describe())
 }
@@ -1060,8 +1112,8 @@ fn answer_folder_request(
 ) -> Result<Value, String> {
     // `changes` is what the dialog showed; a request replaced meanwhile is
     // not answered (ARCH-005).
-    let (_, next) = Settings::update(|s| s.answer_folder_request(&changes, allow))
-        .map_err(|e| e.code().to_string())?;
+    let (_, next) =
+        Settings::update_folder_answer(&changes, allow).map_err(|e| e.code().to_string())?;
     switch_library(&app, &next).map_err(|_| "not_writable".to_string())?;
     Ok(next.describe())
 }
@@ -1541,6 +1593,13 @@ fn open_files_now(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
         }
         let _ = app.emit("open-failed", err);
     }
+    // Queued before the event that makes the UI take them.
+    if let Ok(mut queued) = state.open_warnings.lock() {
+        queued.extend(opened.load_warnings.into_iter().map(|(name, w)| {
+            let warning = AppError::new(w.code).detail(w.detail);
+            OpenWarning { name, warning }
+        }));
+    }
     if let Some(id) = opened.last {
         if let Ok(mut pending) = state.pending_open.lock() {
             *pending = Some(id.clone());
@@ -1677,6 +1736,7 @@ pub fn run() {
                 watcher: Mutex::new(None),
                 pending_open: Mutex::new(None),
                 open_errors: Mutex::new(Vec::new()),
+                open_warnings: Mutex::new(Vec::new()),
                 watcher_error: Mutex::new(None),
                 seeded: Mutex::new(seeded),
                 last_report: Mutex::new(None),
@@ -1695,6 +1755,7 @@ pub fn run() {
             list_projects,
             startup_warnings,
             take_open_errors,
+            take_open_warnings,
             load_project,
             load_warnings,
             refresh_stored_result,
@@ -1730,6 +1791,7 @@ pub fn run() {
             object_bad_value,
             carry_dormer,
             check_wall_rules,
+            check_save,
             dormer_host,
             check_dormer,
             roof_helper_context,

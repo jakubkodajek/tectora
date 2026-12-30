@@ -126,7 +126,11 @@ window, opening or tower on another one, or into a dormer (its walls and its
 own roof), is refused with `objects_overlap: <object> N would lie on <object>
 M (… m²)`, whichever was there first; so is a revert that would put an object
 back where another one was placed since. Delete or move one of the two first.
-Objects may touch; up to 5 mm is rounding. A window or chimney wholly
+Two that overlapped in the stored job may stay so and be moved together. Where
+one of them moved and their outlines have too many corners to tell whether they
+are deeper in each other now, the write is refused with `objects_too_complex:
+<object> N and <object> M …`: delete one, move both alike or give them fewer
+corners. Objects may touch; up to 5 mm is rounding. A window or chimney wholly
 on the dormer's own roof is no overlap, and it goes with the dormer: moved, turned,
 copied, placed by its distances or given a new `start`, the dormer takes the
 chimneys, windows and openings on its own roof along (`carried` in the
@@ -145,8 +149,13 @@ building, spike or slit narrower than 5 cm), `wall_past_opposite` (a wall moved 
 the opposite corner), `eave_range` and
 `height_range` (above 1000 m), `overhang_range` (above 20 m),
 `material_unknown` (also of a hand-drawn line or face, and when
-`material_names` drops the name of a number in use), `priority_range` (0 or 1). The text names the building and
-wall; nothing is saved. A list of operations is judged by its end. What a job
+`material_names` drops the name of a number in use), `priority_range` (0 or 1),
+`direction_change` (a wall without length that says a direction, in a new
+building, a copy, or one more than the building had), `zero_length_wall` (the
+same for a wall shorter than 1 cm: a corner sent twice or two corners almost on
+one point; send each corner once). The text names the building and
+wall; nothing is saved. A list of operations is judged by its end; one refused
+for what its operations do together may pass sent one call at a time. What a job
 already had stays editable. Usually a value is in cm or mm, or an operation
 hit the wrong wall.
 
@@ -156,14 +165,19 @@ hit the wrong wall.
 The tools cover every operation of the Tectora editor:
 
 - Walls: `edit_walls` (move, insert or delete a corner, set a wall length,
-  insert a direction change, shift a wall in parallel, rename the part;
-  a moved corner takes its direction changes along), `set_outline` (each wall
+  shift a wall in parallel, rename the part; a moved corner takes a stored
+  direction change along), `set_outline` (each wall
   keeps its roof when the footprint is moved, turned, scaled or corrected; the
-  same corners change nothing; with corners added or left out direction
-  changes are dropped, and walls that are new get the building's usual eave
+  same corners change nothing; with corners added or left out stored
+  direction changes are dropped, and walls that are new get the building's usual eave
   and are listed in `new_walls`: set their roof with `update_edges`),
-  `update_edges` (also `clad` for a clad gable and `direction_deg` to turn
-  or flip a direction change; with `all` a pitch leaves gables alone).
+  `update_edges` (also `clad` for a clad gable; with `all` a pitch leaves gables
+  alone). A direction change, a wall without length that says a direction,
+  cannot be made any more: draw a step in the eave as walls with a length. One
+  an older job was stored with (`direction_change` and `direction_deg` in
+  `get_project`) is calculated, goes with its corner and its building, also
+  when the corner is deleted, and can be deleted alone as a corner is; its
+  other values can be changed; its building cannot be copied.
 - Parts: `add_part`, `add_shape_part` (standard roofs and regular polygons;
   with `replace_part` and no `at` the new roof takes the replaced part's
   place, its lowest corner x and y on the old part's),
@@ -302,6 +316,7 @@ The tools cover every operation of the Tectora editor:
   large values, also a hand-drawn line's length, a plane steeper than 75°
   `unusual_pitch`, an eave from 60° without a break `steep_pitch`: percent
   typed as degrees, a building under 1 m or over 200 m `unusual_size`, a
+  building stored with a direction change `direction_change_stored`, a
   half-hip or pitch break at or above the ridge, and of the objects on the
   roof, each with its
   `object` {`kind`, `index`}: `unusual_object_size` (over 3 m a side for a
@@ -403,8 +418,16 @@ The tools cover every operation of the Tectora editor:
   number, customer, address or notes, accents ignored; filters by status,
   AI change, waiting review, date range and roof area; sort and limit).
   Each job's `review_pending` is the number of AI steps that wait for the
-  user's Accept or Revert (null when nothing waits); `review_pending: true`
-  lists only those jobs, the app's "waits for review" filter. `list_examples`,
+  user's Accept or Revert (null when nothing waits); `review_unread: true`
+  means that the job's change log or review file cannot be read now: whether
+  anything waits is not known, and `get_history`, `get_review`, a revert and
+  every save of the job end with that error and write nothing. Tell the user
+  which file it names, and try again later. A write or revert that answers
+  `review_not_written: true` is done, but the file of the waiting review
+  (`<id>.baseline.json`) could not be written; it is caught up at the next
+  read. Tell the user, as its `note` says. `review_pending: true`
+  lists only the jobs that wait or whose review is not known, the app's
+  "waits for review" filter. `list_examples`,
   `create_from_example`, `duplicate_project` (with `job` it starts a new job
   for another customer from a past roof, without the old files when
   `with_files` is false), `delete_project` (only when the user asks).
@@ -498,6 +521,9 @@ The tools cover every operation of the Tectora editor:
   is already in the library overwrites nothing: it is added beside it as
   "… (2)", the answer gives `copy_of` (the job it copies) and a `note`;
   tell the user, who may delete one if it came twice by mistake.
+  `load_warnings` with the code `result_dropped` says that the file's stored
+  result for the offer had an impossible date or value and was left out:
+  tell the user to check the roof and store the result again.
   A bundle carries no offer figures: when the job's stored result is
   Tectora's recalculation of an offer's, `export_job` answers with a `note`
   naming the recalculated figures the bundle carries and the offer's own
@@ -705,7 +731,9 @@ job in the app, with a change-log entry by `tectora` (`get_history` marks
 it `stored_result_recalculation` while the job's stored result still is
 that recalculation). `get_project` gives it as `result_recalculation`
 (`entry_ts_ms`, the offer's date `offer_ms`, engines `from` / `to`,
-`differences`; null when the stored result is not a recalculation), also
+`differences`; null when the stored result is not a recalculation, or, with
+`offer_record_unreadable: true` and a `note`, when the record of the offer's
+figures cannot be read now: tell the user), also
 after the change log dropped the entry: the offer's figures are kept
 apart from the log. The user can put the
 offer's own figures back in the app, and so can you with
@@ -1010,7 +1038,8 @@ for carries `error` (`kind`, `message`): say so instead of reporting 0 m². When
 fail on their own, `failing_parts` lists them: only those have no roof, the
 others are calculated without them. A footprint's first corner repeated at
 the end (a closed polygon) is dropped. A wall shorter than 1 cm is a
-`zero_length_wall` problem that leaves its building out, and so is
+`zero_length_wall` problem that leaves its building out (only in a job stored
+with one: no write adds it; delete one of its two corners), and so is
 `walls_cross` (a wall crossing another one) and `walls_overlap` (walls lying
 on each other: an outline that goes round more than once, such as a point
 list that repeats itself, or a wall drawn back over another one; send each
@@ -1663,7 +1692,9 @@ change in its Settings writes a new file (the damaged one is kept as
 folder that is not an absolute path (`rel_lib`, `~/Tectora`) is such an
 error too. The drawings inbox cannot be a whole drive, and neither folder
 can lie in the library's own ones (`.files`, `.trash`, `.activity`); both are
-judged as they would be after the change (`folder_not_allowed`). When
+judged as they would be after the change (`folder_not_allowed`). An answer
+that another Tectora is changing the settings right now means that nothing
+was changed: send the same call again. When
 `effective.drawings_dir_refused` names a folder, the settings hold such an
 inbox and it is not used: tell the user to choose another one.
 

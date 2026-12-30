@@ -46,7 +46,8 @@ pub struct InputNotice {
     /// `unusual_size` (a building's shorter side under 1 m or its longer one
     /// over 200 m),
     /// `unusual_length`, `unusual_building_height`, `half_hip_above_ridge`,
-    /// `break_above_ridge`, `unusual_line_length` (a hand-drawn line), or
+    /// `break_above_ridge`, `unusual_line_length` (a hand-drawn line),
+    /// `direction_change_stored` (the first such wall of a building), or
     /// one of an object on the roof ([`object_notices`]):
     /// `unusual_object_size`, `chimney_below_roof`, `dormer_below_roof`,
     /// `dormer_direction`, `object_on_taller_building`, `unusual_pitch`.
@@ -69,7 +70,8 @@ pub struct InputNotice {
     pub brk: Option<usize>,
     /// The value typed (`unusual_*`), the ridge height (`*_above_ridge`), the
     /// area of roof an object takes, m² (`unusual_object_size`), how far it
-    /// lies under the roof, m (`*_below_roof`), how far a dormer's front is
+    /// lies under the roof, m (`*_below_roof`), the number of such walls
+    /// (`direction_change_stored`), how far a dormer's front is
     /// turned off the fall line, degrees (`dormer_direction`), or how far the
     /// building under an object stays below the eave of the one it lies on, m.
     pub value: f64,
@@ -239,12 +241,33 @@ pub fn unusual_lines(project: &Project) -> Vec<InputNotice> {
         .collect()
 }
 
-/// [`unusual_values`], [`unusual_sizes`] and [`unusual_lines`]: the notices that need no
-/// calculated roof.
+/// The buildings stored with walls that say a direction (`MODEL-021`), each at
+/// the first of them: no write makes one any more (`INP-007`). As the editor's
+/// `storedDirectionChanges`.
+pub fn stored_direction_changes(project: &Project) -> Vec<InputNotice> {
+    (project.parts.iter().enumerate())
+        .filter_map(|(i, p)| {
+            let edge = p.edges.iter().position(marker)?;
+            Some(InputNotice {
+                kind: "direction_change_stored",
+                part: Some(i),
+                line: None,
+                object: None,
+                edge: Some(edge),
+                brk: None,
+                value: p.edges.iter().filter(|e| marker(e)).count() as f64,
+            })
+        })
+        .collect()
+}
+
+/// [`unusual_values`], [`unusual_sizes`], [`unusual_lines`] and
+/// [`stored_direction_changes`]: the notices that need no calculated roof.
 pub fn unusual_input(project: &Project) -> Vec<InputNotice> {
     let mut out = unusual_values(project);
     out.extend(unusual_sizes(project));
     out.extend(unusual_lines(project));
+    out.extend(stored_direction_changes(project));
     out
 }
 
@@ -585,6 +608,7 @@ pub fn input_notices(project: &Project, geos: &[RoofGeometry]) -> Vec<InputNotic
     out.extend(unusual_sizes(project));
     out.extend(above_ridge_issues(project, &ridges(geos)));
     out.extend(unusual_lines(project));
+    out.extend(stored_direction_changes(project));
     let objects = !(project.dormers.is_empty()
         && project.chimneys.is_empty()
         && project.windows.is_empty()
@@ -760,7 +784,21 @@ mod tests {
         let es = &mut p.parts[0].edges;
         es[0].pitch_deg = 85.0;
         es[0].overhang = 5.0;
-        assert!(crate::edit::corners::insert_direction_change(es, 0, 35.0));
+        // Stored with one: no tool makes it (`INP-007`).
+        es.insert(
+            0,
+            EdgeDef {
+                direction_rad: Some(5.5),
+                ..es[0].clone()
+            },
+        );
+        // That it is one is told beside its values, once.
+        let stored = |p: &Project| {
+            let all = input_notices(p, &[]);
+            let one = all.iter().filter(|n| n.kind == "direction_change_stored");
+            one.count()
+        };
+        assert_eq!(stored(&p), 1);
         let said = |p: &Project| -> Vec<_> {
             (unusual_values(p).iter())
                 .map(|n| (n.kind, n.edge, n.value))
@@ -779,6 +817,47 @@ mod tests {
         ];
         both.extend(wall);
         assert_eq!(said(&p), both);
+        assert_eq!(stored(&p), 1);
+    }
+
+    /// `INP-007` (owner decision 2026-12-29): one notice for each building
+    /// stored with walls that say a direction, at the first of them, also
+    /// where the roof is too complex to calculate; not for a dormer's cheeks.
+    #[test]
+    fn a_stored_direction_change_is_told() {
+        use crate::edit::dormers::{DormerKind, build_dormer, default_params};
+        let said = |p: &Project| {
+            let of = |all: Vec<InputNotice>| {
+                (all.iter())
+                    .filter(|n| n.kind == "direction_change_stored")
+                    .map(|n| (n.part, n.edge))
+                    .collect::<Vec<_>>()
+            };
+            let geos = crate::calc::generate_project(p);
+            let calculated = of(input_notices(p, &geos));
+            assert_eq!(of(unusual_input(p)), calculated, "without a roof");
+            calculated
+        };
+        let mut p = gable_job();
+        let front = default_params(DormerKind::Gable, Point2::new(4.0, 1.0), 0.0, 5.0);
+        p.dormers.push(build_dormer(&front));
+        let mut east = p.parts[0].clone();
+        for e in &mut east.edges {
+            e.start.x += 40.0;
+        }
+        p.parts.push(east);
+        assert_eq!(said(&p), []);
+        let store = |p: &mut Project, part: usize, i: usize| {
+            let es = &mut p.parts[part].edges;
+            let mut wall = es[i].clone();
+            wall.direction_rad = Some(1.0);
+            es.insert(i, wall);
+        };
+        store(&mut p, 1, 2);
+        assert_eq!(said(&p), [(Some(1), Some(2))]);
+        store(&mut p, 0, 3);
+        store(&mut p, 0, 1);
+        assert_eq!(said(&p), [(Some(0), Some(1)), (Some(1), Some(2))]);
     }
 
     /// 70 % typed as 70 degrees: told on an eave without a break; the steep

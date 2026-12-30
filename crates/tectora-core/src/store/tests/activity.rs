@@ -39,7 +39,7 @@ fn the_history_handed_out_is_what_the_next_save_keeps() {
     };
     let n = ACTIVITY_KEEP as u64 + 30;
     write(&(1..=n).map(|i| entry(i, USER_ACTOR)).collect::<Vec<_>>());
-    let h = store.history(&id);
+    let h = store.history(&id).unwrap();
     assert_eq!(h.len(), ACTIVITY_KEEP);
     assert_eq!(h[0].summary, "change 31");
     assert_eq!(h.last().unwrap().summary, format!("change {n}"));
@@ -48,17 +48,17 @@ fn the_history_handed_out_is_what_the_next_save_keeps() {
     // 0007; was: the first entry kept in place), derived once from this
     // log of an older Tectora.
     write(&(1..=n).map(|i| entry(i, "claude")).collect::<Vec<_>>());
-    let h = store.history(&id);
+    let h = store.history(&id).unwrap();
     assert_eq!(h.len(), ACTIVITY_KEEP);
     assert_eq!(h[0].summary, "change 31");
-    let pending = store.pending_review(&id).unwrap();
+    let pending = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(pending.since_ts_ms, 1);
     assert_eq!(pending.before.as_ref().unwrap().notes, "0");
     // A log within the bound is handed out as it is.
     write(&(1..=3).map(|i| entry(i, "claude")).collect::<Vec<_>>());
     assert_eq!(
-        serde_json::to_value(store.history(&id)).unwrap(),
-        serde_json::to_value(store.activity(&id)).unwrap()
+        serde_json::to_value(store.history(&id).unwrap()).unwrap(),
+        serde_json::to_value(store.activity(&id).unwrap()).unwrap()
     );
     let _ = fs::remove_dir_all(&store.dir);
 }
@@ -86,9 +86,9 @@ fn a_log_of_large_entries_stays_bounded_and_keeps_the_pre_ai_version() {
     }
     let text = fs::read_to_string(&log).unwrap();
     assert!(text.lines().count() <= ACTIVITY_KEEP);
-    let pending = store.pending_review(&id).unwrap();
+    let pending = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(pending.before.as_ref(), Some(&mine), "the pre-AI version");
-    assert_eq!(store.activity(&id).len(), text.lines().count());
+    assert_eq!(store.activity(&id).unwrap().len(), text.lines().count());
     assert_eq!(
         store
             .revert_to(&id, pending.since_ts_ms, USER_ACTOR, None)
@@ -136,7 +136,10 @@ fn a_log_longer_than_the_window_is_trimmed_and_a_failed_save_keeps_it_whole() {
     let text = fs::read_to_string(&log).unwrap();
     assert!(text.len() as u64 <= WINDOW, "{} bytes", text.len());
     assert!(text.lines().count() <= ACTIVITY_KEEP);
-    assert_eq!(store.activity(&id).last().unwrap().summary, "notes");
+    assert_eq!(
+        store.activity(&id).unwrap().last().unwrap().summary,
+        "notes"
+    );
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -147,7 +150,7 @@ fn a_long_summary_is_capped_in_the_log() {
     let store = temp_store("cap");
     let p = examples::find("hip").unwrap().project();
     let id = store.save_as(None, &p, "AI", &"s".repeat(5000)).unwrap();
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     let summary = &log.last().unwrap().summary;
     assert_eq!(
         summary.chars().count(),
@@ -172,16 +175,20 @@ fn a_torn_line_in_the_change_log_costs_only_that_line() {
         .unwrap();
     f.write_all(b"{\"P\xc5").unwrap();
     drop(f);
-    assert_eq!(store.activity(&id).len(), 1, "the good entry stays");
+    assert_eq!(
+        store.activity(&id).unwrap().len(),
+        1,
+        "the good entry stays"
+    );
     let mut b = a.clone();
     b.parts[0].edges[0].pitch_deg = 45.0;
     store
         .save_as(Some(id.clone()), &b, "claude", "Steeper")
         .unwrap();
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     assert_eq!(log.len(), 2, "the entry after the torn line is kept");
     assert_eq!(log[1].summary, "Steeper");
-    assert!(store.pending_review(&id).is_some());
+    assert!(store.pending_review(&id).unwrap().is_some());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -204,14 +211,14 @@ fn every_change_log_line_of_the_deepest_allowed_job_parses_back() {
     store
         .save_as(Some(id.clone()), &b, "claude", "Steeper")
         .unwrap();
-    assert!(store.pending_review(&id).is_some());
+    assert!(store.pending_review(&id).unwrap().is_some());
     let text = fs::read_to_string(store.activity_path(&id).unwrap()).unwrap();
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     assert_eq!(lines.len(), 2);
     for line in &lines {
         serde_json::from_str::<ActivityEntry>(line).expect("a written line parses back");
     }
-    assert_eq!(store.activity(&id).len(), 2);
+    assert_eq!(store.activity(&id).unwrap().len(), 2);
     let back = store.revert_last(&id, USER_ACTOR, None).unwrap();
     assert_eq!(
         back.parts[0].edges[0].pitch_deg,
@@ -231,7 +238,7 @@ fn log_times_always_increase() {
     let id = store.save_as(None, &a, USER_ACTOR, "create").unwrap();
     // A log entry a day ahead, accepted by the user.
     let path = store.activity_path(&id).unwrap();
-    let mut log = store.activity(&id);
+    let mut log = store.activity(&id).unwrap();
     let ahead = now_ms() + 86_400_000;
     log[0].ts_ms = ahead;
     let text: String = log
@@ -247,10 +254,15 @@ fn log_times_always_increase() {
             .save_as(Some(id.clone()), &p, "claude", "steeper")
             .unwrap();
     }
-    let ts: Vec<u64> = store.activity(&id).iter().map(|e| e.ts_ms).collect();
+    let ts: Vec<u64> = store
+        .activity(&id)
+        .unwrap()
+        .iter()
+        .map(|e| e.ts_ms)
+        .collect();
     assert!(ts.windows(2).all(|w| w[0] < w[1]), "{ts:?}");
     assert!(
-        store.pending_review(&id).is_some(),
+        store.pending_review(&id).unwrap().is_some(),
         "the AI change waits for review"
     );
     let _ = fs::remove_dir_all(&store.dir);
@@ -263,7 +275,7 @@ fn a_failed_write_leaves_no_log_entry() {
     let store = temp_store("phantom");
     let a = examples::find("hip").unwrap().project();
     let id = store.save_as(None, &a, USER_ACTOR, "create").unwrap();
-    let n = store.activity(&id).len();
+    let n = store.activity(&id).unwrap().len();
     // The job file cannot be replaced: a folder stands in its place.
     let path = store.path(&id).unwrap();
     fs::remove_file(&path).unwrap();
@@ -275,7 +287,7 @@ fn a_failed_write_leaves_no_log_entry() {
             .save_as(Some(id.clone()), &ai, "claude", "steeper")
             .is_err()
     );
-    assert_eq!(store.activity(&id).len(), n);
-    assert!(store.pending_review(&id).is_none());
+    assert_eq!(store.activity(&id).unwrap().len(), n);
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }

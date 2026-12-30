@@ -244,7 +244,7 @@ fn start_check_returns_the_handle_round_brief_checklist_and_blind_readings() {
     let mut s = server();
     let id = checked_job(&mut s);
     let bytes = job_bytes(&s, &id);
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let v = start(&mut s, &id);
     let handle = check_id(&v);
     let (seq, hex) = handle.split_once('-').expect("c<seq>-<hex>");
@@ -282,7 +282,11 @@ fn start_check_returns_the_handle_round_brief_checklist_and_blind_readings() {
     // The check file exists; the job is not written or logged.
     assert!(check_path(&s, &id).is_file());
     assert_eq!(job_bytes(&s, &id), bytes, "the job file is byte-identical");
-    assert_eq!(s.store.activity(&id).len(), log, "no change-log entry");
+    assert_eq!(
+        s.store.activity(&id).unwrap().len(),
+        log,
+        "no change-log entry"
+    );
     cleanup(&s);
 }
 
@@ -365,7 +369,7 @@ fn every_write_tool_on_a_job_under_check_is_refused_check_open() {
     let id = checked_job(&mut s);
     start(&mut s, &id);
     let bytes = job_bytes(&s, &id);
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     let files = s.store.attachments(&id).len();
     let tools = crate::tools::tools();
     let writes_with_id: Vec<String> = tools
@@ -399,7 +403,7 @@ fn every_write_tool_on_a_job_under_check_is_refused_check_open() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert_eq!(job_bytes(&s, &id), bytes, "the job file is unchanged");
-    assert_eq!(s.store.activity(&id).len(), log, "nothing logged");
+    assert_eq!(s.store.activity(&id).unwrap().len(), log, "nothing logged");
     assert_eq!(s.store.attachments(&id).len(), files, "no file changed");
     assert!(s.store.exists(&id));
     cleanup(&s);
@@ -1174,6 +1178,7 @@ fn revert_all_cancels_the_open_check_and_archives_the_findings() {
     let since = s
         .store
         .pending_review(&id)
+        .unwrap()
         .expect("a pending review")
         .since_ts_ms;
     s.store.revert_review(&id, since, USER_ACTOR, None).unwrap();
@@ -1458,13 +1463,17 @@ fn a_check_tool_call_publishes_the_live_status_as_the_client_in_its_check_role()
     assert!(
         s.store
             .activity(&id)
+            .unwrap()
             .iter()
             .all(|e| !e.actor.ends_with("(check)")),
         "a check event became a change-log entry"
     );
     // The builder's own writes keep the plain client name.
     assert!(ai_write(&mut s, &id, 35.0).is_ok());
-    assert_eq!(s.store.activity(&id).last().unwrap().actor, "Claude");
+    assert_eq!(
+        s.store.activity(&id).unwrap().last().unwrap().actor,
+        "Claude"
+    );
     assert_eq!(s.store.live().unwrap().actor, "Claude");
     // The check and its findings carry the role.
     let g = get_check(&mut s, &id);
@@ -1480,7 +1489,7 @@ fn a_client_named_with_the_check_suffix_is_logged_without_it() {
                                   "clientInfo": { "name": "X (check)", "version": "1" } } }));
     assert_eq!(s.client, "X");
     let id = hip_job(&mut s);
-    assert_eq!(s.store.activity(&id).last().unwrap().actor, "X");
+    assert_eq!(s.store.activity(&id).unwrap().last().unwrap().actor, "X");
     cleanup(&s);
 }
 

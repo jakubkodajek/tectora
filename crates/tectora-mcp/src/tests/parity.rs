@@ -140,7 +140,7 @@ fn busy_job(s: &mut Server) -> String {
     );
     let id = r["id"].as_str().unwrap().to_string();
     // The user has seen the start, so the review lists what follows.
-    let ts = s.store.activity_items(&id)[0].ts_ms;
+    let ts = s.store.activity_items(&id).unwrap()[0].ts_ms;
     s.store.mark_reviewed(&id, ts).unwrap();
     call(
         s,

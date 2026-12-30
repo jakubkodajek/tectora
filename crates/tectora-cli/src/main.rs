@@ -123,6 +123,9 @@ fn run(cli: Cli) -> Result<serde_json::Value> {
             // `u.tectora` becomes `u.tectora.tectorajob`, never the job
             // file itself (HUNTIO-002).
             let output = tectora_core::bundle::with_extension(&output);
+            // Not without the record of the offer's figures, as the app and
+            // MCP `export_job` (`DATA-010`).
+            store.recalculation(&id)?;
             let manifest =
                 tectora_core::bundle::export(&store, &id, &output).map_err(anyhow::Error::msg)?;
             Ok(json!({ "ok": true, "output": output, "manifest": manifest }))

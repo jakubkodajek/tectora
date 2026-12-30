@@ -21,7 +21,7 @@ fn a_revert_sets_no_wide_roof_on_a_narrow_tower() {
     store
         .save_as(Some(id.clone()), &ai, "claude", "Pointed roof")
         .unwrap();
-    let step = store.activity(&id).last().unwrap().ts_ms;
+    let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut mine = ai.clone();
     mine.towers[0].width = 2.0;
     assert_eq!(crate::edit::check_written(Some(&start), &ai), Ok(()));

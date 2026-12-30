@@ -11,7 +11,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::Project;
-use crate::commands::{CommandError, RestoredObjects, check_standard_roof, check_write_restoring};
+use crate::commands::{CommandError, RestoredObjects, check_standard_roof, check_write_stepwise};
 use crate::examples::{self, StandardRoof, standard_roof};
 use crate::model::{JobInfo, RoofPart};
 use crate::settings::Settings;
@@ -69,31 +69,37 @@ type Answer<T> = Result<T, JobError>;
 
 /// Saves `project` as job `id`, or as a new job without one, after the check
 /// of a write against the job as it is stored (`commands::check_write`).
+/// `steps` are the states the editor went through since it last read or wrote
+/// the job, for a save refused as one write (`INP-007`).
 pub fn save_project(
     store: &Store,
     id: Option<String>,
     project: &Project,
     restored: Option<RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> Answer<String> {
     // A file that cannot be read now is not judged as a new job (`DATA-002`).
     let before = match &id {
         Some(i) => store.load_to_replace(i)?.0.map(|(p, _)| p),
         None => None,
     };
-    check_write_restoring(before.as_ref(), project, &restored.unwrap_or_default())?;
+    let (steps, restored) = (steps.unwrap_or_default(), restored.unwrap_or_default());
+    check_write_stepwise(before.as_ref(), &steps, project, &restored)?;
     Ok(store.save(id, project)?)
 }
 
 /// Saves the editor's edits of `base` only if the file still holds it
-/// (`Store::save_checked`), after the same check.
+/// (`Store::save_checked`), after the same check over `steps`.
 pub fn save_project_checked(
     store: &Store,
     id: &str,
     project: &Project,
     base: &Project,
     restored: Option<RestoredObjects>,
+    steps: Option<Vec<Project>>,
 ) -> Answer<CheckedSave> {
-    check_write_restoring(Some(base), project, &restored.unwrap_or_default())?;
+    let (steps, restored) = (steps.unwrap_or_default(), restored.unwrap_or_default());
+    check_write_stepwise(Some(base), &steps, project, &restored)?;
     Ok(store.save_checked(id, project, base)?)
 }
 
@@ -277,6 +283,9 @@ pub fn save_png(path: &Path, bytes: &[u8]) -> Answer<()> {
 /// The job's bundle at `path`, which gets the bundle's ending when it has
 /// another: never the job file itself (HUNTIO-002).
 pub fn export_job(store: &Store, id: &str, path: &Path) -> Answer<()> {
+    // Before the bundle is written: without the record of the offer's figures
+    // the job is not whole (`DATA-010`), as MCP `export_job` asks.
+    store.recalculation(id)?;
     crate::bundle::export(store, id, &crate::bundle::with_extension(path))?;
     Ok(())
 }
@@ -318,16 +327,16 @@ mod tests {
         let store = Store::new(dir.clone()).unwrap();
         let mut empty = Project::new("Empty");
         empty.job.status = JobStatus::Ordered;
-        let e = save_project(&store, None, &empty, None).unwrap_err();
+        let e = save_project(&store, None, &empty, None, None).unwrap_err();
         assert_eq!(e.code, "no_building");
         assert!(store.list().is_empty(), "nothing is saved");
         empty.job.status = JobStatus::Draft;
-        let id = save_project(&store, None, &empty, None).unwrap();
+        let id = save_project(&store, None, &empty, None, None).unwrap();
         empty.job.status = JobStatus::Ordered;
-        let e = save_project(&store, Some(id.clone()), &empty, None).unwrap_err();
+        let e = save_project(&store, Some(id.clone()), &empty, None, None).unwrap_err();
         assert_eq!(e.code, "no_building");
         let base = store.load(&id).unwrap();
-        let e = save_project_checked(&store, &id, &empty, &base, None).unwrap_err();
+        let e = save_project_checked(&store, &id, &empty, &base, None, None).unwrap_err();
         assert_eq!(e.code, "no_building");
         let e = save_png(&dir.join("x.txt"), b"\x89PNG").unwrap_err();
         assert_eq!(e.code, "invalid_input");

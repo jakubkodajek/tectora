@@ -79,6 +79,46 @@ test.describe("settings", () => {
     await expect.poll(() => settingsFile().theme).toBe("system");
   });
 
+  test("values of an older Tectora the settings refuse are given up at the first start (DATA-011, CODE-005)", async ({ app, page }) => {
+    const file = { pitch_deg: 27, eave_height: 2.8, overhang: 0.4 };
+    await bridge("update_settings", { patch: { roof_defaults: file } });
+    // Its change event is dropped: the app starts after it.
+    await bridge("__reset");
+    const kept = (key: string) => page.evaluate((k) => localStorage.getItem(k), key);
+    // The first start finds the browser storage of the older version, with a
+    // pitch taken then (`e2e-init`: `open` does not clear it).
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("e2e-init")) return;
+      sessionStorage.setItem("e2e-init", "1");
+      localStorage.clear();
+      localStorage.setItem("tectora.locale", "cs");
+      localStorage.setItem("tectora.presets", JSON.stringify({ pitch_deg: 1, eave_height: 4, overhang: 0.7 }));
+    });
+    // Each old value goes by itself: what it was, and the refusal or none.
+    const sent: Record<string, string | null> = {};
+    let count = 0;
+    await page.route("**/update_settings", async (route) => {
+      count++;
+      const answer = await route.fetch();
+      for (const key of Object.keys(route.request().postDataJSON().patch)) sent[key] = (await answer.json()).err ?? null;
+      await route.fulfill({ response: answer });
+    });
+    await app.open();
+    await expect.poll(() => sent, "the core refuses the pitch and takes the language").toEqual({ locale: null, roof_defaults: "invalid_value" });
+    await expect.poll(() => kept("tectora.settingsMigrated")).toBe("1");
+    const grid = (await openSettings(app)).locator(".grid3");
+    await expect(grid.getByLabel(cs("edge.pitch")), "the file's pitch is in use").toHaveValue("27");
+    await expect(grid.getByLabel(cs("edge.eaveHeight"))).toHaveValue("2,8");
+    await expect(grid.getByLabel(cs("edge.overhang"))).toHaveValue("0,4");
+    expect(settingsFile().locale, "the old language reached the file").toBe("cs");
+    expect(JSON.parse((await kept("tectora.presets")) ?? "null")).toEqual(file);
+    // The next start does not try again.
+    await page.reload();
+    await expect((await openSettings(app)).locator(".grid3").getByLabel(cs("edge.pitch"))).toHaveValue("27");
+    expect(count).toBe(2);
+    expect(settingsFile()).toMatchObject({ locale: "cs", roof_defaults: file });
+  });
+
   test("roof defaults: valid values are used by new roofs, invalid ones are refused", async ({ app, page }) => {
     await app.open();
     const dlg = await openSettings(app);

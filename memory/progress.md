@@ -1195,6 +1195,22 @@ sessions that use it know where things stand.
 - Next: the pull request with the label.
 - Open: GEO-013 is `partial`. That hand-drawn items count is read from DACAD's program; the run under DIN described in the rule (window, chimney on the ridge, hand-drawn ridge, hip and face) would settle it.
 
+## 2026-12-29 - no wall without length in a building (branch `worker/ban-point-walls`, hunt 2026-12-29-ban-point-walls)
+- Done: no write adds a direction change (`direction_change`) or a wall under 1 cm (`zero_length_wall`) to a building; a stored one opens, is edited, goes with its corner and can be deleted. An edit right after Undo is saved with it. `edit::buildable::point_walls` counts per building, `origins` finds which building each one was (INP-007).
+- Known: buildings have no id. The refusal of a marked building beside an equal house moved onto its old place in one save is cured by the next entry.
+- Open: BAN-05 (objects on two joined buildings turned one by one) waits for the owner.
+
+## 2026-12-29 - held store fixes for 1.0.0 (branch `worker/held-store-fixes`)
+- Done: a save of several edits is judged edit by edit where it is refused as one, with each Undo's own state (INP-007, INP-005; ERR-007, #128, #129, BAN-01); an unread change log or baseline is an error, never "no changes" (DATA-010); a baseline not written is told (DATA-004); settings changes wait 3 s at most (DATA-011); a dormer's window is judged by the dormer's roof; a whole flat roof under a chimney is warned; an import tells a stored result it left out. Ledgers: BAN-01, ISSUE-128, ISSUE-129, ERR-*, HELD-* wait for an independent verifier.
+- Fix round 1 (2026-12-30, ledger `2026-12-30-held-store-fixes-r1`): Undo and Redo excuse only what the file held once; a save has one work bound and running out of it saves nothing refused; an MCP write says `review_not_written`; a put-back or a copy whose review cannot be written is not made; an unreadable offer record is kept; files opened from the system say what they lost; a window beside a dormer is accepted in either order.
+- Fix round 2 (2026-12-30, same ledger, `HELD-R1-BUG-*`, `HELD-R1-VER-*`): Revert all without a usable baseline answers `revert_conflict` instead of taking the user's edits; Undo to a step between two saves and held edits beside an AI's note are saved by their steps; a refused step is left out; the narrowing of overlaps is counted and the job before a write has a bound of its own; `get_project` answers with `offer_record_unreadable`. Seven entries wait for an independent verifier.
+- Fix round 3 (2026-12-30, same ledger, `HELD-R1-CODE-005/006`, `HELD-R1-VER-007/008`): refused old settings are given up one by one; a save over a job that alone was too complex is judged, excusing only what stood unchanged (`edit::held_unchanged`); the narrowing of overlaps is counted for any outline, so a save ends after about two work bounds; `tectora export-job` refuses without the offer's record. They wait for an independent verifier.
+- Open after round 3: a damaged, empty or non-UTF-8 `result.json` reads as no record, without a flag; Undo after an AI merge also undoes the AI's writes.
+- Fix round 4 (2026-12-30, same ledger, `HELD-R1-NEW-1`, `HELD-R1-NEW-2`): comparing two objects stored in each other has a work bound of its own (`work::one_comparison`); a pair that stands as it stood or moved as one is not measured; a changed pair with too many corners is refused as `objects_too_complex`.
+- Open after round 4 (times superseded 2026-12-30: 39.3 s at the worst, main 32.6 s, see the closing entry): chimneys with thin spikes (every second corner at a small part of the radius) still take 47 to 95 s for one work bound, because the clipper does up to 466 ns per counted step there; older than the branch, main is slower (VER-007).
+- Open for the owner's list: f5b4aba4 changed `app_commands.rs::the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own` (it still proves the same).
+- Open: `WindowCut.window` of the other thread is not used here; #132 (`undo_onto`) is that thread's.
+
 ## 2026-12-29 - audit-r2 (second external review, issues #126 to #133)
 - Done, on `claude/project-thread-l4r13p` (42bf297..eb8a0a1, not pushed). Per finding, with rules and tests: `memory/hunts/2026-12-29-audit-r2.json`.
   - #126: a window on a split plane was taken for an earlier one of its size on a dormer. `WindowCut` now carries the window's number in the job, and the split and the window warnings go by it (GEO-005; c908dc4, cd7f9b2).
@@ -1212,4 +1228,40 @@ sessions that use it know where things stand.
 - Next: push, open the PR and read the full E2E run in CI.
 - Open:
   - With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
-  - R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
+  - (superseded 2026-12-30: a wrong test, fixed in 65b48adb) R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
+
+## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
+- Done, on `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not pushed): a building turned by any angle and stored to 1 mm keeps the roof it had as drawn. Straightening gives back the whole centimetres the drawing was made on, not only its lines, where one turn and move puts every corner in the square of half a step round its own (MODEL-026). The same for buildings turned one after the other, for a house turned by a hundredth of a degree, and for a direction a wall without length says. Far from the origin C59 is calculated (MODEL-021).
+- What a user can notice:
+  - A house on whole centimetres, drawn along the axes with one corner 1 mm aside, is taken for a turned one and the millimetre goes; 2 mm stay. No wall changes by more than 1.0 mm.
+  - Of rectangles typed to the millimetre and turned, 1.6 % are taken for centimetre ones by chance (L, T and U houses 0.03 % or less); no wall comes out more than 2.0 mm other than typed.
+  - A step of up to 1 mm between two buildings goes once both are turned one by one, one of up to 2.8 mm in some turns.
+- State: `turned_fixtures` with every tenth of a degree, 5,000 property cases and the survey of 2,044 captured roofs pass; no figure of a captured roof differs from c8f9ee0.
+- Open: a drawing turned and stored twice comes back only where every corner lies in the squares by chance (588 of 3,592 turns, MODEL-012 Open); a notch tip 0.5 to 2 mm from the wall behind it is judged by the turn.
+- Review whole-centimetres-r2 (2026-12-30, d9da7ffe..3c66a52e): 200 houses turned one after the other on two lattices were refused as too complex (CODE-001; 316 M steps, 0.7 M now); a stored drawing turned on by exactly 3-4-5 gets its walls back (MATH-002); a large hall on no grid is no longer read as one on 0.1 mm (MATH-003, `GRID_PART`); no panic where corners are spread by just what a line reaches. A house on no grid at all is taken for a centimetre one in 5 % by chance.
+- Ten combs of 196 walls turned by exactly 3-4-5 had a roof at c8f9ee0 and were past the work bound after the hair question (311 M steps); putting equal lines together is cheap now (20.8 M for the whole job, 164.5 M before), with the same lines on 450,000 random drawings.
+- Rows of combs with a corner a millimetre aside (18 of 100 walls, 9 of 200) had a roof at c8f9ee0 and were past the work bound after that fix; the search for the two nearest lines now keeps what it asked between two joins (`drawn/nearest.rs`): 16 and 23 M steps for the whole job, 180 and 192 M before, with the same lines on 850,000 random drawings. Open: rows of combs with wide teeth or deep halls are past the bound by the work on the roof itself, as before.
+- Next: the review of these fixes, then the pull request.
+
+## 2026-12-30 - one branch for 1.0.0 (hunt-001-straighten, ban-point-walls, held-store-fixes)
+- Done: the three pieces of work above and origin/main (1cadebd0, PRs 136 and 137) are merged into `claude/project-thread-9yad58` at fd985f21. PR 139 is open as a draft. Its text lists the tests removed and changed, for the owner's label `human-approved:tests`.
+- State: on fd985f21 `scripts/check.sh` exit 0 (Rust 3638 passed, 0 failed, 2 ignored; vitest 1346; check_spec 105 entries, 0 problems) and `make sweeps` exit 0. E2E 566 + 554 passed (two shards) on the held-store branch, before this merge.
+- Not verified: the compile of the Tauri crate (no WebKitGTK here), macOS and Windows, the installers, the E2E suite on the merged tip. (superseded 2026-12-30: CI and the round 4 check are in, see below) The independent check of round 4 of the held saves was still running; the entries of the ledgers `2026-12-29-ban-point-walls` and `2026-12-30-held-store-fixes-r1` are `fixed` (BAN-05 `owner`), none `verified`.
+- CI on PR 139 is green at fd985f21: check, guard, workflows, windows-tests, E2E 4 of 4 shards. The jobs for macOS, the installers and the signing rehearsal do not run on a pull request and were skipped. This settles the E2E suite on the merged tip and the compile of the Tauri crate (CI builds and tests the whole workspace on Linux and Windows). Still open: macOS, the installers, the app run by hand on either system.
+- Round 4 check done (independent verifier, on 18d86284, `target/work/verify-r4/`): `HELD-R1-NEW-1` and `HELD-R1-NEW-2` are fixed for their original inputs and `verified`. 1,751 random writes: none refused that main accepts. 836 fixture lines with 6 checks each differ from main only in 364 intended `direction_change` refusals. New, for the owner: TURN-1, TURN-2, NEAR-1, SLACK-1 below; the fix loop stops here (orchestrator).
+- Next: the check of ERR-004 / OPEN-012 and R2-MATH-001E, then the owner's review of PR 139.
+- Open for the owner (the first five: hostile input only, no wrong roof figure is saved; ledger `2026-12-30-held-store-fixes-r1`):
+  - VER-007: one check of overlapping chimneys with thin spikes is slow, but ends at the work bound and is refused as too complex: 39.3 s at the worst (main 32.6 s), other shapes 9.6 to 27.7 s (round 4; the 47 to 95 s of round 3 are superseded 2026-12-30).
+  - TURN-1 (S3, on main too): a save that turns a building with hundreds of stored overlapping chimneys and adds a bad object saves that object unjudged.
+  - TURN-2 (S3, a regression against main): turning a building with stored overlapping objects of many corners is refused as `objects_too_complex` at some angles, where main saves after 7 to 9.4 s.
+  - NEAR-1 (S3, on main too): a job near the work bound (24 stacked houses) calculates, but its object rules are skipped.
+  - SLACK-1 (S4, by reading only): the 1e-7 m slack of INP-005 can add up over about 50,000 saves per 5 mm.
+  - A pointed dormer changed to gable stays pointed without a note (gap in INP-007: the front wall stays 0 m).
+  - The dormer kind list jumps back on quick picks (`setKind` in `DormerBar.svelte`, also on main; cosmetic).
+  - MODEL-012 open lines: drawings typed to the millimetre.
+  - Survey roof 3314_A: 0.378 m of WS (11.6516 for 11.2733 m) not classified as a defect or a spec gap.
+  - BAN-05: `transform_part` on joined buildings one by one leaves a chimney behind or turns it twice; spec gap.
+  - A damaged `result.json` reads as no record, and the job still exports.
+  - The CLI's `import-job` prints no load warnings.
+  - The rows kept by the search for the nearest lines (`drawn/nearest.rs`) are not metered as memory, about 64 MB at the worst.
+  - Left from the ledger `2026-12-29-audit-r2`, where both are still `other_thread`: ERR-004 / OPEN-012 (`fold_outside`) and R2-MATH-001E (second dormer window refused). The merged code seems to cure both (5b473bb8 and a27578ee; tests `an_impossible_stored_result_in_the_log_is_no_edit_of_another_program` and `a_dormer_takes_as_many_windows_as_its_own_roof_has_room_for` pass). A verifier has to confirm it before the ledger and OPEN-012 are closed.

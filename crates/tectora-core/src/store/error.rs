@@ -88,7 +88,7 @@ pub enum StoreError {
     )]
     RevertOutOfLimitsDamaged { id: String, detail: String },
     /// The revert would put a roof object back in the place of another one
-    /// (`INP-005`), one placed there since: nothing is done. `detail` is the
+    /// (`INP-005`), one placed there since, or cannot be compared: nothing is done. `detail` is the
     /// refusal of an edit that does the same (`edit::overlap::message`).
     #[error("{detail}; nothing was reverted")]
     ObjectsOverlap { id: String, detail: String },

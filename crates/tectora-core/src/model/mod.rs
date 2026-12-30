@@ -486,8 +486,10 @@ pub struct EdgeDef {
     /// steeper plane ends.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub priority: u8,
-    /// Direction of a zero-length edge (radians). DACAD uses such marker
-    /// edges at steps between collinear walls to say how the roof turns.
+    /// Direction of a wall without length (radians): a direction change, which
+    /// says how the roof turns at a step between collinear walls. Only jobs
+    /// of older versions have one in a building; no edit adds one
+    /// (`INP-007`). The cheeks of a dormer say theirs here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction_rad: Option<f64>,
     /// A gable, or a wall leaning outward (over 90°), covered with the roof

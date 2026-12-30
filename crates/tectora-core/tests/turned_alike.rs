@@ -631,3 +631,96 @@ fn a_front_drawn_a_little_askew_is_counted_once_in_every_pose() {
         alike(&format!("{name}, askew"), &pair(0.1), 0.03);
     }
 }
+
+/// MODEL-013: two walls are in line up to 1 cm apart, and a step of exactly
+/// 1 cm lies on that limit. It is on the one side of it in every pose: turned
+/// by any tenth of a degree, moved to the edge of the plan, or stored to the
+/// millimetre and put back on its whole centimetres (MODEL-026), whatever last
+/// digits the arithmetic leaves. A step of 11 mm is on the other.
+///
+/// Asked of a front in two pieces, which are no parallel planes, and of the T
+/// house, whose wing (5 m) is shorter than the two pieces of front beside it
+/// (5 m each) only where they are one line.
+#[test]
+fn a_step_of_one_centimetre_is_on_one_side_of_the_limit_in_every_pose() {
+    use tectora_core::check::{parallel_planes, wing_planes};
+    use tectora_roof::{V2, straightened};
+    let front = |step: f64| {
+        let mut part = building(
+            &[
+                (0.0, 0.0),
+                (6.0, 0.0),
+                (6.0, step),
+                (12.0, step),
+                (12.0, 8.0),
+                (0.0, 8.0),
+            ],
+            40.0,
+            0.5,
+        );
+        gables(&mut part, &[1, 3, 5]);
+        part
+    };
+    let wing = |step: f64| {
+        let mut part = building(
+            &[
+                (5.0, 0.0),
+                (10.0, 0.0),
+                (10.0, 2.5 + step),
+                (15.0, 2.5 + step),
+                (15.0, 7.5),
+                (0.0, 7.5),
+                (0.0, 2.5),
+                (5.0, 2.5),
+            ],
+            40.0,
+            0.5,
+        );
+        gables(&mut part, &[1, 3, 5, 7]);
+        part
+    };
+    let put_back = |p: &Project| {
+        let mut p = p.clone();
+        let drawn: Vec<V2> = (p.parts[0].edges.iter())
+            .map(|e| V2::new(e.start.x, e.start.y))
+            .collect();
+        if let Some(out) = straightened(&[drawn]) {
+            for (e, c) in p.parts[0].edges.iter_mut().zip(&out[0]) {
+                e.start = Point2::new(c.x, c.y);
+            }
+        }
+        p
+    };
+    let mut asked = 0;
+    for (step, in_line) in [(0.01, true), (-0.01, true), (0.011, false), (-0.011, false)] {
+        for tenth in 0..3600 {
+            let deg = f64::from(tenth) / 10.0;
+            for (dx, dy) in [(0.0, 0.0), (0.3, 1e3 / 7.0), (-9.9e5, 9.9e5)] {
+                for stored in [false, true] {
+                    // Only whole centimetres are given back.
+                    if stored && (!in_line || dx < -1.0) {
+                        continue;
+                    }
+                    let what = format!("{step} at {deg}, {dx} {dy}, stored {stored}");
+                    let pose = |part: RoofPart| {
+                        let mut p = posed(&job(vec![part]), deg, false, stored);
+                        if stored {
+                            p = put_back(&p);
+                        }
+                        for e in &mut p.parts[0].edges {
+                            e.start = Point2::new(e.start.x + dx, e.start.y + dy);
+                        }
+                        p.parts.remove(0)
+                    };
+                    let pairs = parallel_planes(&pose(front(step))).len();
+                    assert_eq!(pairs, usize::from(!in_line), "{what}: parallel planes");
+                    // The wing before each piece of the front, or before none.
+                    let pairs = wing_planes(&pose(wing(step))).len();
+                    assert_eq!(pairs, if in_line { 2 } else { 0 }, "{what}: wing");
+                    asked += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(asked, 3600 * (2 * 5 + 2 * 3));
+}

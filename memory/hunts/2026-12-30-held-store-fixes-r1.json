@@ -1,0 +1,442 @@
+[
+  {
+    "id": "HELD-R1-ARCH-001",
+    "title": "A save the core refuses is taken after Undo and Redo, because a state that was never saved excuses itself",
+    "severity": "A",
+    "source": "target/review/held-store-fixes-r1/arch.md",
+    "repro": "target/review/held-store-fixes-r1/tests/probe (p3)",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): a restored state is one the store held; the newest one at or before the step excuses.",
+    "package": "held-r1",
+    "oracle": [
+      "a refused edit put back with Redo excuses nothing of its own",
+      "nor when Undo of one more edit lands on it",
+      "a step between two saves is excused by the stored one it came from, not by the one after it",
+      "after Undo and Redo",
+      "after one more edit and Undo of that one",
+      "a save after Undo brings along the state that comes back, whole (INP-005, INP-007, #128, #129)",
+      "undo_to_a_step_between_two_saves_is_excused_by_the_stored_state_before_it"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; 512f6658"
+  },
+  {
+    "id": "HELD-R1-CODE-001",
+    "title": "A double-clicked job file loses its stored offer result without a word (also ERR-001)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/open.rs",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): the window takes the warnings (take_open_warnings) and shows them as the import does.",
+    "package": "held-r1",
+    "oracle": [
+      "a_file_opened_from_the_system_tells_that_its_stored_result_was_left_out",
+      "the_app_keeps_what_an_opened_file_lost_until_the_window_takes_it",
+      "tells what a file opened from the system lost, at start-up and later, once each",
+      "a file opened from the system whose stored result was left out says so, as an import does (INP-003)"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-003; 50e6fbad"
+  },
+  {
+    "id": "HELD-R1-CODE-002",
+    "title": "Windows on a dormer use up the house's face, so a window beside the dormer is refused",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/beside.rs",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): a window is judged on the face the calculation books it on.",
+    "package": "held-r1",
+    "oracle": [
+      "a_window_beside_the_dormer_is_taken_in_either_order",
+      "a_window_that_reaches_past_the_dormer_is_measured_on_the_house"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007, MODEL-019; 3aed76eb"
+  },
+  {
+    "id": "HELD-R1-CODE-003",
+    "title": "With many Undo states the object rules run out of work and a refused window is saved (also GAP-ARCH-001)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/bound.rs",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): running out of work never turns a refusal into a save; one save has one work bound.",
+    "package": "held-r1",
+    "oracle": [
+      "states_put_back_that_use_up_the_work_do_not_excuse_a_refused_save",
+      "the_steps_of_one_save_share_one_work_bound",
+      "a_step_too_complex_to_judge_passes_nothing",
+      "shared_calculations_use_one_limit_up"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007, INP-004; 3c7d7600"
+  },
+  {
+    "id": "HELD-R1-CODE-004",
+    "title": "Over MCP the notice that the review state was not written is overwritten, and the answer says nothing (also ERR-005)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/live.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): the answer says review_not_written and names the file, the notice stays the last live line.",
+    "package": "held-r1",
+    "oracle": [
+      "a_write_says_that_the_review_state_was_not_written",
+      "an_ais_save_answers_that_the_baseline_was_not_written"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 7ece11a6"
+  },
+  {
+    "id": "HELD-R1-ERR-002",
+    "title": "A revert that puts an AI change back promises a review that is never caught up",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "target/review/held-store-fixes-r1/tests/put_back.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): while the baseline cannot be written such a change is not put back and nothing is written.",
+    "package": "held-r1",
+    "oracle": [
+      "a_change_put_back_whose_review_cannot_be_written_is_not_put_back"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 8157e8e4"
+  },
+  {
+    "id": "HELD-R1-ERR-003",
+    "title": "A copy loses the waiting AI review without a word (also GAP-ARCH-002)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "target/review/held-store-fixes-r1/tests/copy.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): a copy whose review cannot be read or written is refused and leaves nothing, the user's and an AI's.",
+    "package": "held-r1",
+    "oracle": [
+      "a_copy_whose_review_cannot_be_written_leaves_nothing",
+      "no_copy_is_made_while_the_log_or_the_baseline_cannot_be_read",
+      "a_copy_is_not_made_while_the_log_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; 5fc0177d"
+  },
+  {
+    "id": "HELD-R1-ERR-004",
+    "title": "The defaults of an older Tectora are lost when the settings are busy at the first start",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "app/src/lib/settings.carryover.test.ts",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): carried over only once the file took them; in use meanwhile.",
+    "package": "held-r1",
+    "oracle": [
+      "are not called carried over when the save ended with busy",
+      "are the user's own at the next start, not the file's defaults"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; 2c18747d"
+  },
+  {
+    "id": "HELD-R1-ERR-006",
+    "title": "The record of a recalculated offer is read as empty when it cannot be read, and written over",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "target/review/held-store-fixes-r1/tests/origin.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): an error for its reader, never written over; a save and a revert go on.",
+    "package": "held-r1",
+    "oracle": [
+      "a_record_of_the_offer_that_cannot_be_read_is_an_error_and_is_kept"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; cb3be26e"
+  },
+  {
+    "id": "HELD-R1-BUG-001",
+    "title": "Revert all throws the user's own edits away when the review has no usable baseline file",
+    "severity": "A",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/repro/bug_baseline.py, repro/bug_baseline2.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): revert_conflict, the job kept, Accept still settles; a folder or link in the baseline's place is told by the editor's save. Also after an Accept of the first steps only.",
+    "package": "held-r2",
+    "oracle": [
+      "revert_all_without_a_baseline_never_takes_the_users_edits",
+      "revert_all_after_the_baseline_was_lost_never_takes_the_users_edits",
+      "revert_all_after_an_accept_of_the_first_step_never_takes_the_users_edits",
+      "a_save_tells_of_a_folder_or_a_link_in_the_place_of_the_baseline"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 6c8253c6"
+  },
+  {
+    "id": "HELD-R1-BUG-002",
+    "title": "Undo to a step between two saves is refused",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/e2e/run.sh -g \"U1 \"",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): the editor sends the steps from the excusing stored state to the one before the target.",
+    "package": "held-r2",
+    "oracle": [
+      "is that state and every step after it, without the target",
+      "is empty where the target was stored itself, or nothing before it was",
+      "starts at the newest stored state before the target",
+      "is no longer than a save may bring, and keeps the excusing state",
+      "Undo to a step between two saves brings back an object that went along with its building (INP-007, R2-5)"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; ad0af7d2"
+  },
+  {
+    "id": "HELD-R1-BUG-003",
+    "title": "Held edits are dropped when an AI's write comes in",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/e2e/run.sh -g \"U2 \"",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): held edits merged with an outside write are judged step by step; where both changed the walls of one building the outside version stays and the user is told, as before.",
+    "package": "held-r2",
+    "oracle": [
+      "a corner deleted and the building moved, the AI wrote a note",
+      "a corner deleted while the AI changed another wall is not made: said, and nothing half-merged",
+      "a corner dragged and the building moved, the AI changed another wall"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; 9ca5cc2d"
+  },
+  {
+    "id": "HELD-R1-BUG-004",
+    "title": "Near the work bound a window off the roof is saved, and the narrowing of overlaps is hardly counted, so a save of a small job runs for minutes",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/probe/run.sh skip",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): before and after are measured separately, and the narrowing counts the sides that cross once they are moved in. Reopened in round 3 (2026-12-30): judged PARTLY: skipped where only the job before was too complex (CODE-006), and the narrowing still undercounted for outlines that are not round (VER-007).",
+    "package": "held-r2",
+    "oracle": [
+      "a_job_that_calculates_inside_the_bound_has_its_objects_judged",
+      "what_the_job_had_stays_its_own_near_the_bound",
+      "the_job_before_is_measured_on_steps_of_its_own",
+      "narrowing_counts_the_sides_it_moves_past_each_other",
+      "the_overlaps_measured_in_the_steps_of_a_save_are_counted",
+      "an_object_new_over_a_too_complex_job_is_judged",
+      "a_save_of_toothed_chimneys_counts_its_work_or_is_stopped"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004, INP-007; 111d445d, 549dc2c2, 22e75085, 064ed87c"
+  },
+  {
+    "id": "HELD-R1-VER-002",
+    "title": "Carried-over settings whose values the settings refuse stay in use for ever and are tried at every start",
+    "severity": "C",
+    "source": "target/work/verify-r1/",
+    "repro": "target/work/verify-r1/carry.var.test.ts",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): only a failure that can pass keeps them; a refusal of the values ends the carry-over. Reopened in round 3 (2026-12-30): the refusal was read as an object, the command rejects with a bare code, so the running app never gave up; see CODE-005.",
+    "package": "held-r2",
+    "oracle": [
+      "end with a refusal of their values (${code}): the file's are used from then on (R2-2)"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; 73d6af37, d51bd5da"
+  },
+  {
+    "id": "HELD-R1-VER-004",
+    "title": "One refused step refuses a whole save whose later steps put it right",
+    "severity": "B",
+    "source": "target/work/verify-r1/",
+    "repro": "target/work/verify-r1/probe",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): a refused step is left out and the next is judged from the last accepted state; the final state must pass.",
+    "package": "held-r2",
+    "oracle": [
+      "a_refused_step_is_left_out_and_the_next_is_judged_from_the_last_good_one",
+      "a_wall_put_back_is_no_excuse_for_another_building_in_the_steps",
+      "more_states_than_the_limit_are_refused"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; 6da62810"
+  },
+  {
+    "id": "HELD-R1-VER-006",
+    "title": "An unreadable offer record costs an AI the whole job over get_project, and the app's export leaves it out without a word",
+    "severity": "B",
+    "source": "target/work/verify-r1/",
+    "repro": "target/work/verify-r1/probe",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): get_project answers with offer_record_unreadable and a note; the app's export fails as the MCP one does. Reopened in round 3 (2026-12-30): judged PARTLY: `tectora export-job` still wrote a bundle; see VER-008.",
+    "package": "held-r2",
+    "oracle": [
+      "a_job_is_read_while_the_record_of_its_offer_cannot_be",
+      "the_history_and_an_export_need_the_record_of_the_offer",
+      "the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read",
+      "an_export_fails_while_the_record_of_the_offer_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; bb4e6ce0, 7169cd3c"
+  },
+  {
+    "id": "HELD-R1-CODE-005",
+    "title": "The carry-over of an older Tectora's settings reads the refusal as an object, so refused values are sent at every start",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r2/code.md",
+    "repro": "app/src/lib/settings.carryover.test.ts",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the error is read as everywhere else; each value is carried by itself and only a refused one is given up; the old values are read before a settings-changed event can write over them.",
+    "package": "held-r3",
+    "oracle": [
+      "are carried over once when the file takes them"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; d51bd5da, a466f804"
+  },
+  {
+    "id": "HELD-R1-CODE-006",
+    "title": "The object rules are skipped when only the job before the write is too complex",
+    "severity": "A",
+    "source": "target/review/held-store-fixes-r2/code.md",
+    "repro": "60 stacked buildings reduced to one with a window 900 m off the roof",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the job after is judged; an object is excused only if the job before held it unchanged.",
+    "package": "held-r3",
+    "oracle": [
+      "an_object_new_over_a_too_complex_job_is_judged",
+      "an_object_a_too_complex_job_held_is_judged_when_it_changes",
+      "an_object_a_too_complex_job_held_unchanged_is_no_reason_to_refuse"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004, INP-007; 22e75085"
+  },
+  {
+    "id": "HELD-R1-VER-007",
+    "title": "One save with toothed chimneys that overlap runs for minutes: the narrowing is undercounted for outlines that are not round",
+    "severity": "A",
+    "source": "target/work/verify-r2/",
+    "repro": "target/work/verify-r2/long.sh",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the work is counted by the segments the clipper is given and every crossing among them, for any outline. Round 3 verifier (2026-12-30): PARTLY; thin-spiked chimneys still take 47 to 95 s per bound (the clipper does up to 466 ns per counted step). Older than the branch, main is slower: listed for the owner, not fixed now. Round 4 verifier (2026-12-30, 18d86284) corrects the times: 39.3 s at the worst (spike 140x3, one chimney moved; main 32.6 s), the others 9.6 to 27.7 s, each refused as too complex.",
+    "package": "held-r3",
+    "oracle": [
+      "narrowing_counts_the_sides_and_the_inward_corners_it_compares",
+      "a_save_of_toothed_chimneys_counts_its_work_or_is_stopped"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004; 064ed87c"
+  },
+  {
+    "id": "HELD-R1-VER-008",
+    "title": "`tectora export-job` writes a bundle without the offer's record when that cannot be read",
+    "severity": "B",
+    "source": "target/work/verify-r2/",
+    "repro": "tectora export-job with a folder in place of the record",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the same check as the app's and the MCP's export.",
+    "package": "held-r3",
+    "oracle": [
+      "an_export_fails_while_the_record_of_the_offer_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; 7169cd3c"
+  },
+  {
+    "id": "HELD-R1-CODE-007",
+    "title": "After a busy first start the file's own roof defaults and follow AI are carried over as the older Tectora's",
+    "severity": "B",
+    "source": "coordinator message 2026-12-30, test 252262b1",
+    "repro": "app/src/lib/settings.carryover.test.ts",
+    "decision": "fix",
+    "decision_text": "decided 2026-12-30 (orchestrator): only what the older Tectora kept and the file has not taken is carried later; it is kept under its own key, apart from the values in use.",
+    "package": "held-r3",
+    "oracle": [
+      "only what the older Tectora kept is carried over after busy, not the file's own values"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; 35190dda"
+  },
+  {
+    "id": "HELD-R1-NEW-1",
+    "title": "Stored chimneys in each other use up the steps of the job, and a new object is saved with its rules skipped",
+    "severity": "A",
+    "source": "target/work/verify-r3/",
+    "repro": "target/work/verify-r3/atk",
+    "decision": "fix",
+    "decision_text": "round 4, decided 2026-12-30 (orchestrator): comparing objects has a work bound of its own; a rule is skipped only for a job too complex to calculate by itself.",
+    "package": "held-r4",
+    "oracle": [
+      "a_window_put_on_another_is_refused_beside_stored_overlaps",
+      "a_chimney_too_high_is_refused_beside_stored_overlaps",
+      "stored_overlaps_excuse_no_new_object_from_its_rules"
+    ],
+    "status": "verified",
+    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33",
+    "verified_by": "independent verifier (FIXED lens), round 4, on 18d86284: the original repro is fixed; the regression tests fail on 803290d5 and pass on 18d86284; 1,751 random writes compared with main. Other inputs: HELD-R1-TURN-1, HELD-R1-TURN-2, HELD-R1-NEAR-1"
+  },
+  {
+    "id": "HELD-R1-NEW-2",
+    "title": "Stored overlapping chimneys moved together, or their building with them, are refused as objects_overlap",
+    "severity": "A",
+    "source": "target/work/verify-r3/",
+    "repro": "target/work/verify-r3/atk",
+    "decision": "fix",
+    "decision_text": "round 4, decided 2026-12-30 (orchestrator): a pair that stands to each other as before is not measured; a changed pair that cannot be compared is refused as objects_too_complex.",
+    "package": "held-r4",
+    "oracle": [
+      "stored_overlaps_moved_together_are_saved",
+      "a_building_with_stored_overlaps_is_moved_in_the_editor",
+      "a_changed_pair_too_complex_to_compare_is_refused_as_that",
+      "stored_overlaps_moved_together_are_written_with_their_rules_judged"
+    ],
+    "status": "verified",
+    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33",
+    "verified_by": "independent verifier (FIXED lens), round 4, on 18d86284: the original repro is fixed; the regression tests fail on 803290d5 and pass on 18d86284; 1,751 random writes compared with main. Other inputs: HELD-R1-TURN-1, HELD-R1-TURN-2, HELD-R1-NEAR-1"
+  },
+  {
+    "id": "HELD-R1-TURN-1",
+    "title": "A bad object is saved unjudged when the same save turns a building with hundreds of stored overlapping chimneys",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "DEG=90 target/work/verify-r4/bin/turn4 100 48 turn c",
+    "decision": "owner",
+    "decision_text": "S3, on main too, no regression. With 100 chimneys of 48 corners, or 300 of 12, stored in each other, turning the building by 90 degrees uses up the steps of the job, and a window on a window or a 900 m chimney added in the same save is saved. Likely cause (read, not profiled): motion.rs::one_motion and Places::shared count on the steps of the job. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "HELD-R1-TURN-2",
+    "title": "Turning a building with stored overlapping objects of many corners is refused as objects_too_complex",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "DEG=13 target/work/verify-r4/bin/turn4 3 150 turn c 0.01",
+    "decision": "owner",
+    "decision_text": "S3, a regression against main. main saves such turns after 7 to 9.4 s: 3 chimneys of 150 corners at 3, 13, 41 and 77 degrees, 4 of 100 at 41 and 45 degrees; 200 overlapping windows as well. Likely cause: moved_as_one no longer holds once the rounding of the turned corners to millimetres spreads past WITHIN (0.995 mm). The refusal names the objects and says what to do. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "HELD-R1-NEAR-1",
+    "title": "A job near the work bound calculates, but its object rules are skipped",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "target/work/verify-r4/bin/near4 24 27 3",
+    "decision": "owner",
+    "decision_text": "S3, on main too, no regression. With 24 or 27 stacked houses the job calculates by itself inside the bound and its objects are not judged, against the sentence of INP-004 that they are. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "HELD-R1-SLACK-1",
+    "title": "The 1e-7 m within which two overlapping objects count as unchanged can add up over many saves",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "reading of crates/tectora-core/src/edit/motion.rs (FLOAT)",
+    "decision": "owner",
+    "decision_text": "S4, found by reading only, not reproduced. The slack of INP-005 is measured from the job just before each save, so about 50,000 saves could deepen an overlap by 5 mm. The slack of main is 1e-8 m. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  }
+]

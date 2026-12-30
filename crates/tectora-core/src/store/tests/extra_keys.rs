@@ -27,7 +27,7 @@ fn unknown_top_level_keys_survive_a_logged_save_and_its_revert() {
         .save_as(Some(id.clone()), &p, "claude", "notes")
         .unwrap();
     assert_eq!(store.load(&id).unwrap().extra, first.extra);
-    let step = store.activity(&id).last().unwrap().ts_ms;
+    let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
     assert_eq!(store.revert_to(&id, step, USER_ACTOR, None).unwrap(), first);
     assert_eq!(store.load(&id).unwrap(), first);
     let _ = fs::remove_dir_all(&store.dir);
@@ -47,7 +47,7 @@ fn unknown_top_level_keys_survive_the_review_and_revert_all() {
     let mut mine = base.clone();
     mine.job.address = "Mine".into();
     store.save_checked(&id, &mine, &base).unwrap();
-    let review = store.pending_review(&id).unwrap();
+    let review = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(review.before.unwrap().extra, job().extra);
     let back = store
         .revert_to(&id, review.since_ts_ms, USER_ACTOR, None)
@@ -74,7 +74,7 @@ fn unknown_top_level_keys_survive_a_trimmed_log() {
         .save_as(Some(id.clone()), &p, "claude", "notes")
         .unwrap();
     assert!(fs::metadata(&log).unwrap().len() <= WINDOW);
-    let kept = store.activity(&id);
+    let kept = store.activity(&id).unwrap();
     assert!(!kept.is_empty());
     for e in &kept {
         for state in [&e.before, &e.after].into_iter().flatten() {

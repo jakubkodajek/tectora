@@ -2,6 +2,7 @@
 //! plane over an inner wall, the walls behind a coplanar error.
 
 use super::*;
+use crate::own::LEVEL_SLACK;
 
 /// Two walls of one building whose first roof planes are parallel: same
 /// direction, same pitch, not in line. Their planes never meet; between
@@ -70,7 +71,7 @@ pub fn parallel_planes(part: &RoofPart) -> Vec<ParallelPlanes> {
                 continue;
             };
             let same_dir = mi.0 * mj.0 + mi.1 * mj.1 > 1.0 - PARALLEL_COS;
-            if !same_dir || (pi - pj).abs() > SAME_PITCH || (di - dj).abs() < IN_LINE {
+            if !same_dir || (pi - pj).abs() > SAME_PITCH || near_line(di - dj) {
                 continue;
             }
             let (outer, inner, rise) = if di > dj {
@@ -355,7 +356,9 @@ pub fn merged_materials(part: &RoofPart, geo: &RoofGeometry) -> Vec<RoofWarning>
 /// Whether walls `j` and `k` of `part` (neighbours) are roofed as one
 /// plane by the core's merge of walls in line: both eaves, on one line,
 /// with the same eave height, overhang and cladding (pitch and material
-/// are not compared).
+/// are not compared). Heights and overhangs are typed and no turn changes
+/// their digits, so they need no slack as [`near_line`] does; eaves a whole
+/// centimetre apart are two planes in the core (`DRAWN_EPS`), not one.
 pub(crate) fn one_plane(part: &RoofPart, j: usize, k: usize) -> bool {
     let (Some(a), Some(b)) = (part.edges.get(j), part.edges.get(k)) else {
         return false;
@@ -380,7 +383,14 @@ pub(super) fn collinear(part: &RoofPart, i: usize, j: usize) -> bool {
         return false;
     }
     let off = |p: Point2| ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / len;
-    off(c).abs() < IN_LINE && off(d).abs() < IN_LINE
+    near_line(off(c)) && near_line(off(d))
+}
+
+/// Whether what lies `off` a wall's line is in line with it. A step of a whole
+/// centimetre lies on the limit: whatever digits a turned drawing leaves it, it
+/// is on one side (`MODEL-013`).
+fn near_line(off: f64) -> bool {
+    off.abs() < IN_LINE + LEVEL_SLACK
 }
 
 /// How far an outer plane may lie below a parallel inner one for the two

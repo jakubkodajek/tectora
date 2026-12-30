@@ -110,12 +110,8 @@ const REVERTS: &[&str] = &[REVERT_TO, REVERT_REVIEW];
 /// the fix).
 const PROBLEMS_A_WRITE_MAY_ADD: &[(&str, &str)] = &[
     // Accepted with a warning by decision of hunt 2026-12-26-nonsense
-    // (existing tests rely on it): these stay.
+    // (existing tests rely on it): this stays.
     ("walls_overlap", "accepted with a warning (hunt 2026-12-26)"),
-    (
-        "zero_length_wall",
-        "accepted with a warning (hunt 2026-12-26)",
-    ),
 ];
 
 /// Tools that put something on the roof: chosen more often in the first
@@ -444,7 +440,7 @@ fn call(
     match step.tool.as_str() {
         REVERT_TO => {
             let entry = step.args["entry"].as_u64().unwrap_or(0) as usize;
-            let log = s.store.activity(id);
+            let log = s.store.activity(id).unwrap();
             // The oldest entry made the job and cannot be reverted: named only
             // while it is the only one.
             let changes = log.len().saturating_sub(1).max(1);
@@ -457,7 +453,7 @@ fn call(
             (answer, known.was.get(&ts).cloned())
         }
         REVERT_REVIEW => {
-            let review = s.store.pending_review(id);
+            let review = s.store.pending_review(id).unwrap();
             let since = match &review {
                 Some(r) if step.args["stale"] != json!(true) => r.since_ts_ms,
                 _ => NO_TIME,
@@ -505,7 +501,7 @@ fn run(
         .store
         .load(&id)
         .map_err(|e| (format!("load the new job: {e}"), vec![]))?;
-    let mut newest = s.store.activity(&id).last().map(|e| e.ts_ms);
+    let mut newest = s.store.activity(&id).unwrap().last().map(|e| e.ts_ms);
     let mut known = Known::new(created);
     let mut done = Vec::new();
     let mut accepted = 0;
@@ -546,7 +542,7 @@ fn run(
             .store
             .load(&id)
             .map_err(|e| fail(format!("the job no longer loads after {}: {e}", step.tool)))?;
-        let last = s.store.activity(&id).last().map(|e| e.ts_ms);
+        let last = s.store.activity(&id).unwrap().last().map(|e| e.ts_ms);
         if last != newest
             && let Some(ts) = last
         {
@@ -824,9 +820,9 @@ fn the_edit_fuzzer_knows_what_the_last_change_goes_back_to() {
             args,
         };
         let before = s.store.load(&id).unwrap();
-        let logged = s.store.activity(&id).len();
+        let logged = s.store.activity(&id).unwrap().len();
         let (answer, wanted) = call(&mut s, &step, &id, &known);
-        let log = s.store.activity(&id);
+        let log = s.store.activity(&id).unwrap();
         if log.len() > logged {
             let ts = log.last().unwrap().ts_ms;
             known.logged(ts, tool, &before, wanted.as_ref());

@@ -87,12 +87,13 @@ fn a_checked_save_never_overwrites_an_outside_save_made_after_its_base() {
         store.save_checked(&id, &merged, &current).unwrap(),
         CheckedSave::Saved {
             id: id.clone(),
-            repaired: false
+            repaired: false,
+            review_not_written: false,
         }
     );
     assert_eq!(store.load(&id).unwrap(), merged);
     // The editor's own save is still not logged as a change.
-    assert_eq!(store.activity(&id).len(), 1);
+    assert_eq!(store.activity(&id).unwrap().len(), 1);
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -169,7 +170,7 @@ fn a_logged_save_checked_against_its_base_refuses_an_edit_saved_meanwhile() {
         other => panic!("expected a conflict, got {other:?}"),
     }
     assert_eq!(store.load(&id).unwrap(), user);
-    assert!(store.activity(&id).is_empty(), "nothing logged");
+    assert!(store.activity(&id).unwrap().is_empty(), "nothing logged");
     // Against the current file it saves and logs.
     let mut merged = user.clone();
     merged.parts[0].edges[2].pitch_deg = 41.0;
@@ -179,11 +180,12 @@ fn a_logged_save_checked_against_its_base_refuses_an_edit_saved_meanwhile() {
             .unwrap(),
         CheckedSave::Saved {
             id: id.clone(),
-            repaired: false
+            repaired: false,
+            review_not_written: false,
         }
     );
     assert_eq!(store.load(&id).unwrap(), merged);
-    assert_eq!(store.activity(&id)[0].before.as_ref(), Some(&user));
+    assert_eq!(store.activity(&id).unwrap()[0].before.as_ref(), Some(&user));
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -212,7 +214,7 @@ fn a_file_saved_by_a_newer_tectora_is_neither_read_nor_overwritten() {
         "newer_format"
     );
     assert!(
-        store.activity(&id).is_empty(),
+        store.activity(&id).unwrap().is_empty(),
         "nothing logged for a refused save"
     );
     assert_eq!(
@@ -336,7 +338,7 @@ fn a_history_version_outside_the_limits_is_refused_with_its_own_code() {
     // Revert all writes the review's baseline, not the log's version
     // (ADR 0007): it is the earlier version outside the limits here.
     out_of_limits_baseline(&store, &id);
-    let ts = store.activity(&id)[0].ts_ms;
+    let ts = store.activity(&id).unwrap()[0].ts_ms;
     let file = fs::read(store.path(&id).unwrap()).unwrap();
     let e = store.revert_to(&id, ts, USER_ACTOR, None).unwrap_err();
     assert_eq!(e.code(), "revert_out_of_limits", "{e}");
@@ -348,7 +350,7 @@ fn a_history_version_outside_the_limits_is_refused_with_its_own_code() {
         "revert_out_of_limits"
     );
     assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), file);
-    assert_eq!(store.activity(&id).len(), 1, "nothing logged");
+    assert_eq!(store.activity(&id).unwrap().len(), 1, "nothing logged");
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -423,7 +425,7 @@ fn a_write_over_an_unreadable_file_says_it_replaced_it() {
     store
         .save_as(Some(id.clone()), &ai, "claude", "AI pitch third")
         .unwrap();
-    let ts = store.activity(&id).last().unwrap().ts_ms;
+    let ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let good = fs::read_to_string(&path).unwrap();
     fs::write(&path, &good[..good.len() / 2]).unwrap();
     assert!(
@@ -466,7 +468,7 @@ fn an_out_of_limits_revert_over_a_damaged_file_does_not_call_it_fine() {
     let good = fs::read_to_string(&path).unwrap();
     fs::write(&path, &good[..good.len() / 2]).unwrap();
     let file = fs::read(&path).unwrap();
-    let ts = store.activity(&id)[0].ts_ms;
+    let ts = store.activity(&id).unwrap()[0].ts_ms;
     for e in [
         store.revert_to(&id, ts, USER_ACTOR, None).unwrap_err(),
         store.revert_last(&id, USER_ACTOR, None).unwrap_err(),
@@ -478,7 +480,7 @@ fn an_out_of_limits_revert_over_a_damaged_file_does_not_call_it_fine() {
         assert!(e.to_string().contains("cannot be read"), "{e}");
     }
     assert_eq!(fs::read(&path).unwrap(), file);
-    assert_eq!(store.activity(&id).len(), 1, "nothing logged");
+    assert_eq!(store.activity(&id).unwrap().len(), 1, "nothing logged");
     let _ = fs::remove_dir_all(&store.dir);
 }
 

@@ -315,8 +315,14 @@ pub(crate) fn open_regular_for_write(
     Ok(file)
 }
 
-/// How often [`take_lock_file`] starts again when its lock path changed.
+/// How often [`take_lock_file_within`] starts again when its lock path changed.
 const LOCK_TRIES: usize = 8;
+
+/// [`take_lock_file_within`] with no limit.
+#[cfg(test)]
+pub(crate) fn take_lock_file(path: &Path) -> std::io::Result<Option<fs::File>> {
+    take_lock_file_within(path, None)
+}
 
 /// Takes the lock file at `path` (created when missing), held until the
 /// returned file is dropped. `Ok(None)` when no lock can be had where the
@@ -329,11 +335,8 @@ const LOCK_TRIES: usize = 8;
 /// without a word (audit 2026-11-22 HUNT-501). Once locked, the path must
 /// still name the locked file, else it starts again: a lock on a file
 /// another process has just replaced locks nobody out (HUNT-502).
-pub(crate) fn take_lock_file(path: &Path) -> std::io::Result<Option<fs::File>> {
-    take_lock_file_within(path, None)
-}
-
-/// [`take_lock_file`] that waits for a lock another process holds for at
+///
+/// It waits for a lock another process holds for at
 /// most `wait` (forever with `None`), then fails with
 /// [`std::io::ErrorKind::WouldBlock`]: opening a job must not hang on a
 /// writer that never lets go (audit 2026-11-22 ERR-803).

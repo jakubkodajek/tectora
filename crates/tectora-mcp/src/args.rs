@@ -149,12 +149,6 @@ pub(crate) fn apply_edge_fields_with(
     if let Some(c) = v.get("clad") {
         edge.clad = c.as_bool().ok_or("clad must be true or false")?;
     }
-    if let Some(d) = arg_f64(v, "direction_deg")? {
-        if edge.direction_rad.is_none() {
-            return Err("direction_deg applies only to a direction change (a zero-length marker wall from edit_walls insert_direction_change)".into());
-        }
-        edge.direction_rad = Some(d.rem_euclid(360.0).to_radians());
-    }
     match v.get("breaks") {
         Some(Value::Null) => edge.breaks.clear(),
         Some(b) => {

@@ -240,7 +240,7 @@ fn a_new_job_never_adopts_files_or_history_left_by_an_old_one() {
             "{saved}"
         );
         assert!(store.attachments(&saved).is_empty());
-        assert!(store.activity(&saved).len() <= 1);
+        assert!(store.activity(&saved).unwrap().len() <= 1);
         assert_eq!(store.reviewed_at(&saved), 0);
     }
     let _ = fs::remove_dir_all(&store.dir);
