@@ -1195,4 +1195,5 @@ sessions that use it know where things stand.
   - A step of up to 1 mm between two buildings goes once both are turned one by one, one of up to 2.8 mm in some turns.
 - State: `turned_fixtures` with every tenth of a degree, 5,000 property cases and the survey of 2,044 captured roofs pass; no figure of a captured roof differs from c8f9ee0.
 - Open: a drawing turned and stored twice comes back only where every corner lies in the squares by chance (588 of 3,592 turns, MODEL-012 Open); a notch tip 0.5 to 2 mm from the wall behind it is judged by the turn.
-- Next: the test engineer narrows the edge margin in `a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further`; then the review of the whole branch.
+- Review whole-centimetres-r2 (2026-12-30, d9da7ffe..3c66a52e): 200 houses turned one after the other on two lattices were refused as too complex (CODE-001; 316 M steps, 0.7 M now); a stored drawing turned on by exactly 3-4-5 gets its walls back (MATH-002); a large hall on no grid is no longer read as one on 0.1 mm (MATH-003, `GRID_PART`); no panic where corners are spread by just what a line reaches. A house on no grid at all is taken for a centimetre one in 5 % by chance.
+- Next: the review of these fixes, then the pull request.
