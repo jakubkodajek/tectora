@@ -5754,13 +5754,35 @@ everything after it is exact.
     pair of walls. That is up to 0.7 million a direction for 200 T houses. The
     most directions met are 27 (every wall a multiple of 2.21 m, turned
     exactly onto the grid), and all of them together took 18.3 million.
-  - An exact drawing with many equal walls on one line takes about as much: 200
-    houses of ten walls up to 12 million, ten combs of 196 walls beside each
-    other 1.0 million along the axes and 2.6 million turned by exactly 3-4-5.
-    There the lines are put together twice, the second time for the question
-    whether several outlines were turned by a hair. No formula is given for it.
-    The most that was found is 99 million, two fifths of the work bound: one comb
-    of 1,996 walls with a corner a millimetre aside, turned by an exact angle.
+  - Many equal walls on one line, or a few nanometres beside it, are asked again
+    each time two of them are put together. What was asked of the lines before
+    those is kept, and the lines may be put together twice, the first time for
+    the question whether the drawing was turned by a hair. No formula is given
+    for it. Rows of equal combs beside each other are the dearest found: of
+    1,008 rows with a corner a millimetre aside (4 to 100 combs, 2,000 walls at
+    the most, none with more than the 500 a building may have) the dearest took
+    128 million steps to straighten, half of the work bound. Before 2026-12-29
+    92 of them were past it.
+  - The whole calculation of such rows, in million steps of the 250 there are,
+    and in brackets before 2026-12-29 (over 250 there was no roof). The teeth are
+    1 m wide and 0.57 m deep, the combs 3 m; with corners aside it
+    is the dearest of four drawings:
+
+    | combs | along the axes | corners 1 mm aside | turned by exactly 3-4-5 | turned, corners aside |
+    | --- | --- | --- | --- | --- |
+    | 3 of 500 | 27 (130) | 35 (130) | 34 (135) | 36 (226) |
+    | 4 of 500 | 37 (281) | 55 (282) | 47 (288) | 52 (514) |
+    | 5 of 400 | 31 (275) | 46 (275) | 39 (280) | 43 (506) |
+    | 8 of 248 | 21 (257) | 33 (258) | 28 (261) | 30 (477) |
+    | 10 of 200 | 19 (258) | 28 (260) | 25 (261) | 26 (485) |
+    | 20 of 100 | 12 (244) | 19 (248) | 17 (246) | 16 (457) |
+    | 18 of 100 | 11 (180) | 16 (182) | 15 (181) | 14 (332) |
+    | 9 of 200 | 17 (191) | 23 (192) | 22 (194) | 22 (355) |
+
+    The roof itself is not cheaper: with teeth of 2 or 3 m, or combs 8 m deep,
+    many rows of 2,000 walls are too complex still: 106 of 280 random ones,
+    138 before, and none that had a roof then. Straightening took no more than
+    94 million of it in any.
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
 moves a corner up to `r = g·√2/2` across a line, so the corners of one line
@@ -5955,6 +5977,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_are_straightened_in_eight_steps_a_pair_of_walls`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_have_a_roof`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::combs_turned_by_an_exact_angle_take_no_more_work_than_along_the_axes`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::a_row_of_combs_with_a_corner_a_millimetre_aside_has_a_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof`
 
