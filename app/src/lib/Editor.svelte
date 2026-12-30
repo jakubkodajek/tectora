@@ -1074,9 +1074,10 @@
             const base = JSON.parse(lastSaved) as Project;
             const mine = JSON.stringify(project);
             const merged = merge3(base, JSON.parse(mine) as Project, r.current);
+            const onto = mergedOnto(base, r.current);
             // The merged job must pass the rules the save checks, else every
             // save after it fails (audit r25 ERR-2403, owner decision 5).
-            const why = await mergeRefusal(r.current, merged);
+            const why = await mergeRefusal(r.current, merged, saveSteps.pending(mine).map(onto));
             if (!project) return false;
             // The job changed or a drag began while the core answered: merge again.
             if (drag.active || snapshot() !== mine) continue;
@@ -1099,7 +1100,7 @@
             swapOutside(base, r.current, merged);
             lastSaved = JSON.stringify(r.current);
             storedStates.mark(lastSaved);
-            saveSteps.reset();
+            saveSteps.rewrite(onto);
             // The outside save's entries are in the job now (TEST-1905).
             mergedOutside = true;
             closeStaleDialogs();
@@ -1149,13 +1150,27 @@
    * would be refused by the save (the core's object rule against the
    * outside version, `object_off_roof`, and its wall rules), in the user's
    * language; null when it may be adopted. A check that fails lets the
-   * merge through: the save checks again (audit r25 ERR-2403).
+   * merge through: the save checks again (audit r25 ERR-2403). Refused as
+   * one write it is judged edit by edit, as the save would be: `steps` are
+   * the states the user went through, each merged onto the outside version
+   * (`mergedOnto`, INP-007).
    */
-  async function mergeRefusal(outside: Project, merged: Project): Promise<string | null> {
+  async function mergeRefusal(outside: Project, merged: Project, steps: string[]): Promise<string | null> {
     const [off, wall] = await Promise.all([offRoof(outside, merged), checkWalls(outside, merged)]);
-    if (off) return offRoofText(off);
-    if (wall) return `${wallRuleText(wall, merged)}.`;
-    return null;
+    if (!off && !wall) return null;
+    if (steps.length) {
+      try {
+        await api.checkSave(outside, merged, restoredObjects, steps.map((s) => JSON.parse(s) as Project));
+        return null;
+      } catch {
+        // Refused that way too: said as what is wrong with the job on screen.
+      }
+    }
+    return off ? offRoofText(off) : `${wallRuleText(wall!, merged)}.`;
+  }
+  /** A state the user went through since `base`, merged onto the `outside` version. */
+  function mergedOnto(base: Project, outside: Project): (s: string) => string {
+    return (s) => JSON.stringify(merge3(base, JSON.parse(s) as Project, outside));
   }
   /** The core's wall rules for the edit from `before` to `next`: the wall it would newly break, or null; a failed check is null (the save checks again). */
   async function checkWalls(before: Project, next: Project): Promise<WallRefusal | null> {
@@ -1608,9 +1623,10 @@
       // not, the outside version wins and the user's unsaved edit is not
       // made (owner decision 5).
       let refusedMerge: string | null = null;
-      if (merged) {
+      const onto = merged ? mergedOnto(JSON.parse(lastSaved) as Project, p) : null;
+      if (onto) {
         const mine = snapshot();
-        refusedMerge = await mergeRefusal(p, next);
+        refusedMerge = await mergeRefusal(p, next, saveSteps.pending(mine).map(onto));
         if (destroyed) return;
         // The job, the save or a drag moved on while the core answered: read again.
         if (!project || drag.active || reviewing.active || inFlight || gen !== saveGen || snapshot() !== mine) {
@@ -1624,7 +1640,9 @@
       else swapOutside(lastSaved ? (JSON.parse(lastSaved) as Project) : null, p, next);
       lastSaved = json;
       storedStates.mark(json);
-      saveSteps.reset();
+      // Merged edits are still to be saved, with the steps they were made in.
+      if (onto && !refusedMerge) saveSteps.rewrite(onto);
+      else saveSteps.reset();
       if (refusedMerge) {
         // Nothing of the user's edit is left to save.
         clearTimeout(saveTimer);

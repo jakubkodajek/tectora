@@ -816,6 +816,27 @@ fn check_wall_rules(before: Project, project: Project) -> CmdResult<Value> {
     guard(|| Ok(commands::check_wall_rules(&before, &project)?))
 }
 
+/// Whether the editor's save of `project` over `before` would be taken
+/// (`tectora_core::commands::check_write_stepwise`), without writing it: asked
+/// before unsaved edits are merged onto an outside version. `restored` and
+/// `steps` as in `save_project_checked`; refused with the save's error.
+#[tauri::command(async)]
+fn check_save(
+    before: Project,
+    project: Project,
+    restored: Option<commands::RestoredObjects>,
+    steps: Option<Vec<Project>>,
+) -> CmdResult<()> {
+    guard(|| {
+        Ok(commands::check_write_stepwise(
+            Some(&before),
+            &steps.unwrap_or_default(),
+            &project,
+            &restored.unwrap_or_default(),
+        )?)
+    })
+}
+
 /// The roof under dormer `index` for the dormer dialog
 /// (`tectora_core::commands::dormer_host`), or null off the roof.
 #[tauri::command(async)]
@@ -1770,6 +1791,7 @@ pub fn run() {
             object_bad_value,
             carry_dormer,
             check_wall_rules,
+            check_save,
             dormer_host,
             check_dormer,
             roof_helper_context,

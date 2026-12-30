@@ -166,6 +166,8 @@ export const api = {
       written); otherwise nothing is written and the current file comes back. */
   saveProjectChecked: (id: string, project: Project, base: Project, restored: RestoredObjects | null = null, steps: Project[] | null = null) =>
     invoke<CheckedSave>("save_project_checked", { id, project, base, restored, steps }),
+  /** Rejects as `saveProjectChecked` over `before` would, and writes nothing (core `check_write_stepwise`): for edits merged onto an outside version. */
+  checkSave: (before: Project, project: Project, restored: RestoredObjects | null, steps: Project[]) => invoke<null>("check_save", { before, project, restored, steps }),
   /** The project in the store's canonical form, as load_project returns it after a save. */
   normalizeProject: (project: Project) => invoke<Project>("normalize_project", { project }),
   /** Moves the job to the library's trash; the entry brings it back (`restoreDeleted`). */

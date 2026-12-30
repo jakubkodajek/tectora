@@ -213,6 +213,20 @@ fn calc_command(cmd: &str, a: &Value) -> Option<Result<Value, Value>> {
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
             commands::check_wall_rules(&before, &p).map_err(err)
         }),
+        "check_save" => project().and_then(|p| {
+            let bad = |Fail(e)| json!({ "code": "invalid_input", "detail": e });
+            let before = arg::<Project>(a, "before").map_err(bad)?;
+            let steps = arg::<Option<Vec<Project>>>(a, "steps").map_err(bad)?;
+            let restored = arg::<Option<commands::RestoredObjects>>(a, "restored").map_err(bad)?;
+            commands::check_write_stepwise(
+                Some(&before),
+                &steps.unwrap_or_default(),
+                &p,
+                &restored.unwrap_or_default(),
+            )
+            .map(|()| Value::Null)
+            .map_err(err)
+        }),
         "object_off_roof" => project().and_then(|p| {
             let before = arg::<Project>(a, "before")
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;

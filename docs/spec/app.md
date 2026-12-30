@@ -333,7 +333,9 @@ one of the save as one write. The check as one write, with the restored states, 
 work bound of any write (`INP-004`); all the steps of one save
 share one more. Where it runs out before a
 step or a restored state is judged, the refusal of the save as one write
-stands: running out of work never turns a refusal into a save. MCP has no such list: each call is a write of
+stands: running out of work never turns a refusal into a save. Edits not saved yet that are merged with another writer's save keep their
+steps, each merged with that save, and are judged by them as the save is
+(`check_save`). MCP has no such list: each call is a write of
 its own, and a list of operations is judged by the job it ends in.
 
 A state Undo or Redo put back comes with its own list of material names. It
