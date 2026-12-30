@@ -1878,12 +1878,25 @@ fn a_notch_tip_within_a_millimetre_and_a_half_of_a_wall_goes_onto_it() {
 }
 
 /// A house on whole centimetres, drawn along the axes with one corner 1 mm
-/// aside in x, is on the edge of the squares, which counts: it is taken for a
-/// turned one, and the millimetre goes (MODEL-026, MODEL-027). No wall changes by
-/// more than 1.0 mm and no corner moves by more than 1.4 mm. Two millimetres
-/// aside are too far, and the corner is not brought back.
+/// aside in x, in y or in both, is on the edge of the squares, which counts: it
+/// is taken for a turned one, and the millimetre goes (MODEL-026, MODEL-027). No
+/// wall changes by more than 1.0 mm (one whose end is also a millimetre aside
+/// across it is up to 0.2 µm longer than that) and no corner moves by more than
+/// 1.4 mm. Two millimetres aside are too far, and the corner is not brought back.
 #[test]
 fn a_centimetre_house_with_a_corner_a_millimetre_aside_is_taken_for_a_turned_one() {
+    const ASIDE: [(f64, f64); 10] = [
+        (1e-3, 0.0),
+        (-1e-3, 0.0),
+        (0.0, 1e-3),
+        (0.0, -1e-3),
+        (1e-3, 1e-3),
+        (1e-3, -1e-3),
+        (-1e-3, 1e-3),
+        (-1e-3, -1e-3),
+        (2e-3, 0.0),
+        (-2e-3, 0.0),
+    ];
     let l_house = [
         (0.0, 0.0),
         (11.0, 0.0),
@@ -1895,14 +1908,15 @@ fn a_centimetre_house_with_a_corner_a_millimetre_aside_is_taken_for_a_turned_one
     let rect = rect(12.34, 7.89);
     for ring in [&rect[..], &l_house, &T_HOUSE, &U_HOUSE] {
         for k in 0..ring.len() {
-            for aside in [0.001, -0.001, 0.002, -0.002] {
+            for (x, y) in ASIDE {
                 let mut typed = ring.to_vec();
-                typed[k].0 += aside;
-                let what = format!("{} walls, corner {k} {aside} aside", ring.len());
+                typed[k].0 += x;
+                typed[k].1 += y;
+                let what = format!("{} walls, corner {k} {x}, {y} aside", ring.len());
                 let drawn = points(&typed);
                 let out = on_lines(&drawn);
                 let left = otherwise(&out, ring);
-                if aside.abs() > 0.0015 {
+                if x.abs() > 0.0015 {
                     assert!(left > 1e-4, "{what}: {left} m from whole");
                     continue;
                 }
@@ -1910,7 +1924,7 @@ fn a_centimetre_house_with_a_corner_a_millimetre_aside_is_taken_for_a_turned_one
                 for (i, (o, d)) in out.iter().zip(&drawn).enumerate() {
                     let next = (i + 1) % ring.len();
                     let longer = (out[next] - *o).len() - (drawn[next] - *d).len();
-                    assert!(longer.abs() <= 1.0e-3 + 1e-9, "{what}: wall {i} {longer}");
+                    assert!(longer.abs() <= 1.0e-3 + 1e-6, "{what}: wall {i} {longer}");
                     let went = (*o - *d).len();
                     assert!(went <= 1.4e-3, "{what}: corner {i} went {went} m");
                 }
