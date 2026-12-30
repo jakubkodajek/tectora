@@ -1394,12 +1394,11 @@ fn an_exact_house_on_tenths_of_a_millimetre_does_not_move() {
 /// Two turns that come to a right angle leave it along the axes, an exact
 /// drawing, and are not looked at.
 ///
-/// Of the 3,592 turns looked at 466 have every corner inside the squares of x
-/// and y and come back whole. 119 more have one on the edge itself, to `EDGE`:
-/// the edge counts, but its last nanometres are not asked for here. 3 have one
-/// outside and come back whole all the same: their walls lie on a grid turned
-/// another way too, and in the squares of that one, within the half diagonal
-/// that holds for every grid.
+/// Of the 3,592 turns looked at 585 have every corner in the squares of x and y
+/// and come back whole, 119 of them with one on the edge itself, to `EDGE`: the
+/// edge counts. 3 have one outside and come back whole all the same: their walls
+/// lie on a grid turned another way too, and in the squares of that one, within
+/// the half diagonal that holds for every grid.
 ///
 /// In one of the 3,592 (45 and 47.7 degrees) the two ends of the back wall lie
 /// 3.8 mm apart across the house, more than storing once can bring: that wall
@@ -1415,8 +1414,8 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
         &[5, 6],
         &[7, 0],
     ];
-    const EDGE: f64 = 1e-8;
-    let (mut inside, mut on_edge, mut other_grid) = (0, 0, 0);
+    const EDGE: f64 = 1e-9;
+    let (mut in_squares, mut on_edge, mut other_grid) = (0, 0, 0);
     let (mut as_before, mut askew) = (0, 0);
     for first in [10.0, 33.3, 45.0, 71.2] {
         let once: Vec<_> = (turned(&T_HOUSE, first, 1e-3).iter())
@@ -1428,11 +1427,10 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
             let what = format!("{first} and {deg}");
             let (off, left) = (stored_off(&drawn, &T_HOUSE), otherwise(&out, &T_HOUSE));
             let whole = left < 1e-9;
-            if off < 0.5e-3 - EDGE {
-                inside += 1;
+            if off < 0.5e-3 + EDGE {
+                in_squares += 1;
+                on_edge += u32::from(off > 0.5e-3 - EDGE);
                 assert!(whole, "{what}: {left} m off");
-            } else if off < 0.5e-3 + EDGE {
-                on_edge += 1;
             } else if whole {
                 other_grid += 1;
                 let off = laid_on(&drawn, &T_HOUSE);
@@ -1468,7 +1466,7 @@ fn a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further() {
             }
         }
     }
-    assert_eq!((inside, on_edge, other_grid), (466, 119, 3));
+    assert_eq!((in_squares, on_edge, other_grid), (585, 119, 3));
     assert!(
         as_before > 3_000 && askew <= 1,
         "{as_before}, {askew} askew"
