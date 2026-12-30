@@ -264,3 +264,70 @@ fn two_hundred_houses_on_two_lattices_have_a_roof() {
     });
     assert_eq!(r, Ok(200), "{used} of {LIMIT} steps");
 }
+
+/// `n` combs of `teeth` teeth beside each other, `4 teeth + 4` walls each, turned
+/// by the angle whose sine and cosine are given: every wall a multiple of 1.1 m,
+/// 1.1 m between two combs, which the overhangs of 0.6 m close. The notches between
+/// the teeth are 2.2 and 3.3 m deep by turns.
+fn combs(n: usize, teeth: usize, (sin, cos): (f64, f64)) -> Project {
+    let wide = 2.0 * teeth as f64 + 1.0;
+    let mut comb = vec![(0.0, 0.0), (wide, 0.0)];
+    for k in (0..=teeth).rev() {
+        let x = 2.0 * k as f64;
+        comb.extend([(x + 1.0, 5.0), (x, 5.0)]);
+        if k > 0 {
+            let y = 2.0 + (k % 2) as f64;
+            comb.extend([(x, y), (x - 1.0, y)]);
+        }
+    }
+    let mut p = Project::new("combs");
+    for i in 0..n {
+        let edges = comb.iter().map(|&(x, y)| {
+            let (x, y) = (1.1 * (x + (wide + 1.0) * i as f64), 1.1 * y);
+            EdgeDef {
+                overhang: 0.6,
+                ..edge(x * cos - y * sin, x * sin + y * cos)
+            }
+        });
+        p.parts
+            .push(RoofPart::new(format!("C{i}"), edges.collect()));
+    }
+    p
+}
+
+/// INP-004, MODEL-012: ten combs of 196 walls and fifteen of 128, each job inside
+/// every limit, have their roofs along the axes and turned by exactly the angle of
+/// 3-4-5, and the turn adds no more than a fiftieth of the bound, 5 million. The
+/// roof is the same, so what it adds is the straightening of an exact drawing
+/// alone, and that does not grow with what the roof takes. Before a drawing was
+/// asked whether it had been turned by a hair it was 2.2 and 1.3 million on top of
+/// 162.3 and 148.9 (c8f9ee0); to put all lines together a second time added about
+/// as much as the whole roof and went past the bound.
+#[test]
+fn combs_turned_by_an_exact_angle_take_no_more_work_than_along_the_axes() {
+    let mut wrong = Vec::new();
+    for (n, teeth) in [(10, 48), (15, 31)] {
+        let [along, turned] = [(0.0, 1.0), (0.6, 0.8)].map(|turn| {
+            let p = combs(n, teeth, turn);
+            p.check_limits().expect("inside every count limit");
+            let (r, used) = bounded_by(LIMIT, || {
+                let geos = tectora_core::calc::generate_project(&p);
+                let roofs = geos
+                    .iter()
+                    .filter(|g| g.error.is_none() && !g.faces.is_empty());
+                roofs.count()
+            });
+            (r, used)
+        });
+        assert_eq!(
+            along.0,
+            Ok(n),
+            "{n} combs along the axes: {} steps",
+            along.1
+        );
+        if turned.0 != Ok(n) || turned.1 > along.1 + LIMIT / 50 {
+            wrong.push(format!("{n} combs: {turned:?} for {along:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "roofs and steps, {}", wrong.join("; "));
+}
