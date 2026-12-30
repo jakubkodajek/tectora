@@ -1492,8 +1492,8 @@ materials, textures and renderer and removes its listeners.
 
 A job with no building and one or more hand-drawn faces that count gets the
 notice `manual_only` (`value` the faces, `face` the first): they add their
-area, no roof is calculated and there is no 3D model. Every route of the
-calculation tells it: the app's Results, the roof check, the CLI, MCP `calc` and
+area, no roof is calculated and there is no 3D model of one (the 3D view shows
+the faces apart). Every route of the calculation tells it: the app's Results, the roof check, the CLI, MCP `calc` and
 the answer of every MCP write (`PAR-004`). It changes no figure, and a flat
 take-off stays possible. A job of hand-drawn lines or towers alone does not get
 it. `manual_without_building` (`INP-007`) is about a job that has a building.
