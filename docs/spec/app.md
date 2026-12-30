@@ -810,7 +810,12 @@ The act itself is done, and the
 baseline is caught up at the next read (ADR-0007, R1, R4, R10). One act is
 refused instead: a revert that puts back an AI change whose removal was accepted
 (R8) opens a review that only the baseline file knows, so while that file cannot
-be written the change is not put back and nothing is written. The summary,
+be written the change is not put back and nothing is written.
+Where the baseline that was caught up cannot be told from the user's own later
+edits, because he edited a value the AI had set, Revert all answers
+`revert_conflict` with those places and keeps the job; Accept still settles the
+review. A folder or a link in the place of the baseline file of an open review
+is told as a file that could not be written. The summary,
 the library card, is kept in memory and has no file.
 
 - Status: enforced
@@ -830,6 +835,10 @@ the library card, is kept in memory and has no file.
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_a_revert`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_file_behind_the_library_card_never_hides_or_blocks_the_job`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::listing_the_library_writes_no_file`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::revert_all_without_a_baseline_never_takes_the_users_edits`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::revert_all_after_the_baseline_was_lost_never_takes_the_users_edits`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::revert_all_after_an_accept_of_the_first_step_never_takes_the_users_edits`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_save_tells_of_a_folder_or_a_link_in_the_place_of_the_baseline`
 - Oracle: `crates/tectora-core/tests/properties.rs::any_sequence_of_check_calls_writes_a_file_that_reads_back`
 
 ### DATA-005 A new id and its file are taken under one lock

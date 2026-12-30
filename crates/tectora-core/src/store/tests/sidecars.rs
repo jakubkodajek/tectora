@@ -743,6 +743,35 @@ fn revert_all_after_the_baseline_was_lost_never_takes_the_users_edits() {
     }
 }
 
+/// The review that is left when only the AI's first step is accepted is taken
+/// from the log the same way, though the baseline file is whole.
+#[test]
+fn revert_all_after_an_accept_of_the_first_step_never_takes_the_users_edits() {
+    let store = temp_store("sidecar-accepted-baseline");
+    let id = users_job(&store);
+    let a1 = ai_change(&store, &id, 1);
+    let mut ai = store.load(&id).unwrap();
+    ai.parts[0].edges[0].pitch_deg = 31.0;
+    store
+        .save_as(Some(id.clone()), &ai, "claude", "Wall 1: 31")
+        .unwrap();
+    let a2 = store.activity(&id).unwrap().last().unwrap().ts_ms;
+    let mut mine = ai.clone();
+    mine.parts[0].edges[0].pitch_deg = 50.0;
+    mine.parts[0].edges[2].overhang = 0.77;
+    store.save_checked(&id, &mine, &ai).unwrap();
+    store.mark_reviewed(&id, a1).unwrap();
+    let got = store.revert_review(&id, a2, USER_ACTOR, None);
+    assert_eq!(
+        got.map(|r| r.undone).map_err(|e| e.code()),
+        Err("revert_conflict")
+    );
+    assert_eq!(store.load(&id).unwrap(), mine);
+    store.mark_reviewed(&id, a2).unwrap();
+    assert!(store.pending_review(&id).unwrap().is_none());
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
 /// With a folder or a link in the baseline's place nothing of the review is
 /// written, and the editor's save answers so (`DATA-004`).
 #[test]

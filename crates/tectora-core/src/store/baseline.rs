@@ -297,6 +297,32 @@ impl Baseline {
         }
     }
 
+    /// Sets the settled job to `now` without the entries `log[from..]`,
+    /// keeping the edits saved without a log entry. Where that cannot be told
+    /// it stays the job before them, which lacks those edits: Revert all
+    /// refuses then and names the places the user edited that the AI had set,
+    /// or says that the edits cannot be told apart. Whether it was set.
+    fn taken_from(&mut self, id: &str, log: &[ActivityEntry], from: usize, now: &Project) -> bool {
+        match undo_onto(id, log, from, Some(now.clone())) {
+            Ok(p) => {
+                self.project = p;
+                return true;
+            }
+            Err(StoreError::RevertConflict { detail, .. }) => {
+                let short = |c: &&str| c.chars().count() <= MAX_CONFLICT_CHARS;
+                self.conflicts = (detail.split(", ").filter(short))
+                    .take(MAX_CONFLICTS)
+                    .map(str::to_string)
+                    .collect();
+                self.outside |= self.conflicts.is_empty();
+            }
+            // The log holds nothing to undo there: the job before it is it.
+            Err(StoreError::NothingToRevert(_)) => {}
+            Err(_) => self.outside = true,
+        }
+        false
+    }
+
     /// Whether the file's shape is one Tectora writes.
     fn plausible(&self) -> bool {
         self.conflicts.len() <= MAX_CONFLICTS
@@ -697,9 +723,8 @@ impl Store {
         let mut b = before_entry(&log[k])?;
         if !b.created
             && let Some(now) = now
-            && let Ok(p) = undo_onto("", log, k, Some(now.clone()))
         {
-            b.project = p;
+            b.taken_from("", log, k, now);
         }
         Some(b)
     }
@@ -727,9 +752,8 @@ impl Store {
         };
         if from < log.len()
             && let Some(now) = now
-            && let Ok(p) = undo_onto(id, log, from, Some(now.clone()))
         {
-            b.project = p;
+            b.taken_from(id, log, from, now);
         }
         Some(b)
     }
@@ -877,13 +901,19 @@ impl Store {
             undo: None,
             written: Ok(()),
         };
-        let Ok(Stored::Open {
-            log_ts_ms: stored_ts,
-            baseline: stored,
-            ..
-        }) = self.stored_baseline(id)
-        else {
-            return left;
+        let (stored_ts, stored) = match self.stored_baseline(id) {
+            Ok(Stored::Open {
+                log_ts_ms,
+                baseline,
+                ..
+            }) => (log_ts_ms, baseline),
+            Ok(Stored::Missing) => {
+                return UnloggedBaseline {
+                    undo: None,
+                    written: self.baseline_kept_out(id),
+                };
+            }
+            _ => return left,
         };
         let raw = self.baseline_file_bytes(id);
         let read;
@@ -925,6 +955,22 @@ impl Store {
         UnloggedBaseline {
             undo: Some(raw),
             written,
+        }
+    }
+
+    /// What to tell of the editor's save of `id`, which has no baseline: an
+    /// error where a folder or a link stands in its place while a review is
+    /// open, for no write of the review will go through.
+    fn baseline_kept_out(&self, id: &str) -> Result<(), StoreError> {
+        let Err(e) = missing_or_regular(&self.baseline_path(id)?) else {
+            return Ok(());
+        };
+        let open =
+            (self.activity(id)).is_ok_and(|log| review_of(&log, self.reviewed_at(id)).open());
+        if open {
+            Err(StoreError::io(Some(id), e))
+        } else {
+            Ok(())
         }
     }
 
@@ -982,18 +1028,12 @@ impl Store {
         if prior.created && b.created {
             return Some(prior);
         }
-        let mut kept = false;
-        if let Some(now) = now
-            && let Ok(p) = undo_onto(id, log, k, Some(now.clone()))
-        {
-            b.project = p;
-            kept = true;
-        }
+        let kept = now.is_some_and(|now| b.taken_from(id, log, k, now));
         b.job_digest = prior.job_digest;
         b.last_saved = prior.last_saved;
         // Taken from the job as it is, the baseline holds every edit saved
         // without a log entry, another program's too.
-        b.outside = prior.outside && !kept;
+        b.outside |= prior.outside && !kept;
         Some(b)
     }
 
