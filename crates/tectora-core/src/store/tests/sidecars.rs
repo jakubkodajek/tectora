@@ -591,3 +591,178 @@ fn a_record_of_the_offer_that_cannot_be_read_is_an_error_and_is_kept() {
         let _ = fs::remove_dir_all(&store.dir);
     }
 }
+
+/// The app's Export brings the record of the recalculation along, so while it
+/// cannot be read there is no bundle: one without the offer's figures would say
+/// they never changed (`DATA-010`, review round 2, R2-1).
+#[test]
+fn the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read() {
+    let ways: &[&str] = if cfg!(unix) {
+        &["folder", "link"]
+    } else {
+        &["folder"]
+    };
+    for &way in ways {
+        let store = temp_store("sidecar-origin-export");
+        let (id, _) = old_offer(&store);
+        store.refresh_entry(&id).unwrap().expect("recalculated");
+        let path = store.result_origin_path(&id).unwrap();
+        let aside = path.with_extension("aside");
+        fs::rename(&path, &aside).unwrap();
+        in_place_of(&path, way);
+        let out = store.dir.join("out");
+        fs::create_dir(&out).unwrap();
+        let to = out.join("Offer");
+        let left = || -> Vec<_> {
+            (fs::read_dir(&out).unwrap().flatten())
+                .map(|e| e.file_name())
+                .collect()
+        };
+        let got = crate::jobcommands::export_job(&store, &id, &to);
+        assert!(got.is_err(), "{way}: exported {:?}", left());
+        assert!(left().is_empty(), "{way}: {:?}", left());
+        clear(&path);
+        fs::rename(&aside, &path).unwrap();
+        crate::jobcommands::export_job(&store, &id, &to).unwrap();
+        assert_eq!(left().len(), 1, "{way}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+// ---- a review without a usable baseline (review round 2, R2-4) ----
+
+/// Puts at `path`, where nothing is, what no baseline is read from.
+fn in_place_of(path: &Path, what: &str) {
+    match what {
+        "missing" => {}
+        "damaged" => fs::write(path, "{").unwrap(),
+        "folder" => fs::create_dir(path).unwrap(),
+        #[cfg(unix)]
+        "dangling link" => std::os::unix::fs::symlink("/nonexistent/x", path).unwrap(),
+        #[cfg(unix)]
+        "link" => std::os::unix::fs::symlink(path, path).unwrap(),
+        _ => unreachable!("{what}"),
+    }
+}
+
+/// Takes away what [`in_place_of`] put there.
+fn clear(path: &Path) {
+    if fs::symlink_metadata(path).unwrap().is_dir() {
+        fs::remove_dir(path).unwrap();
+    } else {
+        fs::remove_file(path).unwrap();
+    }
+}
+
+fn no_baselines() -> Vec<&'static str> {
+    let mut all = vec!["missing", "damaged", "folder"];
+    if cfg!(unix) {
+        all.push("dangling link");
+    }
+    all
+}
+
+/// The AI sets a pitch, the baseline is not written; the user sets that pitch
+/// anew and a value the AI never touched. What the job was before the AI cannot
+/// be told from what the user made of it: Revert all says so and takes nothing
+/// away.
+#[test]
+fn revert_all_without_a_baseline_never_takes_the_users_edits() {
+    // Also with the one from before the AI's save still there.
+    for what in std::iter::once("as it was").chain(no_baselines()) {
+        let store = temp_store("sidecar-no-baseline");
+        let id = users_job(&store);
+        let mut ai = store.load(&id).unwrap();
+        ai.parts[0].edges[0].pitch_deg = 31.0;
+        while_unwritable(|| {
+            store
+                .save_as(Some(id.clone()), &ai, "claude", "Wall 1: 31")
+                .unwrap()
+        });
+        let a1 = store.activity(&id).unwrap().last().unwrap().ts_ms;
+        let path = store.baseline_path(&id).unwrap();
+        if what != "as it was" {
+            let _ = fs::remove_file(&path);
+            in_place_of(&path, what);
+        }
+        // `.activity` takes files again; the user edits and saves.
+        let mut mine = ai.clone();
+        mine.parts[0].edges[0].pitch_deg = 50.0;
+        mine.parts[0].edges[2].overhang = 0.77;
+        store.save_checked(&id, &mine, &ai).unwrap();
+        assert_eq!(store.load(&id).unwrap(), mine, "{what}");
+        assert!(store.pending_review(&id).unwrap().is_some(), "{what}");
+        let got = store.revert_review(&id, a1, USER_ACTOR, None);
+        let now = store.load(&id).unwrap();
+        let edges = &now.parts[0].edges;
+        assert_eq!(
+            (edges[0].pitch_deg, edges[2].overhang),
+            (50.0, 0.77),
+            "{what}: the user's own pitch and overhang"
+        );
+        assert_eq!(now, mine, "{what}");
+        match got {
+            Ok(r) => panic!("{what}: undone {}", r.undone),
+            Err(e) => assert_eq!(e.code(), "revert_conflict", "{what}: {e:?}"),
+        }
+        // Accept still settles it.
+        store.mark_reviewed(&id, a1).unwrap();
+        assert!(store.pending_review(&id).unwrap().is_none(), "{what}");
+        assert_eq!(store.load(&id).unwrap(), mine, "{what}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// The same with a baseline that was written and then lost.
+#[test]
+fn revert_all_after_the_baseline_was_lost_never_takes_the_users_edits() {
+    for what in no_baselines() {
+        let store = temp_store("sidecar-lost-baseline");
+        let id = users_job(&store);
+        let mut ai = store.load(&id).unwrap();
+        ai.parts[0].edges[0].pitch_deg = 31.0;
+        store
+            .save_as(Some(id.clone()), &ai, "claude", "Wall 1: 31")
+            .unwrap();
+        let a1 = store.activity(&id).unwrap().last().unwrap().ts_ms;
+        let path = store.baseline_path(&id).unwrap();
+        fs::remove_file(&path).unwrap();
+        in_place_of(&path, what);
+        let mut mine = ai.clone();
+        mine.parts[0].edges[0].pitch_deg = 50.0;
+        mine.parts[0].edges[2].overhang = 0.77;
+        store.save_checked(&id, &mine, &ai).unwrap();
+        let got = store.revert_review(&id, a1, USER_ACTOR, None);
+        assert_eq!(
+            got.map(|r| r.undone).map_err(|e| e.code()),
+            Err("revert_conflict"),
+            "{what}"
+        );
+        assert_eq!(store.load(&id).unwrap(), mine, "{what}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// With a folder or a link in the baseline's place nothing of the review is
+/// written, and the editor's save answers so (`DATA-004`).
+#[test]
+fn a_save_tells_of_a_folder_or_a_link_in_the_place_of_the_baseline() {
+    for what in no_baselines() {
+        if !["folder", "dangling link"].contains(&what) {
+            continue;
+        }
+        let store = temp_store("sidecar-foreign-baseline");
+        let (id, _) = reviewed_job(&store);
+        let path = store.baseline_path(&id).unwrap();
+        fs::remove_file(&path).unwrap();
+        in_place_of(&path, what);
+        let was = store.load(&id).unwrap();
+        let mut mine = was.clone();
+        mine.job.customer = "Novák".into();
+        let saved = store.save_checked(&id, &mine, &was).unwrap();
+        assert_eq!(store.load(&id).unwrap(), mine, "{what}");
+        assert_eq!(not_written(&saved), Some(true), "{what}: {saved:?}");
+        assert!(told(&store, &id).is_some(), "{what}: {:?}", store.live());
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}

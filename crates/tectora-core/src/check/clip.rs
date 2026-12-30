@@ -217,6 +217,39 @@ mod tests {
         );
     }
 
+    /// A ring of `n` corners, 0.7 m across.
+    fn ring(n: usize) -> MultiPolygon<f64> {
+        let at = |i: usize| {
+            let a = (i as f64 + 0.5) / n as f64 * std::f64::consts::TAU;
+            Coord {
+                x: 0.35 * a.cos(),
+                y: 0.35 * a.sin(),
+            }
+        };
+        one(Polygon::new(
+            LineString::new((0..n).map(at).collect()),
+            vec![],
+        ))
+    }
+
+    /// Review round 2, R2-7: the sides of a plan that is narrowed by most of
+    /// what it is wide are moved in past each other, and there each crosses most
+    /// of the others. The clipper cuts them at every crossing: 48 sides take a
+    /// millisecond, a union of two such rings a hundredth of that. So the call
+    /// counts [`CROSSING`] for every two sides, as crossing sides count in every
+    /// other call.
+    #[test]
+    fn narrowing_counts_the_sides_it_moves_past_each_other() {
+        for n in [16, 48] {
+            let (_, steps) = crate::work::bounded_by(u64::MAX, || narrowed(&ring(n), 0.3));
+            let crossings = n * (n - 1) / 2;
+            assert!(
+                steps >= (CROSSING * crossings) as u64,
+                "{n} corners: {steps} steps counted, {crossings} pairs of sides"
+            );
+        }
+    }
+
     /// No other file of the checks imports the clipper's trait, so none can
     /// call it uncounted.
     #[test]

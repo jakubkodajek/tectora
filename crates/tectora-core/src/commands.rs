@@ -3175,4 +3175,103 @@ mod tests {
             assert_eq!(got, Err(refused.clone()));
         });
     }
+
+    /// A window off the roof by itself, for the job after.
+    fn far_window() -> crate::model::RoofWindow {
+        crate::model::RoofWindow {
+            x: 900.0,
+            y: 900.0,
+            width: 1.0,
+            height: 1.0,
+        }
+    }
+
+    /// Review round 2, R2-7: the roof of the job before used up part of the
+    /// bound of the job after, so a job that calculates by itself inside it had
+    /// its object rules skipped as soon as it was not a new one. They are
+    /// skipped only for a job that is too complex by itself.
+    #[test]
+    fn a_job_that_calculates_inside_the_bound_has_its_objects_judged() {
+        let before = l_house();
+        let mut after = before.clone();
+        after.windows.push(far_window());
+        let alone = steps_of(|| check_write(None, &after));
+        let none = RestoredObjects::default();
+        for tenths in [11, 13, 15, 17, 19, 22, 25, 30] {
+            crate::work::with_limit(alone * tenths / 10, || {
+                let code = |r: Result<(), CommandError>| r.map_err(|e| e.code);
+                let what = format!("{tenths} tenths of the {alone} steps of the job after");
+                let refused = Err("out_of_range");
+                assert_eq!(code(check_write(None, &after)), refused, "new, {what}");
+                assert_eq!(
+                    code(check_write(Some(&before), &after)),
+                    refused,
+                    "over the job, {what}"
+                );
+                assert_eq!(
+                    code(check_write_stepwise(Some(&before), &[], &after, &none)),
+                    refused,
+                    "the editor's save, {what}"
+                );
+            });
+        }
+    }
+
+    /// The other side of it: what the job had already is still its own at such
+    /// a bound, so the job before is measured too.
+    #[test]
+    fn what_the_job_had_stays_its_own_near_the_bound() {
+        let mut before = l_house();
+        before.windows.push(far_window());
+        let mut after = before.clone();
+        after.parts[0].edges[3].overhang = 0.6;
+        let alone = steps_of(|| check_write(None, &after));
+        let none = RestoredObjects::default();
+        for tenths in [11, 15, 19, 25, 30] {
+            crate::work::with_limit(alone * tenths / 10, || {
+                assert_eq!(check_write(Some(&before), &after), Ok(()), "{tenths}");
+                let got = check_write_stepwise(Some(&before), &[], &after, &none);
+                assert_eq!(got, Ok(()), "{tenths}");
+            });
+        }
+    }
+
+    /// Review round 2, R2-7: two round chimneys in one place, which the job had
+    /// already, are measured in every step of a save, by narrowing what they
+    /// share some thirty times. Only a small part of that was counted: 32 steps
+    /// over two chimneys of 48 corners took 12 s of a release build, over ten
+    /// chimneys minutes. Here one step, counted as what its narrowings do.
+    #[test]
+    fn the_overlaps_measured_in_the_steps_of_a_save_are_counted() {
+        const CORNERS: usize = 48;
+        let mut before = l_house();
+        for x in [2.0, 2.01] {
+            let at = |i: usize| {
+                let a = i as f64 / CORNERS as f64 * std::f64::consts::TAU;
+                Point2::new(x + 0.35 * a.cos(), 6.0 + 0.35 * a.sin())
+            };
+            before.chimneys.push(crate::model::Chimney {
+                corners: (0..CORNERS).map(at).collect(),
+                height: 9.0,
+            });
+        }
+        let mut after = before.clone();
+        after.windows.push(far_window());
+        let mut step = before.clone();
+        step.parts[0].edges[0].overhang = 0.51;
+        let steps = [step];
+        let none = RestoredObjects::default();
+        let save = |steps: &[Project]| {
+            let got = check_write_stepwise(Some(&before), steps, &after, &none);
+            assert_eq!(got.map_err(|e| e.code), Err("out_of_range"));
+        };
+        let counted = steps_of(|| save(&steps)) - steps_of(|| save(&[]));
+        // Before and after of the step, some 0.7 m halved 29 times to a
+        // nanometre each, with 12 steps due for every two sides that cross.
+        let due = 2 * 29 * 12 * CORNERS * (CORNERS - 1) / 2;
+        assert!(
+            counted >= due as u64,
+            "{counted} steps counted, {due} due at the least"
+        );
+    }
 }

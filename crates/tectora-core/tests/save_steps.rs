@@ -152,6 +152,46 @@ fn a_step_no_single_save_takes_is_still_refused() {
     assert!(got.is_err());
 }
 
+/// A save refused by itself leaves the file as it was, and the next one is
+/// judged from there: a refused step between good ones is left out, wherever it
+/// is and however many there are (review round 2, R2-3).
+#[test]
+fn a_refused_step_is_left_out_and_the_next_is_judged_from_the_last_good_one() {
+    let job = l_house();
+    let cut = corner_deleted(&job);
+    let there = moved(&cut, 7.0, 0.0);
+    let off = window_off(&there);
+    let end = moved(&there, 0.5, 0.0);
+    // What single saves would do: the third is refused, the fourth is judged
+    // from the second.
+    check_write(Some(&job), &cut).expect("the corner deleted");
+    check_write(Some(&cut), &there).expect("the building moved");
+    check_write(Some(&there), &off).expect_err("the window put off the roof");
+    check_write(Some(&there), &end).expect("the window back, a small move");
+    check_write(Some(&off), &end).expect_err("not a step from the refused state");
+    as_one(&job, &end);
+    let twice = renamed(&off, "Other");
+    for steps in [
+        vec![cut.clone(), there.clone(), off.clone()],
+        vec![window_off(&job), cut.clone(), there.clone()],
+        vec![cut.clone(), window_off(&cut), there.clone()],
+        vec![cut.clone(), there.clone(), off.clone(), twice.clone()],
+    ] {
+        let got = check_write_stepwise(Some(&job), &steps, &end, &none());
+        assert_eq!(got, Ok(()), "{} steps", steps.len());
+    }
+    // The job on screen is the one that is written: refused as a step from
+    // the last good state, it is refused.
+    let bad = renamed(&off, "Bad");
+    for steps in [
+        vec![cut.clone(), there.clone()],
+        vec![cut, there, off, twice],
+    ] {
+        let got = check_write_stepwise(Some(&job), &steps, &bad, &none());
+        assert_eq!(got, Err(as_one(&job, &bad)), "{} steps", steps.len());
+    }
+}
+
 /// What was saved until now is saved: the steps are looked at only where the
 /// save as one write is refused, and without steps nothing changes.
 #[test]
@@ -216,10 +256,12 @@ fn more_states_than_the_limit_are_refused() {
     // Before any work: also where the save would be taken as one write.
     let e = check_write_stepwise(Some(&job), &steps(33), &job, &none()).unwrap_err();
     assert_eq!(e.code, "too_many", "{e:?}");
-    // A state over the limits is no step, though the way goes on from it.
+    // A state over the limits is no step: it is left out, and helps nobody.
     let mut far = cut.clone();
     far.parts[0].edges[0].start.x = 1e300;
-    let got = check_write_stepwise(Some(&job), &[far, cut.clone()], &after, &none());
+    let got = check_write_stepwise(Some(&job), &[far.clone(), cut.clone()], &after, &none());
+    assert_eq!(got, Ok(()));
+    let got = check_write_stepwise(Some(&job), &[far], &after, &none());
     assert_eq!(got, Err(as_one(&job, &after)));
 }
 
@@ -248,6 +290,31 @@ fn what_undo_put_back_counts_for_every_step() {
     );
     check_write_stepwise(Some(&bare), &steps, &after, &none())
         .expect_err("without the states put back it is a new window beside the roof");
+}
+
+/// Undo to a step between two saves, as the editor sends it (review round 2,
+/// R2-5): the corner deleted, the building moved and the window deleted went
+/// out in one save. Undo of the last one brings back a job the file never
+/// held: excused by the opened job, by way of the edits that led to it.
+#[test]
+fn a_step_between_two_saves_put_back_is_judged_by_the_way_to_it() {
+    let opened = l_house();
+    let cut = corner_deleted(&opened);
+    let back = moved(&cut, 7.0, 0.0);
+    let mut file = back.clone();
+    file.windows.clear();
+    let excused = RestoredObjects {
+        parts: opened.parts.clone(),
+        windows: opened.windows.clone(),
+        ..none()
+    };
+    let e = check_write_stepwise(Some(&file), &[], &back, &excused).expect_err("no way sent");
+    assert!(e.detail.contains("object_off_roof"), "{e:?}");
+    let steps = [opened, cut];
+    let got = check_write_stepwise(Some(&file), &steps, &back, &excused);
+    assert_eq!(got, Ok(()));
+    check_write_stepwise(Some(&file), &steps, &window_off(&back), &excused)
+        .expect_err("the way excuses no window beside the roof");
 }
 
 // ---- Walls that say a direction, put back with Undo (`MODEL-021`) ----
