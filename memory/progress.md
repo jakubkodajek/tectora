@@ -1284,3 +1284,26 @@ sessions that use it know where things stand.
 - State: `scripts/check.sh` exit 0 at 1.0.0: Rust 3638 passed, 0 failed, 2 ignored, vitest 1346.
 - Windows: `settings_lock.rs::an_allowed_folder_request_makes_its_folder_before_the_lock` failed on main e2ffdd58 (run 52770757150). The test removed the folder between the check's `create_dir_all` and its probe write (`prepare_dir` in `settings.rs`); the app is not at fault. The test now waits for the check to end (helper `checked`), as does `a_folder_is_checked_before_the_lock_is_taken`. That change goes in a commit of its own; no Windows run of it yet.
 - Next: a green Windows run with that change, then the owner's release. The owner's list is in the entry before this one.
+
+## 2026-12-30 - ai-real-model (an AI client is led to buildings, not to hand-drawn faces)
+- Why: a bug report on 1.0.0. A ChatGPT client entered a roof plan as five hand-drawn faces and 20 hand-drawn lines: no building, so no 3D roof, and line totals that were only what it typed. The lines round the sheet-metal face counted as tiles, and `view_drawing` with `overlay` failed with an uncoded error.
+- Done, on `claude/project-thread-vo0o7q` (eec48496..cbb5b7e1); no figure, file format or roof math changes:
+  - The MCP server itself says that a roof is modelled as buildings: `initialize` instructions, the descriptions of `set_manual` and `calc`, the guide topic `roof-plan` (PAR-006). The end-user skill is in step.
+  - Two notices, in the Results, the roof check, the CLI, MCP `calc` and the answer of every MCP write: `manual_only` (hand-drawn faces, no building; PROD-011) and `manual_line_material` (lines round a face of another covering; PROD-012).
+  - An overlay with nothing to draw is refused as `no_roof_to_draw` (PAR-006).
+  - Four findings of the bug hunt (AIR-01 to AIR-04) are `fixed`, not `verified`: `memory/hunts/2026-12-30-ai-real-model.json`.
+- State: `scripts/check.sh` exit 0 at cbb5b7e1 (Rust 3658 passed, 0 failed, 2 ignored; vitest 1369; check_spec 110 entries, 0 problems), `make sweeps` exit 0. E2E 1128 passed (three shards) at 9d59166c, not rerun after the fix round. Existing tests with changed expectations need the owner's label `human-approved:tests`; list with reasons in `target/work/ai-real-model/changed-tests.md` (git-ignored, copy it into the PR text).
+- Trials over MCP with fresh Opus clients that had no skill: before the change one found nothing in the guidance against tracing with `set_manual`. On the fixed server one built three buildings from the same plan, never called `set_manual` and quoted the instructions sentence as decisive: area 244.43 m² (plan 244.87), F 25.07 m (25.06), K 13.63 m (13.61). One client per state, so no rate.
+- Not verified: any client that is not Claude (the report came from ChatGPT); the build of the Tauri crate; macOS and Windows.
+- Next: the verifier's verdict on AIR-01 to AIR-04, then the pull request; a trial with the Gemini CLI on the owner's machine.
+- Decided, not built: the wall kind "roof continues, not counted" (owner, 2026-12-30). Field `roof_continues` on a plain gable wall, the verge goes to a list of uncounted lines, rule PROD-013, file format 7. Plan: `target/work/continues-edge/plan.md` (git-ignored). Until then the guide has the AI tell the user the length to subtract.
+- Open:
+  - One outline over several ridges gives a silently wrong roof: the area is close, F and the area by pitch are wrong, no warning. Only the guide's self-check catches it.
+  - `inside_another` warns on a shed part built as the guide says (a few centimetres into the slope).
+  - A pitch break cannot have a material of its own.
+  - `report_finding` and `finish_check` take no `id`; `start_check` needs `summary` and does not say so.
+  - The builder steps repeat about 80 KB of text, and the tool list is about 66 KB.
+  - A file attached only in the chat needs the user's allow in the app; the guide gives no fallback.
+  - No dry run for a trial variant, so a client may create trial jobs; the guide only asks it not to.
+  - The PDF renderer drops `ě` and `ř` on a PDF that Tectora made.
+  - The Results box shows notices under the heading for warnings.
