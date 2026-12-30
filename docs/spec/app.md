@@ -997,8 +997,8 @@ and it is not written over. A save and a revert of the job go on and leave it
 alone.
 
 The same holds for the review's baseline file that is there and cannot be
-read now: the review answers with the error, an MCP write and Revert all end
-with it; the user's save and Accept go on and leave the file alone. A
+read now: the review answers with the error, an MCP write, Revert all and a copy
+of the job end with it; the user's save and Accept go on and leave the file alone. A
 baseline that is damaged or of another format is still taken as missing and
 blocks nothing (`DATA-004`).
 

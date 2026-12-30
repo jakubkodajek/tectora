@@ -1201,5 +1201,6 @@ sessions that use it know where things stand.
 
 ## 2026-12-29 - held store fixes for 1.0.0 (branch `worker/held-store-fixes`)
 - Done: a save of several edits is judged edit by edit where it is refused as one, with each Undo's own state (INP-007, INP-005; ERR-007, #128, #129, BAN-01); an unread change log or baseline is an error, never "no changes" (DATA-010); a baseline not written is told (DATA-004); settings changes wait 3 s at most (DATA-011); a dormer's window is judged by the dormer's roof; a whole flat roof under a chimney is warned; an import tells a stored result it left out. Ledgers: BAN-01, ISSUE-128, ISSUE-129, ERR-*, HELD-* wait for an independent verifier.
-- Known: over MCP the AI's own live line follows `baseline_not_written` at once, so the app hardly shows it for an AI's save; the baseline is caught up at the next read.
+- Fix round 1 (2026-12-30, ledger `2026-12-30-held-store-fixes-r1`): Undo and Redo excuse only what the file held once; a save has one work bound and running out of it saves nothing refused; an MCP write says `review_not_written`; a put-back or a copy whose review cannot be written is not made; an unreadable offer record is kept; files opened from the system say what they lost; a window beside a dormer is accepted in either order.
+- Open for the owner's list: f5b4aba4 changed `app_commands.rs::the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own` (it still proves the same).
 - Open: `WindowCut.window` of the other thread is not used here; #132 (`undo_onto`) is that thread's.

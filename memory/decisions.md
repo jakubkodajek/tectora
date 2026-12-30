@@ -84,6 +84,8 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-29: While a job's change log or review baseline cannot be read, every logged write, revert, Accept, export and the recalculation are refused and only the editor's own save goes through; the review stays as it was. Cost: a lasting permission fault on the log stops an AI and the user's Accept until it is cured - orchestrator (DATA-010, ERR-002)
 - 2026-12-29: A save that carries several edits is judged as one write and, where that is refused, edit by edit on the states the editor went through (at most 32); MCP gets no such list - orchestrator (INP-007, ERR-007)
 - 2026-12-29: A change of the settings waits at most 3 s for the file's lock and ends with `busy`; the commands stay sync - orchestrator (DATA-011, ARCH-001)
+- 2026-12-30: What Undo and Redo put back is excused only by a state the store held, the newest at or before the step; one save has one work bound, and running out of it lets a refusal stand. Cost: Undo in a job near the bound may be refused where it could not be judged - orchestrator (INP-007; held-store-fixes-r1)
+- 2026-12-30: A put-back or a copy whose review cannot be written is refused, though a sidecar else never blocks the user's act: nothing later could tell that the review is missing - orchestrator (DATA-004, DATA-010; held-store-fixes-r1)
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 

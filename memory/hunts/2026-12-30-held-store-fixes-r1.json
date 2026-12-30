@@ -1,0 +1,154 @@
+[
+  {
+    "id": "HELD-R1-ARCH-001",
+    "title": "A save the core refuses is taken after Undo and Redo, because a state that was never saved excuses itself",
+    "severity": "A",
+    "source": "target/review/held-store-fixes-r1/arch.md",
+    "repro": "target/review/held-store-fixes-r1/tests/probe (p3)",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): a restored state is one the store held; the newest one at or before the step excuses.",
+    "package": "held-r1",
+    "oracle": [
+      "a refused edit put back with Redo excuses nothing of its own",
+      "nor when Undo of one more edit lands on it",
+      "a step between two saves is excused by the stored one it came from, not by the one after it",
+      "after Undo and Redo",
+      "after one more edit and Undo of that one",
+      "a save after Undo brings along the state that comes back, whole (INP-005, INP-007, #128, #129)",
+      "undo_to_a_step_between_two_saves_is_excused_by_the_stored_state_before_it"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; 512f6658"
+  },
+  {
+    "id": "HELD-R1-CODE-001",
+    "title": "A double-clicked job file loses its stored offer result without a word (also ERR-001)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/open.rs",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): the window takes the warnings (take_open_warnings) and shows them as the import does.",
+    "package": "held-r1",
+    "oracle": [
+      "a_file_opened_from_the_system_tells_that_its_stored_result_was_left_out",
+      "the_app_keeps_what_an_opened_file_lost_until_the_window_takes_it",
+      "tells what a file opened from the system lost, at start-up and later, once each",
+      "a file opened from the system whose stored result was left out says so, as an import does (INP-003)"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-003; 50e6fbad"
+  },
+  {
+    "id": "HELD-R1-CODE-002",
+    "title": "Windows on a dormer use up the house's face, so a window beside the dormer is refused",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/beside.rs",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): a window is judged on the face the calculation books it on.",
+    "package": "held-r1",
+    "oracle": [
+      "a_window_beside_the_dormer_is_taken_in_either_order",
+      "a_window_that_reaches_past_the_dormer_is_measured_on_the_house"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007, MODEL-019; 3aed76eb"
+  },
+  {
+    "id": "HELD-R1-CODE-003",
+    "title": "With many Undo states the object rules run out of work and a refused window is saved (also GAP-ARCH-001)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/bound.rs",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): running out of work never turns a refusal into a save; one save has one work bound.",
+    "package": "held-r1",
+    "oracle": [
+      "states_put_back_that_use_up_the_work_do_not_excuse_a_refused_save",
+      "the_steps_of_one_save_share_one_work_bound",
+      "a_step_too_complex_to_judge_passes_nothing",
+      "shared_calculations_use_one_limit_up"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007, INP-004; 3c7d7600"
+  },
+  {
+    "id": "HELD-R1-CODE-004",
+    "title": "Over MCP the notice that the review state was not written is overwritten, and the answer says nothing (also ERR-005)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/code.md",
+    "repro": "target/review/held-store-fixes-r1/tests/live.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): the answer says review_not_written and names the file, the notice stays the last live line.",
+    "package": "held-r1",
+    "oracle": [
+      "a_write_says_that_the_review_state_was_not_written",
+      "an_ais_save_answers_that_the_baseline_was_not_written"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 7ece11a6"
+  },
+  {
+    "id": "HELD-R1-ERR-002",
+    "title": "A revert that puts an AI change back promises a review that is never caught up",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "target/review/held-store-fixes-r1/tests/put_back.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): while the baseline cannot be written such a change is not put back and nothing is written.",
+    "package": "held-r1",
+    "oracle": [
+      "a_change_put_back_whose_review_cannot_be_written_is_not_put_back"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 8157e8e4"
+  },
+  {
+    "id": "HELD-R1-ERR-003",
+    "title": "A copy loses the waiting AI review without a word (also GAP-ARCH-002)",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "target/review/held-store-fixes-r1/tests/copy.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): a copy whose review cannot be read or written is refused and leaves nothing, the user's and an AI's.",
+    "package": "held-r1",
+    "oracle": [
+      "a_copy_whose_review_cannot_be_written_leaves_nothing",
+      "no_copy_is_made_while_the_log_or_the_baseline_cannot_be_read",
+      "a_copy_is_not_made_while_the_log_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; 5fc0177d"
+  },
+  {
+    "id": "HELD-R1-ERR-004",
+    "title": "The defaults of an older Tectora are lost when the settings are busy at the first start",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "app/src/lib/settings.carryover.test.ts",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): carried over only once the file took them; in use meanwhile.",
+    "package": "held-r1",
+    "oracle": [
+      "are not called carried over when the save ended with busy",
+      "are the user's own at the next start, not the file's defaults"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; 2c18747d"
+  },
+  {
+    "id": "HELD-R1-ERR-006",
+    "title": "The record of a recalculated offer is read as empty when it cannot be read, and written over",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r1/errors.md",
+    "repro": "target/review/held-store-fixes-r1/tests/origin.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1, decided 2026-12-30 (orchestrator): an error for its reader, never written over; a save and a revert go on.",
+    "package": "held-r1",
+    "oracle": [
+      "a_record_of_the_offer_that_cannot_be_read_is_an_error_and_is_kept"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; cb3be26e"
+  }
+]
