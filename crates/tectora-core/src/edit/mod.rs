@@ -302,7 +302,8 @@ impl std::fmt::Display for OversizeWindow {
     }
 }
 
-/// Refuses roof windows larger than their face, before they are saved
+/// Refuses roof windows larger than their face, and on a dormer larger than
+/// its roof too, before they are saved
 /// (the editor's window fields and MCP `set_openings`). DACAD deducts a
 /// window's `width × height` from its face whatever its size, and the
 /// calculation keeps that; a window that does not fit is a typing error
@@ -315,6 +316,68 @@ pub fn check_windows(project: &Project) -> Result<(), OversizeWindow> {
     }
 }
 
+/// The dormer's face the lower corner of `w` lies on, seen from above, where
+/// `host` is the house's face under it.
+fn dormer_face(
+    geos: &[crate::roof::RoofGeometry],
+    host: (usize, usize),
+    w: &crate::RoofWindow,
+) -> Option<(usize, usize)> {
+    let of_dormer = |f: &crate::roof::RoofFace| f.edge == usize::MAX;
+    if !geos.iter().any(|g| g.faces.iter().any(of_dormer)) {
+        return None;
+    }
+    let at = crate::planar::window_laid_on(geos.get(host.0)?.faces.get(host.1), w);
+    // Just inside, so that a corner on a line of the roof has a face.
+    let inner = Point2::new(
+        at[0].x + (at[2].x - at[0].x) * 1e-3,
+        at[0].y + (at[2].y - at[0].y) * 1e-3,
+    );
+    crate::work::tick(geos.iter().map(|g| g.faces.len()).sum::<usize>());
+    let top = probe::top_face_at(geos, inner).filter(|f| of_dormer(f))?;
+    let found = geos.iter().enumerate().find_map(|(g, geo)| {
+        let k = geo.faces.iter().position(|f| std::ptr::eq(f, top))?;
+        Some((g, k))
+    });
+    found.filter(|own| *own != host)
+}
+
+/// Whether the calculation takes `w`, whose lower corner lies on a dormer,
+/// off that dormer (`MODEL-019`, `own::joined`): the window lies wholly on
+/// its roof, or the face `host` of the house under it does not hold it whole.
+fn is_the_dormers(
+    geos: &[crate::roof::RoofGeometry],
+    host: (usize, usize),
+    w: &crate::RoofWindow,
+) -> bool {
+    use crate::check::same_place::on_plans;
+    let host = &geos[host.0].faces[host.1];
+    let at = crate::planar::window_laid_on(Some(host), w);
+    let span = |c: &[Point2], v: fn(&Point2) -> f64| {
+        let ends = (f64::INFINITY, f64::NEG_INFINITY);
+        c.iter()
+            .map(v)
+            .fold(ends, |(lo, hi), x| (lo.min(x), hi.max(x)))
+    };
+    let near = |c: &[Point2]| {
+        [|p: &Point2| p.x, |p: &Point2| p.y].iter().all(|&v| {
+            let (a, b) = (span(c, v), span(&at, v));
+            a.0 <= b.1 && b.0 <= a.1
+        })
+    };
+    let mut roofs: Vec<Vec<Point2>> = (geos.iter().flat_map(|g| &g.faces))
+        .filter(|f| f.edge == usize::MAX)
+        .map(crate::planar::plan)
+        .filter(|c| near(c))
+        .collect();
+    if on_plans(&at, roofs.clone()) {
+        return true;
+    }
+    // The house's face without its dormers.
+    roofs.push(crate::planar::plan(host));
+    !on_plans(&at, roofs)
+}
+
 /// Every window larger than what is left of its face. With `taken` one such
 /// window takes its area off the face like any other, else the ones after it
 /// are judged as if it were not there.
@@ -324,24 +387,39 @@ fn oversize_windows(project: &Project, taken: bool) -> Vec<OversizeWindow> {
     }
     let mut bare = project.clone();
     bare.windows.clear();
-    let mut geos = crate::calc::generate_project(&bare);
+    let geos = crate::calc::generate_project(&bare);
+    // What is left of each face after the windows booked on it, and, of a
+    // house's face, after those on the dormers over it too.
+    let areas = || -> Vec<Vec<f64>> {
+        let of = |g: &crate::roof::RoofGeometry| g.faces.iter().map(|f| f.area).collect();
+        geos.iter().map(of).collect()
+    };
+    let (mut left, mut with_dormers) = (areas(), areas());
     let mut out = Vec::new();
     for (index, w) in project.windows.iter().enumerate() {
-        let Some((g, k)) = crate::planar::window_face(&geos, w) else {
+        let Some(host) = crate::planar::window_face(&geos, w) else {
             continue;
         };
         let area = w.width * w.height;
-        let face = &mut geos[g].faces[k];
-        let over = area > face.area + crate::check::OVERCUT_TOL;
+        let dormer = dormer_face(&geos, host, w).filter(|_| is_the_dormers(&geos, host, w));
+        let fits = |left: &[Vec<f64>], at: (usize, usize)| {
+            area <= left[at.0][at.1] + crate::check::OVERCUT_TOL
+        };
+        // Booked on the dormer only (`MODEL-019`). Its flatter roof may be
+        // smaller than a window that lies on it: room in the house's face
+        // under it is enough too.
+        let booked = dormer.unwrap_or(host);
+        let over = !fits(&left, booked) && !(dormer.is_some() && fits(&with_dormers, host));
         if over {
             out.push(OversizeWindow {
                 index,
                 area,
-                face_area: face.area.max(0.0),
+                face_area: left[booked.0][booked.1].max(0.0),
             });
         }
         if taken || !over {
-            face.area -= area;
+            left[booked.0][booked.1] -= area;
+            with_dormers[host.0][host.1] -= area;
         }
     }
     out
@@ -362,13 +440,21 @@ pub fn check_new_oversize_windows(
 fn new_oversize_windows(before: Option<&Project>, after: &Project) -> Vec<OversizeWindow> {
     let mut found = oversize_windows(after, false);
     if let Some(before) = before.filter(|_| !found.is_empty()) {
-        let all = oversize_windows(before, true);
+        let all = crate::work::of_before(|| oversize_windows(before, true));
         let mut had = all.clone();
         let with_building = after.parts.len() > before.parts.len();
         let size = |p: &Project, i: usize| (p.windows[i].width, p.windows[i].height);
         crate::work::tick(2 * had.len() * found.len());
-        // Each stored one stands for one: the window at its place in the list,
-        // else (a deletion shifts the list) one of its size.
+        // Each stored one stands for one: for itself where it stands as it
+        // stood, else for the window at its place in the list, else (a deletion
+        // shifts the list) for one of its size.
+        found.retain(|o| {
+            let as_it_was = |h: &OversizeWindow| before.windows[h.index] == after.windows[o.index];
+            let its = had.iter().position(as_it_was);
+            its.map(|k| had.remove(k)).is_none()
+        });
+        crate::work::tick(had.len() * after.windows.len());
+        had.retain(|h| !after.windows.contains(&before.windows[h.index]));
         found.retain(|o| {
             let its = (had.iter()).position(|h| h.index == o.index && o.area <= h.area);
             its.map(|k| had.remove(k)).is_none()
@@ -463,11 +549,15 @@ fn check_windows_from(
         if found.is_empty() {
             break;
         }
+        // One that held none of these windows excuses none: not measured.
+        if !(found.iter()).any(|o| s.windows.contains(&after.windows[o.index])) {
+            continue;
+        }
         let state = Project {
             flat_roof: after.flat_roof,
             ..(*s).clone()
         };
-        let had = oversize_windows(&state, true);
+        let had = crate::work::of_before(|| oversize_windows(&state, true));
         crate::work::tick(found.len() * (had.len() + state.windows.len() + after.windows.len()));
         found.retain(|o| {
             let w = &after.windows[o.index];
@@ -487,18 +577,19 @@ fn check_windows_from(
 /// another object) and [`values::check_values_from`] (no dormer, chimney or
 /// opening of a size, height or direction no roof has).
 pub fn check_object_write(before: Option<&Project>, after: &Project) -> Result<(), String> {
-    check_object_from(before, before.as_slice(), None, after)
+    check_object_from(before, before.as_slice(), &[], after)
 }
 
 /// [`check_object_write`] with the windows' sizes, the overlaps and the values
 /// judged against `states`: the job before the write and the states Undo or
-/// Redo went back to. The windows' sizes also against `joined`, the buildings
-/// put back and those that remained on one roof, with the windows of both: for
-/// the other rules it would let two objects share a place that never did.
+/// Redo went back to. The windows' sizes also against each of `joined`, the
+/// buildings put back and those that remained on one roof, with the windows of
+/// both: for the other rules it would let two objects share a place that never
+/// did.
 pub fn check_object_from(
     before: Option<&Project>,
     states: &[&Project],
-    joined: Option<&Project>,
+    joined: &[Project],
     after: &Project,
 ) -> Result<(), String> {
     let on: Vec<&Project> = states.iter().copied().chain(joined).collect();
@@ -507,6 +598,47 @@ pub fn check_object_from(
         onroof::check_objects_from(before, states, after)?;
         values::check_values_from(states, after)
     })
+}
+
+/// [`check_object_write`] inside the work bound: on steps of their own for the
+/// job before and the job after. A job before that alone is too complex gives
+/// way to [`held_unchanged`].
+pub fn judge_write(
+    before: Option<&Project>,
+    after: &Project,
+) -> Result<Result<(), String>, crate::work::Refusal> {
+    let rules = |b: Option<&Project>| crate::work::calculate(|| check_object_write(b, after));
+    crate::work::apart_or(
+        || rules(before),
+        || rules(before.map(|b| held_unchanged(b, after)).as_ref()),
+    )
+}
+
+/// The job before a write to `after` where `state` is too complex to be
+/// measured (`INP-004`): the buildings of `after` with the objects that stand
+/// in both, one for one and in the order of `after`. So nothing but those is
+/// excused, and to measure it takes no more work than `after`.
+pub fn held_unchanged(state: &Project, after: &Project) -> Project {
+    fn both<T: Clone>(had: &[T], has: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<T> {
+        let mut free: Vec<&T> = had.iter().collect();
+        (has.iter())
+            .filter_map(|x| {
+                let k = free.iter().position(|o| same(o, x))?;
+                Some(free.remove(k).clone())
+            })
+            .collect()
+    }
+    let corners = |a: &crate::model::Chimney, b: &crate::model::Chimney| a.corners == b.corners;
+    Project {
+        windows: both(&state.windows, &after.windows, |a, b| a == b),
+        chimneys: both(&state.chimneys, &after.chimneys, corners),
+        roof_openings: both(&state.roof_openings, &after.roof_openings, corners),
+        dormers: both(&state.dormers, &after.dormers, |a, b| a == b),
+        towers: both(&state.towers, &after.towers, |a, b| {
+            a.footprint() == b.footprint()
+        }),
+        ..after.clone()
+    }
 }
 
 /// Why a write is refused.
@@ -547,6 +679,8 @@ pub struct Written<'a> {
     pub earlier: Option<&'a Project>,
     /// The buildings, dormers and towers Undo or Redo put back.
     pub restored: Option<&'a Project>,
+    /// The states `restored` is made of, where they are known, each as it was.
+    pub steps: &'a [Project],
 }
 
 /// The one check of a write, on every route: an MCP write (`commit`), the
@@ -566,10 +700,7 @@ pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), Ed
         before,
         ..Written::default()
     };
-    check_written_from(w, after, || {
-        judged(crate::work::calculate(|| check_object_write(before, after)))
-    })
-    .map(|_| ())
+    check_written_from(w, after, || judged(judge_write(before, after))).map(|_| ())
 }
 
 /// [`check_written`] against all of `w`, with `objects` as the object rules
@@ -592,7 +723,7 @@ pub fn check_written_from(
         return Err(refused("wall_rule", r.text(after)));
     }
     let states: Vec<&Project> = w.before.into_iter().chain(w.earlier).collect();
-    if let Some(r) = buildable::first_unbuildable(&states, w.restored, after) {
+    if let Some(r) = buildable::first_unbuildable_since(&states, w.restored, w.steps, after) {
         return Err(refused("not_buildable", r.text()));
     }
     if let Some(r) = special::first_new(&states, w.restored, after) {
@@ -995,8 +1126,9 @@ pub fn clean_notes(text: &str, max: usize) -> String {
 /// too long, so the job opens and stays editable (ARCH-201): job name
 /// (`fallback` when nothing visible is left), number, customer, address,
 /// notes, the names of parts, materials, towers and hand-drawn lines and faces,
-/// the hand-drawn lines' codes and the stored result's engine version.
-pub fn clean_received(project: &mut Project, fallback: &str) {
+/// the hand-drawn lines' codes and the stored result's engine version. Why
+/// the stored result was left out, when it was.
+pub fn clean_received(project: &mut Project, fallback: &str) -> Option<String> {
     project.name = clean_line(&project.name, MAX_JOB_TEXT_CHARS);
     if !has_visible(&project.name) {
         let f = clean_line(fallback, MAX_JOB_TEXT_CHARS);
@@ -1037,7 +1169,7 @@ pub fn clean_received(project: &mut Project, fallback: &str) {
     }
     // One with an impossible time or figure is left out, as when a job is
     // read (HUNT-802, INP-003).
-    crate::snapshot::drop_impossible(project);
+    crate::snapshot::drop_impossible(project)
 }
 
 /// Cuts the labels and names of `project` longer than

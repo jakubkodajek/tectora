@@ -1005,31 +1005,35 @@ fn a_damaged_settings_file_seen_by_the_watcher_keeps_the_library_and_is_said() {
 
 /// Round 4 TEST-402: the user's own save in Settings is the one settings
 /// write that may replace a damaged file (round 3 ERR-301); an AI's
-/// answer commands and the MCP server must not.
+/// answer commands and the MCP server must not. Two functions of `Settings`
+/// can: `update_over_damaged` and, given the folder in use,
+/// `update_patched` (`DATA-011`), which the user's own save calls.
 #[test]
 fn the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own() {
     let lib = read("app/src-tauri/src/lib.rs");
     assert!(
-        code_only(&fn_text(&lib, "update_settings")).contains("Settings::update_over_damaged("),
+        code_only(&fn_text(&lib, "update_settings"))
+            .contains("Settings::update_patched(Some(&in_use),"),
         "the app's update_settings no longer writes over a damaged file"
     );
     let bridge = read("crates/tectora-core/examples/ui_bridge.rs");
     let arms = bridge_arms(&bridge);
     assert!(
-        code_only(&arms["update_settings"]).contains("Settings::update_over_damaged("),
+        code_only(&arms["update_settings"]).contains("Settings::update_patched(Some(&store.dir),"),
         "the bridge's update_settings no longer writes over a damaged file"
     );
+    let may = |text: &str| text.contains("update_over_damaged") || text.contains("update_patched");
     for cmd in [
         "answer_folder_request",
         "answer_file_request",
         "answer_ai_change",
     ] {
         assert!(
-            !fn_text(&lib, cmd).contains("update_over_damaged"),
+            !may(&fn_text(&lib, cmd)),
             "the app's {cmd} writes over a damaged settings file"
         );
         assert!(
-            !arms[cmd].contains("update_over_damaged"),
+            !may(&arms[cmd]),
             "the bridge's {cmd} writes over a damaged settings file"
         );
     }
@@ -1041,7 +1045,7 @@ fn the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own() {
         }
         let text = std::fs::read_to_string(&f).unwrap();
         assert!(
-            !text.contains("update_over_damaged"),
+            !may(&text),
             "{} writes over a damaged settings file",
             f.display()
         );
@@ -1138,4 +1142,54 @@ fn the_bridge_answers_with_the_core_functions_the_app_calls() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(same > 50, "the scan found only {same} commands");
+}
+
+/// `INP-007` (review 2026-12-27 ERR-007): both saves of the editor take the
+/// states it went through, in the app and in the bridge (whose arguments the
+/// test of all commands compares), and the UI sends them by that name.
+#[test]
+fn the_saves_of_the_editor_take_its_steps() {
+    let lib = read("app/src-tauri/src/lib.rs");
+    let api = read("app/src/lib/api.ts");
+    let arms = bridge_arms(&read("crates/tectora-core/examples/ui_bridge.rs"));
+    for c in ["save_project", "save_project_checked"] {
+        let params = ui_params(&lib, c);
+        assert!(params.contains(&"steps".to_string()), "{c}: {params:?}");
+        assert!(arms[c].contains(r#"arg(a, "steps")?"#), "{c}: the bridge");
+        let call = format!("(\"{c}\", {{");
+        let at = api.find(&call).unwrap_or_else(|| panic!("{c} in api.ts"));
+        let sent = api[at..].split('}').next().unwrap();
+        assert!(sent.contains("steps"), "{c}: api.ts sends {sent}");
+    }
+}
+
+/// `DATA-010` (review 2026-12-27 ERR-002): the history that could not be read
+/// comes to the UI as the error, not as an empty one.
+#[test]
+fn the_history_command_answers_with_its_error() {
+    let lib = read("app/src-tauri/src/lib.rs");
+    let text = fn_text(&lib, "project_activity");
+    let head = text.split('{').next().unwrap();
+    assert!(head.contains("-> CmdResult<"), "the app: {head}");
+    let arms = bridge_arms(&read("crates/tectora-core/examples/ui_bridge.rs"));
+    let arm = &arms["project_activity"];
+    assert!(arm.contains("activity_items(&id()?)?"), "the bridge: {arm}");
+}
+
+/// What a file opened from the system lost on its way into the library is
+/// kept for the window as the files that did not open are, and taken by it
+/// (`INP-003`; review 2026-12-30 CODE-001): `take_open_warnings` answers
+/// `[{ name, warning }]`, each once.
+#[test]
+fn the_app_keeps_what_an_opened_file_lost_until_the_window_takes_it() {
+    let lib = read("app/src-tauri/src/lib.rs");
+    let opens = code_only(&fn_text(&lib, "open_files_now"));
+    assert!(opens.contains("load_warnings"), "dropped: {opens}");
+    let name = "take_open_warnings".to_string();
+    assert!(tauri_commands(&lib).contains(&name), "no command {name}");
+    let bridge = read("crates/tectora-core/examples/ui_bridge.rs");
+    assert!(
+        bridge_arms(&bridge).contains_key(&name),
+        "not in the bridge"
+    );
 }

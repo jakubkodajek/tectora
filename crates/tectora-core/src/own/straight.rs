@@ -8,7 +8,7 @@ use tectora_roof::predicates::{DRAWN_EPS, segment_distance};
 
 use crate::check::{EAVE_HEIGHT, RoofWarning, WarningKind};
 use crate::geom::Point2;
-use crate::model::{Dormer, Project, taken_outline as outline};
+use crate::model::{Dormer, EdgeDef, Project, taken_outline as outline};
 use crate::result::RoofGeometry;
 
 use super::left_out::{EMPTY, PlanBox, grown, meet};
@@ -71,8 +71,8 @@ impl Straightened<'_> {
 /// corners names it where it has gone.
 ///
 /// Every step is counted in the work bound of the running calculation, as
-/// those of the roof are (`INP-004`): some 3,000 for a turned house, up to
-/// eight for each pair of walls (MODEL-026).
+/// those of the roof are (`INP-004`); how many it takes says MODEL-026, "Its
+/// cost".
 pub(crate) fn straighten(project: &Project) -> Straightened<'_> {
     tectora_roof::work::metered(crate::work::charge, || on_common_lines(project))
 }
@@ -90,7 +90,10 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         .collect();
     for group in under_one_another(together(&drawn), &drawn, &reach) {
         let rings: Vec<Vec<V2>> = group.iter().map(|&k| drawn[k].clone()).collect();
-        let found = tectora_roof::straighten(&rings);
+        let said: Vec<Vec<Option<V2>>> = (group.iter())
+            .map(|&k| project.parts[k].edges.iter().map(says).collect())
+            .collect();
+        let found = tectora_roof::straighten_said(&rings, &said);
         doubts.extend(found.doubts.iter().map(|d| Doubt {
             walls: d.walls.map(|(ring, wall)| (group[ring], wall)),
             gap: d.gap,
@@ -99,6 +102,13 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         for (&k, &step) in group.iter().zip(&found.steps) {
             if step > 0.0 {
                 out.to_mut().parts[k].drawn_to = step;
+            }
+        }
+        // A direction said along the walls is theirs.
+        for &((ring, wall), to) in &found.directions {
+            let e = &mut out.to_mut().parts[group[ring]].edges[wall];
+            if let (Some(from), Some(said)) = (says(e), e.direction_rad.as_mut()) {
+                *said += from.cross(to).atan2(from.dot(to));
             }
         }
         let Some(straight) = found.outlines else {
@@ -130,6 +140,11 @@ fn on_common_lines(project: &Project) -> Straightened<'_> {
         }));
     }
     Straightened { job: out, doubts }
+}
+
+/// The direction the wall `e` says it runs (MODEL-021).
+fn says(e: &EdgeDef) -> Option<V2> {
+    e.direction_rad.map(|d| V2::new(d.cos(), d.sin()))
 }
 
 /// Moves the corners the dormer `named` records of its wall with the

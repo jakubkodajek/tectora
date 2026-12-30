@@ -144,11 +144,11 @@ mod tests {
                 assert!(e.detail.contains("the check fails"), "{e:?}");
                 let e = check_written(Some(&before), &after).unwrap_err();
                 assert_eq!(e.code, "internal", "{fault:?}: {e:?}");
-                let e = save_project(&store, Some(id.clone()), &after, None).unwrap_err();
+                let e = save_project(&store, Some(id.clone()), &after, None, None).unwrap_err();
                 assert_eq!(e.code, "internal", "{fault:?}: {e:?}");
-                let e = save_project_checked(&store, &id, &after, &before, None).unwrap_err();
+                let e = save_project_checked(&store, &id, &after, &before, None, None).unwrap_err();
                 assert_eq!(e.code, "internal", "{fault:?}: {e:?}");
-                let e = save_project(&store, None, &after, None).unwrap_err();
+                let e = save_project(&store, None, &after, None, None).unwrap_err();
                 assert_eq!(e.code, "internal", "{fault:?}: {e:?}");
             });
             assert_eq!(store.load(&id).unwrap(), before);
@@ -193,7 +193,7 @@ mod tests {
             while_failing(fault, || {
                 check_write(Some(&stored), &stored).unwrap();
                 check_written(Some(&stored), &later).unwrap();
-                save_project(&store, Some(id.clone()), &later, None).unwrap();
+                save_project(&store, Some(id.clone()), &later, None, None).unwrap();
                 for now in [&bare, &gone] {
                     check_write(Some(&stored), now).unwrap();
                     check_write_restoring(Some(now), &stored, &sent)

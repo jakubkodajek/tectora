@@ -42,7 +42,7 @@ fn get_review_keeps_the_steps_the_user_did_not_revert() {
             json!({ "id": id, field: value, "summary": value }),
         );
     }
-    let log = s.store.activity(&id);
+    let log = s.store.activity(&id).unwrap();
     let (a1, a2) = (log[1].ts_ms, log[2].ts_ms);
     s.store.revert_last(&id, USER_ACTOR, None).unwrap();
     let review = call(&mut s, "get_review", json!({ "id": id }));
@@ -76,7 +76,7 @@ fn get_history_marks_what_a_revert_undid() {
             json!({ "id": id, field: value, "summary": value }),
         );
     }
-    let a3 = s.store.activity(&id)[3].ts_ms;
+    let a3 = s.store.activity(&id).unwrap()[3].ts_ms;
     s.store.revert_last(&id, USER_ACTOR, None).unwrap();
     let history = call(&mut s, "get_history", json!({ "id": id }));
     let h = history.as_array().unwrap();
@@ -124,21 +124,21 @@ fn a_put_back_by_revert_to_is_told_as_a_put_back() {
         json!({ "id": id, "notes": "AI", "summary": "AI note" }),
     );
     s.store.revert_last(&id, USER_ACTOR, None).unwrap();
-    let r = s.store.activity(&id).last().unwrap().ts_ms;
+    let r = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     call(
         &mut s,
         "revert_to",
         json!({ "id": id, "ts_ms": r, "summary": "Note back." }),
     );
     assert_eq!(s.store.live().unwrap().kind.as_deref(), Some("put_back"));
-    let a = s.store.activity(&id).last().unwrap().ts_ms;
-    let first = s.store.activity(&id)[1].ts_ms;
+    let a = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
+    let first = s.store.activity(&id).unwrap()[1].ts_ms;
     call(
         &mut s,
         "revert_to",
         json!({ "id": id, "ts_ms": first, "summary": "All out." }),
     );
-    assert_ne!(a, s.store.activity(&id).last().unwrap().ts_ms);
+    assert_ne!(a, s.store.activity(&id).unwrap().last().unwrap().ts_ms);
     assert_eq!(
         s.store.live().unwrap().kind.as_deref(),
         Some("reverted_changes")
@@ -160,7 +160,7 @@ fn a_review_past_the_log_trim_still_waits_over_mcp() {
         "update_job",
         json!({ "id": id, "notes": "A1", "summary": "A1" }),
     );
-    let a1 = s.store.activity(&id).last().unwrap().ts_ms;
+    let a1 = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     s.store.mark_reviewed(&id, a1).unwrap();
     call(
         &mut s,
@@ -174,7 +174,7 @@ fn a_review_past_the_log_trim_still_waits_over_mcp() {
             json!({ "id": id, "customer": format!("C{i}"), "summary": format!("C{i}") }),
         );
     }
-    let old = s.store.activity(&id)[1].ts_ms;
+    let old = s.store.activity(&id).unwrap()[1].ts_ms;
     call(
         &mut s,
         "revert_to",
@@ -221,12 +221,12 @@ fn an_ais_take_back_of_the_users_revert_of_accepted_work_waits() {
         "update_job",
         json!({ "id": id, "notes": "AI note", "summary": "AI writes a note" }),
     );
-    let a1 = s.store.activity(&id).last().unwrap().ts_ms;
+    let a1 = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     s.store.mark_reviewed(&id, a1).unwrap();
     s.store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(a1))
         .unwrap();
-    let r = s.store.activity(&id).last().unwrap().ts_ms;
+    let r = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     let review = call(&mut s, "get_review", json!({ "id": id }));
     assert!(review["pending"].is_null(), "{review}");
     call(
@@ -234,7 +234,7 @@ fn an_ais_take_back_of_the_users_revert_of_accepted_work_waits() {
         "revert_to",
         json!({ "id": id, "ts_ms": r, "summary": "Putting my note back." }),
     );
-    let tb = s.store.activity(&id).last().unwrap().ts_ms;
+    let tb = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     let review = call(&mut s, "get_review", json!({ "id": id }));
     assert_eq!(review["pending"]["steps"], json!([tb]), "{review}");
     let history = call(&mut s, "get_history", json!({ "id": id }));
@@ -273,7 +273,7 @@ fn a_write_raced_by_a_delete_does_not_bring_the_job_back() {
         "{e}"
     );
     assert!(!s.store.exists(&id));
-    assert!(s.store.activity(&id).is_empty());
+    assert!(s.store.activity(&id).unwrap().is_empty());
     let listed = call(&mut s, "list_projects", json!({}));
     assert!(!listed.to_string().contains(&id), "{listed}");
     let e = s
@@ -491,7 +491,7 @@ fn restore_offer_result_puts_only_the_offer_figures_back() {
     let now = s.store.load(&id).unwrap();
     assert_eq!(now.result_snapshot, Some(offer));
     assert_eq!(now.notes, "Call the customer");
-    let entry = s.store.activity(&id).last().unwrap().clone();
+    let entry = s.store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(entry.restores, Some(done.entry_ts_ms));
     assert_ne!(entry.actor, tectora_core::store::USER_ACTOR);
     assert!(
@@ -611,7 +611,7 @@ fn a_job_with_too_deep_unknown_keys_is_refused_with_its_code() {
         "update_job",
         json!({ "id": id, "notes": "AI note", "summary": "Note" }),
     );
-    let ts = s.store.activity(&id).last().unwrap().ts_ms;
+    let ts = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut v = serde_json::to_value(s.store.load(&id).unwrap()).unwrap();
     let mut deep = json!([]);
     for _ in 0..40 {
@@ -620,7 +620,7 @@ fn a_job_with_too_deep_unknown_keys_is_refused_with_its_code() {
     v["crm"] = deep;
     let file = s.store.dir.join(format!("{id}.tectora"));
     std::fs::write(&file, v.to_string()).unwrap();
-    let log = s.store.activity(&id).len();
+    let log = s.store.activity(&id).unwrap().len();
     for (tool, args) in [
         ("get_project", json!({ "id": id })),
         (
@@ -652,7 +652,7 @@ fn a_job_with_too_deep_unknown_keys_is_refused_with_its_code() {
             "{tool}"
         );
     }
-    assert_eq!(s.store.activity(&id).len(), log);
+    assert_eq!(s.store.activity(&id).unwrap().len(), log);
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
@@ -757,7 +757,7 @@ fn restore_offer_result_checks_its_input_tells_the_app_and_marks_one_entry() {
 
     let file = s.store.dir.join(format!("{id}.tectora"));
     let bytes = std::fs::read(&file).unwrap();
-    let entries = s.store.activity(&id).len();
+    let entries = s.store.activity(&id).unwrap().len();
     for ts in [
         json!(-1),
         json!("x"),
@@ -774,7 +774,7 @@ fn restore_offer_result_checks_its_input_tells_the_app_and_marks_one_entry() {
         assert!(e.contains("ts_ms"), "{ts}: {e}");
     }
     assert_eq!(std::fs::read(&file).unwrap(), bytes);
-    assert_eq!(s.store.activity(&id).len(), entries);
+    assert_eq!(s.store.activity(&id).unwrap().len(), entries);
 
     s.call_tool("list_projects", &json!({})).unwrap();
     call(
@@ -905,6 +905,37 @@ fn mcp_says_when_a_stored_result_was_left_out() {
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
+/// `INP-003`: importing a job whose stored result has an impossible figure
+/// says that the result was left out; a sound one says nothing.
+#[test]
+fn mcp_says_on_import_that_a_stored_result_was_left_out() {
+    let mut s = server();
+    let id = example(&mut s, "gable");
+    call(
+        &mut s,
+        "update_job",
+        json!({ "id": id, "status": "offer", "summary": "Offer sent" }),
+    );
+    let text = std::fs::read_to_string(s.store.dir.join(format!("{id}.tectora"))).unwrap();
+    let mut v: Value = serde_json::from_str(&text).unwrap();
+    let folder = s.store.dir.join("received");
+    std::fs::create_dir(&folder).unwrap();
+    let file = folder.join("job.tectora");
+    let mut import = |v: &Value| {
+        std::fs::write(&file, v.to_string()).unwrap();
+        let args = json!({ "path": file, "summary": "Received" });
+        call(&mut s, "import_job", args)
+    };
+    let r = import(&v);
+    assert!(r.get("load_warnings").is_none(), "{r}");
+    v["result_snapshot"]["roof_area"] = json!(1e10);
+    let r = import(&v);
+    assert_eq!(r["load_warnings"][0]["code"], "result_dropped", "{r}");
+    let new = r["id"].as_str().unwrap();
+    assert_eq!(s.store.load(new).unwrap().result_snapshot, None);
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
 /// Audit r24 ARCH-2301 / TEST-2304: a job whose building name was cut on
 /// load (300 characters) is told as cut names, never as lost offer
 /// figures, with and without a stored result; the stored result stays.
@@ -966,8 +997,8 @@ fn mcp_reverts_answer_busy_while_the_job_is_being_saved() {
     );
     let dir = s.store.dir.clone();
     s.store = Store::at(dir.clone()).with_action_wait(std::time::Duration::from_millis(100));
-    let ts = s.store.activity(&id).last().unwrap().ts_ms;
-    let log = s.store.activity(&id).len();
+    let ts = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
+    let log = s.store.activity(&id).unwrap().len();
     let held = std::fs::OpenOptions::new()
         .write(true)
         .open(dir.join(".activity").join(format!("{id}.lock")))
@@ -988,7 +1019,7 @@ fn mcp_reverts_answer_busy_while_the_job_is_being_saved() {
         assert!(e.starts_with("busy: "), "{tool}: {e}");
         assert!(e.contains("try again"), "{tool}: {e}");
     }
-    assert_eq!(s.store.activity(&id).len(), log);
+    assert_eq!(s.store.activity(&id).unwrap().len(), log);
     drop(held);
     call(
         &mut s,
@@ -1081,7 +1112,7 @@ fn revert_to_undoes_every_change_since_the_given_step() {
         serde_json::to_value(&p.parts).unwrap(),
         serde_json::to_value(&original.parts).unwrap()
     );
-    let log = s.store.activity(&id);
+    let log = s.store.activity(&id).unwrap();
     assert_eq!(log.len(), 5, "start, 3 steps, one revert");
     let last = &log[4].summary;
     assert!(last.contains("Reverted 3 changes since: step 0"), "{last}");
@@ -1094,7 +1125,7 @@ fn revert_to_undoes_every_change_since_the_given_step() {
         )
         .unwrap_err();
     assert!(e.contains("no recorded change at 1"), "{e}");
-    assert_eq!(s.store.activity(&id).len(), 5);
+    assert_eq!(s.store.activity(&id).unwrap().len(), 5);
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
@@ -1171,7 +1202,7 @@ fn revert_to_a_put_back_by_itself_brings_the_recalculation_back() {
     s.store
         .restore_offer_result(&id, done.entry_ts_ms, tectora_core::store::USER_ACTOR, None)
         .unwrap();
-    let put_back = s.store.activity(&id).last().unwrap().ts_ms;
+    let put_back = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     let r = call(
         &mut s,
         "revert_to",
@@ -1179,7 +1210,7 @@ fn revert_to_a_put_back_by_itself_brings_the_recalculation_back() {
     );
     assert_eq!(r["reverted"], true, "{r}");
     assert_eq!(s.store.load(&id).unwrap().result_snapshot, recalculated);
-    let last = s.store.activity(&id).last().unwrap().clone();
+    let last = s.store.activity(&id).unwrap().last().unwrap().clone();
     assert!(
         last.summary.starts_with("Reverted: Offer result restored"),
         "{}",
@@ -1213,7 +1244,7 @@ fn a_revert_to_a_version_outside_the_limits_says_so_and_changes_nothing() {
         .collect();
     std::fs::write(&log, text.join("\n") + "\n").unwrap();
     let file = std::fs::read(s.store.dir.join(format!("{id}.tectora"))).unwrap();
-    let ts = s.store.activity(&id).last().unwrap().ts_ms;
+    let ts = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     for (tool, args) in [
         (
             "revert_to",

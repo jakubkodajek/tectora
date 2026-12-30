@@ -57,7 +57,9 @@ app, restart the AI app, and try again.
    (`["+", "°"]`) lists every height and pitch label at once.
 5. Search with `list_projects` (customer, address, job number) so you edit the
    existing job instead of creating a duplicate (`review_pending` on a job
-   says how many of an AI's changes still wait for the user's review;
+   says how many of an AI's changes still wait for the user's review,
+   `review_unread` that its change log cannot be read now and saves of it
+   are refused until it can: tell the user;
    `review_pending: true` lists those jobs). A similar roof made before
    can be the starting point: `duplicate_project` with the new `job` data and
    `with_files: false`. Jobs listed under `broken` cannot be read (damaged or
@@ -128,7 +130,8 @@ app, restart the AI app, and try again.
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
-   both; delete or move one of them first. A dormer looks down the slope
+   both; delete or move one of them first (`objects_too_complex`: two stored in each other, one of them
+   changed, with too many corners to compare: the same). A dormer looks down the slope
    (`dormer_direction`: at most 45° aside; without `angle_deg` a new one looks straight down; turning, moving over the ridge and
    copying are judged too), stands on the roof (`dormer_below_roof`), at most 2 m above its
    building's highest point (`dormer_too_high`; a shed dormer flatter than its roof, as it is when you leave out `front_pitch_deg`; a new kind or pitch keeps the front wall, and `eave_height` follows), and has
@@ -141,11 +144,17 @@ app, restart the AI app, and try again.
    `steep_pitch` percent typed as degrees, `unusual_size` metres typed as
    centimetres, and a wall edit can leave a dormer or chimney under the roof
    or a dormer looking across the slope. An outline that crosses itself or is thinner than 5 cm and
-   heights over 1000 m are refused (codes in the guide).
+   heights over 1000 m are refused (codes in the guide). Every wall needs a
+   length of at least 1 cm (`zero_length_wall`): draw a step in the eave as
+   walls. A wall without length in an older job (`direction_change_stored`) is
+   calculated, moves with its corner and may have its values changed, but none
+   can be added; ask the user before you delete it, the roof changes with it.
    Each `summary` is one sentence (at most 500 characters, plain text) in
    the user's language naming the sheet, e.g. "Sklon uliční strany 42° podle řezu A-A".
+   A list refused for what its operations do together may pass sent
+   one call at a time.
    A refused call saved nothing; answers with `stored_result`,
-   `load_warnings`, `warnings` or `roof_trouble`, and every revert answer,
+   `load_warnings`, `review_not_written`, `warnings` or `roof_trouble`, and every revert answer,
    are explained in the guide: tell the user what they say. A refused value
    is often m against cm or mm: fix it and call again.
 7. In the check step record what you read, once the geometry is final
@@ -195,7 +204,8 @@ app, restart the AI app, and try again.
    `dormer_not_calculated`) or a wing was put into the house's plane
    (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
-   with `copy_of` and a `note`: tell the user. Quote `line_groups_m` (O,
+   with `copy_of` and a `note`: tell the user. So are its `load_warnings`
+   (the file's stored offer result was left out). Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.
    Then have the job checked, without the user doing anything (the
    guide's step 6 has the full text). If you can start a subagent with a

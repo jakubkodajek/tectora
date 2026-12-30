@@ -908,9 +908,9 @@ impl Server {
         &self,
         id: &str,
         before: &Project,
-        after: &Project,
-        repaired: bool,
+        done: &tectora_core::store::RevertedChanges,
     ) -> Value {
+        let (after, repaired) = (&done.project, done.repaired);
         let mut out = json!({ "id": id, "reverted": true });
         let geos = self.roof_of(after);
         roof_notes_into(&mut out, geos.as_deref(), after);
@@ -923,6 +923,7 @@ impl Server {
         if !said.is_empty() {
             out["note"] = json!(said.join(" "));
         }
+        review_not_written_into(&mut out, done.review_not_written, id);
         out
     }
 
@@ -939,6 +940,20 @@ impl Server {
             }
         }
     }
+}
+
+/// `review_not_written` and the words for it in `note`, for a write whose
+/// review state beside the job could not be written (`DATA-004`); nothing else.
+pub(crate) fn review_not_written_into(out: &mut Value, not_written: bool, id: &str) {
+    if !not_written {
+        return;
+    }
+    out["review_not_written"] = json!(true);
+    let told = format!(
+        "The change is in the job, but the review state beside it could not be written (.activity/{id}.baseline.json in the jobs folder); Tectora catches it up from the change log at the next read. Tell the user that this file cannot be written."
+    );
+    let note = out["note"].as_str().map(|n| format!("{n} {told}"));
+    out["note"] = json!(note.unwrap_or(told));
 }
 
 /// `quantities` of roofs already calculated: one request calculates the

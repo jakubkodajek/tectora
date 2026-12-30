@@ -31,13 +31,13 @@ fn call(s: &mut Server, id: &str, tool: &str, mut args: Value) -> Result<Value, 
 /// was, with its history.
 fn all_refused(s: &mut Server, id: &str, calls: &[(&str, &str, Value)]) {
     let before = s.store.load(id).unwrap();
-    let log = s.store.activity(id).len();
+    let log = s.store.activity(id).unwrap().len();
     for (want, tool, args) in calls {
         let e = call(s, id, tool, args.clone()).unwrap_err();
         assert!(e.contains(want), "{tool} {args}: {e}");
         assert_eq!(s.store.load(id).unwrap(), before, "{tool} {args} saved");
     }
-    assert_eq!(s.store.activity(id).len(), log);
+    assert_eq!(s.store.activity(id).unwrap().len(), log);
 }
 
 #[test]

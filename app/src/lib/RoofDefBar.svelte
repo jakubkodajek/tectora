@@ -3,11 +3,11 @@
   // one row, with previous/next wall buttons, docked under the views.
   import Icon from "./Icon.svelte";
   import { freshBar } from "./dblclick";
-  import { t } from "./i18n.svelte";
+  import { numberLocale, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import type { CalcResult, EdgeDef, PitchBreak, Project, Selection } from "./types";
   import { HALF_HIP_PITCH, aboveRidge, breakDefault, breakDefaultPitch, breakFits, halfHipDefault, isUnusual, maybePercent, ridgeOf, steepPitch } from "./plausible";
-  import { num } from "./format";
+  import { num, plain } from "./format";
   import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
   import { materialIds, materialName } from "./materials";
   import { numeric } from "./numeric.svelte";
@@ -28,7 +28,6 @@
     onlength,
     onpoint,
     ondelete,
-    onmarker,
     onround,
     oncalc,
     onheight,
@@ -60,7 +59,6 @@
     /** Moves the wall's start point to typed coordinates (DACAD: Punkt verschieben). */
     onpoint?: (x: number, y: number) => unknown;
     ondelete: () => void;
-    onmarker: () => void;
     /** Opens the round-roof helper; absent when the wall has no opposite wall. */
     onround?: () => void;
     /** Opens the pitch / eave / overhang calculations for the wall. */
@@ -236,10 +234,6 @@
     return `${n}|${all.filter((x) => name(x) === n).indexOf(f)}`;
   }
 
-  function setDirection(deg: number) {
-    onchange({ direction_rad: (((deg % 360) + 360) % 360) * (Math.PI / 180) });
-  }
-
   /**
    * A pitch for an eave plane: under 90°. The field's range ends at 90°, so
    * a pitch over 90° (a plane leaning out) is refused as a typo with the
@@ -341,11 +335,8 @@
     {#if edge && part}
       {#if marker}
         <div class="kind field-note" title={t("edge.markerHint")}>{t("edge.marker")}</div>
-        <label>
-          <span>{t("edge.direction")}</span>
-          <div class="unit"><input type="text" use:numeric={{ key: wallKey, value: directionDeg, step: 1, onchange: setDirection }} /><em>°</em></div>
-        </label>
-        <button class="icon-btn" onclick={() => setDirection(directionDeg + 180)} title={t("edge.flip")} aria-label={t("edge.flip")}><Icon name="refresh" /></button>
+        <!-- Stored in an older job: read, not edited (INP-007). -->
+        <div class="field-note" data-testid="stored-direction">{t("edge.direction")} {plain(directionDeg, numberLocale(), 2, 0)}°</div>
       {:else}
         <div class="seg" class:off={flat} role="radiogroup" use:radiogroup aria-label={t("edge.type")} title={flat ? t("edge.flatOff") : undefined}>
           <button class:on={!gable} role="radio" aria-checked={!gable} disabled={flat} onclick={() => setType(false)}>{t("edge.eave")}</button>
@@ -559,18 +550,15 @@
           </section>
       </div>
       <div class="prow">
-        {#if !marker}
+        {#if !marker && ((oncalc && !gable) || onround)}
           <section class="obj-grp" role="group" aria-labelledby="def-grp-tools">
             <span class="obj-cap" id="def-grp-tools">{t("edge.grpTools")}</span>
             <div class="fields">
-              {#if oncalc && !marker && !gable}
+              {#if oncalc && !gable}
                 <button class="btn sm" onclick={oncalc} title={t("calc.buttonHint")}>{t("calc.button")}</button>
               {/if}
-              {#if onround && !marker}
+              {#if onround}
                 <button class="btn sm" onclick={onround} title={t("round.hint")}>{t("round.button")}</button>
-              {/if}
-              {#if !marker}
-                <button class="btn sm" onclick={onmarker} title={t("edge.addMarkerHint")}>{t("edge.addMarker")}</button>
               {/if}
             </div>
           </section>

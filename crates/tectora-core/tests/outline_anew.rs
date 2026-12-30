@@ -367,12 +367,39 @@ fn a_mirrored_outline_keeps_its_roofs() {
     }
 }
 
-/// R2-WALL-06: the same corners give the same job, direction changes too.
+/// A direction change at the start of wall `i`, halfway between the wall
+/// before and this one: with the wall's own values, but no half-hip, pitch
+/// break or cladding, and 35 degrees where the wall is a gable.
+fn store_direction_change(part: &mut RoofPart, i: usize) {
+    use std::f64::consts::{PI, TAU};
+    let n = part.edges.len();
+    let along = |k: usize| {
+        let (a, b) = (part.edges[k].start, part.edges[(k + 1) % n].start);
+        (b.y - a.y).atan2(b.x - a.x)
+    };
+    let before = along((i + n - 1) % n);
+    let turn = (along(i) - before + PI).rem_euclid(TAU) - PI;
+    let mut wall = part.edges[i].clone();
+    wall.half_hip = None;
+    wall.breaks.clear();
+    wall.clad = false;
+    if wall.is_gable() {
+        wall.pitch_deg = 35.0;
+    }
+    wall.direction_rad = Some((before + turn / 2.0).rem_euclid(TAU));
+    part.edges.insert(i, wall);
+}
+
+/// R2-WALL-06: the same corners give the same job, stored direction changes
+/// too.
 #[test]
 fn the_same_corners_change_nothing() {
     for (name, mut old) in houses() {
-        tectora_core::edit::corners::insert_direction_change(&mut old.edges, 2, 35.0);
-        tectora_core::edit::corners::insert_direction_change(&mut old.edges, 0, 35.0);
+        // Stored with two: no tool makes one (`INP-007`, owner decision
+        // 2026-12-29).
+        for i in [2, 0] {
+            store_direction_change(&mut old, i);
+        }
         let mut real = corners(&old);
         real.dedup();
         let was = figures(&old);

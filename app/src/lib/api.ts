@@ -83,11 +83,12 @@ export interface ListSummary {
   lines: { code: string; length: number }[];
 }
 
-/** The windows, chimneys and openings of a state Undo or Redo put back: the save does not judge them against the roof again (ERR-001). */
 /** What Undo / Redo put back since the last save: never judged again by the save (r23 ARCH-2201: dormers and towers too; hand-drawn lines and faces, INP-007). */
-export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[] };
-/** What a checked save did (`Store::save_checked`). `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). */
-export type CheckedSave = { status: "saved"; id: string; repaired?: boolean } | { status: "conflict"; current: Project };
+export type RestoredObjects = { windows: RoofWindow[]; chimneys: Chimney[]; roof_openings: Chimney[]; dormers: Dormer[]; towers: Tower[]; manual_lines: ManualLine[]; manual_faces: ManualFace[]; parts: RoofPart[]; jobs: { name: string; status: JobStatus; result_snapshot: ResultSnapshot | null }[]; states: RestoredState[] };
+/** One state Undo or Redo went back to: what stood together, and its names of materials (`INP-005`, `INP-007`). */
+export type RestoredState = Pick<Project, "parts"> & Partial<Pick<Project, "material_names" | "windows" | "chimneys" | "roof_openings" | "dormers" | "towers" | "manual_lines" | "manual_faces">>;
+/** What a checked save did (`Store::save_checked`). `repaired`: the file could not be read (another program damaged it) and was written over (audit 2026-11-23 ERR-1502). `review_not_written`: the job is saved, the review state beside it could not be written (DATA-004). */
+export type CheckedSave = { status: "saved"; id: string; repaired?: boolean; review_not_written?: boolean } | { status: "conflict"; current: Project };
 /** What Revert all did (`Store::revert_to_counted`): the job as it is now and how many recorded changes it undid. */
 export interface RevertedChanges {
   project: Project;
@@ -159,11 +160,14 @@ export const api = {
       log's summary when it did, else null. Never fails; an error is logged
       and the stored result stays. */
   refreshStoredResult: (id: string) => invoke<RefreshedEntry | null>("refresh_stored_result", { id }),
-  saveProject: (id: string | null, project: Project, restored: RestoredObjects | null = null) => invoke<string>("save_project", { id, project, restored }),
+  /** `steps`: the states the editor went through since it last read or wrote the job, for a save refused as one write (savesteps.ts). */
+  saveProject: (id: string | null, project: Project, restored: RestoredObjects | null = null, steps: Project[] | null = null) => invoke<string>("save_project", { id, project, restored, steps }),
   /** Saves only if the file still holds `base` (the version last read or
       written); otherwise nothing is written and the current file comes back. */
-  saveProjectChecked: (id: string, project: Project, base: Project, restored: RestoredObjects | null = null) =>
-    invoke<CheckedSave>("save_project_checked", { id, project, base, restored }),
+  saveProjectChecked: (id: string, project: Project, base: Project, restored: RestoredObjects | null = null, steps: Project[] | null = null) =>
+    invoke<CheckedSave>("save_project_checked", { id, project, base, restored, steps }),
+  /** Rejects as `saveProjectChecked` over `before` would, and writes nothing (core `check_write_stepwise`): for edits merged onto an outside version. */
+  checkSave: (before: Project, project: Project, restored: RestoredObjects | null, steps: Project[]) => invoke<null>("check_save", { before, project, restored, steps }),
   /** The project in the store's canonical form, as load_project returns it after a save. */
   normalizeProject: (project: Project) => invoke<Project>("normalize_project", { project }),
   /** Moves the job to the library's trash; the entry brings it back (`restoreDeleted`). */
@@ -368,9 +372,6 @@ export const api = {
   /** Wall `edge` set to `length` m with the outline's angles kept (core `edit::corners::set_wall_length`). */
   setWallLength: (part: RoofPart, edge: number, length: number) =>
     invoke<{ part: RoofPart }>("item_geometry", { request: { op: "set_wall_length", part, edge, length } }).then((r) => r.part),
-  /** A direction change at the start of wall `edge`; `pitchDeg` for a gable's (core `edit::corners::insert_direction_change`, the MCP operation). */
-  insertDirectionChange: (part: RoofPart, edge: number, pitchDeg: number) =>
-    invoke<{ part: RoofPart }>("item_geometry", { request: { op: "insert_direction_change", part, edge, pitch_deg: pitchDeg } }).then((r) => r.part),
   /** A drawn footprint without repeated corners (closer than 1 cm). */
   withoutRepeats: (points: Point2[]) =>
     invoke<{ points: Point2[] }>("item_geometry", { request: { op: "without_repeats", points } }).then((r) => r.points),
@@ -391,9 +392,9 @@ export const api = {
   /** False: the file's type does not open directly; its folder was shown. */
   openAttachment: (id: string, name: string) => invoke<boolean>("open_attachment", { id, name }),
   exportJob: (id: string, path: string) => invoke<void>("export_job", { id, path }),
-  /** The new job and its number (empty when none); `copy_of` when the library already had one of that name and number (r24 UX-2306). */
+  /** The new job and its number (empty when none); `copy_of` when the library already had one of that name and number (r24 UX-2306); `load_warnings` when the received job's stored result was left out (INP-003). */
   importJob: (path: string) =>
-    invoke<{ id: string; name: string; number: string; copy_of?: string }>("import_job", { path }),
+    invoke<{ id: string; name: string; number: string; copy_of?: string; load_warnings?: AppError[] }>("import_job", { path }),
   /**
    * The price-sheet text list, the plan sheet (SVG) and the list as numbers
    * (`summary`, shown translated) for the export dialog; `lineNames` label
@@ -440,6 +441,8 @@ export const api = {
   takePendingOpen: () => invoke<string | null>("take_pending_open"),
   /** Files opened from the system (double-click, start-up) that did not open. */
   takeOpenErrors: () => invoke<AppError[]>("take_open_errors"),
+  /** What files opened from the system lost on their way into the library, with the job's name (INP-003). */
+  takeOpenWarnings: () => invoke<{ name: string; warning: AppError }[]>("take_open_warnings"),
 };
 
 /** Fires when the settings file changes (e.g. an AI agent changed a setting). */

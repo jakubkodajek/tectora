@@ -583,15 +583,6 @@ pub enum GeometryRequest {
         edge: usize,
         length: f64,
     },
-    /// A direction change inserted at the start of wall `edge`
-    /// (`edit::corners::insert_direction_change`, the MCP operation of that
-    /// name), `pitch_deg` the pitch a gable's marker gets: `{part}`;
-    /// `refused` for a wall that does not exist.
-    InsertDirectionChange {
-        part: crate::model::RoofPart,
-        edge: usize,
-        pitch_deg: f64,
-    },
     /// The centre of a part's wall outline, the default pivot
     /// (`edit::transform::part_centre`).
     PartCentre { part: crate::model::RoofPart },
@@ -783,20 +774,6 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             }
             if !points_ok(&part.outline()) {
                 return Err(bad());
-            }
-            Ok(serde_json::json!({ "part": part }))
-        }
-        GeometryRequest::InsertDirectionChange {
-            part,
-            edge,
-            pitch_deg,
-        } => {
-            if !points_ok(&part.outline()) || !in_range(*pitch_deg) {
-                return Err(bad());
-            }
-            let mut part = part.clone();
-            if !crate::edit::corners::insert_direction_change(&mut part.edges, *edge, *pitch_deg) {
-                return Err(refused("the wall does not exist".into()));
             }
             Ok(serde_json::json!({ "part": part }))
         }
@@ -1252,6 +1229,7 @@ pub fn set_tower(
     };
     let code = match &bad {
         Some(Misplaced::OffRoof(off)) if off.by_tower => Some("tower_over_object"),
+        Some(Misplaced::SamePlace(s)) if s.too_complex => Some("out_of_range"),
         Some(Misplaced::SamePlace(_)) => Some("objects_overlap"),
         _ => None,
     };
@@ -1528,16 +1506,20 @@ pub fn check_wall_rules(before: &Project, after: &Project) -> Result<Value, Comm
 /// (`edit::check_windows_write`), and no window, chimney or roof opening the
 /// write puts off the roof (`edit::onroof`); `before` is the job as it was.
 pub fn check_write(before: Option<&Project>, after: &Project) -> Result<(), CommandError> {
-    check_write_with(before, before, after, &RestoredObjects::default())
+    check_write_with(before, before, after, &RestoredObjects::default(), &[])
 }
 
 /// [`check_write`]; the wall rules judge against `walls_before` and the walls
-/// of `own`, the object rules against `before` and the buildings of `own`.
+/// of `own`, the object rules against `before` and the buildings of `own`,
+/// whose states are `steps` ([`RestoredObjects::steps`]).
+/// What the states of `own` excuse is measured only where the write is refused
+/// without them; where the work runs out over them, that refusal stands.
 fn check_write_with(
     walls_before: Option<&Project>,
     before: Option<&Project>,
     after: &Project,
     own: &RestoredObjects,
+    steps: &[Project],
 ) -> Result<(), CommandError> {
     // The towers' limits with their own codes (a tower duplicated in the
     // editor), still `too_many` as the general count limit.
@@ -1548,40 +1530,96 @@ fn check_write_with(
     check_input(after)?;
     crate::store::jobrules::check_job_write(walls_before, after, &own.jobs)
         .map_err(|(code, detail)| CommandError { code, detail })?;
-    // What the restored objects shared they shared with each other, on their
-    // own buildings (each alone: those of several states would stand in each
-    // other) or on the job's. Restored objects without buildings are no whole
-    // state: what they stood with is not said, so they count as in the job.
-    let whole = walls_before.filter(|_| !own.parts.is_empty());
-    let mut restored: Vec<Project> = (whole.iter())
-        .flat_map(|b| {
-            let each = own.parts.iter().map(|part| own.state(vec![part.clone()]));
-            std::iter::once(own.state(b.parts.clone())).chain(each)
-        })
-        .collect();
-    // And together with the job's, where the roof of both makes the fault.
-    let joined = whole.and_then(|b| own.joined(b, after));
-    if let Some(parts) = joined.as_ref().map(|j| j.parts.clone()) {
-        restored.push(own.state(parts));
-    }
-    let states: Vec<&Project> = (whole.or(before).into_iter()).chain(&restored).collect();
-    let put_back = own.state(own.parts.clone());
+    // Restored objects without buildings are no whole state: what they stood
+    // with is not said, so they count as in the job.
+    let whole = walls_before.filter(|_| !(own.parts.is_empty() && steps.is_empty()));
+    let put_back = own.all();
     let w = crate::edit::Written {
         before: walls_before,
         restored: Some(&put_back),
+        steps,
         ..Default::default()
     };
     // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    let r = crate::edit::check_written_from(w, after, || {
-        crate::edit::judged(crate::work::calculate(|| {
-            crate::edit::check_object_from(before, &states, joined.as_ref(), after)
-        }))
-    });
+    let judged = |before: Option<&Project>, states: &[&Project], joined: &[Project]| {
+        crate::work::calculate(|| crate::edit::check_object_from(before, states, joined, after))
+    };
+    // What stands for the two jobs before where they are too complex.
+    let held = std::cell::OnceCell::new();
+    let objects = || {
+        let first = crate::work::apart_or(
+            || judged(before, whole.or(before).as_slice(), &[]),
+            || {
+                let of = |p| crate::edit::held_unchanged(p, after);
+                let (b, w) = held.get_or_init(|| (before.map(of), whole.map(of)));
+                judged(b.as_ref(), w.as_ref().or(b.as_ref()).as_slice(), &[])
+            },
+        );
+        let (before, whole) = match held.get() {
+            Some((b, w)) => (b.as_ref(), w.as_ref()),
+            None => (before, whole),
+        };
+        let (refused, b) = match (crate::edit::judged(first), whole) {
+            (Err(e), Some(b)) => (e, b),
+            (r, _) => return r,
+        };
+        let (restored, joined) = put_back_roofs(b, steps, &put_back, after);
+        let states: Vec<&Project> = std::iter::once(b).chain(&restored).collect();
+        let again = crate::work::apart(|| judged(before, &states, &joined));
+        match crate::edit::judged(again) {
+            Ok(false) => Err(refused),
+            r => r,
+        }
+    };
+    let r = crate::work::one_comparison(|| crate::edit::check_written_from(w, after, objects));
     r.map(|_| ()).map_err(|e| CommandError {
         code: e.code,
         detail: e.detail,
     })
+}
+
+/// The states the objects that Undo or Redo put back stood in, for the job `b`
+/// before the save, and the roofs of those buildings and the job's together
+/// (`check_object_from`: `states`, `joined`).
+fn put_back_roofs(
+    b: &Project,
+    steps: &[Project],
+    put_back: &Project,
+    after: &Project,
+) -> (Vec<Project>, Vec<Project>) {
+    let (mut restored, mut joined) = (Vec::new(), Vec::new());
+    // What the objects of one state shared they shared with each other,
+    // on their own buildings or on the job's; objects of two states never
+    // stood together (`INP-005`). Without the states: each building alone,
+    // for those of several states would stand in each other.
+    for s in steps {
+        restored.push(s.clone());
+        if s.parts != b.parts {
+            restored.push(on(s, &b.parts));
+        }
+    }
+    if steps.is_empty() {
+        restored.push(on(put_back, &b.parts));
+        let alone = put_back.parts.iter().map(std::slice::from_ref);
+        restored.extend(alone.map(|part| on(put_back, part)));
+    }
+    // And together with the job's, where the roof of both makes the fault.
+    let all = std::slice::from_ref(put_back);
+    for s in if steps.is_empty() { all } else { steps } {
+        let Some(both) = with_job(s, b, after) else {
+            continue;
+        };
+        // One that is measured already excuses nothing more.
+        let state = on(s, &both.parts);
+        if !restored.contains(&state) {
+            restored.push(state);
+        }
+        if !restored.contains(&both) {
+            joined.push(both);
+        }
+    }
+    (restored, joined)
 }
 
 /// Windows, chimneys, roof openings, dormers, towers and hand-drawn lines and
@@ -1608,13 +1646,41 @@ pub struct RestoredObjects {
     pub parts: Vec<crate::model::RoofPart>,
     /// The name, status and stored result of those states (`DATA-006`).
     pub jobs: Vec<crate::store::jobrules::JobState>,
+    /// The states themselves, one for each step of Undo or Redo, at most
+    /// [`MAX_SAVE_STEPS`]: what stood together (`INP-005`) and which numbers
+    /// had a name there (`PROD-008`).
+    pub states: Vec<RestoredState>,
+}
+
+/// One state Undo or Redo went back to.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct RestoredState {
+    pub material_names: Vec<String>,
+    pub parts: Vec<crate::model::RoofPart>,
+    pub windows: Vec<crate::model::RoofWindow>,
+    pub chimneys: Vec<crate::model::Chimney>,
+    pub roof_openings: Vec<crate::model::Chimney>,
+    pub dormers: Vec<crate::model::Dormer>,
+    pub towers: Vec<crate::tower::Tower>,
+    pub manual_lines: Vec<crate::model::ManualLine>,
+    pub manual_faces: Vec<crate::model::ManualFace>,
+}
+
+/// The job `state` on the buildings `parts`.
+fn on(state: &Project, parts: &[crate::model::RoofPart]) -> Project {
+    Project {
+        parts: parts.to_vec(),
+        ..state.clone()
+    }
 }
 
 impl RestoredObjects {
-    /// The restored objects on the buildings `parts`.
-    fn state(&self, parts: Vec<crate::model::RoofPart>) -> Project {
+    /// Everything put back, in one job. Its materials have no names: those of
+    /// each state are in [`RestoredObjects::steps`].
+    fn all(&self) -> Project {
         Project {
-            parts,
+            parts: self.parts.clone(),
             windows: self.windows.clone(),
             chimneys: self.chimneys.clone(),
             roof_openings: self.roof_openings.clone(),
@@ -1626,28 +1692,53 @@ impl RestoredObjects {
         }
     }
 
-    /// The restored buildings together with those that remained in the job
-    /// `before`, with the roof windows of both; `None` when no building comes
-    /// back. A building may be restored in several versions, or remain in one
-    /// and be restored in another, and must not stand in itself: those that
-    /// stand in the job `after` are taken, so none that was changed since.
-    fn joined(&self, before: &Project, after: &Project) -> Option<Project> {
-        let back = |p| self.parts.contains(p) && !before.parts.contains(p);
-        if !after.parts.iter().any(back) {
-            return None;
-        }
-        let known =
-            |p: &&crate::model::RoofPart| self.parts.contains(p) || before.parts.contains(p);
-        let mut joined = self.state(after.parts.iter().filter(known).cloned().collect());
-        // Each window one of the two held, as often as that one held it.
-        for w in &before.windows {
-            let count = |p: &[crate::model::RoofWindow]| p.iter().filter(|x| *x == w).count();
-            if count(&joined.windows) < count(&before.windows) {
-                joined.windows.push(w.clone());
+    /// The states put back, each as a job. One over the limits (`INP-001`)
+    /// was none of the job's and excuses nothing.
+    fn steps(&self) -> Result<Vec<Project>, CommandError> {
+        at_most_steps(self.states.len())?;
+        let job = |s: &RestoredState| Project {
+            material_names: s.material_names.clone(),
+            parts: s.parts.clone(),
+            windows: s.windows.clone(),
+            chimneys: s.chimneys.clone(),
+            roof_openings: s.roof_openings.clone(),
+            dormers: s.dormers.clone(),
+            towers: s.towers.clone(),
+            manual_lines: s.manual_lines.clone(),
+            manual_faces: s.manual_faces.clone(),
+            ..Project::new("")
+        };
+        let mut jobs: Vec<Project> = Vec::with_capacity(self.states.len());
+        for p in self.states.iter().map(job) {
+            if !jobs.contains(&p) && p.check_input().is_ok() {
+                jobs.push(p);
             }
         }
-        Some(joined)
+        Ok(jobs)
     }
+}
+
+/// The buildings `back` put back together with those that remained in the job
+/// `before`, with the roof windows of both; `None` when no building comes
+/// back. A building may be restored in several versions, or remain in one
+/// and be restored in another, and must not stand in itself: those that
+/// stand in the job `after` are taken, so none that was changed since.
+fn with_job(back: &Project, before: &Project, after: &Project) -> Option<Project> {
+    let restored = |p| back.parts.contains(p) && !before.parts.contains(p);
+    if !after.parts.iter().any(restored) {
+        return None;
+    }
+    let known = |p: &&crate::model::RoofPart| back.parts.contains(p) || before.parts.contains(p);
+    let parts: Vec<_> = after.parts.iter().filter(known).cloned().collect();
+    let mut joined = on(back, &parts);
+    // Each window one of the two held, as often as that one held it.
+    for w in &before.windows {
+        let count = |p: &[crate::model::RoofWindow]| p.iter().filter(|x| *x == w).count();
+        if count(&joined.windows) < count(&before.windows) {
+            joined.windows.push(w.clone());
+        }
+    }
+    Some(joined)
 }
 
 /// [`check_write`] for a save of the editor after Undo or Redo: the objects
@@ -1662,6 +1753,16 @@ pub fn check_write_restoring(
     let Some(before) = before else {
         return check_write(None, after);
     };
+    check_write_since(before, after, restored, &restored.steps()?)
+}
+
+/// [`check_write_restoring`] with the states of `restored` read already.
+fn check_write_since(
+    before: &Project,
+    after: &Project,
+    restored: &RestoredObjects,
+    states: &[Project],
+) -> Result<(), CommandError> {
     let mut known = before.clone();
     known.windows.extend(restored.windows.iter().cloned());
     known.chimneys.extend(restored.chimneys.iter().cloned());
@@ -1670,7 +1771,81 @@ pub fn check_write_restoring(
         .extend(restored.roof_openings.iter().cloned());
     known.dormers.extend(restored.dormers.iter().cloned());
     known.towers.extend(restored.towers.iter().cloned());
-    check_write_with(Some(before), Some(&known), after, restored)
+    check_write_with(Some(before), Some(&known), after, restored, states)
+}
+
+/// Most states a save of the editor may bring along: those it went through
+/// ([`check_write_stepwise`]) and those Undo and Redo put back
+/// ([`RestoredObjects::states`]).
+pub const MAX_SAVE_STEPS: usize = 32;
+
+fn at_most_steps(n: usize) -> Result<(), CommandError> {
+    if n > MAX_SAVE_STEPS {
+        return Err(CommandError {
+            code: "too_many",
+            detail: format!("{n} states of the job in one save, the limit is {MAX_SAVE_STEPS}"),
+        });
+    }
+    Ok(())
+}
+
+/// [`check_write_restoring`] for a save that may carry several edits
+/// (`INP-007`): refused as one write, it is judged edit by edit over `steps`,
+/// the states the editor went through from `before` to `after`. It is taken
+/// when the rule takes the write to `after` from the last state it took: a
+/// step it refuses is left out, for a later edit may have put it right. Else
+/// the refusal is the one of the save as one write, about the job on screen.
+/// The save as one write has the work bound of any write, the steps have one
+/// together (`INP-004`), and comparing objects has one of its own for all: one that cannot be judged within what is left of it is
+/// none that passed, nor is any after it.
+pub fn check_write_stepwise(
+    before: Option<&Project>,
+    steps: &[Project],
+    after: &Project,
+    restored: &RestoredObjects,
+) -> Result<(), CommandError> {
+    at_most_steps(steps.len())?;
+    let Some(before) = before else {
+        return check_write(None, after);
+    };
+    let states = restored.steps()?;
+    crate::work::one_comparison(|| stepwise(before, steps, after, restored, &states))
+}
+
+fn stepwise(
+    before: &Project,
+    steps: &[Project],
+    after: &Project,
+    restored: &RestoredObjects,
+    states: &[Project],
+) -> Result<(), CommandError> {
+    let refused = match crate::work::shared(|| check_write_since(before, after, restored, states)) {
+        Ok(()) => return Ok(()),
+        Err(e) => e,
+    };
+    // A check that failed inside refuses on every route (issue #118).
+    if steps.is_empty() || refused.code == "internal" {
+        return Err(refused);
+    }
+    // One calculation, so that running out ends the chain, not only a rule.
+    let chain = crate::work::calculate(|| {
+        let taken = |from: &Project, to: &Project| {
+            to == from || check_write_since(from, to, restored, states).is_ok()
+        };
+        let mut from = before;
+        for to in steps {
+            if taken(from, to) {
+                from = to;
+            }
+        }
+        // From the job before it is refused already.
+        !std::ptr::eq(from, before) && taken(from, after)
+    });
+    if chain == Ok(true) {
+        Ok(())
+    } else {
+        Err(refused)
+    }
 }
 
 /// The values of a new job or standard roof (`edit::check_new_wall`,
@@ -2775,6 +2950,16 @@ mod tests {
         );
         let copies = transform_part(&p, 0, PlanMap::Move { dx: 20.0, dy: 0.0 }, 2).unwrap();
         assert_eq!(copies["parts"], serde_json::json!([1, 2]));
+        // A building stored with a direction change moves and is not copied:
+        // the copy would be a new one with such a wall (INP-007).
+        let mut old = p.clone();
+        let mut wall = old.parts[0].edges[1].clone();
+        wall.direction_rad = Some(std::f64::consts::FRAC_PI_4);
+        old.parts[0].edges.insert(1, wall);
+        assert!(transform_part(&old, 0, PlanMap::Move { dx: 2.0, dy: 0.0 }, 0).is_ok());
+        let e = transform_part(&old, 0, PlanMap::Move { dx: 20.0, dy: 0.0 }, 2).unwrap_err();
+        assert_eq!(e.code, "not_buildable");
+        assert!(e.detail.starts_with("direction_change: part 1, edge 1: "));
         assert_eq!(
             transform_part(&p, 5, PlanMap::Move { dx: 1.0, dy: 0.0 }, 0)
                 .unwrap_err()
@@ -2827,21 +3012,10 @@ mod tests {
         );
         assert_eq!(ask(serde_json::json!({ "op": "set_wall_length", "part": p.parts[0], "edge": 99, "length": 5 })).unwrap_err().code, "refused");
         assert_eq!(ask(serde_json::json!({ "op": "set_wall_length", "part": p.parts[0], "edge": 0, "length": 1e300 })).unwrap_err().code, "out_of_range");
-        // A wall or a pitch no job can have is refused, not saved.
-        let marker = |edge: usize, pitch: f64| {
-            ask(
-                serde_json::json!({ "op": "insert_direction_change", "part": p.parts[0], "edge": edge, "pitch_deg": pitch }),
-            )
-        };
-        let n = p.parts[0].edges.len();
-        assert_eq!(
-            marker(1, 38.0).unwrap()["part"]["edges"]
-                .as_array()
-                .map(Vec::len),
-            Some(n + 1)
-        );
-        assert_eq!(marker(99, 38.0).unwrap_err().code, "refused");
-        assert_eq!(marker(1, 1e300).unwrap_err().code, "out_of_range");
+        // The operation that made a wall without length is gone.
+        let marker = serde_json::json!({ "op": "insert_direction_change", "part": p.parts[0], "edge": 1, "pitch_deg": 38.0 });
+        let e = serde_json::from_value::<GeometryRequest>(marker).map(|_| ());
+        assert!(e.unwrap_err().to_string().contains("unknown variant"));
     }
 
     #[test]
@@ -2887,5 +3061,642 @@ mod tests {
         );
         // Moved beside it: still a plain move.
         transform_part(&job, 0, PlanMap::Move { dx: 0.0, dy: -20.0 }, 0).expect("a free move");
+    }
+
+    // ---- a save judged inside its work bound (`INP-004`, `INP-007`) ----
+
+    /// An L-shaped house, 10 x 10 m, with a roof window near its corner (10, 0).
+    fn l_house() -> Project {
+        let corners = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 10.0),
+            (0.0, 10.0),
+        ];
+        let wall =
+            |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+        let mut p = Project::new("House");
+        let part = crate::model::RoofPart::new("House", corners.iter().map(wall).collect());
+        p.parts.push(part);
+        p.windows.push(crate::model::RoofWindow {
+            x: 4.0,
+            y: 1.45,
+            width: 0.8,
+            height: 0.8,
+        });
+        p
+    }
+
+    fn moved_house(p: &Project, dx: f64, dy: f64) -> Project {
+        let map = crate::edit::transform::PlanMap::Move { dx, dy };
+        let answer = transform_part(p, 0, map, 0).unwrap();
+        serde_json::from_value(answer["project"].clone()).unwrap()
+    }
+
+    /// The steps `f` counts without a bound.
+    fn steps_of<T>(f: impl FnOnce() -> T) -> u64 {
+        crate::work::bounded_by(u64::MAX, f).1
+    }
+
+    /// Review 2026-12-30 CODE-003: the 32 states Undo went over used up the
+    /// bound, and the rules of the objects were then skipped for a job that
+    /// alone is judged with ease. The refusal of the save stands.
+    #[test]
+    fn states_put_back_that_use_up_the_work_do_not_excuse_a_refused_save() {
+        let before = l_house();
+        let states: Vec<Project> = (0..MAX_SAVE_STEPS)
+            .map(|i| {
+                let mut s = before.clone();
+                s.windows[0].x = 2.0 + 0.05 * i as f64;
+                s
+            })
+            .collect();
+        let mut after = states[MAX_SAVE_STEPS - 1].clone();
+        after.windows.push(crate::model::RoofWindow {
+            x: 1.0,
+            y: 0.5,
+            width: 20.0,
+            height: 20.0,
+        });
+        let back = RestoredObjects {
+            parts: before.parts.clone(),
+            windows: states.iter().map(|s| s.windows[0].clone()).collect(),
+            states: states
+                .iter()
+                .map(|s| RestoredState {
+                    parts: s.parts.clone(),
+                    windows: s.windows.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let plain = check_write(Some(&before), &after).expect_err("larger than the face");
+        assert_eq!(plain.code, "out_of_range", "{plain:?}");
+        let alone = steps_of(|| check_write(Some(&before), &after));
+        crate::work::with_limit(4 * alone, || {
+            check_write(Some(&before), &after).expect_err("judged inside the bound");
+            let got = check_write_restoring(Some(&before), &after, &back);
+            assert_eq!(got.map_err(|e| e.code), Err("out_of_range"));
+            // Also where the save brings its steps.
+            let got = check_write_stepwise(Some(&before), &states, &after, &back);
+            assert_eq!(got.map_err(|e| e.code), Err("out_of_range"));
+        });
+    }
+
+    /// GAP-ARCH-001: one save is one calculation's worth of work, not one for
+    /// each of its links. Over the bound the refusal is the one of the save as
+    /// one write.
+    #[test]
+    fn the_steps_of_one_save_share_one_work_bound() {
+        let job = l_house();
+        let mut cut = job.clone();
+        crate::edit::corners::delete_corner(&mut cut.parts[0].edges, 1);
+        // The corner deleted, then the building moved a little with each step.
+        let steps: Vec<Project> = (0..MAX_SAVE_STEPS)
+            .map(|i| moved_house(&cut, 0.1 * i as f64, 0.0))
+            .collect();
+        let after = moved_house(&cut, 7.0, 4.0);
+        let none = RestoredObjects::default();
+        let refused = check_write(Some(&job), &after).expect_err("as one write");
+        let save = || check_write_stepwise(Some(&job), &steps, &after, &none);
+        // With work enough every step passes.
+        crate::work::with_limit(2 * steps_of(save), || assert_eq!(save(), Ok(())));
+        // A few of the steps' worth is not enough for 33 different roofs.
+        let one = steps_of(|| check_write(Some(&job), &after))
+            .max(steps_of(|| check_write(Some(&steps[1]), &steps[2])));
+        crate::work::with_limit(4 * one, || assert_eq!(save(), Err(refused)));
+    }
+
+    /// ARCH, review 2026-12-30: a step too complex to judge is no step that
+    /// passed. Here the window is put off the roof while twenty other
+    /// buildings stand in the job, which are deleted again.
+    #[test]
+    fn a_step_too_complex_to_judge_passes_nothing() {
+        let job = l_house();
+        let mut after = job.clone();
+        after.windows[0].x += 40.0;
+        let mut heavy = after.clone();
+        for i in 1..=20 {
+            let mut part = job.parts[0].clone();
+            for e in &mut part.edges {
+                e.start.y += 30.0 * f64::from(i);
+            }
+            heavy.parts.push(part);
+        }
+        let refused = check_write(Some(&job), &after).expect_err("off the roof");
+        assert!(refused.detail.contains("object_off_roof"), "{refused:?}");
+        let one = steps_of(|| check_write(Some(&job), &after));
+        crate::work::with_limit(2 * one, || {
+            let none = RestoredObjects::default();
+            // Alone such a job is saved without the objects judged (ERR-003).
+            assert_eq!(check_write(Some(&job), &heavy), Ok(()));
+            let got = check_write_stepwise(Some(&job), &[heavy.clone()], &after, &none);
+            assert_eq!(got, Err(refused.clone()));
+        });
+    }
+
+    /// A window off the roof by itself, for the job after.
+    fn far_window() -> crate::model::RoofWindow {
+        crate::model::RoofWindow {
+            x: 900.0,
+            y: 900.0,
+            width: 1.0,
+            height: 1.0,
+        }
+    }
+
+    /// Review round 2, R2-7: the roof of the job before used up part of the
+    /// bound of the job after, so a job that calculates by itself inside it had
+    /// its object rules skipped as soon as it was not a new one. They are
+    /// skipped only for a job that is too complex by itself.
+    #[test]
+    fn a_job_that_calculates_inside_the_bound_has_its_objects_judged() {
+        let before = l_house();
+        let mut after = before.clone();
+        after.windows.push(far_window());
+        let alone = steps_of(|| check_write(None, &after));
+        let none = RestoredObjects::default();
+        for tenths in [11, 13, 15, 17, 19, 22, 25, 30] {
+            crate::work::with_limit(alone * tenths / 10, || {
+                let code = |r: Result<(), CommandError>| r.map_err(|e| e.code);
+                let what = format!("{tenths} tenths of the {alone} steps of the job after");
+                let refused = Err("out_of_range");
+                assert_eq!(code(check_write(None, &after)), refused, "new, {what}");
+                assert_eq!(
+                    code(check_write(Some(&before), &after)),
+                    refused,
+                    "over the job, {what}"
+                );
+                assert_eq!(
+                    code(check_write_stepwise(Some(&before), &[], &after, &none)),
+                    refused,
+                    "the editor's save, {what}"
+                );
+            });
+        }
+    }
+
+    /// The other side of it: what the job had already is still its own at such
+    /// a bound, so the job before is measured too.
+    #[test]
+    fn what_the_job_had_stays_its_own_near_the_bound() {
+        let mut before = l_house();
+        before.windows.push(far_window());
+        let mut after = before.clone();
+        after.parts[0].edges[3].overhang = 0.6;
+        let alone = steps_of(|| check_write(None, &after));
+        let none = RestoredObjects::default();
+        for tenths in [11, 15, 19, 25, 30] {
+            crate::work::with_limit(alone * tenths / 10, || {
+                assert_eq!(check_write(Some(&before), &after), Ok(()), "{tenths}");
+                let got = check_write_stepwise(Some(&before), &[], &after, &none);
+                assert_eq!(got, Ok(()), "{tenths}");
+            });
+        }
+    }
+
+    /// Review round 2, R2-7: two round chimneys in one place, which the job had
+    /// already, are measured in every step of a save that moves one of them, by
+    /// narrowing what they share some thirty times. Only a small part of that was counted: 32 steps
+    /// over two chimneys of 48 corners took 12 s of a release build, over ten
+    /// chimneys minutes. Here one step that moves a chimney a little out of the
+    /// other, counted as what its narrowings do on the steps that comparing has.
+    #[test]
+    fn the_overlaps_measured_in_the_steps_of_a_save_are_counted() {
+        const CORNERS: usize = 48;
+        let mut before = l_house();
+        for x in [2.0, 2.01] {
+            let at = |i: usize| {
+                let a = i as f64 / CORNERS as f64 * std::f64::consts::TAU;
+                Point2::new(x + 0.35 * a.cos(), 6.0 + 0.35 * a.sin())
+            };
+            before.chimneys.push(crate::model::Chimney {
+                corners: (0..CORNERS).map(at).collect(),
+                height: 9.0,
+            });
+        }
+        let mut step = before.clone();
+        shift_chimney(&mut step, 1, 0.01);
+        let mut after = step.clone();
+        after.windows.push(far_window());
+        let steps = [step];
+        let none = RestoredObjects::default();
+        let save = |steps: &[Project]| {
+            let got = check_write_stepwise(Some(&before), steps, &after, &none);
+            let refused = got.expect_err("the window is off the roof").detail;
+            assert!(refused.starts_with("object_off_roof"), "{refused}");
+        };
+        let compared = |steps: &[Project]| crate::work::compared(|| save(steps)).1;
+        let counted = compared(&steps) - compared(&[]);
+        // Before and after of the step, some 0.7 m halved 29 times to a
+        // nanometre each, with 12 steps due for every two sides that cross.
+        let due = 2 * 29 * 12 * CORNERS * (CORNERS - 1) / 2;
+        assert!(
+            counted >= due as u64,
+            "{counted} steps counted, {due} due at the least"
+        );
+    }
+
+    // ---- only the job before is too complex (`INP-004`, review CODE-006) ----
+
+    /// `p` with twenty more buildings, each 0.3 m from the last.
+    fn stacked(p: &Project) -> Project {
+        let mut p = p.clone();
+        for i in 1..=20 {
+            let mut part = p.parts[0].clone();
+            for e in &mut part.edges {
+                e.start.x += 0.3 * f64::from(i);
+                e.start.y += 0.3 * f64::from(i);
+            }
+            p.parts.push(part);
+        }
+        p
+    }
+
+    /// The answers of a save over `before` with room for the job after `after`
+    /// by itself and not for `before`: as [`check_write`] and as the editor's
+    /// save.
+    fn over_too_complex(
+        before: &Project,
+        after: &Project,
+    ) -> [Result<(), (&'static str, String)>; 2] {
+        let alone = steps_of(|| check_write(None, after));
+        let none = RestoredObjects::default();
+        crate::work::with_limit(3 * alone, || {
+            let mut bad = before.clone();
+            bad.windows.push(crate::model::RoofWindow {
+                x: -900.0,
+                ..far_window()
+            });
+            assert_eq!(check_write(None, &bad), Ok(()), "too complex to judge");
+            [
+                check_write(Some(before), after),
+                check_write_stepwise(Some(before), &[], after, &none),
+            ]
+            .map(|r| r.map_err(|e| (e.code, e.detail)))
+        })
+    }
+
+    /// A chimney off the roof, 0.5 m wide.
+    fn far_chimney(x: f64) -> crate::model::Chimney {
+        crate::model::Chimney {
+            corners: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)]
+                .map(|(dx, dy)| Point2::new(x + dx, 900.0 + dy))
+                .to_vec(),
+            height: 9.0,
+        }
+    }
+
+    /// The buildings on top of each other deleted, and an object put off the
+    /// roof in the same save: a job that calculates by itself is judged
+    /// whatever it was before.
+    #[test]
+    fn an_object_new_over_a_too_complex_job_is_judged() {
+        let job = l_house();
+        let before = stacked(&job);
+        let (mut window, mut chimney) = (job.clone(), job.clone());
+        window.windows.push(far_window());
+        chimney.chimneys.push(far_chimney(900.0));
+        for after in [window, chimney] {
+            check_write(None, &after).expect_err("as a new job");
+            for got in over_too_complex(&before, &after) {
+                let (code, detail) = got.expect_err("put off the roof");
+                assert_eq!(code, "out_of_range");
+                assert!(detail.contains("object_off_roof"), "{detail}");
+            }
+        }
+        for got in over_too_complex(&before, &job) {
+            assert_eq!(got, Ok(()), "only the buildings deleted");
+        }
+    }
+
+    /// What the too complex job held already stays its own as long as it stands
+    /// as it stood: off the roof or on another object, from before those rules.
+    #[test]
+    fn an_object_a_too_complex_job_held_unchanged_is_no_reason_to_refuse() {
+        let mut held = l_house();
+        held.windows.push(far_window());
+        held.chimneys = vec![far_chimney(900.0), far_chimney(900.2)];
+        let before = stacked(&held);
+        check_write(None, &held).expect_err("as a new job");
+        let mut after = held.clone();
+        after.parts[0].edges[3].overhang = 0.6;
+        after.name = "Other".into();
+        // Also with another object before it in the list deleted.
+        let mut shifted = after.clone();
+        shifted.windows.remove(0);
+        for after in [held, after, shifted] {
+            for got in over_too_complex(&before, &after) {
+                assert_eq!(got, Ok(()));
+            }
+        }
+    }
+
+    /// Moved or made larger it is no longer what the job held: judged, as over
+    /// a job that is not too complex.
+    #[test]
+    fn an_object_a_too_complex_job_held_is_judged_when_it_changes() {
+        let mut held = l_house();
+        held.windows.push(far_window());
+        held.chimneys.push(far_chimney(900.0));
+        let before = stacked(&held);
+        type Edit = fn(&mut Project);
+        let edits: [(&str, Edit); 4] = [
+            ("window moved", |p| p.windows[1].x += 5.0),
+            ("window larger", |p| p.windows[1].width = 2.0),
+            ("chimney moved", |p| p.chimneys[0] = far_chimney(905.0)),
+            ("chimney larger", |p| {
+                for q in &mut p.chimneys[0].corners[1..3] {
+                    q.x += 1.0;
+                }
+            }),
+        ];
+        for (what, edit) in edits {
+            let mut after = held.clone();
+            edit(&mut after);
+            check_write(Some(&held), &after).expect_err(what);
+            for got in over_too_complex(&before, &after) {
+                let (code, detail) = got.expect_err(what);
+                assert_eq!(code, "out_of_range", "{what}");
+                assert!(detail.contains("object_off_roof"), "{what}: {detail}");
+            }
+        }
+    }
+
+    /// Review round 3: a save of a house with two saw-toothed chimneys standing
+    /// in each other, as such a job was stored, one of them moved 5 mm deeper.
+    /// How deep they stand in each other before and after is found by halving
+    /// some 4 m to a nanometre, more than 25 times each, and each time what is
+    /// left of the 200 sides and the 100 corners between the teeth is worked
+    /// out (`clip::narrowed`). The save counts at least a step for every two of
+    /// those sides and every such corner with every side, so with fewer steps
+    /// for comparing it is stopped as too complex on the way; it never goes on for
+    /// a minute inside the bound.
+    #[test]
+    fn a_save_of_toothed_chimneys_counts_its_work_or_is_stopped() {
+        const TEETH: usize = 100;
+        let mut before = Project::new("Saw");
+        let wall =
+            |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+        let corners = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+        let part = crate::model::RoofPart::new("House", corners.iter().map(wall).collect());
+        before.parts.push(part);
+        for x in [8.0, 8.01] {
+            let at = |i: usize| {
+                let a = i as f64 / (2 * TEETH) as f64 * std::f64::consts::TAU;
+                let r = if i.is_multiple_of(2) { 2.0 } else { 1.9 };
+                Point2::new(x + r * a.cos(), 6.0 + r * a.sin())
+            };
+            before.chimneys.push(crate::model::Chimney {
+                corners: (0..2 * TEETH).map(at).collect(),
+                height: 14.0,
+            });
+        }
+        let mut after = before.clone();
+        shift_chimney(&mut after, 1, -0.005);
+        let sides = 2 * TEETH;
+        let due = (2 * 25 * (sides * (sides - 1) / 2 + TEETH * sides)) as u64;
+        assert!(due < crate::work::LIMIT, "{due}");
+        // `due` steps for the comparing, and no bound on the job's own.
+        let save = || crate::work::compared(|| check_write(Some(&before), &after));
+        let limited = || crate::work::with_limit(due, save);
+        let (saved, counted) = crate::work::bounded_by(u64::MAX, limited).0.unwrap();
+        let what = format!("{counted} steps counted, {due} due at the least");
+        assert_eq!(counted, due, "{what}");
+        let refused = saved.expect_err(&what).detail;
+        assert!(
+            refused.starts_with("objects_too_complex"),
+            "{what}: {refused}"
+        );
+    }
+
+    // ---- stored objects that stand in each other (review round 4) ----
+
+    /// A house of 30 x 20 m with `count` chimneys of `corners` corners, 0.35 m
+    /// in radius and some centimetres apart, all in each other; every second
+    /// corner at `inner` of that radius. And a window well away from them.
+    fn crowded(corners: usize, count: usize, inner: f64) -> Project {
+        let mut p = Project::new("Crowded");
+        let wall =
+            |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+        let plan = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+        let part = crate::model::RoofPart::new("House", plan.iter().map(wall).collect());
+        p.parts.push(part);
+        for i in 0..count {
+            let (k, a) = (0.01 * i as f64, 2.4 * i as f64);
+            let (x, y) = (8.0 + k * a.cos().abs().max(0.3), 6.0 + 0.3 * k * a.sin());
+            let at = |j: usize| {
+                let a = j as f64 / corners as f64 * std::f64::consts::TAU;
+                let r = if j.is_multiple_of(2) {
+                    0.35
+                } else {
+                    0.35 * inner
+                };
+                Point2::new(x + r * a.cos(), y + r * a.sin())
+            };
+            p.chimneys.push(crate::model::Chimney {
+                corners: (0..corners).map(at).collect(),
+                height: 14.0,
+            });
+        }
+        p.windows.push(window_at(22.0, 3.0));
+        p
+    }
+
+    fn window_at(x: f64, y: f64) -> crate::model::RoofWindow {
+        crate::model::RoofWindow {
+            x,
+            y,
+            width: 1.0,
+            height: 1.0,
+        }
+    }
+
+    fn shift_chimney(p: &mut Project, k: usize, dx: f64) {
+        for q in &mut p.chimneys[k].corners {
+            q.x += dx;
+        }
+    }
+
+    /// The house with all that lies on it, 1 m to the right.
+    fn all_moved(p: &Project) -> Project {
+        let mut p = p.clone();
+        (0..p.chimneys.len()).for_each(|k| shift_chimney(&mut p, k, 1.0));
+        p.windows[0].x += 1.0;
+        for e in &mut p.parts[0].edges {
+            e.start.x += 1.0;
+        }
+        p
+    }
+
+    /// The answers of a save of `after` over `before`: as one write, and as the
+    /// editor's with a step between.
+    fn saves(before: &Project, after: &Project) -> [Result<(), CommandError>; 2] {
+        let mut step = before.clone();
+        step.name = "On the way".into();
+        let none = RestoredObjects::default();
+        [
+            check_write(Some(before), after),
+            check_write_stepwise(Some(before), &[step], after, &none),
+        ]
+    }
+
+    /// The jobs of R4-1: each calculates by itself in a hundredth of the bound.
+    fn crowded_jobs() -> impl Iterator<Item = (String, Project)> {
+        [(48, 6), (48, 8), (100, 4), (200, 2)]
+            .into_iter()
+            .map(|(corners, count)| {
+                let p = crowded(corners, count, 1.0);
+                let alone = steps_of(|| calc(&p).map(|_| ()).unwrap());
+                assert!(alone < crate::work::LIMIT / 20, "{alone} steps");
+                (format!("{count} chimneys of {corners} corners"), p)
+            })
+    }
+
+    /// R4-1: to measure how deep the stored chimneys stand in each other used up
+    /// the steps of the job itself, and then no object was judged any more.
+    #[test]
+    fn a_window_put_on_another_is_refused_beside_stored_overlaps() {
+        for (what, before) in crowded_jobs() {
+            let mut after = before.clone();
+            after.parts[0].edges[0].overhang = 0.6;
+            after.windows.push(window_at(22.2, 3.1));
+            for got in saves(&before, &after) {
+                let e = got.expect_err(&what);
+                assert_eq!(e.code, "out_of_range", "{what}: {e:?}");
+                let said = "objects_overlap: roof window 1 would lie on roof window 0";
+                assert!(e.detail.starts_with(said), "{what}: {e:?}");
+            }
+        }
+    }
+
+    /// The same with a chimney 900 m high, which its own rule refuses.
+    #[test]
+    fn a_chimney_too_high_is_refused_beside_stored_overlaps() {
+        for (what, before) in crowded_jobs() {
+            let mut after = before.clone();
+            after.parts[0].edges[0].overhang = 0.6;
+            after.chimneys.push(crate::model::Chimney {
+                corners: [(25.0, 5.0), (25.5, 5.0), (25.5, 5.5), (25.0, 5.5)]
+                    .map(|(x, y)| Point2::new(x, y))
+                    .to_vec(),
+                height: 900.0,
+            });
+            for got in saves(&before, &after) {
+                let e = got.expect_err(&what);
+                assert!(e.detail.contains("chimney_height"), "{what}: {e:?}");
+            }
+        }
+    }
+
+    /// R4-2: two objects that stand to each other as they stood cannot lie deeper
+    /// in each other. So all the chimneys moved by one shift are saved, alone or
+    /// with their building, as before the measuring was counted.
+    #[test]
+    fn stored_overlaps_moved_together_are_saved() {
+        let jobs = [
+            (48, 6, 1.0),
+            (36, 10, 1.0),
+            (100, 4, 1.0),
+            (200, 2, 1.0),
+            (150, 3, 0.95),
+        ];
+        for (corners, count, inner) in jobs {
+            let before = crowded(corners, count, inner);
+            let mut chimneys = before.clone();
+            (0..count).for_each(|k| shift_chimney(&mut chimneys, k, 0.25));
+            let building = all_moved(&before);
+            for (what, after) in [("the chimneys", chimneys), ("the building", building)] {
+                for got in saves(&before, &after) {
+                    assert_eq!(got, Ok(()), "{what}, {count} of {corners} corners");
+                }
+            }
+        }
+    }
+
+    /// The same through the editor's own move of the building.
+    #[test]
+    fn a_building_with_stored_overlaps_is_moved_in_the_editor() {
+        let before = crowded(48, 6, 1.0);
+        let map = crate::edit::transform::PlanMap::Move { dx: 1.0, dy: 0.0 };
+        let moved = transform_part(&before, 0, map, 0).map(|_| ());
+        assert_eq!(moved, Ok(()));
+    }
+
+    /// Nothing is measured where nothing can have grown: such a save counts some
+    /// calculations of the job, not the thousands of narrowings of its pairs.
+    #[test]
+    fn a_save_that_leaves_stored_overlaps_as_they_were_measures_none() {
+        for (corners, count) in [(48, 6), (200, 2)] {
+            let before = crowded(corners, count, 1.0);
+            let alone = steps_of(|| calc(&before).map(|_| ()).unwrap());
+            let mut overhang = before.clone();
+            overhang.parts[0].edges[0].overhang = 0.6;
+            let building = all_moved(&before);
+            // Measured, the pairs of one chimney would need more than this.
+            let bound = 4 * alone;
+            assert!(bound < crate::work::LIMIT / 10, "{bound}");
+            let mut one = before.clone();
+            shift_chimney(&mut one, 0, 0.002);
+            let limited = || crate::work::with_limit(bound, || check_write(Some(&before), &one));
+            let refused = crate::work::bounded_by(u64::MAX, limited).0.unwrap();
+            let refused = refused.expect_err("dear to measure").detail;
+            assert!(refused.starts_with("objects_too_complex"), "{refused}");
+            for (what, after) in [("an overhang", overhang), ("the building", building)] {
+                let save = || crate::work::compared(|| check_write(Some(&before), &after));
+                let (saved, counted) = crate::work::bounded_by(bound, save);
+                assert_eq!(
+                    saved,
+                    Ok((Ok(()), 0)),
+                    "{what}, {count} of {corners} corners: {counted} steps, {alone} to calculate"
+                );
+            }
+        }
+    }
+
+    /// One chimney moved deeper into the others is not
+    /// excused, whether the others stand or are moved another way.
+    #[test]
+    fn one_chimney_moved_deeper_into_a_stored_overlap_is_refused() {
+        let before = crowded(24, 2, 1.0);
+        let mut one = before.clone();
+        shift_chimney(&mut one, 0, 0.005);
+        let mut both = before.clone();
+        shift_chimney(&mut both, 0, 0.255);
+        shift_chimney(&mut both, 1, 0.25);
+        for after in [one, both] {
+            for got in saves(&before, &after) {
+                let e = got.expect_err("deeper by 5 mm");
+                assert!(e.detail.starts_with("objects_overlap: "), "{e:?}");
+            }
+        }
+    }
+
+    /// R4-3: where a pair that did change cannot be compared within the steps the
+    /// measuring has, the save is refused, and says that and not that two objects
+    /// are in one place, which they were before. Held to a bound that the job
+    /// needs a tenth of: with the real one every save here would measure for many
+    /// seconds of a debug build.
+    #[test]
+    fn a_changed_pair_too_complex_to_compare_is_refused_as_that() {
+        let before = crowded(200, 2, 0.95);
+        let alone = steps_of(|| calc(&before).map(|_| ()).unwrap());
+        // Deeper into the other one, and out of it.
+        for dx in [0.002, -0.002] {
+            let mut after = before.clone();
+            shift_chimney(&mut after, 0, dx);
+            crate::work::with_limit(10 * alone, || {
+                calc(&after).expect("the job calculates inside the bound");
+                for got in saves(&before, &after) {
+                    let e = got.expect_err("nobody can say that it did not grow");
+                    let said = format!("{}: {}", e.code, e.detail);
+                    assert!(!said.contains("objects_overlap"), "{said}");
+                    assert!(said.contains("complex"), "{said}");
+                }
+            });
+        }
     }
 }

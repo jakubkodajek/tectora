@@ -62,23 +62,33 @@ impl BadValue {
 /// A state of the job with its roof, calculated when it is first asked for.
 struct State<'a> {
     p: &'a Project,
+    /// It is what the job was: measured on steps of its own
+    /// ([`crate::work::of_before`]).
+    was: bool,
     bare: std::cell::OnceCell<Vec<RoofGeometry>>,
     built: std::cell::OnceCell<Vec<RoofGeometry>>,
     above: std::cell::OnceCell<Vec<Option<f64>>>,
 }
 
 impl<'a> State<'a> {
-    fn new(p: &'a Project) -> Self {
+    fn new(p: &'a Project, was: bool) -> Self {
         State {
             p,
+            was,
             bare: std::cell::OnceCell::new(),
             built: std::cell::OnceCell::new(),
             above: std::cell::OnceCell::new(),
         }
     }
 
+    /// Runs `f` on the steps of its job.
+    fn measured<T>(&self, f: impl FnOnce() -> T) -> T {
+        crate::work::of_side(self.was, f)
+    }
+
     fn bare(&self) -> &[RoofGeometry] {
-        self.bare.get_or_init(|| bare_roof(self.p))
+        self.bare
+            .get_or_init(|| self.measured(|| bare_roof(self.p)))
     }
 
     /// Its roof with the dormers: what a chimney's height is measured from.
@@ -86,14 +96,15 @@ impl<'a> State<'a> {
         if self.p.dormers.is_empty() || self.p.flat_roof {
             return self.bare();
         }
-        self.built.get_or_init(|| roof_with_dormers(self.p))
+        self.built
+            .get_or_init(|| self.measured(|| roof_with_dormers(self.p)))
     }
 
     /// How far the top of its dormer `k` stands above the building.
     fn above(&self, k: usize) -> Option<f64> {
         *(self
             .above
-            .get_or_init(|| judged_above(self.p, &self.p.dormers)))
+            .get_or_init(|| self.measured(|| judged_above(self.p, &self.p.dormers))))
         .get(k)?
     }
 
@@ -143,12 +154,23 @@ pub fn bad_value(states: &[&Project], after: &Project) -> Option<BadValue> {
 }
 
 fn impossible_value(states: &[&Project], after: &Project) -> Option<BadValue> {
-    let states: Vec<State> = states.iter().map(|p| State::new(p)).collect();
-    let after = State::new(after);
+    let states: Vec<State> = states.iter().map(|p| State::new(p, true)).collect();
+    let after = State::new(after, false);
     (bad_dormer(&states, &after))
         .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
         .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))
         .or_else(|| bad_top(&states, &after))
+}
+
+/// Whether the edit changed the object `k` of a state in place into `index` of
+/// `has`, the job after: it has that number, and none in `has` is still the `same`
+/// as it was.
+fn in_place<T>(has: &[T], index: usize, k: usize, same: impl Fn(&T) -> bool) -> bool {
+    if k != index {
+        return false;
+    }
+    crate::work::tick(has.len());
+    !has.iter().any(same)
 }
 
 /// The values no roof has ([`BadValue`]) as a refusal, for
@@ -338,7 +360,7 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
             for (k, old) in s.p.dormers.iter().enumerate() {
                 let old: &Dormer = old;
                 let was = parse_dormer(old);
-                if k == index || same_dormer(&was, &p) {
+                if same_dormer(&was, &p) || in_place(&after.p.dormers, index, k, |d| d == old) {
                     stood = true;
                     with_building |=
                         on_roof && same_heights(old, d) && s.took(item(k), after, item(index));
@@ -395,6 +417,11 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
         let had = (states.iter().flat_map(|s| boxes(s.p, kind))).any(|o| same_outline(o, c));
         let was_worse = (states.iter())
             .filter_map(|s| boxes(s.p, kind).get(index))
+            .filter(|o| {
+                in_place(boxes(after.p, kind), index, index, |c| {
+                    c.corners == o.corners
+                })
+            })
             .any(|o| short_side(o).is_some_and(|was| was <= side));
         if !had && !was_worse {
             return Some(BadValue {
@@ -491,7 +518,8 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
         let mut with_building = false;
         for s in states {
             for (k, old) in s.p.chimneys.iter().enumerate() {
-                if k == index || same_outline(old, c) {
+                let still = |c: &Chimney| c.corners == old.corners;
+                if same_outline(old, c) || in_place(&after.p.chimneys, index, k, still) {
                     with_building |= old.height == c.height && s.took(item(k), after, item(index));
                     for at in [s, after] {
                         had.extend(too_high(at, old));

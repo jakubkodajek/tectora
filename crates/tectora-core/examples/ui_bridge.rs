@@ -213,6 +213,20 @@ fn calc_command(cmd: &str, a: &Value) -> Option<Result<Value, Value>> {
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
             commands::check_wall_rules(&before, &p).map_err(err)
         }),
+        "check_save" => project().and_then(|p| {
+            let bad = |Fail(e)| json!({ "code": "invalid_input", "detail": e });
+            let before = arg::<Project>(a, "before").map_err(bad)?;
+            let steps = arg::<Option<Vec<Project>>>(a, "steps").map_err(bad)?;
+            let restored = arg::<Option<commands::RestoredObjects>>(a, "restored").map_err(bad)?;
+            commands::check_write_stepwise(
+                Some(&before),
+                &steps.unwrap_or_default(),
+                &p,
+                &restored.unwrap_or_default(),
+            )
+            .map(|()| Value::Null)
+            .map_err(err)
+        }),
         "object_off_roof" => project().and_then(|p| {
             let before = arg::<Project>(a, "before")
                 .map_err(|Fail(e)| json!({ "code": "invalid_input", "detail": e }))?;
@@ -397,8 +411,8 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             |version| json!({ "version": version, "notes": "- Preview release notes" }),
         )),
         "update_install" => Err("updates are not installed in the preview".into()),
-        "project_activity" => to_json(store.activity_items(&id()?)),
-        "result_recalculation" => to_json(store.recalculation(&id()?)),
+        "project_activity" => to_json(store.activity_items(&id()?)?),
+        "result_recalculation" => to_json(store.recalculation(&id()?)?),
         "review_status" => to_json(store.review_status(&id()?)?),
         "accept_changes" => to_json(store.mark_reviewed(&id()?, arg(a, "tsMs")?)?),
         // The findings panel, as the app (`Store::check_status` and the
@@ -470,6 +484,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             arg(a, "id")?,
             &arg(a, "project")?,
             arg(a, "restored")?,
+            arg(a, "steps")?,
         )?),
         // Saved, or `conflict` with the current file.
         "save_project_checked" => to_json(jobcommands::save_project_checked(
@@ -478,6 +493,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             &arg(a, "project")?,
             &arg(a, "base")?,
             arg(a, "restored")?,
+            arg(a, "steps")?,
         )?),
         // `seenTs`: the newest entry the editor has applied, for its Undo;
         // `review`: the banner's Revert all (ERR-1704, ERR-1905).
@@ -571,6 +587,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
         )?),
         "take_pending_open" => Ok(Value::Null),
         "take_open_errors" => Ok(serde_json::json!([])),
+        "take_open_warnings" => Ok(serde_json::json!([])),
         "create_standard" => {
             let input = jobcommands::StandardInput {
                 kind: arg(a, "kind")?,
@@ -659,7 +676,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             // the user's own save may write over a damaged file (ERR-301).
             // Over a damaged file a save that names no folder keeps the
             // library in use (review r4 CODE-001).
-            let (_, next) = Settings::update_over_damaged(&store.dir, |s| s.patched(&patch))
+            let (_, next) = Settings::update_patched(Some(&store.dir), &patch)
                 .map_err(|e| e.code().to_string())?;
             Ok(next.describe())
         }
@@ -670,8 +687,8 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
                 .and_then(Value::as_object)
                 .cloned()
                 .unwrap_or_default();
-            let (_, next) = Settings::update(|s| s.answer_folder_request(&shown, allow))
-                .map_err(|e| e.code().to_string())?;
+            let (_, next) =
+                Settings::update_folder_answer(&shown, allow).map_err(|e| e.code().to_string())?;
             Ok(next.describe())
         }
         "answer_file_request" => {

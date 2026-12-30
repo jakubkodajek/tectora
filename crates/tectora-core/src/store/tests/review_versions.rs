@@ -13,7 +13,7 @@ const T19_LONG_LOG: usize = 1000;
 /// job's first entry) in front of the job's log, as another program
 /// that keeps every entry would.
 fn t19_pad_log(store: &Store, id: &str, n: usize) {
-    let log = store.activity(id);
+    let log = store.activity(id).unwrap();
     let first = log[0].ts_ms;
     let mut lines = String::new();
     for k in 0..n {
@@ -30,7 +30,7 @@ fn t19_pad_log(store: &Store, id: &str, n: usize) {
     let path = store.activity_path(id).unwrap();
     let rest = fs::read_to_string(&path).unwrap();
     fs::write(&path, lines + &rest).unwrap();
-    assert!(store.activity(id).len() > T19_LONG_LOG);
+    assert!(store.activity(id).unwrap().len() > T19_LONG_LOG);
 }
 
 /// TEST-1802 (t1901): a log longer than any bound reads the review by
@@ -47,10 +47,11 @@ fn t1901_a_log_longer_than_the_effect_bound_keeps_the_range_rule() {
     let a1 = ai_change(&store, &id, 1);
     store.mark_reviewed(&id, a1).unwrap();
     store.revert_last(&id, "claude", None).unwrap();
-    let ar = store.activity(&id).last().unwrap().ts_ms;
+    let ar = store.activity(&id).unwrap().last().unwrap().ts_ms;
     t19_pad_log(&store, &id, T19_LONG_LOG + 5);
     let review = store
         .pending_review(&id)
+        .unwrap()
         .expect("the AI's revert of accepted work waits");
     assert_eq!(review.steps, vec![ar]);
     assert_eq!(review.since_ts_ms, ar, "Revert all starts at the revert");
@@ -62,9 +63,9 @@ fn t1901_a_log_longer_than_the_effect_bound_keeps_the_range_rule() {
     store.revert_last(&id, "claude", None).unwrap();
     t19_pad_log(&store, &id, T19_LONG_LOG + 5);
     assert!(
-        store.pending_review(&id).is_none(),
+        store.pending_review(&id).unwrap().is_none(),
         "{:?}",
-        store.pending_review(&id)
+        store.pending_review(&id).unwrap()
     );
     // A1 accepted, A2 waits, the AI reverts both: Revert all starts at A2.
     let id = users_job(&store);
@@ -73,7 +74,14 @@ fn t1901_a_log_longer_than_the_effect_bound_keeps_the_range_rule() {
     let a2 = ai_change(&store, &id, 2);
     store.revert_to(&id, a1, "claude", None).unwrap();
     t19_pad_log(&store, &id, T19_LONG_LOG + 5);
-    assert_eq!(store.pending_review(&id).expect("waits").since_ts_ms, a2);
+    assert_eq!(
+        store
+            .pending_review(&id)
+            .unwrap()
+            .expect("waits")
+            .since_ts_ms,
+        a2
+    );
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -83,7 +91,7 @@ fn t1901_a_log_longer_than_the_effect_bound_keeps_the_range_rule() {
 fn t1902_a_long_foreign_log_of_ai_reverts_answers_quickly() {
     let store = temp_store("t1902");
     let id = users_job(&store);
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     let mut e0 = log[0].clone();
     e0.before = Some(store.load(&id).unwrap());
     let base = log[0].ts_ms;
@@ -105,7 +113,7 @@ fn t1902_a_long_foreign_log_of_ai_reverts_answers_quickly() {
     let path = store.activity_path(&id).unwrap();
     let rest = fs::read_to_string(&path).unwrap();
     fs::write(&path, rest + &lines).unwrap();
-    let entries = store.activity(&id).len();
+    let entries = store.activity(&id).unwrap().len();
     assert!(entries > T19_LONG_LOG);
     // Counted work, not the clock (audit r22 TEST-2109: 3.1 to 5.2 s on
     // a loaded runner against a 3 s bound): the review and the card
@@ -114,7 +122,7 @@ fn t1902_a_long_foreign_log_of_ai_reverts_answers_quickly() {
     // walk per revert this guards against is 6000 entries per entry.
     const PER_ENTRY: usize = 64;
     let (_, work) = t19_work(|| {
-        let _ = store.pending_review(&id);
+        let _ = store.pending_review(&id).unwrap();
         let _ = store.summarize(&id);
     });
     assert!(work > 0, "the counter saw the reads");
@@ -137,7 +145,7 @@ fn t1903_a_revert_of_many_changes_lists_twenty_and_counts_all() {
         all.push(ai_change(&store, &id, n));
     }
     store.revert_to(&id, first, USER_ACTOR, None).unwrap();
-    let items = store.activity_items(&id);
+    let items = store.activity_items(&id).unwrap();
     let r = items.iter().find(|x| x.undid_from == Some(first)).unwrap();
     assert_eq!(r.took_out_count, Some(25));
     assert_eq!(r.took_out.as_deref(), Some(&all[..EFFECT_LISTED]));
@@ -157,12 +165,12 @@ fn t1904_a_take_back_that_also_takes_out_says_both_and_keeps_the_reason() {
     store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(a1))
         .unwrap();
-    let r = store.activity(&id).last().unwrap().ts_ms;
+    let r = store.activity(&id).unwrap().last().unwrap().ts_ms;
     ai_change(&store, &id, 2);
     store
         .revert_to(&id, r, "claude", Some("note back"))
         .unwrap();
-    let last = store.activity(&id).last().unwrap().clone();
+    let last = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(
         last.summary,
         "Reverted 1 and put back 1 changes since: A1 (reason: note back)"
@@ -212,17 +220,21 @@ fn t1906_an_ais_revert_after_its_take_back_does_not_keep_reverted_work_unseen() 
     store.mark_reviewed(&id, a1).unwrap();
     ai_change(&store, &id, 2);
     store.revert_to_counted(&id, a1, USER_ACTOR, None).unwrap();
-    let r = store.activity(&id).last().unwrap().ts_ms;
+    let r = store.activity(&id).unwrap().last().unwrap().ts_ms;
     assert_eq!(store.load(&id).unwrap(), created);
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     ai_change(&store, &id, 5);
     store.revert_to(&id, r, "claude", None).unwrap();
-    assert!(store.pending_review(&id).is_some(), "the take-back waits");
+    assert!(
+        store.pending_review(&id).unwrap().is_some(),
+        "the take-back waits"
+    );
     store.revert_last(&id, "claude", None).unwrap();
     let now = store.load(&id).unwrap();
     assert_eq!(now.notes, "A1");
     let review = store
         .pending_review(&id)
+        .unwrap()
         .expect("A1 is back and nothing waits for review");
     assert_eq!(
         store.summarize(&id).unwrap().changed_by_ai.map(|a| a.ts_ms),
@@ -233,7 +245,7 @@ fn t1906_an_ais_revert_after_its_take_back_does_not_keep_reverted_work_unseen() 
         .revert_to(&id, review.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!(store.load(&id).unwrap(), created);
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -251,24 +263,27 @@ fn t1907_revert_all_over_an_ais_put_back_of_accepted_work_ends_as_accepted() {
     store.mark_reviewed(&id, a2).unwrap();
     let accepted = store.load(&id).unwrap();
     store.revert_last(&id, "claude", None).unwrap();
-    let ar = store.activity(&id).last().unwrap().ts_ms;
-    assert!(store.pending_review(&id).is_some(), "the AI's revert waits");
+    let ar = store.activity(&id).unwrap().last().unwrap().ts_ms;
+    assert!(
+        store.pending_review(&id).unwrap().is_some(),
+        "the AI's revert waits"
+    );
     store.revert_to(&id, ar, "claude", None).unwrap();
     assert_eq!(store.load(&id).unwrap(), accepted);
     assert!(
-        store.pending_review(&id).is_none(),
+        store.pending_review(&id).unwrap().is_none(),
         "as accepted: {:?}",
-        store.pending_review(&id)
+        store.pending_review(&id).unwrap()
     );
     ai_change(&store, &id, 3);
-    let p = store.pending_review(&id).expect("A3 waits");
+    let p = store.pending_review(&id).unwrap().expect("A3 waits");
     store
         .revert_to(&id, p.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     let now = store.load(&id).unwrap();
     assert_eq!(now, accepted, "Revert all took accepted A2 out");
     assert!(
-        store.pending_review(&id).is_none(),
+        store.pending_review(&id).unwrap().is_none(),
         "Revert all left a review"
     );
     let _ = fs::remove_dir_all(&store.dir);
@@ -288,17 +303,20 @@ fn t19_an_ais_put_back_and_its_take_out_leave_no_review() {
     store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(a1))
         .unwrap();
-    let ur = store.activity(&id).last().unwrap().ts_ms;
+    let ur = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.revert_to(&id, ur, "claude", None).unwrap();
-    let p = store.activity(&id).last().unwrap().ts_ms;
+    let p = store.activity(&id).unwrap().last().unwrap().ts_ms;
     assert_eq!(store.load(&id).unwrap().notes, "A1");
-    assert!(store.pending_review(&id).is_some(), "the put-back waits");
+    assert!(
+        store.pending_review(&id).unwrap().is_some(),
+        "the put-back waits"
+    );
     store.revert_to(&id, p, "claude", None).unwrap();
     assert_eq!(store.load(&id).unwrap(), created);
     assert!(
-        store.pending_review(&id).is_none(),
+        store.pending_review(&id).unwrap().is_none(),
         "{:?}",
-        store.pending_review(&id)
+        store.pending_review(&id).unwrap()
     );
     assert!(!listed_by_ai(&store, &id) || store.summarize(&id).unwrap().changed_by_ai.is_some());
     let _ = fs::remove_dir_all(&store.dir);
@@ -317,34 +335,37 @@ fn t19_revert_all_after_an_ais_take_out_and_put_back_ends_as_accepted() {
         let mut q = store.load(&id).unwrap();
         f(&mut q);
         store.save_as(Some(id.clone()), &q, "claude", s).unwrap();
-        store.activity(&id).last().unwrap().ts_ms
+        store.activity(&id).unwrap().last().unwrap().ts_ms
     };
     let v1 = save(&|q| q.notes = "V1".into(), "V1");
     store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(v1))
         .unwrap();
-    let ur1 = store.activity(&id).last().unwrap().ts_ms;
+    let ur1 = store.activity(&id).unwrap().last().unwrap().ts_ms;
     save(&|q| q.job.address = "V2".into(), "V2");
     let v3 = save(&|q| q.job.customer = "V3".into(), "V3");
     store.mark_reviewed(&id, v3).unwrap();
     let accepted = store.load(&id).unwrap();
     let v4 = save(&|q| q.job.number = "V4".into(), "V4");
-    let p = store.pending_review(&id).unwrap();
+    let p = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(p.since_ts_ms, v4);
     store
         .revert_to(&id, p.since_ts_ms, USER_ACTOR, None)
         .unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     store.revert_to(&id, v1, "claude", None).unwrap();
     store.revert_to(&id, ur1, "claude", None).unwrap();
-    let p = store.pending_review(&id).expect("the AI's reverts wait");
+    let p = store
+        .pending_review(&id)
+        .unwrap()
+        .expect("the AI's reverts wait");
     store
         .revert_to(&id, p.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     let now = store.load(&id).unwrap();
     assert_eq!(now, accepted);
     assert_eq!(now.notes, "");
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -360,14 +381,14 @@ fn t19_one_accept_of_the_newest_entry_shown_ends_the_review() {
     store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(a1))
         .unwrap();
-    let ur = store.activity(&id).last().unwrap().ts_ms;
+    let ur = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store
         .revert_to(&id, ur, "claude", Some("AI reverts"))
         .unwrap();
-    assert!(store.pending_review(&id).is_some());
-    let shown = store.activity(&id).last().unwrap().ts_ms;
+    assert!(store.pending_review(&id).unwrap().is_some());
+    let shown = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.mark_reviewed(&id, shown).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     assert_eq!(store.load(&id).unwrap().notes, "A1");
     // A1 accepted, A2, the user's revert, the AI's put-back of A2.
     let id = users_job(&store);
@@ -377,14 +398,14 @@ fn t19_one_accept_of_the_newest_entry_shown_ends_the_review() {
     store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(a2))
         .unwrap();
-    let ur = store.activity(&id).last().unwrap().ts_ms;
+    let ur = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store
         .revert_to(&id, ur, "claude", Some("AI puts it back"))
         .unwrap();
-    assert!(store.pending_review(&id).is_some());
-    let shown = store.activity(&id).last().unwrap().ts_ms;
+    assert!(store.pending_review(&id).unwrap().is_some());
+    let shown = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store.mark_reviewed(&id, shown).unwrap();
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -397,21 +418,21 @@ fn t19_a_users_edit_back_to_the_baseline_ends_the_review() {
     let store = temp_store("t19-ver");
     let id = users_job(&store);
     ai_change(&store, &id, 1);
-    let p = store.pending_review(&id).unwrap();
+    let p = store.pending_review(&id).unwrap().unwrap();
     let mut q = store.load(&id).unwrap();
     q.notes = String::new();
     store.save(Some(id.clone()), &q).unwrap();
     // The user's own edit put the job back to its baseline: the review
     // ended by itself and Revert all writes nothing (ADR 0007, owner
     // decision 1 of round 20; was: the revert was logged).
-    assert!(store.pending_review(&id).is_none());
-    let before = store.activity(&id).len();
+    assert!(store.pending_review(&id).unwrap().is_none());
+    let before = store.activity(&id).unwrap().len();
     let r = store
         .revert_to_counted(&id, p.since_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!(r.entry_ts_ms, None);
-    assert_eq!(store.activity(&id).len(), before);
-    assert!(store.pending_review(&id).is_none());
+    assert_eq!(store.activity(&id).unwrap().len(), before);
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -430,7 +451,7 @@ fn t19_a_long_log_of_reverts_is_read_in_linear_work() {
     let store = temp_store("t19-work");
     for shape in 0..3 {
         let id = users_job(&store);
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         let mut e = log[0].clone();
         e.before = None;
         e.after = None;
@@ -456,14 +477,14 @@ fn t19_a_long_log_of_reverts_is_read_in_linear_work() {
         let path = store.activity_path(&id).unwrap();
         let rest = fs::read_to_string(&path).unwrap();
         fs::write(&path, lines + &rest).unwrap();
-        let n = store.activity(&id).len();
+        let n = store.activity(&id).unwrap().len();
         assert!(n > N);
         let bound = PER_ENTRY * n;
-        let (_, w) = t19_work(|| store.pending_review(&id));
+        let (_, w) = t19_work(|| store.pending_review(&id).unwrap());
         assert!(w < bound, "shape {shape}: pending_review {w} for {n}");
         let (_, w) = t19_work(|| store.summarize(&id).unwrap());
         assert!(w < bound, "shape {shape}: summarize {w} for {n}");
-        let (_, w) = t19_work(|| store.activity_items(&id));
+        let (_, w) = t19_work(|| store.activity_items(&id).unwrap());
         assert!(w < bound, "shape {shape}: activity_items {w} for {n}");
         let (_, w) = t19_work(|| {
             store

@@ -238,7 +238,7 @@ fn a_client_named_user_is_still_reviewed() {
             )
             .unwrap();
         let id = r["id"].as_str().unwrap();
-        let log = s.store.activity(id);
+        let log = s.store.activity(id).unwrap();
         assert!(!log.is_empty());
         assert!(
             log.iter()
@@ -381,7 +381,7 @@ fn create_update_and_revert() {
     assert_eq!(r["changes"][0]["field"], "pitch_deg");
     assert_eq!(r["parts"][0]["edges"][5]["type"], "gable");
 
-    let log = s.store.activity(&id);
+    let log = s.store.activity(&id).unwrap();
     assert_eq!(log.len(), 2);
     assert_eq!(log[1].actor, "test-agent");
     let live = s.store.live().unwrap();
@@ -402,7 +402,7 @@ fn create_update_and_revert() {
         &json!({ "id": id, "summary": "The west wall is not a gable" }),
     )
     .unwrap();
-    let last = s.store.activity(&id).pop().unwrap();
+    let last = s.store.activity(&id).unwrap().pop().unwrap();
     // The fixed sentence the app translates, then the AI's reason (UX-002).
     assert_eq!(
         last.summary,
@@ -516,7 +516,10 @@ fn a_tool_change_does_not_overwrite_a_user_edit_the_app_saved_meanwhile() {
     assert_eq!(saved.parts[0].edges[2].pitch_deg, 41.0, "AI change saved");
     // The reply and the log name only the AI's own change.
     assert_eq!(r["changes"].as_array().unwrap().len(), 1, "{r}");
-    assert_eq!(s.store.activity(&id)[0].before.as_ref(), Some(&user));
+    assert_eq!(
+        s.store.activity(&id).unwrap()[0].before.as_ref(),
+        Some(&user)
+    );
 
     // Both changed the same value: nothing saved, the AI is told why.
     let mut user2 = saved.clone();
@@ -527,7 +530,7 @@ fn a_tool_change_does_not_overwrite_a_user_edit_the_app_saved_meanwhile() {
     let e = s.commit(Some(&id), Some(&saved), &ai2, "AI C").unwrap_err();
     assert!(e.contains("changed in the app"), "{e}");
     assert_eq!(s.store.load(&id).unwrap(), user2);
-    assert_eq!(s.store.activity(&id).len(), 1);
+    assert_eq!(s.store.activity(&id).unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
 
@@ -2572,6 +2575,86 @@ fn update_settings_over_a_damaged_settings_file_is_refused() {
     let r = s.call_tool("list_projects", &json!({})).unwrap();
     assert_eq!(r["projects"].as_array().unwrap().len(), 1, "{r}");
     assert!(r.get("folder_changed").is_none(), "{r}");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// `DATA-011` (review 2026-12-27 ARCH-001): another Tectora that holds the
+/// settings for long keeps a call waiting a few seconds, not for good. The
+/// answer says that nothing was changed and that the call may be sent again.
+#[test]
+fn update_settings_says_busy_when_the_settings_are_held() {
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let base = settings_sandbox("held");
+    let lib = base.join("jobs");
+    set_jobs_dir(&lib);
+    let path = tectora_core::settings::settings_path();
+    let before = std::fs::read(&path).unwrap();
+    let held = std::fs::File::create(path.with_extension("json.lock")).unwrap();
+    held.lock().expect("a file system with locks");
+    // Each on a thread of its own: a call that waits for good fails the test.
+    let asked = |tool: &'static str, args: Value| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(Server::from_settings().call_tool(tool, &args));
+        });
+        rx
+    };
+    let theme = json!({ "theme": "dark", "summary": "Dark theme." });
+    let outside = base.join("plan.pdf");
+    std::fs::write(&outside, b"%PDF").unwrap();
+    let calls = [
+        ("update_settings", theme.clone()),
+        // A file outside the job folders: the user cannot be asked now.
+        ("drawing_info", json!({ "path": outside })),
+    ];
+    let answers = calls.map(|(tool, args)| (tool, asked(tool, args)));
+    let mut said = Vec::new();
+    for (tool, rx) in answers {
+        let wait = std::time::Duration::from_secs(5);
+        said.push((tool, rx.recv_timeout(wait).ok()));
+    }
+    let now = std::fs::read(&path).unwrap();
+    // Let a thread that still waits go before the test fails.
+    drop(held);
+    for (tool, answer) in said {
+        let answer = answer.unwrap_or_else(|| panic!("{tool} still waits after 5 s"));
+        let e = answer.expect_err(tool);
+        assert!(e.contains("changing the settings right now"), "{tool}: {e}");
+        assert!(e.contains("nothing was changed"), "{tool}: {e}");
+        assert!(e.contains("call again"), "{tool}: {e}");
+    }
+    assert!(now == before, "the settings were changed");
+    let mut s = Server::from_settings();
+    let r = s.call_tool("update_settings", &theme).unwrap();
+    assert_eq!(r["settings"]["theme"], "dark");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// `DATA-011`: a folder no change may name is refused for what it is, also
+/// while another Tectora holds the settings; the call does not wait for the
+/// lock first and does not say `busy` (review 2026-12-30 TEST-008).
+#[test]
+fn update_settings_refuses_a_bad_folder_while_the_settings_are_held() {
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let base = settings_sandbox("held-folder");
+    set_jobs_dir(&base.join("jobs"));
+    let path = tectora_core::settings::settings_path();
+    let before = std::fs::read(&path).unwrap();
+    let held = std::fs::File::create(path.with_extension("json.lock")).unwrap();
+    held.lock().expect("a file system with locks");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let args = json!({ "projects_dir": "no/whole/path", "summary": "Move the jobs." });
+        let _ = tx.send(Server::from_settings().call_tool("update_settings", &args));
+    });
+    let answer = rx.recv_timeout(std::time::Duration::from_secs(10)).ok();
+    drop(held);
+    let e = answer
+        .expect("it still waits")
+        .expect_err("a relative path");
+    assert!(e.contains("settings not saved"), "{e}");
+    assert!(!e.contains("right now"), "it waited for the lock: {e}");
+    assert!(std::fs::read(&path).unwrap() == before, "changed");
     let _ = std::fs::remove_dir_all(&base);
 }
 

@@ -737,9 +737,9 @@ fn short_actions_answer_busy_while_another_program_holds_the_lock() {
     store
         .save_as(Some(id.clone()), &q, "claude", "Notes")
         .unwrap();
-    let last = store.activity(&id).last().unwrap().ts_ms;
+    let last = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let file = fs::read(store.path(&id).unwrap()).unwrap();
-    let log = store.activity(&id).len();
+    let log = store.activity(&id).unwrap().len();
     let reviewed = store.reviewed_at(&id);
     let held = store.lock(&id).unwrap().expect("a lock");
     let busy = |r: Result<(), StoreError>| {
@@ -769,7 +769,7 @@ fn short_actions_answer_busy_while_another_program_holds_the_lock() {
     assert!(took >= wait * 5, "{took:?}");
     assert!(took < std::time::Duration::from_secs(5), "{took:?}");
     assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), file);
-    assert_eq!(store.activity(&id).len(), log);
+    assert_eq!(store.activity(&id).unwrap().len(), log);
     assert_eq!(store.reviewed_at(&id), reviewed);
     drop(held);
     assert_eq!(store.mark_reviewed(&id, last).unwrap(), last);

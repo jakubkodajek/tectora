@@ -94,11 +94,191 @@ pub fn is_too_complex(payload: &(dyn std::any::Any + Send)) -> bool {
 /// another bounded calculation it shares that one's steps and lets the
 /// outer one answer.
 pub fn bounded<T>(f: impl FnOnce() -> T) -> Result<T, TooComplex> {
+    let Some(left) = SHARED.with(|s| s.get()) else {
+        return bounded_by(limit_here(), f).0;
+    };
+    let (r, used) = bounded_by(left, f);
+    SHARED.with(|s| s.set(Some(left - used)));
+    r
+}
+
+/// [`limit`], or the one a test holds this thread to.
+fn limit_here() -> u64 {
     #[cfg(test)]
     if let Some(limit) = TEST_LIMIT.with(|l| l.get()) {
-        return bounded_by(limit, f).0;
+        return limit;
     }
-    bounded_by(limit(), f).0
+    limit()
+}
+
+thread_local! {
+    /// Steps left to all the bounded calculations of a running [`shared`].
+    static SHARED: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// Runs `f`, whose [`bounded`] calculations have one [`limit`] together: each
+/// starts with what the ones before it left. One that runs out answers for
+/// itself, and `f` goes on. Inside another one it shares that one's steps.
+/// The job before a write has one too in all they do [`apart`].
+pub fn shared<T>(f: impl FnOnce() -> T) -> T {
+    if SHARED.with(|s| s.get()).is_some() {
+        return f();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SHARED.with(|s| s.set(None));
+            SHARED_BEFORE.with(|s| s.set(None));
+        }
+    }
+    SHARED.with(|s| s.set(Some(limit_here())));
+    SHARED_BEFORE.with(|s| s.set(Some(limit_here())));
+    let _reset = Reset;
+    f()
+}
+
+thread_local! {
+    /// Steps left for [`of_before`] in a running [`apart`].
+    static BEFORE: Cell<Option<u64>> = const { Cell::new(None) };
+    /// The same for all of them in a running [`shared`].
+    static SHARED_BEFORE: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// Runs `f`, a [`calculate`] of the rules that judge a write by the job after
+/// it and the job before it: what it measures [`of_before`] has a [`limit`] of
+/// its own, so a job that calculates inside the bound by itself is judged
+/// whatever it was before. Inside another calculation both share that one's
+/// steps.
+pub fn apart<T>(f: impl FnOnce() -> T) -> T {
+    if active() {
+        return f();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            let left = BEFORE.with(|b| b.take());
+            SHARED_BEFORE.with(|s| {
+                if s.get().is_some() {
+                    s.set(left);
+                }
+            });
+        }
+    }
+    let left = SHARED_BEFORE.with(|s| s.get()).unwrap_or_else(limit_here);
+    BEFORE.with(|b| b.set(Some(left)));
+    let _reset = Reset;
+    f()
+}
+
+/// [`apart`] for `rules`, and where only what they measured [`of_before`] ran
+/// out of its steps the answer of `held`, the same rules against a job before
+/// that is quick to measure: a job that calculates by itself is judged whatever
+/// it was before. `held` starts with the steps `rules` had, also in a running
+/// [`shared`].
+pub fn apart_or<T>(
+    rules: impl FnOnce() -> Result<T, Refusal>,
+    held: impl FnOnce() -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    if active() {
+        return rules();
+    }
+    // What compares objects has its steps once for both.
+    one_comparison(|| apart_or_once(rules, held))
+}
+
+fn apart_or_once<T>(
+    rules: impl FnOnce() -> Result<T, Refusal>,
+    held: impl FnOnce() -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    let had = SHARED.with(|s| s.get());
+    let (answer, ran_out) = apart(|| (rules(), BEFORE.with(|b| b.get()) == Some(0)));
+    if !(ran_out && matches!(answer, Err(Refusal::TooComplex))) {
+        return answer;
+    }
+    if had.is_some() {
+        SHARED.with(|s| s.set(had));
+        SHARED_BEFORE.with(|s| s.set(Some(limit_here())));
+    }
+    apart(held)
+}
+
+thread_local! {
+    /// Steps left for [`compare`] in a running [`one_comparison`].
+    static COMPARING: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// Runs `f`, the check of one write: all it does in [`compare`] has one
+/// [`limit`] together, apart from the steps of the job. Inside another one it
+/// shares that one's.
+pub fn one_comparison<T>(f: impl FnOnce() -> T) -> T {
+    if COMPARING.with(|c| c.get()).is_some() {
+        return f();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            COMPARING.with(|c| c.set(None));
+        }
+    }
+    COMPARING.with(|c| c.set(Some(limit_here())));
+    let _reset = Reset;
+    f()
+}
+
+/// Runs `f`, which compares two objects of a job before and after a write, on
+/// the steps of the running [`one_comparison`]; [`TooComplex`] when they are
+/// used up. The calculation it runs in goes on with the steps it had.
+pub(crate) fn compare<T>(f: impl FnOnce() -> T) -> Result<T, TooComplex> {
+    if !active() {
+        return Ok(f());
+    }
+    let Some(left) = COMPARING.with(|c| c.get()) else {
+        return Ok(f());
+    };
+    /// Puts the steps of the calculation back, whatever became of `f`.
+    struct Back(Option<u64>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let left = LEFT.with(|l| l.replace(self.0));
+            COMPARING.with(|c| c.set(left));
+        }
+    }
+    let r = {
+        let _back = Back(LEFT.with(|l| l.replace(Some(left))));
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+    };
+    match r {
+        Ok(v) => Ok(v),
+        Err(p) if is_too_complex(&*p) => Err(TooComplex),
+        Err(p) => std::panic::resume_unwind(p),
+    }
+}
+
+/// [`of_before`] where `f` measures the job before a write (`was`), else `f`.
+pub(crate) fn of_side<T>(was: bool, f: impl FnOnce() -> T) -> T {
+    if was { of_before(f) } else { f() }
+}
+
+/// Runs `f`, which measures the job before a write, on the steps
+/// [`apart`] keeps for that; elsewhere, and inside itself, on those
+/// of the running calculation.
+pub(crate) fn of_before<T>(f: impl FnOnce() -> T) -> T {
+    if !active() {
+        return f();
+    }
+    let Some(before) = BEFORE.with(|b| b.take()) else {
+        return f();
+    };
+    /// Puts the steps of the job after back, also when `f` runs out of its own.
+    struct Back(Option<u64>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let left = LEFT.with(|l| l.replace(self.0));
+            BEFORE.with(|b| b.set(left));
+        }
+    }
+    let _back = Back(LEFT.with(|l| l.replace(Some(before))));
+    f()
 }
 
 #[cfg(test)]
@@ -122,6 +302,18 @@ pub(crate) fn with_limit<T>(limit: u64, f: impl FnOnce() -> T) -> T {
     TEST_LIMIT.with(|l| l.set(Some(limit)));
     let _reset = Reset;
     f()
+}
+
+/// Runs `f` in one [`one_comparison`], and the steps it used of it: those that
+/// [`compare`] counts apart from the job's.
+#[cfg(test)]
+pub(crate) fn compared<T>(f: impl FnOnce() -> T) -> (T, u64) {
+    let left = || COMPARING.with(|c| c.get()).expect("in a comparison");
+    one_comparison(|| {
+        let had = left();
+        let r = f();
+        (r, had - left())
+    })
 }
 
 /// [`bounded`] with its own limit, and the steps used (tests, calibration).
@@ -201,6 +393,44 @@ mod tests {
         assert_eq!((r, used), (Ok(()), 4));
         // Outside a bounded calculation nothing is counted.
         tick(usize::MAX);
+    }
+
+    #[test]
+    fn shared_calculations_use_one_limit_up() {
+        with_limit(10, || {
+            shared(|| {
+                assert_eq!(bounded(|| tick(6)), Ok(()));
+                assert_eq!(shared(|| bounded(|| tick(6))), Err(TooComplex));
+                assert_eq!(bounded(|| tick(1)), Err(TooComplex));
+            });
+            assert_eq!(bounded(|| tick(10)), Ok(()));
+        });
+    }
+
+    #[test]
+    fn the_job_before_is_measured_on_steps_of_its_own() {
+        let judged = |f: &dyn Fn()| apart(|| calculate(f));
+        with_limit(10, || {
+            let both = |n| {
+                tick(6);
+                of_before(|| of_before(|| tick(n)));
+                tick(4);
+            };
+            assert_eq!(judged(&|| both(10)), Ok(()));
+            assert_eq!(judged(&|| both(11)), Err(Refusal::TooComplex));
+            assert_eq!(calculate(|| both(1)), Err(Refusal::TooComplex));
+            // Inside another calculation nothing is added to its steps.
+            let inner = || judged(&|| both(1));
+            assert_eq!(calculate(inner), Err(Refusal::TooComplex));
+            // One allowance each for all that run in `shared`.
+            shared(|| {
+                assert_eq!(judged(&|| of_before(|| tick(6))), Ok(()));
+                let more = judged(&|| of_before(|| tick(6)));
+                assert_eq!(more, Err(Refusal::TooComplex));
+                assert_eq!(judged(&|| tick(10)), Ok(()));
+            });
+            assert_eq!(judged(&|| both(10)), Ok(()));
+        });
     }
 
     #[test]

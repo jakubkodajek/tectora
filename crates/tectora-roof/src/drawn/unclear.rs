@@ -28,6 +28,7 @@ const HALVINGS: usize = 40;
 pub(super) fn doubts(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Vec<Doubt> {
     let as_rounded = frame.perhaps.map(|(rounding, step)| Frame {
         walls: frame.walls.clone(),
+        grids: frame.grids.clone(),
         stray: frame.stray.clone(),
         rounding,
         step,

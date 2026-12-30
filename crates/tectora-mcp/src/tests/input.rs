@@ -938,7 +938,7 @@ fn get_project_leaves_a_result_an_older_engine_stored() {
     )
     .unwrap();
     // The user accepted the AI's work: no review pending.
-    let last = s.store.activity(&id).last().unwrap().ts_ms;
+    let last = s.store.activity(&id).unwrap().last().unwrap().ts_ms;
     s.store.mark_reviewed(&id, last).unwrap();
     // As if engine 0.0.1 had stored figures 2 m2 off.
     let path = s.store.dir.join(format!("{id}.tectora"));
@@ -968,6 +968,7 @@ fn get_project_leaves_a_result_an_older_engine_stored() {
     assert!(
         s.store
             .activity(&id)
+            .unwrap()
             .iter()
             .all(|e| e.actor != ENGINE_ACTOR)
     );

@@ -1971,8 +1971,8 @@ fn own_core_on_roofs_outside_the_repository() {
         ),
         (
             "3314_A",
-            &["F", "G", "OL", "P", "T", "WS"],
-            "DACAD defects. The canopy of the main roof (an overhang of 4.67 m out of a notch) and the lean-to of the second building are one plane, drawn 2 mm apart in height and up to 3 mm in plan along their common edge. No line belongs there (MODEL-018: one surface); DACAD books the lean-to's verge on it (2.31 m, OL). Of the lean-to's top against the main building's wall (3.23 m, P) it books the two ends (2 x 0.54 m) and nothing between. F, T and WS differ by DACAD's point merge alone (0.7, 1.4 and 1.2 cm in sum). G: a hip of the second building ends in two pieces of 2.8 and 1.6 mm at (2.09, 3.06, 6.815), no line (MODEL-025: a whole line no longer than DRAWN_EPS); DACAD's merge books them in the hip (0.9 cm in sum with the merge)",
+            &["F", "G", "OL", "OR", "P", "T", "WS"],
+            "DACAD defects, and one figure not classified yet (WS). The canopy of the main roof (an overhang of 4.67 m out of a notch) and the lean-to of the second building are one plane, drawn 2 mm apart in height and up to 3 mm in plan along their common edge. No line belongs there (MODEL-018: one surface); DACAD books the lean-to's verge on it (2.31 m, OL). Of the lean-to's top against the main building's wall (3.23 m, P) it books the two ends (2 x 0.54 m) and nothing between. F and T differ by DACAD's point merge alone (0.7 and 1.4 cm in sum). OR: the canopy ends 4.5 mm past the lean-to's eave, a right verge of 5.4 mm (MODEL-010, longer than DRAWN_EPS); with DACAD's point merge 0.8 cm in sum. Not classified yet, WS: 11.6516 m here for 11.2733 (0.378 m), of which the own core books 0.3048 m under the main wall's overhang, where canopy and lean-to are one plane; whether a line belongs there is undecided (MODEL-018). G: a hip of the second building ends in two pieces of 2.8 and 1.6 mm at (2.09, 3.06, 6.815), no line (MODEL-025: a whole line no longer than DRAWN_EPS); DACAD's merge books them in the hip (0.9 cm in sum with the merge)",
         ),
         (
             "92091101",
