@@ -2008,3 +2008,50 @@ fn a_stored_drawing_turned_on_by_a_3_4_5_angle_has_the_same_walls() {
     let count = format!("{} of {} differ", wrong.len(), cases.len());
     assert!(wrong.is_empty(), "{count}:\n{first}");
 }
+
+/// A drawing with corners on micrometres lies on no grid of the list, however
+/// large it is, and half a diagonal of a millimetre along its walls holds then: a
+/// rectangle within 0.45 mm in x and in y of one on whole centimetres is taken for
+/// that (MODEL-026). The first, 18.53 by 7.96 m, lies within 0.157 mm.
+#[test]
+fn a_rectangle_on_no_grid_goes_to_its_centimetres_whatever_its_size() {
+    let first = [
+        (1.278003, -0.247993),
+        (19.355963, 3.820987),
+        (17.608003, 11.587017),
+        (-0.469957, 7.518007),
+    ];
+    let near = stored_off(&points(&first), &rect(18.53, 7.96));
+    assert!(near < 0.158e-3, "{near}");
+    let mut wrong = Vec::new();
+    let off = otherwise(&on_lines(&points(&first)), &rect(18.53, 7.96));
+    if off > 1e-9 {
+        wrong.push(format!("18.53 by 7.96 m: {off} m off"));
+    }
+    let mut rng = Rng(0x45_2026);
+    for (least, most) in [(2.0, 5.0), (5.0, 12.0), (12.0, 25.0), (25.0, 60.0)] {
+        let (mut close, mut stays) = (0, 0);
+        while close < 100 {
+            let mut on =
+                |least: f64, span: f64, per: f64| ((least + span * rng.unit()) * per).round() / per;
+            // Typed a millimetre off whole centimetres at the most, so that many
+            // are close.
+            let (w, d) = (on(least, most - least, 1e2), on(least, most - least, 1e2));
+            let typed = rect(w + on(-1e-3, 2e-3, 1e3), d + on(-1e-3, 2e-3, 1e3));
+            let about = (on(0.0, 10.0, 1e5), on(0.0, 10.0, 1e5));
+            let mut drawn = turned_about(&typed, on(0.0, 360.0, 1e3), about, 1e-3);
+            for p in &mut drawn {
+                *p = *p + V2::new(on(-4e-5, 8e-5, 1e6), on(-4e-5, 8e-5, 1e6));
+            }
+            if stored_off(&drawn, &rect(w, d)) > 0.45e-3 {
+                continue;
+            }
+            close += 1;
+            stays += u32::from(otherwise(&on_lines(&drawn), &rect(w, d)) > 1e-9);
+        }
+        if stays > 0 {
+            wrong.push(format!("{least} to {most} m: {stays} of {close} stay"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("; "));
+}
