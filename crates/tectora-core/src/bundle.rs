@@ -874,9 +874,12 @@ pub struct Opened {
     /// Each file that did not open, with why: the code the app translates
     /// and the English detail.
     pub failed: Vec<(PathBuf, FileError)>,
+    /// What reading each file that opened left out of it, with the name of
+    /// its job: the job added has nothing left to say it (`INP-003`).
+    pub load_warnings: Vec<(String, LoadWarning)>,
 }
 
-/// [`open_path`] for each file; a file that fails does not stop the others,
+/// [`open_path_named`] for each file; a file that fails does not stop the others,
 /// and its error is kept for the user (not only a log line).
 pub fn open_paths(store: &Store, paths: impl IntoIterator<Item = PathBuf>) -> Opened {
     let mut out = Opened::default();
@@ -889,7 +892,7 @@ pub fn open_paths(store: &Store, paths: impl IntoIterator<Item = PathBuf>) -> Op
             if file_stem(&p) == OPEN_PANICS {
                 panic!("a test file whose import panics");
             }
-            open_path(store, &p)
+            open_path_named(store, &p)
         }))
         .unwrap_or_else(|e| {
             Err(FileError::new(
@@ -902,7 +905,12 @@ pub fn open_paths(store: &Store, paths: impl IntoIterator<Item = PathBuf>) -> Op
             ))
         });
         match opened {
-            Ok(id) => out.last = Some(id),
+            Ok(got) => {
+                let named = got.load_warnings.into_iter();
+                out.load_warnings
+                    .extend(named.map(|w| (got.name.clone(), w)));
+                out.last = Some(got.id);
+            }
             Err(e) => out.failed.push((p, e)),
         }
     }

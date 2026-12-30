@@ -6,6 +6,7 @@
     "list_projects": { "mcp": ["list_projects"] },
     "startup_warnings": { "mcp": ["get_settings"], "note": "settings_error; the folder watcher is the app's own" },
     "take_open_errors": { "user_only": "files the operating system handed to the app window by a double click" },
+    "take_open_warnings": { "mcp": ["import_job"], "note": "load_warnings; the double click itself is the app window's own" },
     "load_project": { "mcp": ["get_project"] },
     "load_warnings": { "mcp": ["get_project"] },
     "refresh_stored_result": { "user_only": "only the app's open recalculates an older engine's stored result (Jakub, 2026-11-22); MCP reads it through get_project result_recalculation and get_history" },

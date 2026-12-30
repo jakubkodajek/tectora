@@ -573,6 +573,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
         )?),
         "take_pending_open" => Ok(Value::Null),
         "take_open_errors" => Ok(serde_json::json!([])),
+        "take_open_warnings" => Ok(serde_json::json!([])),
         "create_standard" => {
             let input = jobcommands::StandardInput {
                 kind: arg(a, "kind")?,

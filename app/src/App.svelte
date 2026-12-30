@@ -16,7 +16,7 @@
   import { anyWriterOpen } from "./lib/dragsession";
   import { t } from "./lib/i18n.svelte";
   import { actorName, live } from "./lib/live.svelte";
-  import { info, notify, notifyError, notifySettingsDamaged, settingsRepaired } from "./lib/notify.svelte";
+  import { info, notify, notifyError, notifySettingsDamaged, notifyWarning, settingsRepaired } from "./lib/notify.svelte";
   import { isBenignError } from "./lib/inflight";
   import { app as appSettings, applySettings, loadSettings, prefs } from "./lib/settings.svelte";
   import FolderRequest from "./lib/FolderRequest.svelte";
@@ -210,6 +210,9 @@
       takeOpenErrors: () => api.takeOpenErrors(),
       open: openFile,
       failed: (e) => notifyError(e, "import"),
+      takeOpenWarnings: () => api.takeOpenWarnings(),
+      // As the Import button says it (Home.svelte).
+      warned: (w) => notifyWarning(w.warning, t("snap.titleOf", { name: w.name })),
     });
     const tick = setInterval(() => (live.now = Date.now()), 5000);
     return () => {

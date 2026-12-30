@@ -13,7 +13,7 @@ export async function afterListening(listeners: Promise<unknown>[], take: () => 
 }
 
 /** What `startOpening` needs: the two events, the two takes, and what to do with a job or a failure. */
-export interface OpeningDeps<E> {
+export interface OpeningDeps<E, W = never> {
   /** Registers the listener of "a file opened from the system is a job now"; resolves to its remover. */
   onOpenProject(heard: (id: string) => void): Promise<() => void>;
   /** Registers the listener of "a file opened from the system did not open". */
@@ -24,6 +24,9 @@ export interface OpeningDeps<E> {
   takeOpenErrors(): Promise<E[]>;
   open(id: string): void;
   failed(e: E): void;
+  /** What the files that opened lost and was not shown yet (taken once each). */
+  takeOpenWarnings?(): Promise<W[]>;
+  warned?(w: W): void;
 }
 
 /**
@@ -33,13 +36,22 @@ export interface OpeningDeps<E> {
  * nowhere else, so none can run before the listeners (TEST-604). Returns
  * the remover of the listeners and `ready`, resolved after the first take.
  */
-export function startOpening<E>(deps: OpeningDeps<E>): { stop: () => void; ready: Promise<void> } {
+export function startOpening<E, W = never>(deps: OpeningDeps<E, W>): { stop: () => void; ready: Promise<void> } {
   const showErrors = () =>
     deps.takeOpenErrors().then(
       (es) => es.forEach((e) => deps.failed(e)),
       () => {},
     );
-  const unOpen = deps.onOpenProject(deps.open);
+  // Queued before the job is announced, so each announcement takes them.
+  const showWarnings = () =>
+    deps.takeOpenWarnings?.().then(
+      (ws) => ws.forEach((w) => deps.warned?.(w)),
+      () => {},
+    );
+  const unOpen = deps.onOpenProject((id) => {
+    deps.open(id);
+    void showWarnings();
+  });
   // Told like a failed import, at start-up and later (ERR-006).
   const unFailed = deps.onOpenFailed(() => void showErrors());
   const ready = afterListening([unOpen, unFailed], () => {
@@ -48,6 +60,7 @@ export function startOpening<E>(deps: OpeningDeps<E>): { stop: () => void; ready
       () => {},
     );
     void showErrors();
+    void showWarnings();
   });
   return {
     stop: () => {

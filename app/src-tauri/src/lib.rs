@@ -33,6 +33,14 @@ use tectora_core::{
 
 use error::{AppError, guard};
 
+/// What reading a file opened from the system left out of its job.
+#[derive(Debug, Clone, serde::Serialize)]
+struct OpenWarning {
+    /// The job's name.
+    name: String,
+    warning: AppError,
+}
+
 struct AppState {
     /// Replaced when the projects folder is changed in the settings.
     store: RwLock<Store>,
@@ -43,6 +51,9 @@ struct AppState {
     /// Files that did not open before the UI asked (start-up arguments);
     /// later ones go to the UI as `open-failed` events.
     open_errors: Mutex<Vec<AppError>>,
+    /// What the files that opened lost on their way into the library, until
+    /// the UI takes it.
+    open_warnings: Mutex<Vec<OpenWarning>>,
     /// Why the folder watcher could not start (AI and CLI edits then do not
     /// show up live).
     watcher_error: Mutex<Option<String>>,
@@ -651,6 +662,18 @@ fn take_pending_open(state: State<AppState>) -> Option<String> {
 fn take_open_errors(state: State<AppState>) -> Vec<AppError> {
     state
         .open_errors
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
+}
+
+/// What the files opened from the system lost (`INP-003`), each once: the UI
+/// takes it when it starts and on every `open-project` event, which a file
+/// that opened always sends.
+#[tauri::command]
+fn take_open_warnings(state: State<AppState>) -> Vec<OpenWarning> {
+    state
+        .open_warnings
         .lock()
         .map(|mut q| std::mem::take(&mut *q))
         .unwrap_or_default()
@@ -1549,6 +1572,13 @@ fn open_files_now(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
         }
         let _ = app.emit("open-failed", err);
     }
+    // Queued before the event that makes the UI take them.
+    if let Ok(mut queued) = state.open_warnings.lock() {
+        queued.extend(opened.load_warnings.into_iter().map(|(name, w)| {
+            let warning = AppError::new(w.code).detail(w.detail);
+            OpenWarning { name, warning }
+        }));
+    }
     if let Some(id) = opened.last {
         if let Ok(mut pending) = state.pending_open.lock() {
             *pending = Some(id.clone());
@@ -1685,6 +1715,7 @@ pub fn run() {
                 watcher: Mutex::new(None),
                 pending_open: Mutex::new(None),
                 open_errors: Mutex::new(Vec::new()),
+                open_warnings: Mutex::new(Vec::new()),
                 watcher_error: Mutex::new(None),
                 seeded: Mutex::new(seeded),
                 last_report: Mutex::new(None),
@@ -1703,6 +1734,7 @@ pub fn run() {
             list_projects,
             startup_warnings,
             take_open_errors,
+            take_open_warnings,
             load_project,
             load_warnings,
             refresh_stored_result,

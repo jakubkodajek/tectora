@@ -439,6 +439,8 @@ export const api = {
   takePendingOpen: () => invoke<string | null>("take_pending_open"),
   /** Files opened from the system (double-click, start-up) that did not open. */
   takeOpenErrors: () => invoke<AppError[]>("take_open_errors"),
+  /** What files opened from the system lost on their way into the library, with the job's name (INP-003). */
+  takeOpenWarnings: () => invoke<{ name: string; warning: AppError }[]>("take_open_warnings"),
 };
 
 /** Fires when the settings file changes (e.g. an AI agent changed a setting). */
