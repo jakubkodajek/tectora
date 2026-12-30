@@ -212,17 +212,19 @@
     "source": "target/work/held-store-fixes/findings-bugs.md",
     "repro": "target/work/held-store-fixes/probe/run.sh skip",
     "decision": "fix",
-    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): before and after are measured separately, and the narrowing counts the sides that cross once they are moved in.",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): before and after are measured separately, and the narrowing counts the sides that cross once they are moved in. Reopened in round 3 (2026-12-30): judged PARTLY: skipped where only the job before was too complex (CODE-006), and the narrowing still undercounted for outlines that are not round (VER-007).",
     "package": "held-r2",
     "oracle": [
       "a_job_that_calculates_inside_the_bound_has_its_objects_judged",
       "what_the_job_had_stays_its_own_near_the_bound",
       "the_job_before_is_measured_on_steps_of_its_own",
       "narrowing_counts_the_sides_it_moves_past_each_other",
-      "the_overlaps_measured_in_the_steps_of_a_save_are_counted"
+      "the_overlaps_measured_in_the_steps_of_a_save_are_counted",
+      "an_object_new_over_a_too_complex_job_is_judged",
+      "a_save_of_toothed_chimneys_counts_its_work_or_is_stopped"
     ],
     "status": "fixed",
-    "closed_by": "INP-004, INP-007; 111d445d, 549dc2c2"
+    "closed_by": "INP-004, INP-007; 111d445d, 549dc2c2, 22e75085, 064ed87c"
   },
   {
     "id": "HELD-R1-VER-002",
@@ -231,13 +233,13 @@
     "source": "target/work/verify-r1/",
     "repro": "target/work/verify-r1/carry.var.test.ts",
     "decision": "fix",
-    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): only a failure that can pass keeps them; a refusal of the values ends the carry-over.",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): only a failure that can pass keeps them; a refusal of the values ends the carry-over. Reopened in round 3 (2026-12-30): the refusal was read as an object, the command rejects with a bare code, so the running app never gave up; see CODE-005.",
     "package": "held-r2",
     "oracle": [
       "end with a refusal of their values (${code}): the file's are used from then on (R2-2)"
     ],
     "status": "fixed",
-    "closed_by": "DATA-011; 73d6af37"
+    "closed_by": "DATA-011; 73d6af37, d51bd5da"
   },
   {
     "id": "HELD-R1-VER-004",
@@ -263,14 +265,78 @@
     "source": "target/work/verify-r1/",
     "repro": "target/work/verify-r1/probe",
     "decision": "fix",
-    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): get_project answers with offer_record_unreadable and a note; the app's export fails as the MCP one does.",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): get_project answers with offer_record_unreadable and a note; the app's export fails as the MCP one does. Reopened in round 3 (2026-12-30): judged PARTLY: `tectora export-job` still wrote a bundle; see VER-008.",
     "package": "held-r2",
     "oracle": [
       "a_job_is_read_while_the_record_of_its_offer_cannot_be",
       "the_history_and_an_export_need_the_record_of_the_offer",
-      "the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read"
+      "the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read",
+      "an_export_fails_while_the_record_of_the_offer_cannot_be_read"
     ],
     "status": "fixed",
-    "closed_by": "DATA-010; bb4e6ce0"
+    "closed_by": "DATA-010; bb4e6ce0, 7169cd3c"
+  },
+  {
+    "id": "HELD-R1-CODE-005",
+    "title": "The carry-over of an older Tectora's settings reads the refusal as an object, so refused values are sent at every start",
+    "severity": "B",
+    "source": "target/review/held-store-fixes-r2/code.md",
+    "repro": "app/src/lib/settings.carryover.test.ts",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the error is read as everywhere else; each value is carried by itself and only a refused one is given up; the old values are read before a settings-changed event can write over them.",
+    "package": "held-r3",
+    "oracle": [
+      "are carried over once when the file takes them"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; d51bd5da"
+  },
+  {
+    "id": "HELD-R1-CODE-006",
+    "title": "The object rules are skipped when only the job before the write is too complex",
+    "severity": "A",
+    "source": "target/review/held-store-fixes-r2/code.md",
+    "repro": "60 stacked buildings reduced to one with a window 900 m off the roof",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the job after is judged; an object is excused only if the job before held it unchanged.",
+    "package": "held-r3",
+    "oracle": [
+      "an_object_new_over_a_too_complex_job_is_judged",
+      "an_object_a_too_complex_job_held_is_judged_when_it_changes",
+      "an_object_a_too_complex_job_held_unchanged_is_no_reason_to_refuse"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004, INP-007; 22e75085"
+  },
+  {
+    "id": "HELD-R1-VER-007",
+    "title": "One save with toothed chimneys that overlap runs for minutes: the narrowing is undercounted for outlines that are not round",
+    "severity": "A",
+    "source": "target/work/verify-r2/",
+    "repro": "target/work/verify-r2/long.sh",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the work is counted by the segments the clipper is given and every crossing among them, for any outline.",
+    "package": "held-r3",
+    "oracle": [
+      "narrowing_counts_the_sides_and_the_inward_corners_it_compares",
+      "a_save_of_toothed_chimneys_counts_its_work_or_is_stopped"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004; 064ed87c"
+  },
+  {
+    "id": "HELD-R1-VER-008",
+    "title": "`tectora export-job` writes a bundle without the offer's record when that cannot be read",
+    "severity": "B",
+    "source": "target/work/verify-r2/",
+    "repro": "tectora export-job with a folder in place of the record",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the same check as the app's and the MCP's export.",
+    "package": "held-r3",
+    "oracle": [
+      "an_export_fails_while_the_record_of_the_offer_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; 7169cd3c"
   }
 ]
