@@ -1778,20 +1778,13 @@ fn at_most_steps(n: usize) -> Result<(), CommandError> {
 /// [`check_write_restoring`] for a save that may carry several edits
 /// (`INP-007`): refused as one write, it is judged edit by edit over `steps`,
 /// the states the editor went through from `before` to `after`. It is taken
-/// when every step is a write the rule takes; else the refusal is the one of
-/// the save as one write, about the job on screen. All of it has the work bound
-/// of one calculation (`INP-004`): a step that cannot be judged within what is
-/// left of it is none that passed.
+/// when the rule takes the write to `after` from the last state it took: a
+/// step it refuses is left out, for a later edit may have put it right. Else
+/// the refusal is the one of the save as one write, about the job on screen.
+/// The save as one write has the work bound of any write, the steps have one
+/// together (`INP-004`): one that cannot be judged within what is left of it is
+/// none that passed, nor is any after it.
 pub fn check_write_stepwise(
-    before: Option<&Project>,
-    steps: &[Project],
-    after: &Project,
-    restored: &RestoredObjects,
-) -> Result<(), CommandError> {
-    crate::work::shared(|| check_stepwise(before, steps, after, restored))
-}
-
-fn check_stepwise(
     before: Option<&Project>,
     steps: &[Project],
     after: &Project,
@@ -1802,7 +1795,8 @@ fn check_stepwise(
         return check_write(None, after);
     };
     let states = restored.steps()?;
-    let refused = match check_write_since(before, after, restored, &states) {
+    let refused = match crate::work::shared(|| check_write_since(before, after, restored, &states))
+    {
         Ok(()) => return Ok(()),
         Err(e) => e,
     };
@@ -1812,12 +1806,17 @@ fn check_stepwise(
     }
     // One calculation, so that running out ends the chain, not only a rule.
     let chain = crate::work::calculate(|| {
+        let taken = |from: &Project, to: &Project| {
+            to == from || check_write_since(from, to, restored, &states).is_ok()
+        };
         let mut from = before;
-        steps.iter().chain([after]).all(|to| {
-            let taken = to == from || check_write_since(from, to, restored, &states).is_ok();
-            from = to;
-            taken
-        })
+        for to in steps {
+            if taken(from, to) {
+                from = to;
+            }
+        }
+        // From the job before it is refused already.
+        !std::ptr::eq(from, before) && taken(from, after)
     });
     if chain == Ok(true) {
         Ok(())

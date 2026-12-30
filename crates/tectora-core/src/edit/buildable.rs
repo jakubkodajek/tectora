@@ -789,8 +789,15 @@ fn origins<'a>(state: &'a Project, after: &Project, walls: Walls) -> Vec<Option<
 /// Which of `over`, buildings of `after` with walls they did not have, are
 /// not what Undo put back, as it was or edited since. The states of one
 /// building the editor stepped through excuse one building together, so a
-/// copy beside it stays refused.
-fn not_restored(over: Vec<usize>, back: &Project, after: &Project, walls: Walls) -> Vec<usize> {
+/// copy beside it stays refused. `had`: whether building `i` of `after` was the
+/// given one before the write; it uses that state up, however it was edited.
+fn not_restored(
+    over: Vec<usize>,
+    back: &Project,
+    after: &Project,
+    walls: Walls,
+    had: impl Fn(usize, &RoofPart) -> bool,
+) -> Vec<usize> {
     let mut buildings: Vec<Vec<&RoofPart>> = Vec::new();
     for p in &back.parts {
         let same = |states: &&mut Vec<&RoofPart>| {
@@ -812,8 +819,8 @@ fn not_restored(over: Vec<usize>, back: &Project, after: &Project, walls: Walls)
         for (b, states) in buildings.iter().enumerate() {
             let best = (states.iter())
                 .filter(|q| walls(q).len() >= walls(now).len())
-                .map(|q| (**q == *now, Likeness::of(q, now)))
-                .filter(|(_, like)| like.any())
+                .map(|q| (**q == *now, had(i, q), Likeness::of(q, now)))
+                .filter(|(_, own, like)| *own || like.any())
                 .max();
             pairs.extend(best.map(|how| (how, b, i)));
         }
@@ -849,7 +856,8 @@ fn more_of(
         .filter(|&i| walls(&after.parts[i]).len() > most(i))
         .collect();
     if let Some(back) = restored.filter(|_| !over.is_empty()) {
-        over = not_restored(over, back, after, walls);
+        let was = |i: usize, q: &RoofPart| had(i).any(|p| p == q);
+        over = not_restored(over, back, after, walls, was);
     }
     let index = *over.first()?;
     let part = &after.parts[index];

@@ -307,20 +307,23 @@ A save of the editor may carry more than one edit: after a save that
 failed, or when two edits fall into one save. It is judged first as one
 write. Where that is refused, it is judged edit by edit, on the states the
 editor went through since the job it last read or wrote
-(`commands::check_write_stepwise`, at most 32 states): it is taken when
-every step from one state to the next is a write this rule takes, the first
-from the stored job and the last to the job that is saved. So what the user
+(`commands::check_write_stepwise`, at most 32 states). Each step is a write
+judged from the last state this rule took, the first from the stored job; a
+step it refuses, a state over the limits (`INP-001`) too, is left out, as the
+failed save of that edit alone would have been. The save is taken when the job that is saved is a write the rule takes
+from the last of these states. So what the user
 could save one edit at a time is never refused because the saves came
 together, and nothing is taken that single saves would not take. The states
 Undo and Redo put back count for every step. A restored state is one the store
 held: read from the file, answered by a revert, or written by a save that went
 through. Behind a step that was never saved stands the newest state before it
 that was, so an edit the core refused does not excuse itself when Undo or Redo
-comes back to it. A save brings at most 32 restored states; the editor sends
-the newest. Every state is checked against
-the limits (`INP-001`). When no chain of steps passes, the refusal is the
-one of the save as one write. The steps and the restored states of one save
-share the work bound of one calculation (`INP-004`). Where it runs out before a
+comes back to it, and Undo or Redo to such a step sends the steps that lead to it from
+that state. A save brings at most 32 restored states; the editor sends
+the newest. When the steps lead to no state from which the job saved is taken, the refusal is the
+one of the save as one write. The check as one write, with the restored states, has the
+work bound of any write (`INP-004`); all the steps of one save
+share one more. Where it runs out before a
 step or a restored state is judged, the refusal of the save as one write
 stands: running out of work never turns a refusal into a save. MCP has no such list: each call is a write of
 its own, and a list of operations is judged by the job it ends in.
@@ -599,6 +602,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::edits_taken_one_by_one_are_taken_in_one_save`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::a_step_no_single_save_takes_is_still_refused`
+- Oracle: `crates/tectora-core/tests/save_steps.rs::a_refused_step_is_left_out_and_the_next_is_judged_from_the_last_good_one`
+- Oracle: `crates/tectora-core/tests/save_steps.rs::a_wall_put_back_is_no_excuse_for_another_building_in_the_steps`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::a_save_taken_as_one_write_is_not_judged_by_its_steps`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::more_states_than_the_limit_are_refused`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::a_wall_put_back_stays_when_its_building_is_moved_and_cut_since`
