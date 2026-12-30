@@ -589,10 +589,15 @@ mod manual_face_crossing {
         p.manual_faces.push(face(&BOW));
         let geos = generate_project(&p);
         let job = tectora_core::check::job_warnings(&p, &geos);
-        assert_eq!(job.len(), 1, "{job:?}");
+        // Beside it, that no building is there (`PROD-011`).
+        assert_eq!(job.len(), 2, "{job:?}");
         assert_eq!(
             (job[0].kind, job[0].face),
             (WarningKind::ManualFaceCrosses, Some(1))
+        );
+        assert_eq!(
+            serde_json::to_value(&job[1]).unwrap(),
+            serde_json::json!({ "kind": "manual_only", "value": 1.0, "face": 0 })
         );
         let report = tectora_core::report::calc(&p);
         assert_eq!(
@@ -717,11 +722,21 @@ mod manual_faces_overlap {
         assert!((a - b).abs() < 1e-6, "{a} != {b}");
     }
 
+    /// The notice of a job of `faces` counted faces, the first at 0, and no
+    /// building (`PROD-011`).
+    fn no_building(w: &tectora_core::check::RoofWarning, faces: f64) {
+        assert_eq!(
+            serde_json::to_value(w).unwrap(),
+            serde_json::json!({ "kind": "manual_only", "value": faces, "face": 0 })
+        );
+    }
+
     #[test]
     pub(super) fn the_same_face_twice_is_one_warning_with_its_plan_area() {
         let p = faces_only(vec![square(0.0, 0.0, 10.0), square(0.0, 0.0, 10.0)]);
         let w = job(&p);
-        assert_eq!(w.len(), 1, "{w:?}");
+        assert_eq!(w.len(), 2, "{w:?}");
+        no_building(&w[1], 2.0);
         assert_eq!(
             (w[0].kind, w[0].face, w[0].other_face),
             (WarningKind::ManualFacesOverlap, Some(0), Some(1))
@@ -751,7 +766,8 @@ mod manual_faces_overlap {
     pub(super) fn a_face_inside_another_is_warned_with_the_shared_area() {
         let p = faces_only(vec![square(0.0, 0.0, 10.0), square(2.0, 2.0, 6.0)]);
         let w = job(&p);
-        assert_eq!(w.len(), 1, "{w:?}");
+        assert_eq!(w.len(), 2, "{w:?}");
+        no_building(&w[1], 2.0);
         near(w[0].value, 36.0);
         assert_eq!((w[0].face, w[0].other_face), (Some(0), Some(1)));
     }
@@ -766,7 +782,9 @@ mod manual_faces_overlap {
             vec![square(0.0, 0.0, 10.0), square(9.999, 0.0, 10.0)],
             vec![square(0.0, 0.0, 10.0)],
         ] {
-            assert!(job(&faces_only(faces.clone())).is_empty(), "{faces:?}");
+            let w = job(&faces_only(faces.clone()));
+            assert_eq!(w.len(), 1, "{faces:?}: {w:?}");
+            no_building(&w[0], faces.len() as f64);
         }
     }
 
@@ -849,8 +867,12 @@ mod manual_faces_overlap {
             material: 1,
         };
         let p = faces_only(vec![square(0.0, 0.0, 10.0), bow]);
-        let kinds: Vec<_> = job(&p).iter().map(|w| w.kind).collect();
-        assert_eq!(kinds, vec![WarningKind::ManualFaceCrosses]);
+        let w = job(&p);
+        let kinds: Vec<_> = w.iter().map(|w| w.kind).collect();
+        assert_eq!(kinds.len(), 2, "{w:?}");
+        assert_eq!(kinds[0], WarningKind::ManualFaceCrosses);
+        // The lobes of the bow tie are equal, so it has no area to count.
+        no_building(&w[1], 1.0);
     }
 }
 
