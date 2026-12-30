@@ -19,6 +19,10 @@ in the user's language, e.g. "Pitch of the street side set to 42° per drawing".
 - Never invent a dimension you cannot read: ask the user, or record the
   value as unsure.
 - Only the user accepts your work, in the Tectora app.
+- A roof is modelled as buildings (walls with a roof definition per wall),
+  also from a plan that shows only roof faces (`topic: roof-plan`).
+  Hand-drawn faces and lines (`set_manual`) calculate no roof and give no
+  3D model: only for additions the model cannot express.
 - Two roles. The **builder** turns technical drawings into a roof:
   `tectora_guide` with `role: builder`, then with `step` 1 to 6 before
   each step; in step 6 it starts the checker itself, as a subagent with a
@@ -250,12 +254,14 @@ The tools cover every operation of the Tectora editor:
 - Change one chimney, roof opening or window in place (position, width,
   depth, rotation, chimney top) as the object bar does: `update_opening`.
   It works on any shape: the box along the first side is stretched.
-- Lines and faces drawn by hand on the roof: `set_manual`. A hand-drawn
-  face only adds its area: it is no building and calculates no roof. When a
+- Lines and faces drawn by hand on the roof: `set_manual`. It calculates no
+  roof and gives no 3D model, and is not the way to enter a roof from a
+  drawing: a hand-drawn face only adds its area, it is no building. When a
   footprint was traced as a face, `face_to_part` turns it into a building
   in one change (its `pitch_deg` at least 2 and below 89.999, as for any new
   wall; the face's own pitch is not taken over). A line or face has a `material` as walls have (default 1
-  tiles; 2 for sheet metal): its length or area counts with that covering.
+  tiles; 2 for sheet metal): its length or area counts with that covering, a line
+  round a sheet-metal face too (`manual_line_material` when it does not match).
   A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
@@ -943,6 +949,13 @@ What an edit leaves behind counts until it is deleted: `manual_without_building`
 (`value` hand-drawn items at no building, `face` and `line` the first of each)
 after a building was deleted or moved, `tower_without_building` (`towers`)
 after a wall moved away from a tower. Move or delete them, or tell the user.
+Notices about a roof drawn by hand: `manual_only` (`value` hand-drawn faces that
+count and no building, `face` the first): no roof is calculated and there is no
+3D model, so build the walls (`topic: roof-plan`), or `face_to_part` for a traced
+footprint, unless the user asked for a flat take-off; `view_drawing` refuses an
+`overlay` of such a job with `no_roof_to_draw`. `manual_line_material` (`lines` on
+the outline of `face`; `materials`: theirs, then the face's): they count with
+their own `material`; send them again with the face's if they belong to it.
 Deleting a dormer deletes the windows, chimneys and openings that lie wholly on
 its own roof; `delete_items` names them in `removed_with_dormers`.
 A hand-drawn line keeps its ends when the pitch, an eave or the outline changes
@@ -1321,6 +1334,31 @@ contradict each other such as a pitch that does not fit the eave and ridge
 heights), build with the written values, list each gap in the job notes
 and ask the user; do not invent a value to make a figure fit.
 
+<!-- guide: topic=roof-plan roles=builder,checker title="A roof plan without walls or sections" -->
+## A roof plan without walls or sections
+
+A plan that shows only roof faces (areas, pitches, coded edge lengths: a roof
+program's export, a roofer's sketch) is still modelled as buildings. Do not
+trace its faces with `set_manual` (`manual_only`).
+
+- **Outline.** The drawn outer edge is the roof edge: use it as the wall line
+  with `overhang` 0 on every wall, and say so in the notes.
+- **Eave or gable.** A wall under an eave line (T) is an eave with the pitch
+  of the face above it; a wall under a verge (OL, OR) is a gable.
+- **Parts.** One part per wing or ridge. One outline over several ridges can
+  give a total that looks right with wrong lines.
+- **Heights.** None given: take one base eave height (3.0 m) and write it into
+  the notes as an assumption. Every other eave follows from the line its face
+  shares with the base roof: the height of that ridge, or of a point on that
+  valley, minus tan(pitch) × plan distance from the eave to it.
+- **A low sheet-metal roof** against the main roof: a shed dormer, or a part
+  of its own, with `material` 2.
+- **Only an outlined part is asked for.** Model that part. An edge where the
+  real roof goes on is calculated as a verge: tell the user its length to
+  subtract.
+- **Self-check.** Compare `calc`'s `area_by_pitch_m2` face by face, and the
+  ridge (F) and valley (K) lengths, with the plan, not only the total.
+
 <!-- guide: topic=steps roles=builder title="The six steps" -->
 **The six steps:**
 
@@ -1344,12 +1382,14 @@ Call `tectora_guide` with `step` before each step for its full text.
    wing with its own ridge height, in metres, and `job` (number, customer,
    address) from the title block; then `attach_file` the drawings to the
    job. Use the roof plan; the overhang outline is not the wall line (wall
-   line = overhang outline minus the overhang dimension).
+   line = overhang outline minus the overhang dimension). A plan that shows
+   only roof faces, no walls: `topic: roof-plan`.
 <!-- guide: topic=step-3 roles=builder step=3 title="Step 3: roof definition" -->
 3. **Roof definition.** Per edge: eave or gable (elevations / sections),
    pitch, eave height, overhang, half-hips, pitch breaks (`update_edges`).
    A wing lower or higher than the main roof: `set_part_height` with
    `eave_height` on it; the wall top from the sections as `height`.
+   No heights or sections on the drawing: `topic: roof-plan`.
 <!-- guide: topic=step-4 roles=builder step=4 title="Step 4: dormers" -->
 4. **Dormers** (`add_dormer`), one save for all of them.
 <!-- guide: topic=step-5 roles=builder step=5 title="Step 5: chimneys, windows, openings" -->

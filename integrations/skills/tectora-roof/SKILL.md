@@ -19,6 +19,11 @@ app, restart the AI app, and try again.
    conventions (metres, x right / y up, wall-line footprint, one roof
    definition per wall: eave or gable, pitch, eave height, overhang,
    half-hip) and its six-step order. `topic` gives any other part.
+   A roof is always modelled as buildings, also from a plan that shows only
+   roof faces, without walls, heights or sections (`topic: roof-plan`): never
+   trace its faces with `set_manual`, which calculates no roof and gives no 3D
+   model. Hand-drawn faces and lines are only for additions the model cannot
+   express.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings
    inbox). `get_settings` gives the user's usual `roof_defaults` (pitch, eave
    height, overhang); say when you used one. Do not change them with
@@ -86,7 +91,9 @@ app, restart the AI app, and try again.
    or shortened building leaves is told: `manual_without_building`,
    `tower_without_building`, `lines_off_roof` in the answer (drawn lines the roof, a dormer or a tower moved
    away from: set them again), and `stays_without_building` in the answer when no
-   building is left. A footprint read again goes in with `set_outline`: the
+   building is left. The notice `manual_only` says the job has hand-drawn
+   faces and no building: build the walls, unless the user asked for a flat
+   take-off of areas. A footprint read again goes in with `set_outline`: the
    walls keep their roofs, and `new_walls` in the answer lists those that are
    new and got a plain eave: check them. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
@@ -188,7 +195,7 @@ app, restart the AI app, and try again.
    plan (on a turned sheet pass the same `rotate`); every drawn ridge, hip,
    valley and dormer should lie under its model line. With tiles and another covering compare the offer's
    tile lines with `covering_lines_m.tiles` of `calc` (the app's line rows
-   and the price list's; a hand-drawn line counts with its own `material`, which `set_manual` takes, 1 tiles by default) and each other
+   and the price list's; a hand-drawn line counts with its own `material`, which `set_manual` takes, 1 tiles by default; `manual_line_material` names lines round a face of another covering) and each other
    covering's with its entry of `other`; `lines_by_material_m` has the
    calculated lines per material, without the hand-drawn ones. Finish with the check report in the
    job notes (`update_job` `notes`), leave the job in draft, and tell the
