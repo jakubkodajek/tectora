@@ -1181,9 +1181,8 @@ proptest! {
 
     /// Drawn on whole millimetres its distances cannot be read back: the
     /// figures stay within what a wall line moved by `q` changes (MODEL-012).
-    /// `q` is what rounding moves it by, `r = 0.71 mm`, and the most it goes to
-    /// a whole centimetre that it lies on by chance (`MM_ALIGNED`, 1.5 mm). The
-    /// area changes by `q` times the eave outline over the cosine of the pitch, a
+    /// `q` is `2 r = 1.41 mm`: rounding moves it by `r` at the most, and to a whole
+    /// centimetre that it lies on by chance it goes by no more again. The area changes by `q` times the eave outline over the cosine of the pitch, a
     /// line by `4 q` along a ridge and `2 sqrt(2) q` over that cosine else.
     #[test]
     fn a_house_on_whole_millimetres_turned_and_stored_stays_within_its_bounds(
@@ -1191,7 +1190,7 @@ proptest! {
         deg in 0.0..360.0f64,
     ) {
         let (drawn, turned) = drawn_and_stored(&p, deg)?;
-        let q = 0.5e-3 * std::f64::consts::SQRT_2 + 1.5e-3;
+        let q = 1e-3 * std::f64::consts::SQRT_2;
         let edges = &p.parts[0].edges;
         let cos = edges.iter().map(|e| e.pitch_deg.to_radians().cos()).fold(0.0, f64::max);
         let pts = p.parts[0].outline();
