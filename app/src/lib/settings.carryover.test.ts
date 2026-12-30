@@ -22,6 +22,8 @@ Object.defineProperty(globalThis, "localStorage", {
 });
 
 const FLAG = "tectora.settingsMigrated";
+/** What is still to be carried over after a busy start. */
+const CARRY = "tectora.settingsCarry";
 const mine = { pitch_deg: 33, eave_height: 4, overhang: 0.7 };
 const view = (roof_defaults: object) => ({ settings: { locale: null, theme: "system", roof_defaults, follow_ai: true }, effective: {} });
 
@@ -227,5 +229,50 @@ describe("each value of an older Tectora is carried over by itself (DATA-011)", 
     refuse = () => null;
     await (await open()).loadSettings();
     expect(file).toEqual({ locale: "sk", ...now });
+  });
+
+  // Two gaps the review of round 3 found (R4-4).
+  it("a value already carried is not sent again, and another program's later change of it stays", async () => {
+    refuse = (patch) => ("follow_ai" in patch ? "busy" : null);
+    await (await open()).loadSettings();
+    expect(file).toEqual({ ...all, follow_ai: true });
+    const now = { locale: "en", roof_defaults: { pitch_deg: 25, eave_height: 5, overhang: 0.1 } };
+    file = { ...file, ...now };
+    refuse = () => null;
+    updateSettings.mockClear();
+    await (await open()).loadSettings();
+    expect(sent()).toEqual([{ follow_ai: false }]);
+    expect(file).toEqual({ ...now, follow_ai: false });
+    expect(kept.get(FLAG)).toBe("1");
+  });
+
+  it("a default the user changed is no longer carried over, the other two are", async () => {
+    busyAfter(0);
+    const m = await open();
+    await m.loadSettings();
+    busyAfter(1);
+    await m.setPreset("pitch_deg", 22);
+    expect(old(CARRY)?.roof_defaults).toEqual({ eave_height: 4, overhang: 0.7 });
+    // Another program changes it after the user did.
+    file.roof_defaults = { ...file.roof_defaults, pitch_deg: 50 };
+    refuse = () => null;
+    const next = await open();
+    await next.loadSettings();
+    const want = { ...mine, pitch_deg: 50 };
+    expect(file).toEqual({ ...all, roof_defaults: want });
+    expect(next.used().roof_defaults).toEqual(want);
+    expect(kept.has(CARRY)).toBe(false);
+  });
+
+  it("three defaults changed one by one leave none to carry over", async () => {
+    busyAfter(0);
+    const m = await open();
+    await m.loadSettings();
+    for (const [key, value] of [["pitch_deg", 22], ["eave_height", 2], ["overhang", 0.2]] as const) {
+      busyAfter(1);
+      await m.setPreset(key, value);
+    }
+    expect(old(CARRY)).toEqual({ locale: "sk", follow_ai: false });
+    expect(file.roof_defaults).toEqual({ pitch_deg: 22, eave_height: 2, overhang: 0.2 });
   });
 });

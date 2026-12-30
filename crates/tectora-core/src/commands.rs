@@ -3452,4 +3452,82 @@ mod tests {
             "{counted} steps counted, {due} due at the least"
         );
     }
+
+    // ---- stored objects that stand in each other (review round 4) ----
+
+    /// A house of 30 x 20 m with `count` chimneys of `corners` corners, 0.35 m
+    /// in radius and some centimetres apart, all in each other; every second
+    /// corner at `inner` of that radius. And a window well away from them.
+    fn crowded(corners: usize, count: usize, inner: f64) -> Project {
+        let mut p = Project::new("Crowded");
+        let wall =
+            |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+        let plan = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+        let part = crate::model::RoofPart::new("House", plan.iter().map(wall).collect());
+        p.parts.push(part);
+        for i in 0..count {
+            let (k, a) = (0.01 * i as f64, 2.4 * i as f64);
+            let (x, y) = (8.0 + k * a.cos().abs().max(0.3), 6.0 + 0.3 * k * a.sin());
+            let at = |j: usize| {
+                let a = j as f64 / corners as f64 * std::f64::consts::TAU;
+                let r = if j.is_multiple_of(2) {
+                    0.35
+                } else {
+                    0.35 * inner
+                };
+                Point2::new(x + r * a.cos(), y + r * a.sin())
+            };
+            p.chimneys.push(crate::model::Chimney {
+                corners: (0..corners).map(at).collect(),
+                height: 14.0,
+            });
+        }
+        p.windows.push(window_at(22.0, 3.0));
+        p
+    }
+
+    fn window_at(x: f64, y: f64) -> crate::model::RoofWindow {
+        crate::model::RoofWindow {
+            x,
+            y,
+            width: 1.0,
+            height: 1.0,
+        }
+    }
+
+    fn shift_chimney(p: &mut Project, k: usize, dx: f64) {
+        for q in &mut p.chimneys[k].corners {
+            q.x += dx;
+        }
+    }
+
+    /// The answers of a save of `after` over `before`: as one write, and as the
+    /// editor's with a step between.
+    fn saves(before: &Project, after: &Project) -> [Result<(), CommandError>; 2] {
+        let mut step = before.clone();
+        step.name = "On the way".into();
+        let none = RestoredObjects::default();
+        [
+            check_write(Some(before), after),
+            check_write_stepwise(Some(before), &[step], after, &none),
+        ]
+    }
+
+    /// One chimney moved deeper into the others is not
+    /// excused, whether the others stand or are moved another way.
+    #[test]
+    fn one_chimney_moved_deeper_into_a_stored_overlap_is_refused() {
+        let before = crowded(24, 2, 1.0);
+        let mut one = before.clone();
+        shift_chimney(&mut one, 0, 0.005);
+        let mut both = before.clone();
+        shift_chimney(&mut both, 0, 0.255);
+        shift_chimney(&mut both, 1, 0.25);
+        for after in [one, both] {
+            for got in saves(&before, &after) {
+                let e = got.expect_err("deeper by 5 mm");
+                assert!(e.detail.starts_with("objects_overlap: "), "{e:?}");
+            }
+        }
+    }
 }
