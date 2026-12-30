@@ -430,6 +430,15 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     });
   }
 
+  it("names the coverings of lines round another one as the job does (PROD-012)", () => {
+    i18n.locale = "en";
+    const project = { ...emptyProject("x"), material_names: ["Bobrovka", "Titanzinc", "", "", "", "Copper"] } as Project;
+    const text = itemText(asItem(every.manual_line_material), project);
+    expect(text).toContain("Bobrovka");
+    expect(text).toContain("Titanzinc");
+    expect(itemText(asItem({ ...every.manual_line_material, materials: [6, 2] }), project)).toContain("Copper");
+  });
+
   it("names both overlapping faces, the line code and every tower", () => {
     expect(itemText(asItem(every.manual_faces_overlap))).toContain("2 and 3");
     expect(itemText(asItem(every.line_length_negative))).toContain(`F ${lineName("F")}`);

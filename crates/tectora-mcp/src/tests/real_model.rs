@@ -107,6 +107,36 @@ fn set_manual_on_a_job_without_a_building_says_manual_only_in_its_answer() {
     assert_eq!(r["parts"].as_array().unwrap().len(), 1, "{r:#}");
 }
 
+/// Review BUG-2: a tower beside the face has a roof, heights and lines of its
+/// own, so the notice speaks of the hand-drawn faces alone.
+#[test]
+fn manual_only_says_nothing_false_about_a_job_with_a_tower() {
+    let mut s = server();
+    let id = empty(&s);
+    let tower = json!({ "center": [2, 2], "width": 3, "base_height": 5, "preset": "pyramid" });
+    ok(&mut s, &id, "set_tower", tower);
+    let faces = json!({ "faces": [{ "points": [[20, 0], [26, 0], [26, 4]], "pitch_deg": 30 }] });
+    let saved = ok(&mut s, &id, "set_manual", faces);
+    // The tower's eave is in the totals.
+    let r = calc(&mut s, &id);
+    assert!(r["total"]["lines_by_dacad_code_m"]["T"].as_f64().unwrap() > 1.0);
+    let told = of_kind(&saved, "manual_only");
+    assert_eq!(told.len(), 1, "{:#}", saved["warnings"]);
+    let message = told[0]["message"].as_str().unwrap();
+    has(
+        "manual_only",
+        message,
+        &["create_project", "face_to_part", "3D"],
+    );
+    for claim in [
+        "line totals are only",
+        "no roof is calculated",
+        "there is no 3D model",
+    ] {
+        assert!(!message.contains(claim), "`{claim}`: {message}");
+    }
+}
+
 /// Criterion 6.
 #[test]
 fn set_manual_names_the_lines_that_count_with_another_covering_than_their_face() {
@@ -206,6 +236,20 @@ fn a_building_without_a_roof_still_shows_its_walls_in_the_overlay() {
     assert_eq!(summary["faces"], 0, "{summary}");
     assert_eq!(summary["lines"], 4, "{summary}");
     assert_eq!(summary["calc_errors"].as_array().unwrap().len(), 1);
+}
+
+/// Review BUG-3: a stored part without walls is a building of the job, so the
+/// refusal does not say there is none.
+#[test]
+fn the_overlay_of_a_building_without_walls_is_refused_for_what_it_lacks() {
+    let s = server();
+    let part = r#"{ "name": "No walls", "parts": [{ "name": "A", "edges": [] }] }"#;
+    std::fs::write(s.store.dir.join("no-walls.tectora"), part).unwrap();
+    assert_eq!(s.store.load("no-walls").unwrap().parts.len(), 1);
+    let e = overlay_refused(&s, "no-walls");
+    assert!(e.starts_with("no_roof_to_draw:"), "{e}");
+    has("the refusal", &e, &["no calculated roof", "wall"]);
+    assert!(!e.contains("no building"), "{e}");
 }
 
 /// Criterion 8.

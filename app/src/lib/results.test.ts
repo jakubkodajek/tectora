@@ -389,6 +389,42 @@ describe("warningText for every kind", () => {
     }
     i18n.locale = "cs";
   });
+  it("claims nothing beyond the hand-drawn faces, as a tower may stand beside them (PROD-011)", () => {
+    const only = { cs: /\bjen\b/i, sk: /\blen\b/i, en: /\bonly\b/i, de: /\bnur\b/i };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(warningText(every.manual_only), locale).not.toMatch(only[locale]);
+    }
+    i18n.locale = "cs";
+  });
+  it("words one line round another covering without a plural before its number (PROD-012)", () => {
+    const plural = { cs: /^Střešní čáry \d/, sk: /^Strešné čiary \d/, en: /^Roof lines \d/, de: /^(Die )?Dachlinien \d/ };
+    const one: RoofWarning = { ...every.manual_line_material, value: 1, line: 0, lines: [0] };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const text = warningText(one);
+      expect(text, locale).toMatch(/\b1\b/);
+      expect(text, locale).not.toMatch(/\{|res\.warn/);
+      expect(text, locale).not.toMatch(plural[locale]);
+    }
+    i18n.locale = "cs";
+  });
+  it("names the coverings as the job does, by default where it has no name (PROD-012)", () => {
+    const project = { parts: [], material_names: ["Bobrovka", "Titanzinc", "", "", "", "Copper"] } as unknown as Project;
+    const said = (materials: number[]) => {
+      const warnings = [{ ...every.manual_line_material, materials }];
+      return resultWarnings({ parts: [], warnings } as unknown as CalcResult, project)[0].text;
+    };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(said([1, 2]), locale).toContain("Bobrovka");
+      expect(said([1, 2]), locale).toContain("Titanzinc");
+      expect(said([1, 2]), locale).not.toContain(defaultMaterialName(2));
+      expect(said([6, 3]), locale).toContain("Copper");
+      expect(said([6, 3]), locale).toContain(defaultMaterialName(3));
+    }
+    i18n.locale = "cs";
+  });
   it("names the gable walls with a break and the face with too few corners (audit r24)", () => {
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;

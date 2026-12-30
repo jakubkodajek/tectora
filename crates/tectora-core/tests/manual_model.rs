@@ -412,3 +412,103 @@ fn the_reported_roof_of_faces_only_is_told_with_its_metal_lines() {
         near(other[0].lines.codes[code], sum, code);
     }
 }
+
+/// PROD-012, review GAP-1: edges of several faces of one covering together
+/// carry a line, and so do the pieces of a side with a corner in it.
+#[test]
+fn a_line_along_several_edges_of_one_covering_runs_along_it() {
+    let job = |faces: Vec<ManualFace>, l: ManualLine| {
+        let mut p = Project::new("Edges in line");
+        p.manual_faces = faces;
+        p.manual_lines = vec![l];
+        mixed(&p)
+    };
+    let join = || line("P", (0.0, 4.0), (6.0, 4.0), TILES);
+    let metal = || rect(0.0, 4.0, 6.0, 3.0, 10.0, METAL);
+    let tiles = |x: f64| rect(x, 0.0, 3.0, 4.0, 35.0, TILES);
+    // Told by the first face of the covering.
+    let told = |face: u64| [(face, json!([0]), json!([1, 2]), 1.0)];
+
+    // Two tile faces meet the metal one: the join is the tiles' own.
+    assert_eq!(job(vec![tiles(0.0), tiles(3.0), metal()], join()), []);
+    // One of them alone carries half of it.
+    assert_eq!(job(vec![tiles(0.0), metal()], join()), told(1));
+
+    // One eave along two metal faces, and not across a gap between them.
+    let eave = || line("T", (0.0, 7.0), (6.0, 7.0), TILES);
+    let half = |x: f64, w: f64| rect(x, 4.0, w, 3.0, 10.0, METAL);
+    assert_eq!(job(vec![half(0.0, 3.0), half(3.0, 3.0)], eave()), told(0));
+    assert_eq!(job(vec![half(0.0, 2.0), half(3.0, 3.0)], eave()), []);
+
+    // A side with a corner in it, of the metal and of the tiles.
+    let cornered = |y: f64, d: f64, material: u8| {
+        let side = [(0.0, y), (6.0, y), (6.0, d), (2.5, d), (0.0, d)];
+        face(&side, 10.0, material)
+    };
+    assert_eq!(job(vec![cornered(4.0, 7.0, METAL)], eave()), told(0));
+    assert_eq!(job(vec![cornered(0.0, 4.0, TILES), metal()], join()), []);
+}
+
+/// PROD-012, review GAP-2: the edges of a calculated roof are edges of its
+/// covering too.
+#[test]
+fn a_line_on_the_edge_of_a_calculated_roof_of_its_covering_is_not_told() {
+    // The verge of the house (12 x 8 m), its half, and the eave, each with
+    // sheet metal drawn beside it; then the same past an overhang of 0.5 m.
+    let beside = |over: f64, material: u8| {
+        let mut p = Project::new("House and metal");
+        let mut part = house(0.0);
+        for e in &mut part.edges {
+            e.overhang = over;
+            e.material = material;
+        }
+        p.parts.push(part);
+        let (x, y) = (12.0 + over, -over);
+        p.manual_faces = vec![
+            rect(x, y, 4.0, 8.0 + 2.0 * over, 10.0, METAL),
+            rect(-over, y - 3.0, 12.0 + 2.0 * over, 3.0, 10.0, METAL),
+        ];
+        p.manual_lines = vec![
+            line("WS", (x, y), (x, 8.0 + over), TILES),
+            line("OR", (x, y), (x, 4.0), TILES),
+            line("T", (-over, y), (x, y), TILES),
+        ];
+        p
+    };
+    for over in [0.0, 0.5] {
+        assert_eq!(mixed(&beside(over, TILES)), [], "overhang {over}");
+        // A house of sheet metal has no tile edge there.
+        let on_metal: Vec<_> = (mixed(&beside(over, METAL)).into_iter())
+            .map(|(face, lines, _, _)| (face, lines))
+            .collect();
+        let all = [(0, json!([0, 1])), (1, json!([2]))];
+        assert_eq!(on_metal, all, "overhang {over}");
+    }
+}
+
+/// PROD-012, review BUG-4: a job too large for the check gets no list cut
+/// short: all of its lines are named, or none.
+#[test]
+fn a_job_too_large_for_the_check_gets_no_part_of_the_lines() {
+    let job = |faces: usize, lines: usize| {
+        let mut p = Project::new("Large");
+        p.manual_faces = vec![rect(0.0, -10.0, 6000.0, 5.0, 10.0, METAL)];
+        // Tile faces of ten corners away from the metal and from each other.
+        p.manual_faces.extend((0..faces).map(|i| {
+            let x = i as f64 * 3.0;
+            let low = (0..5).map(|k| (x + 0.5 * f64::from(k), 0.0));
+            let high = (0..5).rev().map(|k| (x + 0.5 * f64::from(k), 1.0));
+            face(&low.chain(high).collect::<Vec<_>>(), 30.0, TILES)
+        }));
+        p.manual_lines = (0..lines)
+            .map(|i| line("T", (i as f64, -10.0), (i as f64 + 1.0, -10.0), TILES))
+            .collect();
+        let warnings = job_warnings(&p, &[]);
+        let told = (warnings.iter()).find(|w| w.kind == WarningKind::ManualLineMaterial);
+        told.map_or(0, |w| w.lines.len())
+    };
+    assert_eq!(job(2, 500), 500);
+    // 20,004 edges and 4,000 lines: 80 million pairs.
+    let named = job(2000, 4000);
+    assert!(named == 0 || named == 4000, "{named} of 4000 lines named");
+}
