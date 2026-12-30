@@ -17,8 +17,8 @@
   import { radiogroup } from "./tabs";
   import { hscroll } from "./hscroll";
   import { hostParts, isDormerFace } from "./dormers";
-  import { isConvex, outlineCrosses, windowOutline } from "./openings";
-  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, windowPlane, type Extent, type Poly3 } from "./scene3d";
+  import { isConvex, outlineCrosses } from "./openings";
+  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerRoofs, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, windowSeat, type Extent, type Poly3 } from "./scene3d";
   import { presets } from "./settings.svelte";
 
   let {
@@ -193,7 +193,7 @@
   const plainProject = $derived($state.snapshot(project) as Project);
   const plainResult = $derived($state.snapshot(result) as CalcResult | null);
   const heights = $derived(hostParts(plainResult));
-  /** The roof seen from above, the dormers' own faces included: what a chimney stands on. */
+  /** The roof seen from above, the dormers' own faces included: what a chimney stands out of. */
   const seen = $derived(hostParts(plainResult, undefined, true));
   const crossingsOf = $derived(crossingIndex(plainResult?.parts));
   /** Materials of the scene built last, disposed with it (also the selected ones not in use). */
@@ -469,7 +469,7 @@
     project.chimneys.forEach((c, index) => {
       if (c.corners.length < 3 || outlineCrosses(result, "chimney", index)) return;
       const target: PlanTarget = { type: "item", item: { kind: "chimney", index } };
-      const { bottom, top } = chimneyTop(c, seen.top);
+      const { bottom, top } = chimneyTop(c, seen.top, heights.top);
       const key = itemKey(target.item);
       content.add(selectable(prism(c.corners, bottom, top - 0.08, brickMat, target), key, selObjMat));
       const cx = c.corners.reduce((s, p) => s + p.x, 0) / c.corners.length;
@@ -510,16 +510,18 @@
     });
 
     // Roof windows: a frame box standing 9 cm proud of the roof face it lies
-    // on (scene3d.windowPlane), in the frame colour, with glowing glass inset 7 cm, so a
+    // on (scene3d.windowSeat), in the frame colour, with glowing glass inset 7 cm, so a
     // window stands out from the roof and from roof openings at any angle.
-    (project.windows ?? []).forEach((w, index) => {
+    const windows = project.windows ?? [];
+    const dormers = windows.length ? dormerRoofs((result?.parts ?? []).flatMap((rp) => rp.geometry.faces.filter((f) => isDormerFace(f.edge) && f.polygon.length >= 3).map((f) => f.polygon))) : [];
+    windows.forEach((w, index) => {
       if (!result) return;
-      const plane = windowPlane(result, w);
-      if (!plane) return;
+      const seat = windowSeat(result, dormers, w);
+      if (!seat) return;
       const target: PlanTarget = { type: "item", item: { kind: "window", index } };
       const frameOf = <M extends THREE.Mesh>(m: M) => selectable(m, itemKey(target.item), selObjMat);
-      const lift = (p: Point2, up: number): [number, number, number] => [p.x, p.y, plane(p) + up];
-      const outline = windowOutline(result, w);
+      const lift = (p: Point2, up: number): [number, number, number] => [p.x, p.y, seat.z(p) + up];
+      const outline = seat.outline;
       const base = outline.map((p) => lift(p, -0.02));
       const top = outline.map((p) => lift(p, WINDOW_PROUD));
       content.add(frameOf(quad(top, frameMat, target)));
@@ -540,11 +542,27 @@
     builtMats = [...matByToken.values(), selMat, wallMat, selDormerMat, selWallMat, brickMat, capMat, frameMat, glassMat, holeMat, selObjMat, manualMat, ...manualMats.values()];
     scene.add(content);
     highlight();
+    host.dataset.objects = drawnObjects();
     // How often the scene was built, for the guard of UI-602.
     host.dataset.builds = String(+(host.dataset.builds ?? 0) + 1);
     if (result && (!framed || growsPastFrame())) frame();
     // Not tracked: a new highlight redraws the marks only (the effect below).
     untrack(drawMarks);
+  }
+
+  /**
+   * The plan and height extent each window and chimney is drawn in, taken
+   * from its meshes, for the tests: `window:0=x0,y0,z0,x1,y1,z1 …` (PROD-009).
+   */
+  function drawnObjects(): string {
+    const boxes = new Map<string, THREE.Box3>();
+    for (const o of content.children) {
+      const target = o.userData.target as PlanTarget | undefined;
+      if (target?.type !== "item" || (target.item.kind !== "window" && target.item.kind !== "chimney")) continue;
+      const key = `${target.item.kind}:${target.item.index}`;
+      boxes.set(key, (boxes.get(key) ?? new THREE.Box3()).expandByObject(o));
+    }
+    return [...boxes].map(([key, b]) => `${key}=${[b.min.x, -b.max.z, b.min.y, b.max.x, -b.min.z, b.max.y].map((v) => v.toFixed(2)).join(",")}`).join(" ");
   }
 
   /** Draws the highlighted lines: amber over a dark edge, on top of the roof. */

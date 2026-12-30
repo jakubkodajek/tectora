@@ -91,7 +91,12 @@ export function openingBox(corners: Point2[]): OpeningBox | null {
 
 /** Plan outline of a roof window lying in the face under its corner. */
 export function windowOutline(result: CalcResult | null, w: RoofWindow): Point2[] {
-  const s = slopeAt(result, { x: w.x + 1e-3, y: w.y + 1e-3 }) ?? { up: { x: 0, y: 1 }, tan: 0 };
+  return windowOn(slopeAt(result, { x: w.x + 1e-3, y: w.y + 1e-3 }), w);
+}
+
+/** Plan outline of a roof window laid along the eave of a face with the slope `s`; as on a level roof without one. */
+export function windowOn(s: { up: Point2; tan: number } | null, w: RoofWindow): Point2[] {
+  s ??= { up: { x: 0, y: 1 }, tan: 0 };
   const along = { x: s.up.y, y: -s.up.x };
   // Height runs up the slope in the roof plane; in plan it is shortened.
   const h = w.height / Math.sqrt(1 + s.tan * s.tan);

@@ -296,20 +296,26 @@ export interface RoofSlope {
   tan: number;
 }
 
-/** The highest roof face at `p`, a dormer's own included; null off the roof. */
-export function slopeAt(result: CalcResult | null, p: Point2): RoofSlope | null {
+/** Height and slope of the face `poly` over `p` (in its plane, also beside it); null for a vertical face. */
+export function slopeOf(poly: [number, number, number][], p: Point2): RoofSlope | null {
+  const z = planeZ(poly, p);
+  if (z === null) return null;
+  const zx = (planeZ(poly, { x: p.x + 1, y: p.y }) ?? z) - z;
+  const zy = (planeZ(poly, { x: p.x, y: p.y + 1 }) ?? z) - z;
+  const tan = Math.hypot(zx, zy);
+  return { z, up: tan > 1e-9 ? { x: zx / tan, y: zy / tan } : { x: 0, y: 1 }, tan };
+}
+
+/** The highest roof face at `p`, the dormers' own included unless `dormers` is false; null off the roof. */
+export function slopeAt(result: CalcResult | null, p: Point2, dormers = true): RoofSlope | null {
   if (!result) return null;
   let best: RoofSlope | null = null;
   for (const part of result.parts) {
     for (const f of part.geometry.faces) {
       const poly = f.polygon;
-      if (poly.length < 3 || !inside(poly, p)) continue;
-      const z = planeZ(poly, p);
-      if (z === null || (best && z <= best.z)) continue;
-      const zx = (planeZ(poly, { x: p.x + 1, y: p.y }) ?? z) - z;
-      const zy = (planeZ(poly, { x: p.x, y: p.y + 1 }) ?? z) - z;
-      const tan = Math.hypot(zx, zy);
-      best = { z, up: tan > 1e-9 ? { x: zx / tan, y: zy / tan } : { x: 0, y: 1 }, tan };
+      if ((!dormers && isDormerFace(f.edge)) || poly.length < 3 || !inside(poly, p)) continue;
+      const s = slopeOf(poly, p);
+      if (s && (!best || s.z > best.z)) best = s;
     }
   }
   return best;

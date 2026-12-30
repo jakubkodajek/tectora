@@ -4,7 +4,8 @@
 
 import { ShapeUtils, Vector2 } from "three";
 import { maxOf, minOf } from "./extent";
-import { slopeAt } from "./dormers";
+import { inside, slopeAt, slopeOf, type RoofSlope } from "./dormers";
+import { windowOn } from "./openings";
 import type { CalcResult, Chimney, Dormer, Point2, RoofWindow } from "./types";
 
 export type Poly3 = [number, number, number][];
@@ -187,28 +188,110 @@ export function coveredByDormer(poly: Poly3, dormers: { lines: WallLine[]; box: 
 }
 
 /**
- * Heights over plan points in the plane a roof window lies in: height and
- * slope are of one face, the one seen from above at the window's corner, a
- * dormer's where the window is on a dormer (PROD-009). Null off the roof.
+ * The faces of dormers (`polygons`) by the roof they make up: faces that meet
+ * along an edge are one dormer's. By their edges, not by the dormer's walls
+ * (`dormerFaces`): a roof with an overhang has no edge on them.
  */
-export function windowPlane(result: CalcResult | null, w: RoofWindow): ((p: Point2) => number) | null {
-  // Just inside the corner, as `windowOutline` looks for the face.
-  const at = { x: w.x + 1e-3, y: w.y + 1e-3 };
-  const face = slopeAt(result, at);
-  return face && ((p) => face.z + face.tan * ((p.x - at.x) * face.up.x + (p.y - at.y) * face.up.y));
+export function dormerRoofs(polygons: Poly3[]): Poly3[][] {
+  const NEAR = 1e-3;
+  const apart = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const onEdge = (p: number[], poly: Poly3) =>
+    poly.some((a, k) => {
+      const b = poly[(k + 1) % poly.length];
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      const t = l2 ? Math.min(1, Math.max(0, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l2)) : 0;
+      return apart(p, [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]]) < NEAR;
+    });
+  const boxes = polygons.map((p) => planBox([p])!);
+  const meet = (i: number, j: number) => {
+    const [a, b] = [boxes[i], boxes[j]];
+    if (a.minX > b.maxX + NEAR || b.minX > a.maxX + NEAR || a.minY > b.maxY + NEAR || b.minY > a.maxY + NEAR) return false;
+    const on = [...polygons[i].filter((p) => onEdge(p, polygons[j])), ...polygons[j].filter((p) => onEdge(p, polygons[i]))];
+    return on.some((p) => apart(p, on[0]) > 2 * NEAR);
+  };
+  const roofs: number[][] = [];
+  const left = new Set(polygons.keys());
+  for (const first of polygons.keys()) {
+    if (!left.delete(first)) continue;
+    const roof = [first];
+    for (const i of roof) {
+      for (const j of left) {
+        if (!meet(i, j)) continue;
+        left.delete(j);
+        roof.push(j);
+      }
+    }
+    roofs.push(roof);
+  }
+  return roofs.map((r) => r.map((i) => polygons[i]));
+}
+
+/** How wide a strip of an object may lie beside the roof it is on, m (core `own::DRAWN_EPS`, INP-005). */
+const STRIP = 5e-3;
+
+/** Whether the plan box of `f` holds `p`, up to a strip `STRIP` wide. */
+function over(f: Poly3, p: Point2): boolean {
+  const b = planBox([f]);
+  return !!b && p.x > b.minX - STRIP && p.x < b.maxX + STRIP && p.y > b.minY - STRIP && p.y < b.maxY + STRIP;
+}
+
+/** Whether the window outline `rect` lies wholly on the roof made of `faces`, up to a strip `STRIP` wide on each side. */
+function whollyOn(rect: Point2[], faces: Poly3[]): boolean {
+  const mid = { x: (rect[0].x + rect[2].x) / 2, y: (rect[0].y + rect[2].y) / 2 };
+  // The outline without the strip: its corners moved in along both sides.
+  const side = (a: Point2, b: Point2) => Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const [ku, kv] = [side(rect[0], rect[1]), side(rect[1], rect[2])].map((l) => Math.max(0, 1 - (2 * STRIP) / l));
+  const [u, v] = [
+    { x: ((rect[1].x - rect[0].x) / 2) * ku, y: ((rect[1].y - rect[0].y) / 2) * ku },
+    { x: ((rect[2].x - rect[1].x) / 2) * kv, y: ((rect[2].y - rect[1].y) / 2) * kv },
+  ];
+  const at = (s: number, t: number) => ({ x: mid.x + s * u.x + t * v.x, y: mid.y + s * u.y + t * v.y });
+  const inner = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+  const on = faces.reduce((sum, f) => sum + planArea(clipConvex(f.map((p) => ({ x: p[0], y: p[1] })), inner)), 0);
+  // The faces of one dormer do not overlap in plan; their corners are rounded.
+  return planArea(inner) - on < 1e-5;
 }
 
 /**
- * Height range drawn for a chimney: from just under the lowest roof point
- * at its corners to its top. A top at or below the roof (e.g. not given)
- * is shown 1 m above the highest roof point [no source: display default].
- * `roof` is the roof seen from above, the dormers' own faces included
- * (`hostParts` with `dormers`, PROD-009).
+ * Where the 3D view draws a roof window (PROD-009): its outline in plan and
+ * the heights over it, both of the one face it lies on; null off the roof.
+ * It lies on the house, also where it reaches under a dormer's overhang,
+ * unless its rectangle on the house's face (MODEL-019) lies wholly on the
+ * roof of one dormer of `dormers` (`dormerRoofs`; INP-005). The result does
+ * not say which the core chose.
  */
-export function chimneyTop(c: Chimney, roof: (p: Point2) => number | null): { bottom: number; top: number } {
-  const zs = c.corners.map(roof).filter((z): z is number => z !== null);
-  if (!zs.length) return { bottom: 0, top: Math.max(c.height, 1) };
-  const [lo, hi] = [minOf(zs), maxOf(zs)];
+export function windowSeat(result: CalcResult | null, dormers: Poly3[][], w: RoofWindow): { outline: Point2[]; z: (p: Point2) => number } | null {
+  // Just inside the corner, as `windowOutline` looks for the face.
+  const at = { x: w.x + 1e-3, y: w.y + 1e-3 };
+  const seat = (s: RoofSlope | null) => s && { outline: windowOn(s, w), z: (p: Point2) => s.z + s.tan * ((p.x - at.x) * s.up.x + (p.y - at.y) * s.up.y) };
+  const house = slopeAt(result, at, false);
+  // A dormer beside the house's roof: the roof there is.
+  if (!house) return seat(slopeAt(result, at));
+  const rect = windowOn(house, w);
+  const mid = { x: (rect[0].x + rect[2].x) / 2, y: (rect[0].y + rect[2].y) / 2 };
+  // Clipped only against the dormers under its middle: a job may have 500 of each.
+  const own = dormers.find((faces) => faces.some((f) => over(f, mid)) && whollyOn(rect, faces));
+  if (!own) return seat(house);
+  // Its corner may lie in the strip beside the dormer: then the face under its middle.
+  const under = (p: Point2) => own.find((f) => inside(f, p));
+  const face = under(at) ?? under(mid);
+  return seat(face ? slopeOf(face, at) : slopeAt(result, at));
+}
+
+/**
+ * Height range drawn for a chimney: from just under the lowest point of the
+ * `house`'s roof at its corners (it stands through every roof, MODEL-019) to
+ * its top. A top at or below `roof`, the roof seen from above with the
+ * dormers' faces (e.g. not given), is shown 1 m above the highest point of
+ * that [no source: display default] (PROD-009).
+ */
+export function chimneyTop(c: Chimney, roof: (p: Point2) => number | null, house = roof): { bottom: number; top: number } {
+  const heights = (of: (p: Point2) => number | null) => c.corners.map(of).filter((z): z is number => z !== null);
+  const seen = heights(roof);
+  if (!seen.length) return { bottom: 0, top: Math.max(c.height, 1) };
+  const hi = maxOf(seen);
+  const lo = minOf(heights((p) => house(p) ?? roof(p)));
   return { bottom: Math.max(0, lo - 0.3), top: c.height > hi + 0.05 ? c.height : hi + 1 };
 }
 

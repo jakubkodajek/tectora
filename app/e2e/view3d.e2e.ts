@@ -1,10 +1,11 @@
 // The 3D view through a lost WebGL context, and what it leaves on the graphics
-// card when it is closed (PROD-010, GAP-UI-002). The context is lost and given
+// card when it is closed (PROD-010, GAP-UI-002); where it draws the windows and
+// chimneys on and under a dormer (PROD-009, GAP-UI-001). The context is lost and given
 // back with WEBGL_lose_context, as a driver restart does. No sleeps: waits are
 // on the line shown, the picture drawn and the view's test data.
 import type { Page } from "@playwright/test";
 import { openEditor, tool } from "./editor";
-import { createExample, expect, test } from "./fixtures";
+import { bridge, createExample, expect, loadProject, test } from "./fixtures";
 import { LOCALES, cs, tr } from "./i18n";
 
 const canvas = (page: Page) => page.locator(".view canvas");
@@ -36,6 +37,18 @@ async function context(page: Page, act: "lose" | "restore") {
   }, act);
 }
 
+/** How many frames the page's own code asks for while five go by: none while the view does not draw. */
+const framesAsked = (page: Page) =>
+  page.evaluate(async () => {
+    const real = window.requestAnimationFrame.bind(window);
+    let asked = 0;
+    // What was asked for before this counts from its next turn.
+    window.requestAnimationFrame = (f) => (asked++, real(f));
+    for (let i = 0; i < 5; i++) await new Promise((ok) => real(ok));
+    window.requestAnimationFrame = real;
+    return asked;
+  });
+
 for (const locale of LOCALES) {
   test(`a lost WebGL context shows one line, a restored one draws again (${locale})`, async ({ app, page }) => {
     await createExample("hip", "Valba");
@@ -51,10 +64,12 @@ for (const locale of LOCALES) {
     await expect(line(page)).toHaveText(`${tr(locale, "view.contextLost")} webgl_context_lost`);
     await expect(canvas(page)).toBeHidden();
     await expect(app.toasts()).toHaveCount(0);
+    expect(await framesAsked(page)).toBe(0);
 
     await context(page, "restore");
     await expect(line(page)).toHaveText("");
     await expect(canvas(page)).toBeVisible();
+    expect(await framesAsked(page)).toBeGreaterThan(0);
     await expect.poll(() => colours(page)).toBeGreaterThan(20);
     expect(Number(await host(page).getAttribute("data-builds"))).toBeGreaterThan(builds);
     await expect(page.getByRole("radio", { name: tr(locale, "view.top"), exact: true })).toHaveAttribute("aria-checked", "true");
@@ -108,4 +123,47 @@ test("a bug report made while the context is lost says there is no 3D picture", 
   const { zip } = await upload;
   expect([...zip.keys()].filter((f) => f.endsWith(".png"))).toEqual([]);
   expect(JSON.parse(zip.get("report.json")!.toString("utf8")).ui.webgl).toBe(false);
+});
+
+test("a window on a dormer, one under its overhang and the chimneys beside it are drawn on their roofs", async ({ app, page }) => {
+  // The gable example without overhang: 12 x 8 m, 40 degrees, eaves at 3 m.
+  const id = await createExample("gable", "Vikýř");
+  const project = await loadProject(id);
+  for (const e of project.parts[0].edges) e.overhang = 0;
+  const wall = (x: number, pitch: number, dir?: number) => ({ start: { x, y: 1 }, eave_height: 5.2, pitch_deg: pitch, overhang: 0.6, ...(dir === undefined ? {} : { direction_rad: dir }) });
+  project.dormers = [{ edges: [wall(4, 45, 1.5 * Math.PI), wall(4, 90), wall(6, 45, 0.5 * Math.PI)], end: { x: 6, y: 1 } }];
+  const square = (x: number, y: number) => ({ corners: [{ x, y }, { x: x + 0.3, y }, { x: x + 0.3, y: y + 0.3 }, { x, y: y + 0.3 }], height: 0 });
+  project.windows = [
+    { x: 4.3, y: 1.6, width: 0.3, height: 0.4 },
+    { x: 6.2, y: 1, width: 0.8, height: 0.6 },
+  ];
+  project.chimneys = [square(4.2, 0.5), square(6.1, 1.8)];
+  await bridge("save_project", { id, project });
+  await openEditor(app, "Vikýř");
+  await expect(host(page)).toHaveAttribute("data-objects", /chimney:1=/);
+  const drawn = Object.fromEntries(
+    (await host(page).getAttribute("data-objects"))!.split(" ").map((o) => {
+      const [key, v] = o.split("=");
+      const [x0, y0, z0, x1, y1, z1] = v.split(",").map(Number);
+      return [key, { x0, y0, z0, x1, y1, z1 }];
+    }),
+  );
+  const house = (y: number) => 3 + y * Math.tan((40 * Math.PI) / 180);
+  // The dormer's west slope rises from 5.2 m at x = 3.4; the house is at 4.3 m there.
+  expect(drawn["window:0"].z0).toBeCloseTo(5.2 + 0.9 - 0.02, 1);
+  // Under the east overhang: level along the house's eave, in its plane.
+  const up = 0.6 * Math.cos((40 * Math.PI) / 180);
+  const w = drawn["window:1"];
+  expect(w.x0).toBeCloseTo(6.2, 1);
+  expect(w.x1).toBeCloseTo(7, 1);
+  expect(w.y1).toBeCloseTo(1 + up, 1);
+  expect(w.z0).toBeCloseTo(house(1) - 0.02, 1);
+  // Glass and frame stand up to 0.1 m proud of the roof.
+  expect(w.z1).toBeLessThan(house(1 + up) + 0.12);
+  // The chimneys come out of the house's roof under the overhang.
+  expect(drawn["chimney:0"].z0).toBeCloseTo(house(0.5) - 0.3, 1);
+  expect(drawn["chimney:1"].z0).toBeCloseTo(house(1.8) - 0.3, 1);
+  // And end 1 m above the dormer's: its west slope at x = 4.5, its east at 6.1.
+  expect(drawn["chimney:0"].z1).toBeCloseTo(5.2 + 1.1 + 1, 1);
+  expect(drawn["chimney:1"].z1).toBeCloseTo(5.2 + 0.5 + 1, 1);
 });

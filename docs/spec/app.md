@@ -1164,17 +1164,22 @@ sheet metal as tiles.
 
 ### PROD-009 In 3D a window or chimney sits on the face it lies on
 
-The 3D view draws a roof window in the plane of one calculated face: its
-height and its slope both come from the highest face at its corner, which is
-the dormer's where the window is on a dormer, else the main roof's. A chimney
-stands on the roof seen from above at its corners, the dormers' faces
-included: it starts 0.3 m under the lowest of those points, and one without a
-height above that roof ends 1 m above the highest.
+The 3D view draws a roof window in the plane of one calculated face, its
+height and its slope both from that face. That is a dormer's only where the
+window's rectangle on the house's face (`MODEL-019`) lies wholly on that
+dormer's roof, its overhang included and a strip up to 5 mm aside
+(`INP-005`), or where the house has no roof under the window's corner; else
+it is the house's, also where the window reaches under a dormer's overhang. A
+chimney stands through every roof: it starts 0.3 m under the lowest point of
+the house's roof at its corners (a dormer's where the house has none), and
+one that does not end above the roof seen from above at its corners, the
+dormers' faces included, is drawn up to 1 m above the highest of those points.
 
 - Status: enforced
 - Kind: decision
 - Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-001)
 - Oracle: `app/src/lib/onface.test.ts`
+- Oracle: `app/e2e/view3d.e2e.ts`
 
 ### PROD-010 The 3D view survives a lost graphics context and leaves nothing behind
 
