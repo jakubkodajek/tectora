@@ -338,5 +338,20 @@
     ],
     "status": "fixed",
     "closed_by": "DATA-010; 7169cd3c"
+  },
+  {
+    "id": "HELD-R1-CODE-007",
+    "title": "After a busy first start the file's own roof defaults and follow AI are carried over as the older Tectora's",
+    "severity": "B",
+    "source": "coordinator message 2026-12-30, test 252262b1",
+    "repro": "app/src/lib/settings.carryover.test.ts",
+    "decision": "fix",
+    "decision_text": "decided 2026-12-30 (orchestrator): only what the older Tectora kept and the file has not taken is carried later; it is kept under its own key, apart from the values in use.",
+    "package": "held-r3",
+    "oracle": [
+      "only what the older Tectora kept is carried over after busy, not the file's own values"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; 35190dda"
   }
 ]
