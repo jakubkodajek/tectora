@@ -200,8 +200,17 @@ pub(crate) fn read_log_bytes(path: &Path, max: u64) -> Result<Option<Vec<u8>>, F
     if let Some(kind) = FAIL_LOG_READ.with(std::cell::Cell::get) {
         return Err(FileError::io(path, kind.into()));
     }
+    none_if_missing(path, read_newest_lines(path, max))
+}
+
+/// What was read of the file at `path`; `None` when no file is there. A link to
+/// nowhere, the file or its folder, answers "not found" too and stays an error.
+pub(super) fn none_if_missing(
+    path: &Path,
+    read: Result<Vec<u8>, FileError>,
+) -> Result<Option<Vec<u8>>, FileError> {
     let link = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
-    match read_newest_lines(path, max) {
+    match read {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e)
             if e.code == "file_not_found"

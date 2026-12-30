@@ -984,6 +984,12 @@ as before once the log can be read again, with that save in it as the user's
 edit (ADR-0007, R10). A line of the log that is torn or no entry costs that
 line only.
 
+So does the record of the offer's own figures (`.activity/<id>.result.json`):
+who asks for it (`result_recalculation`, MCP `get_project` and `get_history`,
+putting the offer's figures back, a recalculation on opening) gets the error,
+and it is not written over. A save and a revert of the job go on and leave it
+alone.
+
 The same holds for the review's baseline file that is there and cannot be
 read now: the review answers with the error, an MCP write and Revert all end
 with it; the user's save and Accept go on and leave the file alone. A
@@ -1001,6 +1007,7 @@ blocks nothing (`DATA-004`).
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs::no_copy_is_made_while_the_log_or_the_baseline_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_copy_whose_review_cannot_be_written_leaves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_copy_is_not_made_while_the_log_cannot_be_read`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_record_of_the_offer_that_cannot_be_read_is_an_error_and_is_kept`
 
 ### DATA-011 A change of the settings waits a bounded time and checks folders first
 

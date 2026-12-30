@@ -531,7 +531,7 @@ impl Store {
         if !was_offer {
             return;
         }
-        if let Some(mut origin) = self.result_origin(id, stored.taken_ms)
+        if let Ok(Some(mut origin)) = self.read_result_origin(id, stored.taken_ms)
             && !origin.pinned
         {
             origin.pinned = true;

@@ -393,7 +393,7 @@ impl Store {
         // of a design edited since (R2-1), which must never be recalculated.
         if let Some(s) = &project.result_snapshot
             && old_taken != Some(s.taken_ms)
-            && self.result_origin(id, s.taken_ms).is_none()
+            && matches!(self.read_result_origin(id, s.taken_ms), Ok(None))
             && s.engine_version == crate::snapshot::ENGINE_VERSION
             && design_items(project) <= ORIGIN_MAX_ITEMS
             && crate::model::guarded(|| {
