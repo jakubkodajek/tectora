@@ -22,6 +22,7 @@ mod own_consumers;
 mod parity;
 mod point_walls;
 mod present;
+mod real_model;
 mod relay;
 mod same_place;
 mod save_steps;

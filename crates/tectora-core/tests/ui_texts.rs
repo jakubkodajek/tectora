@@ -570,3 +570,23 @@ fn the_ui_knows_every_refusal_of_a_shifted_wall() {
         assert_eq!(missing(&dicts, &[key.to_string()]).len(), 0, "{code}");
     }
 }
+
+/// `PROD-011`, `PROD-012`: the two notices about hand-drawn faces and lines
+/// by name: their texts in every language, the UI's union and its set of
+/// notices (which do not mark the Results tab).
+#[test]
+fn the_ui_words_the_notices_about_a_roof_drawn_by_hand() {
+    let kinds = ["manual_only", "manual_line_material"];
+    let keys = kinds.map(|k| format!("res.warn.{k}"));
+    assert_eq!(missing(&dictionaries(), &keys), [] as [String; 0]);
+    let types = read("app/src/lib/types.ts");
+    let union = ts_union(body(&types, "export interface RoofWarning"), "kind:");
+    let results = read("app/src/lib/results.ts");
+    let at = results.find("const NOTICES = new Set").expect("NOTICES");
+    let end = at + results[at..].find("]);").expect("end of NOTICES");
+    let notices = literals(&results[at..end]);
+    for kind in kinds {
+        assert!(union.contains(kind), "`{kind}` not in types.ts");
+        assert!(notices.contains(kind), "`{kind}` not in NOTICES");
+    }
+}

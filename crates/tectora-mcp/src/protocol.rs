@@ -407,6 +407,10 @@ mod tests {
         let page = tectora_drawing::DrawingError::PageSize(2).to_string();
         assert_eq!(error_code(&page), "page_size");
         assert_eq!(error_code("page_size: page 2"), "page_size");
+        assert_eq!(
+            error_code("no_roof_to_draw: this job has no building"),
+            "no_roof_to_draw"
+        );
         assert_eq!(error_code("C:\\x\\a.pdf: something else"), "error");
         for e in [asked, "C:\\x\\a.pdf: (os error 5)"] {
             assert!(!error_code(e).contains("Users") && !error_code(e).contains("a.pdf"));

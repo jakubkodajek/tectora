@@ -380,7 +380,8 @@ fn a_bundle_a_pipe_or_a_device_is_refused_with_a_reason() {
 
 /// Audit 2026-11-24 TEST-2009 (J03): the job-level warnings of a job of
 /// hand-drawn faces only are in `--summary` (a bow tie, ERR-1901; two faces
-/// on each other, HUNT-2002), with their English messages.
+/// on each other, HUNT-2002), with their English messages; and that there is
+/// no building (`PROD-011`).
 #[test]
 fn the_summary_carries_the_job_level_warnings_of_a_job_of_faces_only() {
     let face = |pts: &[(f64, f64)]| {
@@ -403,7 +404,7 @@ fn the_summary_carries_the_job_level_warnings_of_a_job_of_faces_only() {
         .collect();
     assert_eq!(
         kinds,
-        ["manual_face_crosses", "manual_faces_overlap"],
+        ["manual_face_crosses", "manual_faces_overlap", "manual_only"],
         "{r}"
     );
     let w = &r["warnings"][1];
