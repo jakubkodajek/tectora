@@ -1018,7 +1018,9 @@ is checked and made (absolute, a folder, writable) before the lock is
 taken, so a drive that answers slowly or not at all holds nobody else's
 change; under the lock the change is applied to the file as it is then,
 and a folder is only compared there (`DATA-007`), not made or written to.
-A change refused for its folder takes no lock.
+A change refused for its folder takes no lock. The values an older Tectora
+kept outside the settings file are carried over into it only once a change
+went through: after `busy` they stay in use, and the next start tries again.
 
 - Status: enforced
 - Kind: decision
@@ -1030,6 +1032,8 @@ A change refused for its folder takes no lock.
 - Oracle: `crates/tectora-core/tests/settings_lock.rs::a_change_refused_for_its_folder_takes_no_lock`
 - Oracle: `crates/tectora-core/tests/settings_lock.rs::the_folders_are_judged_again_under_the_lock`
 - Oracle: `crates/tectora-mcp/src/tests/core_tools.rs::update_settings_says_busy_when_the_settings_are_held`
+- Oracle: `crates/tectora-mcp/src/tests/core_tools.rs::update_settings_refuses_a_bad_folder_while_the_settings_are_held`
+- Oracle: `app/src/lib/settings.carryover.test.ts`
 
 ## PAR: MCP parity
 

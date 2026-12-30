@@ -61,8 +61,36 @@ export function reviewedAt(id: string): number {
 /** The app-wide settings as last read from / written to the settings file. */
 export const app = $state<{ view: AppSettingsView | null }>({ view: null });
 
+/**
+ * Values an older Tectora kept in the browser storage that the settings file
+ * has not taken yet (another Tectora held it, `busy`): they stay in use over
+ * the file's until a later change or start carries them over (ERR-004).
+ */
+let carry: Partial<Pick<AppSettingsView["settings"], "locale" | "roof_defaults" | "follow_ai">> | null = null;
+
+/** Puts them into the file; the settings then, or null when nothing was carried over. */
+async function carryOver(): Promise<AppSettingsView | null> {
+  if (carry && Object.keys(carry).length) {
+    const view = await api.updateSettings(carry).catch(() => null);
+    if (view) carried();
+    return view;
+  }
+  if (carry) carried();
+  return null;
+}
+
+function carried() {
+  carry = null;
+  try {
+    localStorage.setItem("tectora.settingsMigrated", "1");
+  } catch {
+    // Migrates again next time; harmless.
+  }
+}
+
 /** Applies settings from the file to the running UI. */
-export function applySettings(view: AppSettingsView) {
+export function applySettings(read: AppSettingsView) {
+  const view = carry && !read.effective?.settings_error ? { ...read, settings: { ...read.settings, ...carry } } : read;
   const had = app.view?.settings.locale;
   app.view = view;
   // A file that cannot be read changes nothing in use: its defaults are no
@@ -94,7 +122,7 @@ export async function loadSettings(): Promise<void> {
     migrated = true;
   }
   if (!migrated) {
-    const patch: Record<string, unknown> = {};
+    const patch: NonNullable<typeof carry> = {};
     const raw = (k: string) => {
       try {
         return localStorage.getItem(k);
@@ -105,19 +133,22 @@ export async function loadSettings(): Promise<void> {
     if (!view.settings.locale && raw("tectora.locale")) patch.locale = i18n.locale;
     if (raw("tectora.presets")) patch.roof_defaults = $state.snapshot(presets);
     if (raw("tectora.prefs")) patch.follow_ai = prefs.followAi;
-    if (Object.keys(patch).length) view = await api.updateSettings(patch).catch(() => view);
-    try {
-      localStorage.setItem("tectora.settingsMigrated", "1");
-    } catch {
-      // Migrates again next time; harmless.
-    }
+    carry = patch;
+    view = (await carryOver()) ?? view;
   }
   applySettings(view);
 }
 
 /** Saves a partial change; rejects with an error code (`settings.err.<code>`). */
 export async function updateSettings(patch: Record<string, unknown>): Promise<AppSettingsView> {
-  const view = await api.updateSettings(patch);
+  let view = await api.updateSettings(patch);
+  if (carry) {
+    // What the user chose now is not written over by the older value.
+    const { roof_defaults, ...rest } = carry;
+    carry = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in patch)));
+    if (roof_defaults) carry.roof_defaults = { ...roof_defaults, ...(patch.roof_defaults as object | undefined) };
+    view = (await carryOver()) ?? view;
+  }
   applySettings(view);
   return view;
 }
