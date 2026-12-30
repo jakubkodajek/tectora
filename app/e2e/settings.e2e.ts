@@ -94,27 +94,29 @@ test.describe("settings", () => {
       localStorage.setItem("tectora.locale", "cs");
       localStorage.setItem("tectora.presets", JSON.stringify({ pitch_deg: 1, eave_height: 4, overhang: 0.7 }));
     });
-    let sent = 0;
-    const refused: unknown[] = [];
+    // Each old value goes by itself: what it was, and the refusal or none.
+    const sent: Record<string, string | null> = {};
+    let count = 0;
     await page.route("**/update_settings", async (route) => {
-      sent++;
+      count++;
       const answer = await route.fetch();
-      refused.push((await answer.json()).err);
+      for (const key of Object.keys(route.request().postDataJSON().patch)) sent[key] = (await answer.json()).err ?? null;
       await route.fulfill({ response: answer });
     });
     await app.open();
-    await expect.poll(() => refused, "the core refuses the pitch").toEqual(["invalid_value"]);
+    await expect.poll(() => sent, "the core refuses the pitch and takes the language").toEqual({ locale: null, roof_defaults: "invalid_value" });
+    await expect.poll(() => kept("tectora.settingsMigrated")).toBe("1");
     const grid = (await openSettings(app)).locator(".grid3");
     await expect(grid.getByLabel(cs("edge.pitch")), "the file's pitch is in use").toHaveValue("27");
     await expect(grid.getByLabel(cs("edge.eaveHeight"))).toHaveValue("2,8");
     await expect(grid.getByLabel(cs("edge.overhang"))).toHaveValue("0,4");
-    expect(await kept("tectora.settingsMigrated")).toBe("1");
+    expect(settingsFile().locale, "the old language reached the file").toBe("cs");
     expect(JSON.parse((await kept("tectora.presets")) ?? "null")).toEqual(file);
     // The next start does not try again.
     await page.reload();
     await expect((await openSettings(app)).locator(".grid3").getByLabel(cs("edge.pitch"))).toHaveValue("27");
-    expect(sent).toBe(1);
-    expect(settingsFile().roof_defaults).toEqual(file);
+    expect(count).toBe(2);
+    expect(settingsFile()).toMatchObject({ locale: "cs", roof_defaults: file });
   });
 
   test("roof defaults: valid values are used by new roofs, invalid ones are refused", async ({ app, page }) => {

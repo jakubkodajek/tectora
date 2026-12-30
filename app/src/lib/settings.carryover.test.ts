@@ -87,3 +87,130 @@ describe("values of an older Tectora carried over into the settings file (ERR-00
     });
   }
 });
+
+// Each old value goes over by itself, against a settings file that keeps what
+// it takes (`DATA-011`, review round 3 R3-1).
+describe("each value of an older Tectora is carried over by itself (DATA-011)", () => {
+  type Values = { locale: string | null; roof_defaults: typeof mine; follow_ai: boolean };
+  const theirs = { pitch_deg: 40, eave_height: 3, overhang: 0.5 };
+  let file: Values;
+  /** The code the settings refuse a change with, or null where they take it. */
+  let refuse: (patch: Partial<Values>) => string | null;
+
+  const read = () => ({ settings: { ...structuredClone(file), theme: "system" }, effective: {} });
+  const sent = () => updateSettings.mock.calls.map(([patch]) => patch);
+  const old = (key: string) => JSON.parse(kept.get(key) ?? "null");
+  /** The app's modules anew, the settings not read yet. */
+  async function open() {
+    vi.resetModules();
+    const settings = await import("./settings.svelte");
+    const { i18n } = await import("./i18n.svelte");
+    const used = () => ({ locale: i18n.locale, roof_defaults: { ...settings.presets }, follow_ai: settings.prefs.followAi });
+    return { ...settings, used };
+  }
+
+  beforeEach(() => {
+    kept.clear();
+    kept.set("tectora.locale", "sk");
+    kept.set("tectora.presets", JSON.stringify(mine));
+    kept.set("tectora.prefs", JSON.stringify({ followAi: false, layout: "3d" }));
+    file = { locale: null, roof_defaults: theirs, follow_ai: true };
+    refuse = () => null;
+    getSettings.mockReset().mockImplementation(async () => read());
+    updateSettings.mockReset().mockImplementation(async (patch: Partial<Values>) => {
+      const code = refuse(patch);
+      if (code) throw code;
+      file = { ...file, ...patch, roof_defaults: { ...file.roof_defaults, ...patch.roof_defaults } };
+      return read();
+    });
+  });
+
+  const all: Values = { locale: "sk", roof_defaults: mine, follow_ai: false };
+  for (const key of ["locale", "roof_defaults", "follow_ai"] as const)
+    for (const code of ["out_of_range", "invalid_value"])
+      it(`${key} refused with ${code} takes no other value with it`, async () => {
+        const own = structuredClone(file);
+        refuse = (patch) => (key in patch ? code : null);
+        const m = await open();
+        await m.loadSettings();
+        expect(file).toEqual({ ...all, [key]: own[key] });
+        expect(sent()).toHaveLength(3);
+        expect(kept.get(FLAG)).toBe("1");
+        // The file's own is used at once; without a language there the one in use stays.
+        expect(m.used()).toEqual({ ...all, ...(key === "locale" ? {} : { [key]: own[key] }) });
+        await (await open()).loadSettings();
+        expect(sent(), "not tried again").toHaveLength(3);
+      });
+
+  for (const locale of [null, "en"])
+    it(`a settings change that comes before the start takes no old value's place (language in the file: ${locale})`, async () => {
+      const m = await open();
+      // Another program changes the file; its event is there first.
+      file = { locale, roof_defaults: { pitch_deg: 27, eave_height: 2, overhang: 0.3 }, follow_ai: true };
+      m.applySettings(read() as never);
+      const want = { ...all, locale: locale ?? "sk" };
+      expect(m.used(), "in use after the event").toEqual(want);
+      expect(kept.get(FLAG), "nothing is carried over yet").toBeUndefined();
+      await m.loadSettings();
+      expect(file).toEqual(want);
+      expect(m.used()).toEqual(want);
+      expect(sent().some((p) => "locale" in p), "only an old language is sent").toBe(locale === null);
+      expect(kept.get(FLAG)).toBe("1");
+    });
+
+  /** The file is held by another Tectora once it took `n` changes more. */
+  function busyAfter(n: number) {
+    refuse = () => (n-- > 0 ? null : "busy");
+  }
+
+  it("busy stops the carry-over, and the next start carries the rest", async () => {
+    busyAfter(1);
+    const m = await open();
+    await m.loadSettings();
+    expect(sent(), "nothing after the busy one").toHaveLength(2);
+    expect(m.used(), "all stay in use").toEqual(all);
+    expect(file).not.toEqual(all);
+    expect(kept.get(FLAG)).toBeUndefined();
+    // Busy again, one further.
+    busyAfter(1);
+    await (await open()).loadSettings();
+    expect(kept.get(FLAG)).toBeUndefined();
+    refuse = () => null;
+    const last = await open();
+    await last.loadSettings();
+    expect(file).toEqual(all);
+    expect(last.used()).toEqual(all);
+    expect(kept.get(FLAG)).toBe("1");
+  });
+
+  it("busy stops the carry-over, and the next change carries the rest but what it sets", async () => {
+    busyAfter(0);
+    const m = await open();
+    await m.loadSettings();
+    expect(sent()).toHaveLength(1);
+    // The change goes through, what is left does not: still not carried over.
+    busyAfter(1);
+    await m.updateSettings({ theme: "dark" });
+    expect(sent()).toHaveLength(3);
+    expect(kept.get(FLAG)).toBeUndefined();
+    expect(m.used()).toEqual(all);
+    refuse = () => null;
+    await m.updateSettings({ roof_defaults: { pitch_deg: 22 } });
+    const want = { ...all, roof_defaults: { ...mine, pitch_deg: 22 } };
+    expect(file).toMatchObject(want);
+    expect(m.used()).toEqual(want);
+    expect(kept.get(FLAG)).toBe("1");
+  });
+
+  it("a view state that says nothing about follow AI leaves the file's off", async () => {
+    kept.set("tectora.prefs", JSON.stringify({ layout: "3d" }));
+    file.follow_ai = false;
+    const m = await open();
+    await m.loadSettings();
+    expect(sent().some((p) => "follow_ai" in p)).toBe(false);
+    expect(file).toEqual({ ...all, follow_ai: false });
+    expect(m.used().follow_ai).toBe(false);
+    expect(old("tectora.prefs")).toMatchObject({ layout: "3d", followAi: false });
+    expect(kept.get(FLAG)).toBe("1");
+  });
+});
