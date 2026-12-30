@@ -217,6 +217,7 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
         breaks: Vec::new(),
         priority: 0,
         clad: false,
+        roof_continues: false,
         material: tectora_core::model::DEFAULT_MATERIAL,
         source: None,
     };

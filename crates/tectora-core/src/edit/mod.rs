@@ -1276,6 +1276,7 @@ pub fn plain_edge(start: Point2, pitch_deg: f64, eave_height: f64, overhang: f64
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         material: crate::model::DEFAULT_MATERIAL,
         source: None,
     }

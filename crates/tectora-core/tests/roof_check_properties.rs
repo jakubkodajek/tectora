@@ -52,6 +52,7 @@ fn edge(x: f64, y: f64, pitch_deg: f64, eave_height: f64, overhang: f64) -> Edge
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         source: None,
         material: tectora_core::model::DEFAULT_MATERIAL,
     }

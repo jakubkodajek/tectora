@@ -252,6 +252,7 @@ mod tests {
             priority: 0,
             direction_rad: None,
             clad: false,
+            roof_continues: false,
             material: 1,
             source: None,
         }

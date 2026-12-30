@@ -25,6 +25,7 @@ fn edge((x, y, pitch_deg, eave_height, overhang): Wall5, direction_rad: Option<f
         priority: 0,
         direction_rad,
         clad: false,
+        roof_continues: false,
         source: None,
         material: DEFAULT_MATERIAL,
     }

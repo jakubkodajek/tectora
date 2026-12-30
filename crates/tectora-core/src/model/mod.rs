@@ -38,9 +38,12 @@ pub use problems::*;
 ///   that read up to 5 refuse a version 6 file (they would count sheet
 ///   metal drawn by hand as tiles, and drop it on their next save). With
 ///   it `result_snapshot.figures`, an open map (`DATA-009`).
+/// - 7: `parts[].edges[].roof_continues` (`PROD-013`). Releases that read up
+///   to 6 refuse a version 7 file (they would count the verge again and drop
+///   the flag on their next save).
 ///
 /// What needs a new format and what does not: `DATA-008`, ADR-0016.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
 
 /// Pitch at or above this value (degrees) means a vertical gable wall.
 pub const GABLE_PITCH_DEG: f64 = 89.999;
@@ -497,6 +500,12 @@ pub struct EdgeDef {
     /// roof area. Walls sloped below 90° always carry the material.
     #[serde(default, skip_serializing_if = "is_false")]
     pub clad: bool,
+    /// The roof goes on past this gable: the building is a part cut out of a
+    /// bigger roof. The roof is that of a plain gable; the verge along the
+    /// wall is in no total (`PROD-013`). It means something only where
+    /// [`EdgeDef::continues_roof`] says so.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub roof_continues: bool,
     /// Roof material of the wall's faces (DACAD: Material in the roof
     /// definition), numbered as in DACAD's material list from 1: 1 tiles,
     /// 2 sheet metal, 3 stone, 4 slate, 5 solar panels (DACAD.exe string
@@ -667,6 +676,13 @@ impl EdgeDef {
     /// gable (DACAD case C71).
     pub fn is_gable(&self) -> bool {
         (self.pitch_deg - 90.0).abs() <= 90.0 - GABLE_PITCH_DEG
+    }
+
+    /// The roof goes on past this wall of a building: `roof_continues` on a
+    /// gable without a half-hip and without cladding, the one kind of wall
+    /// it belongs to (`PROD-013`).
+    pub fn continues_roof(&self) -> bool {
+        self.roof_continues && self.is_gable() && self.half_hip.is_none() && !self.clad
     }
 
     /// The sloped planes of this wall from bottom to top, as

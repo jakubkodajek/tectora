@@ -56,6 +56,7 @@ impl PlanWall {
             breaks: self.breaks.clone(),
             priority: self.priority,
             clad: self.clad,
+            roof_continues: false,
             material: self.material,
             source: Some(crate::model::WallSource {
                 id: self.id,
