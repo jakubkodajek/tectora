@@ -232,7 +232,8 @@ this rule is left beside it is the owner's to decide.
 A job total is the sum of its buildings, a building of its faces; rounding
 happens once, at the end. The app, the CLI, the MCP tools, the export and the
 calculation breakdown report the same numbers from the core; no roof figure
-is computed in TypeScript.
+is computed in TypeScript. The lines summed are the counted ones
+(`PROD-013`).
 
 A line length is rounded to the centimetre half away from zero, as the
 decimal number it is: one that is on half a centimetre but for the noise of
@@ -515,6 +516,7 @@ The differences that follow from the model itself are in `MODEL-016`.
 | building or dormer left out | Tectora's core refuses it; the others keep their roofs (`DEP-006`) | the building's error `not_covered`; `DormerNotCalculated` |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
 | straightening | centimetre-rounded turns of a building (`MODEL-026`) | none: the unturned roof; `WallsNearLine` where the drawing leaves a doubt |
+| roof continues | a gable past which the roof goes on (`PROD-013`); DACAD has no such wall | the wall's `roof_continues`; its verge in `uncounted_lines` |
 | object left out | a chimney's or opening's outline crosses itself (`DEP-007`) | the problem `outline_crosses` |
 
 A new departure needs a rule here and Jakub's or Fable's dated decision. The
@@ -523,8 +525,9 @@ went with it: its core needed them, Tectora's does not.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-14, 2026-11-21, 2026-11-29
+- Source: owner decisions 2026-11-14, 2026-11-21, 2026-11-29, 2026-12-30
 - Oracle: `crates/tectora-core/tests/departure_cases.rs`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_loses_its_two_verges_and_nothing_else`
 - Oracle: `crates/tectora-core/tests/material_split.rs::walls_in_line_with_two_materials_split_the_plane_per_wall`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_from_the_cut_on_is_booked_on_the_strip_that_holds_it`

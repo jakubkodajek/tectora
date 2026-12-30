@@ -95,7 +95,7 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-30: Whether two stored objects lie deeper in each other now is measured on a work bound of its own, one for a whole save, and only for a pair that changed; a changed pair with too many corners to compare is refused as `objects_too_complex`, not skipped and not told as an overlap. Cost: such a pair has to be deleted, moved alike or given fewer corners - orchestrator (INP-004, INP-005, INP-007; 1fe7cd33, held-store-fixes-r1 round 4)
 - 2026-12-30: The MCP server itself tells every AI client to model a roof as buildings (instructions, tool descriptions, notices in the answers), as a client may have no skill; `set_manual` on a job without a building is told (`manual_only`), not refused, because a flat take-off may be meant - orchestrator (PAR-006, PROD-011)
 - 2026-12-30: A hand-drawn line round a face of another covering is told (`manual_line_material`) and still counts with its own `material`; it is not taken over from the face - orchestrator (PROD-012, PROD-008)
-- 2026-12-30: A gable wall may say that the roof goes on past it (`roof_continues`); its verge is then listed but not counted, for a building cut out of a bigger roof - owner; planned as PROD-013 with file format 7, not built yet
+- 2026-12-30: A gable wall may say that the roof goes on past it (`roof_continues`); its verge is then listed but not counted, for a building cut out of a bigger roof - owner (PROD-013, DEP-003, file format 7: Tectora 1.0.0 and older refuse every job a newer one saved)
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 
