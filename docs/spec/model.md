@@ -5793,6 +5793,12 @@ everything after it is exact.
     138 before, and none that had a roof then. Straightening took no more than
     94 million of it in any.
 
+    A corner aside by micrometres is dearer than one by a millimetre. Of
+    the rows the review of 2026-12-30 tried, the dearest for the whole
+    calculation is 8 combs of 248 walls with the first corner of every one 2
+    micrometres aside in y: 95,048,402 steps, 38 % of the bound (33 million with
+    corners 1 mm aside). The test holds it to 130 million.
+
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
 moves a corner up to `r = g·√2/2` across a line, so the corners of one line
 are spread up to `√2·g` across it, and two runs of it are drawn up to that far
@@ -5987,6 +5993,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_have_a_roof`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::combs_turned_by_an_exact_angle_take_no_more_work_than_along_the_axes`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::a_row_of_combs_with_a_corner_a_millimetre_aside_has_a_roof`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::a_row_of_combs_with_every_first_corner_two_micrometres_aside_has_a_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof`
 
