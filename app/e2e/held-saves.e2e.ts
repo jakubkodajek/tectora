@@ -417,6 +417,90 @@ test.describe("held edits and an AI's write in between (INP-007, R2-6)", () => {
   });
 });
 
+test.describe("held edits whose own save meets an AI's write (INP-007)", () => {
+  /**
+   * The corner deleted and the building moved with the disk broken, then
+   * `ai` writes. The editor cannot read that write yet (its reading is held),
+   * so Retry sends the edits over it and the save answers with the conflict.
+   * Resolves once that save has settled; `read` lets the editor read the file.
+   */
+  async function retryBeforeReading(app: App, page: Page, id: string, ai: () => Promise<unknown>) {
+    let broken = true;
+    const answers: string[] = [];
+    await page.route("**/save_project_checked", async (route) => {
+      if (broken) return route.fulfill({ json: { err: DISK } });
+      const answer = await route.fetch();
+      const body = await answer.json();
+      answers.push(body.ok?.status ?? body.err.code);
+      await route.fulfill({ response: answer });
+    });
+    await selectWall(page, 1);
+    await def(page).getByRole("button", { name: cs("edge.deleteVertex"), exact: true }).click();
+    await expect(saveFailed(page)).toBeVisible();
+    await moveBuilding(page, 0, 1, 7);
+    await settled(page);
+    onlyErrorsOf(app, DISK.detail);
+    let read = () => {};
+    const readable = new Promise<void>((done) => (read = done));
+    let asked = 0;
+    await page.route("**/load_project", async (route) => {
+      asked++;
+      await readable;
+      await route.continue();
+    });
+    await ai();
+    await expect.poll(() => asked, "the editor asks for the AI's write").toBeGreaterThan(0);
+    broken = false;
+    await page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") }).click();
+    await expect.poll(() => answers, "the save met the AI's write").toContain("conflict");
+    await app.saved();
+    return { read, answers, file: await loadProject(id) };
+  }
+
+  const notMade = (app: App) => app.toasts().filter({ hasText: cs("merge.notMade.title") });
+
+  test("both are saved where they go together", async ({ app, page, mcp }) => {
+    const id = await windowByTheCorner("Konflikt s poznámkou");
+    await openEditor(app, "Konflikt s poznámkou");
+    const { read, answers, file } = await retryBeforeReading(app, page, id, () => mcp.call("update_job", { id, notes: "Od AI", summary: "Poznámka od AI" }));
+    const both = (p: any) => {
+      expect(p.notes, "the AI's note").toBe("Od AI");
+      expect(p.parts[0].edges, "the user's deleted corner").toHaveLength(5);
+      expect(p.parts[0].edges[0].start.x, "the user's move").toBeCloseTo(7, 6);
+      expect(p.windows[0].x, "the window went along").toBeCloseTo(11, 6);
+    };
+    both(file);
+    expect(answers.at(-1)).toBe("saved");
+    // What the editor reads then changes nothing.
+    read();
+    await expect(review(page)).toBeVisible();
+    await app.saved();
+    await expect(notMade(app)).toHaveCount(0);
+    await expect(page.locator(".view .wrap > svg g.edge")).toHaveCount(5);
+    expect(await loadProject(id)).toEqual(file);
+    onlyErrorsOf(app, "object_off_roof");
+  });
+
+  test("the user is told where they do not, and the AI's file stays whole", async ({ app, page, mcp }) => {
+    const id = await windowByTheCorner("Konflikt se stěnou");
+    await openEditor(app, "Konflikt se stěnou");
+    let outside: any;
+    const { read, file } = await retryBeforeReading(app, page, id, async () => {
+      await mcp.call("update_edges", { id, changes: [{ index: 3, overhang: 0.7 }], summary: "Přesah stěny 4" });
+      outside = await loadProject(id);
+    });
+    await expect(notMade(app)).toHaveCount(1);
+    expect(file, "the file").toEqual(outside);
+    read();
+    await expect(review(page)).toBeVisible();
+    await app.saved();
+    await expect(notMade(app), "said once").toHaveCount(1);
+    await expect(page.locator(".view .wrap > svg g.edge")).toHaveCount(6);
+    expect(await loadProject(id)).toEqual(outside);
+    onlyErrorsOf(app, "object_off_roof");
+  });
+});
+
 for (const how of ["Retry", "the next edit"] as const) {
   test(`the notice of a failed save goes when ${how} saved the job`, async ({ app, page }) => {
     const id = await createExample("hip", "Oznámení");

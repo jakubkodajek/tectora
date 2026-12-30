@@ -1,7 +1,8 @@
 // The first start after an update carries the values an older Tectora kept in
 // the browser storage over into the settings file, once. While another Tectora
 // holds the file the change ends with `busy` (`DATA-011`): nothing is lost, the
-// next start carries them over (review 2026-12-30 ERR-004).
+// next start carries them over (review 2026-12-30 ERR-004). The command
+// `update_settings` rejects with the bare code, no object (CODE-005).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getSettings = vi.fn();
@@ -52,14 +53,14 @@ describe("values of an older Tectora carried over into the settings file (ERR-00
   });
 
   it("are not called carried over when the save ended with busy", async () => {
-    updateSettings.mockRejectedValue({ code: "busy" });
+    updateSettings.mockRejectedValue("busy");
     await start();
     expect(updateSettings).toHaveBeenCalledTimes(1);
     expect(kept.get(FLAG)).toBeUndefined();
   });
 
   it("are the user's own at the next start, not the file's defaults", async () => {
-    updateSettings.mockRejectedValueOnce({ code: "busy" });
+    updateSettings.mockRejectedValueOnce("busy");
     const first = await start();
     expect({ ...first.presets }, "in use meanwhile").toEqual(mine);
     updateSettings.mockResolvedValue(view(mine));
@@ -75,7 +76,7 @@ describe("values of an older Tectora carried over into the settings file (ERR-00
     it(`end with a refusal of their values (${code}): the file's are used from then on (R2-2)`, async () => {
       const file = { pitch_deg: 40, eave_height: 3, overhang: 0.5 };
       kept.set("tectora.presets", JSON.stringify({ ...mine, pitch_deg: 1 }));
-      updateSettings.mockRejectedValue({ code, detail: "pitch_deg 1" });
+      updateSettings.mockRejectedValue(code);
       const first = await start();
       expect(updateSettings).toHaveBeenCalledTimes(1);
       expect({ ...first.presets }, "in use now").toEqual(file);
