@@ -143,7 +143,7 @@ pub(super) fn refuse_broken(
         ..Default::default()
     };
     let refused = crate::edit::check_written_from(w, target, || {
-        crate::edit::judged(crate::work::calculate(|| {
+        crate::edit::judged(crate::work::calculate_apart(|| {
             crate::edit::check_reverted_objects(now, earlier, target)
         }))
     });

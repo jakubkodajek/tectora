@@ -8,7 +8,7 @@
 //! (`every_plan_operation_is_counted`). The flat roof is cut with it too
 //! (`crate::flat`).
 
-use geo::{BooleanOps, Buffer, Coord, Line, MultiPolygon, Polygon};
+use geo::{BooleanOps, Buffer, Coord, Line, LineString, MultiPolygon, Polygon};
 
 /// Steps a call of the clipper takes whatever it is given.
 const CALL: usize = 64;
@@ -19,6 +19,10 @@ const CORNER: usize = 8;
 /// pieces and links them again (0.2 microseconds of a release build, where
 /// a step is some 0.02).
 const CROSSING: usize = 12;
+/// Steps for two sides that cross once [`narrowed`] has moved them in: it cuts
+/// there as [`CROSSING`] does, but with the arcs it lays round every corner
+/// too (3 to 4 microseconds, 16 to 200 corners).
+const NARROWED_CROSSING: usize = 180;
 /// Up to this many sides the crossings are not looked for: all they can be
 /// (28) are little beside the call.
 const FEW: usize = 8;
@@ -32,14 +36,14 @@ fn count(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) {
     };
     crate::work::tick(CALL + CORNER * rings().map(|r| r.0.len()).sum::<usize>());
     if rings().map(|r| r.0.len().saturating_sub(1)).sum::<usize>() > FEW {
-        count_crossings(rings().flat_map(|r| r.lines()).collect());
+        count_crossings(rings().flat_map(|r| r.lines()).collect(), CROSSING);
     }
 }
 
-/// Counts [`CROSSING`] for every two of `sides` that cross, and a step for
+/// Counts `each` for every two of `sides` that cross, and a step for
 /// every two compared to find them: those whose extents along x, or along
 /// y where the sides are shorter that way, overlap.
-fn count_crossings(sides: Vec<Line<f64>>) {
+fn count_crossings(sides: Vec<Line<f64>>, each: usize) {
     let long = |of: fn(Coord<f64>) -> f64| -> f64 {
         (sides.iter())
             .map(|l| (of(l.end) - of(l.start)).abs())
@@ -65,7 +69,7 @@ fn count_crossings(sides: Vec<Line<f64>>) {
             seen += 1;
             crossing += usize::from(apart(a, b) && apart(b, a));
         }
-        crate::work::tick(seen + CROSSING * crossing);
+        crate::work::tick(seen + each * crossing);
     }
 }
 
@@ -112,10 +116,38 @@ pub(crate) fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> 
     parts.pop().unwrap_or(nothing)
 }
 
+/// The sides of the ring moved by `by` towards what it bounds: into it, or out
+/// of a `hole`.
+fn moved_in(ring: &LineString<f64>, hole: bool, by: f64) -> impl Iterator<Item = Line<f64>> {
+    let twice: f64 = (ring.lines())
+        .map(|l| {
+            let o = ring.0[0];
+            (l.start.x - o.x) * (l.end.y - o.y) - (l.end.x - o.x) * (l.start.y - o.y)
+        })
+        .sum();
+    // To the left of a side is within a ring that runs anticlockwise.
+    let left = if (twice > 0.0) == hole { -by } else { by };
+    ring.lines().filter_map(move |l| {
+        let (dx, dy) = (l.end.x - l.start.x, l.end.y - l.start.y);
+        let len = dx.hypot(dy);
+        let to = |c: Coord<f64>| Coord {
+            x: c.x - dy / len * left,
+            y: c.y + dx / len * left,
+        };
+        (len > 0.0).then(|| Line::new(to(l.start), to(l.end)))
+    })
+}
+
 /// What is left of `m` when `by` is taken off all round: nothing where no
 /// circle of that radius fits into it.
 pub(super) fn narrowed(m: &MultiPolygon<f64>, by: f64) -> MultiPolygon<f64> {
     count(m, &MultiPolygon::new(Vec::new()));
+    // Taken off by half its width or more, all sides of a round plan cross.
+    let sides = m.iter().flat_map(|p| {
+        let holes = p.interiors().iter().flat_map(|r| moved_in(r, true, by));
+        moved_in(p.exterior(), false, by).chain(holes)
+    });
+    count_crossings(sides.collect(), NARROWED_CROSSING);
     m.buffer(-by)
 }
 
@@ -127,7 +159,7 @@ pub(crate) fn one(poly: Polygon<f64>) -> MultiPolygon<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::{Area, LineString};
+    use geo::Area;
 
     /// The rectangle from `(x, 0)` to `(x + w, 1)`.
     fn strip(x: f64, w: f64) -> MultiPolygon<f64> {

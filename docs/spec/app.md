@@ -83,7 +83,11 @@ memory too. A polygon that a cut adds and the calculation holds on to counts
 2 million of them, some 400 MB, at the bound). The checks of the calculated
 roof run inside the same bound: a call of the polygon clipper
 cannot be stopped, so its steps are counted by the corners it is given and by
-how often their sides cross before it starts, and the faces of a roof are joined two by two, not one by one.
+how often their sides cross before it starts (where a plan is narrowed, by how
+often they cross once they are moved in), and the faces of a roof are joined two by two, not one by one.
+The object rules of a write measure the job before it too, on a bound of its
+own: a job that calculates inside the bound by itself has its objects judged
+whatever it was before.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
@@ -107,6 +111,10 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-drawing/src/tests.rs::an_extreme_page_is_read_in_bounded_steps`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
+- Oracle: `crates/tectora-core/src/check/clip.rs::narrowing_counts_the_sides_it_moves_past_each_other`
+- Oracle: `crates/tectora-core/src/commands.rs::the_overlaps_measured_in_the_steps_of_a_save_are_counted`
+- Oracle: `crates/tectora-core/src/commands.rs::a_job_that_calculates_inside_the_bound_has_its_objects_judged`
+- Oracle: `crates/tectora-core/src/commands.rs::what_the_job_had_stays_its_own_near_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::dormers_and_chimneys_by_the_hundred_finish_under_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::no_degenerate_input_panics_the_own_core`

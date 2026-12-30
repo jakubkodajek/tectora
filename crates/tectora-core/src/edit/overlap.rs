@@ -127,7 +127,7 @@ impl<'a> Known<'a> {
     fn new(state: &'a Project, after: &Project) -> Self {
         Known {
             was: Was::new(state, after),
-            places: Places::new(state),
+            places: Places::of_before(state),
             same_walls: state.parts == after.parts && state.flat_roof == after.flat_roof,
         }
     }

@@ -440,7 +440,7 @@ pub fn check_new_oversize_windows(
 fn new_oversize_windows(before: Option<&Project>, after: &Project) -> Vec<OversizeWindow> {
     let mut found = oversize_windows(after, false);
     if let Some(before) = before.filter(|_| !found.is_empty()) {
-        let all = oversize_windows(before, true);
+        let all = crate::work::of_before(|| oversize_windows(before, true));
         let mut had = all.clone();
         let with_building = after.parts.len() > before.parts.len();
         let size = |p: &Project, i: usize| (p.windows[i].width, p.windows[i].height);
@@ -549,7 +549,7 @@ fn check_windows_from(
             flat_roof: after.flat_roof,
             ..(*s).clone()
         };
-        let had = oversize_windows(&state, true);
+        let had = crate::work::of_before(|| oversize_windows(&state, true));
         crate::work::tick(found.len() * (had.len() + state.windows.len() + after.windows.len()));
         found.retain(|o| {
             let w = &after.windows[o.index];
@@ -609,7 +609,7 @@ impl std::fmt::Display for EditError {
     }
 }
 
-/// The answer of the object rules run in [`crate::work::calculate`], for
+/// The answer of the object rules run in [`crate::work::calculate_apart`], for
 /// [`check_written_from`]: `Ok(false)` where the roof is too complex to judge
 /// them, a refusal with `internal` where the check itself failed (`INP-007`).
 pub fn judged(answer: Result<Result<(), String>, crate::work::Refusal>) -> Result<bool, EditError> {
@@ -652,7 +652,9 @@ pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), Ed
         ..Written::default()
     };
     check_written_from(w, after, || {
-        judged(crate::work::calculate(|| check_object_write(before, after)))
+        judged(crate::work::calculate_apart(|| {
+            check_object_write(before, after)
+        }))
     })
     .map(|_| ())
 }

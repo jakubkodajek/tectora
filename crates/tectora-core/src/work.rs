@@ -119,6 +119,7 @@ thread_local! {
 /// Runs `f`, whose [`bounded`] calculations have one [`limit`] together: each
 /// starts with what the ones before it left. One that runs out answers for
 /// itself, and `f` goes on. Inside another one it shares that one's steps.
+/// The job before has one too in all their [`calculate_apart`].
 pub fn shared<T>(f: impl FnOnce() -> T) -> T {
     if SHARED.with(|s| s.get()).is_some() {
         return f();
@@ -127,10 +128,63 @@ pub fn shared<T>(f: impl FnOnce() -> T) -> T {
     impl Drop for Reset {
         fn drop(&mut self) {
             SHARED.with(|s| s.set(None));
+            SHARED_BEFORE.with(|s| s.set(None));
         }
     }
     SHARED.with(|s| s.set(Some(limit_here())));
+    SHARED_BEFORE.with(|s| s.set(Some(limit_here())));
     let _reset = Reset;
+    f()
+}
+
+thread_local! {
+    /// Steps left for [`of_before`] in the running [`calculate_apart`].
+    static BEFORE: Cell<Option<u64>> = const { Cell::new(None) };
+    /// The same for all of them in a running [`shared`].
+    static SHARED_BEFORE: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// [`calculate`] for the rules that judge a write by the job after it and the
+/// job before it: what `f` measures [`of_before`] has a [`limit`] of its own,
+/// so a job that calculates inside the bound by itself is judged whatever it
+/// was before. Inside another calculation both share that one's steps.
+pub fn calculate_apart<T>(f: impl FnOnce() -> T) -> Result<T, Refusal> {
+    if active() {
+        return calculate(f);
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            let left = BEFORE.with(|b| b.take());
+            SHARED_BEFORE.with(|s| {
+                if s.get().is_some() {
+                    s.set(left);
+                }
+            });
+        }
+    }
+    let left = SHARED_BEFORE.with(|s| s.get()).unwrap_or_else(limit_here);
+    BEFORE.with(|b| b.set(Some(left)));
+    let _reset = Reset;
+    calculate(f)
+}
+
+/// Runs `f`, which measures the job before a write, on the steps
+/// [`calculate_apart`] keeps for that; elsewhere, and inside itself, on those
+/// of the running calculation.
+pub(crate) fn of_before<T>(f: impl FnOnce() -> T) -> T {
+    let Some(before) = BEFORE.with(|b| b.take()) else {
+        return f();
+    };
+    /// Puts the steps of the job after back, also when `f` runs out of its own.
+    struct Back(Option<u64>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let left = LEFT.with(|l| l.replace(self.0));
+            BEFORE.with(|b| b.set(left));
+        }
+    }
+    let _back = Back(LEFT.with(|l| l.replace(Some(before))));
     f()
 }
 
@@ -245,6 +299,31 @@ mod tests {
                 assert_eq!(bounded(|| tick(1)), Err(TooComplex));
             });
             assert_eq!(bounded(|| tick(10)), Ok(()));
+        });
+    }
+
+    #[test]
+    fn the_job_before_is_measured_on_steps_of_its_own() {
+        with_limit(10, || {
+            let both = |n| {
+                tick(6);
+                of_before(|| of_before(|| tick(n)));
+                tick(4);
+            };
+            assert_eq!(calculate_apart(|| both(10)), Ok(()));
+            assert_eq!(calculate_apart(|| both(11)), Err(Refusal::TooComplex));
+            assert_eq!(calculate(|| both(1)), Err(Refusal::TooComplex));
+            // Inside another calculation nothing is added to its steps.
+            let inner = || calculate_apart(|| both(1));
+            assert_eq!(calculate(inner), Err(Refusal::TooComplex));
+            // One allowance each for all that run in `shared`.
+            shared(|| {
+                assert_eq!(calculate_apart(|| of_before(|| tick(6))), Ok(()));
+                let more = calculate_apart(|| of_before(|| tick(6)));
+                assert_eq!(more, Err(Refusal::TooComplex));
+                assert_eq!(calculate_apart(|| tick(10)), Ok(()));
+            });
+            assert_eq!(calculate_apart(|| both(10)), Ok(()));
         });
     }
 

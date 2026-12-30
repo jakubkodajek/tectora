@@ -1542,7 +1542,7 @@ fn check_write_with(
     // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
     let judged = |states: &[&Project], joined: &[Project]| {
-        crate::edit::judged(crate::work::calculate(|| {
+        crate::edit::judged(crate::work::calculate_apart(|| {
             crate::edit::check_object_from(before, states, joined, after)
         }))
     };
