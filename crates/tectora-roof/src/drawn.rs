@@ -19,9 +19,11 @@ use crate::predicates::{
 };
 use crate::work;
 
+mod nearest;
 mod unclear;
 mod whole;
 
+use nearest::Nearest;
 use unclear::Sides;
 use whole::Whole;
 
@@ -1381,50 +1383,21 @@ fn common_lines(drawing: &Drawing, frame: &Frame) -> Vec<Common> {
             lines.into_iter().partition(|c| c.axis == axis);
         lines = other;
         here.sort_by(|a, b| a.at.total_cmp(&b.at));
-        while let Some((x, y)) = nearest(drawing, frame, &here) {
+        let mut nearest = Nearest::default();
+        let mut changed = 0;
+        while let Some((x, y)) = nearest.next(drawing, frame, &here, changed) {
             work::tick(here.len());
             let joined = here.remove(y);
             here[x].join(joined, frame.rounding);
+            let first = here[x].first;
             here.sort_by(|a, b| a.at.total_cmp(&b.at));
+            // The joined line may have come before others that lie on it.
+            let to = here.iter().position(|line| line.first == first);
+            changed = to.map_or(0, |to| to.min(x));
         }
         out.append(&mut here);
     }
     out
-}
-
-/// The two nearest of the `lines` (by where they run, ascending) that are
-/// one line; of pairs as near as each other the one with the first wall.
-fn nearest(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Option<(usize, usize)> {
-    // The first wall of each line and of those after it that lie on it, each to
-    // the one before.
-    let mut first: Vec<usize> = lines.iter().map(|l| l.first).collect();
-    for x in (1..lines.len()).rev() {
-        if lines[x].at - lines[x - 1].at < 2.0 * POINT_EPS {
-            first[x - 1] = first[x - 1].min(first[x]);
-        }
-    }
-    let mut best: Option<(f64, usize, usize, usize)> = None;
-    for (x, a) in lines.iter().enumerate() {
-        // Once two that lie on each other are found only others that do and have
-        // a wall before theirs come first, and many equal walls lie on one line.
-        if best.is_some_and(|(least, w, ..)| least <= POINT_EPS && first[x] >= w) {
-            continue;
-        }
-        for (y, b) in lines.iter().enumerate().skip(x + 1) {
-            work::tick(1);
-            let gap = b.at - a.at;
-            let farther = |by: f64| best.is_some_and(|(least, ..)| gap >= least + by);
-            if gap >= frame.one_line() || farther(POINT_EPS) {
-                break;
-            }
-            let wall = a.first.min(b.first);
-            let later = farther(-POINT_EPS) && best.is_some_and(|(_, w, ..)| wall >= w);
-            if !later && one_line(drawing, frame, a, b, gap) {
-                best = Some((gap, wall, x, y));
-            }
-        }
-    }
-    best.map(|(.., x, y)| (x, y))
 }
 
 /// Whether `a` and `b`, `gap` apart, are one line as drawn. In an exact
