@@ -315,7 +315,7 @@
     "source": "target/work/verify-r2/",
     "repro": "target/work/verify-r2/long.sh",
     "decision": "fix",
-    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the work is counted by the segments the clipper is given and every crossing among them, for any outline.",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the work is counted by the segments the clipper is given and every crossing among them, for any outline. Round 3 verifier (2026-12-30): PARTLY; thin-spiked chimneys still take 47 to 95 s per bound (the clipper does up to 466 ns per counted step). Older than the branch, main is slower: listed for the owner, not fixed now.",
     "package": "held-r3",
     "oracle": [
       "narrowing_counts_the_sides_and_the_inward_corners_it_compares",
@@ -353,5 +353,40 @@
     ],
     "status": "fixed",
     "closed_by": "DATA-011; 35190dda"
+  },
+  {
+    "id": "HELD-R1-NEW-1",
+    "title": "Stored chimneys in each other use up the steps of the job, and a new object is saved with its rules skipped",
+    "severity": "A",
+    "source": "target/work/verify-r3/",
+    "repro": "target/work/verify-r3/atk",
+    "decision": "fix",
+    "decision_text": "round 4, decided 2026-12-30 (orchestrator): comparing objects has a work bound of its own; a rule is skipped only for a job too complex to calculate by itself.",
+    "package": "held-r4",
+    "oracle": [
+      "a_window_put_on_another_is_refused_beside_stored_overlaps",
+      "a_chimney_too_high_is_refused_beside_stored_overlaps",
+      "stored_overlaps_excuse_no_new_object_from_its_rules"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33"
+  },
+  {
+    "id": "HELD-R1-NEW-2",
+    "title": "Stored overlapping chimneys moved together, or their building with them, are refused as objects_overlap",
+    "severity": "A",
+    "source": "target/work/verify-r3/",
+    "repro": "target/work/verify-r3/atk",
+    "decision": "fix",
+    "decision_text": "round 4, decided 2026-12-30 (orchestrator): a pair that stands to each other as before is not measured; a changed pair that cannot be compared is refused as objects_too_complex.",
+    "package": "held-r4",
+    "oracle": [
+      "stored_overlaps_moved_together_are_saved",
+      "a_building_with_stored_overlaps_is_moved_in_the_editor",
+      "a_changed_pair_too_complex_to_compare_is_refused_as_that",
+      "stored_overlaps_moved_together_are_written_with_their_rules_judged"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33"
   }
 ]
