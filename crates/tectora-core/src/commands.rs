@@ -3273,4 +3273,129 @@ mod tests {
             "{counted} steps counted, {due} due at the least"
         );
     }
+
+    // ---- only the job before is too complex (`INP-004`, review CODE-006) ----
+
+    /// `p` with twenty more buildings, each 0.3 m from the last.
+    fn stacked(p: &Project) -> Project {
+        let mut p = p.clone();
+        for i in 1..=20 {
+            let mut part = p.parts[0].clone();
+            for e in &mut part.edges {
+                e.start.x += 0.3 * f64::from(i);
+                e.start.y += 0.3 * f64::from(i);
+            }
+            p.parts.push(part);
+        }
+        p
+    }
+
+    /// The answers of a save over `before` with room for the job after `after`
+    /// by itself and not for `before`: as [`check_write`] and as the editor's
+    /// save.
+    fn over_too_complex(
+        before: &Project,
+        after: &Project,
+    ) -> [Result<(), (&'static str, String)>; 2] {
+        let alone = steps_of(|| check_write(None, after));
+        let none = RestoredObjects::default();
+        crate::work::with_limit(3 * alone, || {
+            let mut bad = before.clone();
+            bad.windows.push(crate::model::RoofWindow {
+                x: -900.0,
+                ..far_window()
+            });
+            assert_eq!(check_write(None, &bad), Ok(()), "too complex to judge");
+            [
+                check_write(Some(before), after),
+                check_write_stepwise(Some(before), &[], after, &none),
+            ]
+            .map(|r| r.map_err(|e| (e.code, e.detail)))
+        })
+    }
+
+    /// A chimney off the roof, 0.5 m wide.
+    fn far_chimney(x: f64) -> crate::model::Chimney {
+        crate::model::Chimney {
+            corners: [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)]
+                .map(|(dx, dy)| Point2::new(x + dx, 900.0 + dy))
+                .to_vec(),
+            height: 9.0,
+        }
+    }
+
+    /// The buildings on top of each other deleted, and an object put off the
+    /// roof in the same save: a job that calculates by itself is judged
+    /// whatever it was before.
+    #[test]
+    fn an_object_new_over_a_too_complex_job_is_judged() {
+        let job = l_house();
+        let before = stacked(&job);
+        let (mut window, mut chimney) = (job.clone(), job.clone());
+        window.windows.push(far_window());
+        chimney.chimneys.push(far_chimney(900.0));
+        for after in [window, chimney] {
+            check_write(None, &after).expect_err("as a new job");
+            for got in over_too_complex(&before, &after) {
+                let (code, detail) = got.expect_err("put off the roof");
+                assert_eq!(code, "out_of_range");
+                assert!(detail.contains("object_off_roof"), "{detail}");
+            }
+        }
+        for got in over_too_complex(&before, &job) {
+            assert_eq!(got, Ok(()), "only the buildings deleted");
+        }
+    }
+
+    /// What the too complex job held already stays its own as long as it stands
+    /// as it stood: off the roof or on another object, from before those rules.
+    #[test]
+    fn an_object_a_too_complex_job_held_unchanged_is_no_reason_to_refuse() {
+        let mut held = l_house();
+        held.windows.push(far_window());
+        held.chimneys = vec![far_chimney(900.0), far_chimney(900.2)];
+        let before = stacked(&held);
+        check_write(None, &held).expect_err("as a new job");
+        let mut after = held.clone();
+        after.parts[0].edges[3].overhang = 0.6;
+        after.name = "Other".into();
+        // Also with another object before it in the list deleted.
+        let mut shifted = after.clone();
+        shifted.windows.remove(0);
+        for after in [held, after, shifted] {
+            for got in over_too_complex(&before, &after) {
+                assert_eq!(got, Ok(()));
+            }
+        }
+    }
+
+    /// Moved or made larger it is no longer what the job held: judged, as over
+    /// a job that is not too complex.
+    #[test]
+    fn an_object_a_too_complex_job_held_is_judged_when_it_changes() {
+        let mut held = l_house();
+        held.windows.push(far_window());
+        held.chimneys.push(far_chimney(900.0));
+        let before = stacked(&held);
+        let edits: [(&str, fn(&mut Project)); 4] = [
+            ("window moved", |p| p.windows[1].x += 5.0),
+            ("window larger", |p| p.windows[1].width = 2.0),
+            ("chimney moved", |p| p.chimneys[0] = far_chimney(905.0)),
+            ("chimney larger", |p| {
+                for q in &mut p.chimneys[0].corners[1..3] {
+                    q.x += 1.0;
+                }
+            }),
+        ];
+        for (what, edit) in edits {
+            let mut after = held.clone();
+            edit(&mut after);
+            check_write(Some(&held), &after).expect_err(what);
+            for got in over_too_complex(&before, &after) {
+                let (code, detail) = got.expect_err(what);
+                assert_eq!(code, "out_of_range", "{what}");
+                assert!(detail.contains("object_off_roof"), "{what}: {detail}");
+            }
+        }
+    }
 }
