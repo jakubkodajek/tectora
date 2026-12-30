@@ -150,5 +150,127 @@
     ],
     "status": "fixed",
     "closed_by": "DATA-010; cb3be26e"
+  },
+  {
+    "id": "HELD-R1-BUG-001",
+    "title": "Revert all throws the user's own edits away when the review has no usable baseline file",
+    "severity": "A",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/repro/bug_baseline.py, repro/bug_baseline2.py",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): revert_conflict, the job kept, Accept still settles; a folder or link in the baseline's place is told by the editor's save. Also after an Accept of the first steps only.",
+    "package": "held-r2",
+    "oracle": [
+      "revert_all_without_a_baseline_never_takes_the_users_edits",
+      "revert_all_after_the_baseline_was_lost_never_takes_the_users_edits",
+      "revert_all_after_an_accept_of_the_first_step_never_takes_the_users_edits",
+      "a_save_tells_of_a_folder_or_a_link_in_the_place_of_the_baseline"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-004; 6c8253c6"
+  },
+  {
+    "id": "HELD-R1-BUG-002",
+    "title": "Undo to a step between two saves is refused",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/e2e/run.sh -g \"U1 \"",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): the editor sends the steps from the excusing stored state to the one before the target.",
+    "package": "held-r2",
+    "oracle": [
+      "is that state and every step after it, without the target",
+      "is empty where the target was stored itself, or nothing before it was",
+      "starts at the newest stored state before the target",
+      "is no longer than a save may bring, and keeps the excusing state",
+      "Undo to a step between two saves brings back an object that went along with its building (INP-007, R2-5)"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; ad0af7d2"
+  },
+  {
+    "id": "HELD-R1-BUG-003",
+    "title": "Held edits are dropped when an AI's write comes in",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/e2e/run.sh -g \"U2 \"",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): held edits merged with an outside write are judged step by step; where both changed the walls of one building the outside version stays and the user is told, as before.",
+    "package": "held-r2",
+    "oracle": [
+      "a corner deleted and the building moved, the AI wrote a note",
+      "a corner deleted while the AI changed another wall is not made: said, and nothing half-merged",
+      "a corner dragged and the building moved, the AI changed another wall"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; 9ca5cc2d"
+  },
+  {
+    "id": "HELD-R1-BUG-004",
+    "title": "Near the work bound a window off the roof is saved, and the narrowing of overlaps is hardly counted, so a save of a small job runs for minutes",
+    "severity": "B",
+    "source": "target/work/held-store-fixes/findings-bugs.md",
+    "repro": "target/work/held-store-fixes/probe/run.sh skip",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): before and after are measured separately, and the narrowing counts the sides that cross once they are moved in.",
+    "package": "held-r2",
+    "oracle": [
+      "a_job_that_calculates_inside_the_bound_has_its_objects_judged",
+      "what_the_job_had_stays_its_own_near_the_bound",
+      "the_job_before_is_measured_on_steps_of_its_own",
+      "narrowing_counts_the_sides_it_moves_past_each_other",
+      "the_overlaps_measured_in_the_steps_of_a_save_are_counted"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-004, INP-007; 111d445d, 549dc2c2"
+  },
+  {
+    "id": "HELD-R1-VER-002",
+    "title": "Carried-over settings whose values the settings refuse stay in use for ever and are tried at every start",
+    "severity": "C",
+    "source": "target/work/verify-r1/",
+    "repro": "target/work/verify-r1/carry.var.test.ts",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): only a failure that can pass keeps them; a refusal of the values ends the carry-over.",
+    "package": "held-r2",
+    "oracle": [
+      "end with a refusal of their values (${code}): the file's are used from then on (R2-2)"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-011; 73d6af37"
+  },
+  {
+    "id": "HELD-R1-VER-004",
+    "title": "One refused step refuses a whole save whose later steps put it right",
+    "severity": "B",
+    "source": "target/work/verify-r1/",
+    "repro": "target/work/verify-r1/probe",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): a refused step is left out and the next is judged from the last accepted state; the final state must pass.",
+    "package": "held-r2",
+    "oracle": [
+      "a_refused_step_is_left_out_and_the_next_is_judged_from_the_last_good_one",
+      "a_wall_put_back_is_no_excuse_for_another_building_in_the_steps",
+      "more_states_than_the_limit_are_refused"
+    ],
+    "status": "fixed",
+    "closed_by": "INP-007; 6da62810"
+  },
+  {
+    "id": "HELD-R1-VER-006",
+    "title": "An unreadable offer record costs an AI the whole job over get_project, and the app's export leaves it out without a word",
+    "severity": "B",
+    "source": "target/work/verify-r1/",
+    "repro": "target/work/verify-r1/probe",
+    "decision": "fix",
+    "decision_text": "review held-store-fixes-r1 round 2, decided 2026-12-30 (orchestrator): get_project answers with offer_record_unreadable and a note; the app's export fails as the MCP one does.",
+    "package": "held-r2",
+    "oracle": [
+      "a_job_is_read_while_the_record_of_its_offer_cannot_be",
+      "the_history_and_an_export_need_the_record_of_the_offer",
+      "the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read"
+    ],
+    "status": "fixed",
+    "closed_by": "DATA-010; bb4e6ce0"
   }
 ]

@@ -86,6 +86,7 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-29: A change of the settings waits at most 3 s for the file's lock and ends with `busy`; the commands stay sync - orchestrator (DATA-011, ARCH-001)
 - 2026-12-30: What Undo and Redo put back is excused only by a state the store held, the newest at or before the step; one save has one work bound, and running out of it lets a refusal stand. Cost: Undo in a job near the bound may be refused where it could not be judged - orchestrator (INP-007; held-store-fixes-r1)
 - 2026-12-30: A put-back or a copy whose review cannot be written is refused, though a sidecar else never blocks the user's act: nothing later could tell that the review is missing - orchestrator (DATA-004, DATA-010; held-store-fixes-r1)
+- 2026-12-30: A refused step of a save is left out and the next is judged from the last state the rules took; the object rules of a write have the work bound twice, once for the job after and once for the one before. Cost: a save of a job near the bound takes up to twice, with its steps three times, the time of a calculation - orchestrator (INP-004, INP-007; held-store-fixes-r1 round 2)
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 
