@@ -2283,3 +2283,46 @@ fn roof_continues_only_moves_verges_out_of_the_totals() {
     assert!(flagged > 50 && moved == flagged, "{moved} of {flagged}");
     assert!(checked > 50, "only {checked} roofs were checked");
 }
+
+proptest! {
+    #![proptest_config(config(256))]
+
+    /// `PROD-013` on hostile input (`INP-004`): the flag on any walls,
+    /// eaves and leaning ones too, of a building with tiny and nearly
+    /// straight walls, pitches at the borders and overhangs past its other
+    /// walls, far off the origin, or of any building with openings. No
+    /// panic, finite lines, the faces of the roof without the flag, and no
+    /// length lost or made: only verges move from one list to the other.
+    #[test]
+    fn roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length(
+        plain in prop_oneof![degenerate_project(), any_project()],
+        flags in prop::collection::vec(any::<bool>(), 16),
+    ) {
+        let mut with = plain.clone();
+        for (e, on) in with.parts[0].edges.iter_mut().zip(flags) {
+            e.roof_continues = on;
+        }
+        let (a, b) = (
+            run(&plain).map_err(|e| fail(&plain, e))?,
+            run(&with).map_err(|e| fail(&with, e))?,
+        );
+        let mut all = b.clone();
+        for g in &mut all {
+            for l in &g.uncounted_lines {
+                prop_assert!(l.dacad_code().starts_with('O'), "{l:?}\n{}", describe(&with));
+            }
+            let left_out = std::mem::take(&mut g.uncounted_lines);
+            g.lines.extend(left_out);
+        }
+        finite(&all).map_err(|e| fail(&with, e))?;
+        for (x, y) in a.iter().zip(&b) {
+            prop_assert_eq!(&x.faces, &y.faces);
+            prop_assert_eq!(&x.error, &y.error);
+        }
+        same_totals(&totals(&a), &totals(&all), false).map_err(|e| fail(&with, e))?;
+        // Without a gable that may continue nothing is left out.
+        if !with.parts[0].edges.iter().any(|e| e.roof_continues && e.is_gable()) {
+            prop_assert!(b.iter().all(|g| g.uncounted_lines.is_empty()), "{}", describe(&with));
+        }
+    }
+}

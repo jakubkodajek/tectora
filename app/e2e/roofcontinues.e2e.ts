@@ -97,6 +97,8 @@ test.describe("a gable where the roof continues", () => {
     expect(Math.abs(r.quantities.uncounted_lines_m.total - 2 * VERGE)).toBeLessThan(0.011);
     await expect(tick(page)).toBeChecked();
     await expect(plan(page).locator(".roofline.uncounted")).toHaveCount(2);
+    // An AI's edit opens the AI tab (mcp.e2e.ts), so back to the results.
+    await page.locator("aside .tabs").getByRole("tab", { name: cs("dock.results") }).click();
     await near(uncountedRow(page).locator("td.v"), 2 * VERGE);
   });
 });
