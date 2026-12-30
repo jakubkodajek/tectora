@@ -342,6 +342,42 @@ fn dormer_face(
     found.filter(|own| *own != host)
 }
 
+/// Whether the calculation takes `w`, whose lower corner lies on a dormer,
+/// off that dormer (`MODEL-019`, `own::joined`): the window lies wholly on
+/// its roof, or the face `host` of the house under it does not hold it whole.
+fn is_the_dormers(
+    geos: &[crate::roof::RoofGeometry],
+    host: (usize, usize),
+    w: &crate::RoofWindow,
+) -> bool {
+    use crate::check::same_place::on_plans;
+    let host = &geos[host.0].faces[host.1];
+    let at = crate::planar::window_laid_on(Some(host), w);
+    let span = |c: &[Point2], v: fn(&Point2) -> f64| {
+        let ends = (f64::INFINITY, f64::NEG_INFINITY);
+        c.iter()
+            .map(v)
+            .fold(ends, |(lo, hi), x| (lo.min(x), hi.max(x)))
+    };
+    let near = |c: &[Point2]| {
+        [|p: &Point2| p.x, |p: &Point2| p.y].iter().all(|&v| {
+            let (a, b) = (span(c, v), span(&at, v));
+            a.0 <= b.1 && b.0 <= a.1
+        })
+    };
+    let mut roofs: Vec<Vec<Point2>> = (geos.iter().flat_map(|g| &g.faces))
+        .filter(|f| f.edge == usize::MAX)
+        .map(crate::planar::plan)
+        .filter(|c| near(c))
+        .collect();
+    if on_plans(&at, roofs.clone()) {
+        return true;
+    }
+    // The house's face without its dormers.
+    roofs.push(crate::planar::plan(host));
+    !on_plans(&at, roofs)
+}
+
 /// Every window larger than what is left of its face. With `taken` one such
 /// window takes its area off the face like any other, else the ones after it
 /// are judged as if it were not there.
@@ -351,30 +387,39 @@ fn oversize_windows(project: &Project, taken: bool) -> Vec<OversizeWindow> {
     }
     let mut bare = project.clone();
     bare.windows.clear();
-    let mut geos = crate::calc::generate_project(&bare);
+    let geos = crate::calc::generate_project(&bare);
+    // What is left of each face after the windows booked on it, and, of a
+    // house's face, after those on the dormers over it too.
+    let areas = || -> Vec<Vec<f64>> {
+        let of = |g: &crate::roof::RoofGeometry| g.faces.iter().map(|f| f.area).collect();
+        geos.iter().map(of).collect()
+    };
+    let (mut left, mut with_dormers) = (areas(), areas());
     let mut out = Vec::new();
     for (index, w) in project.windows.iter().enumerate() {
-        let Some((g, k)) = crate::planar::window_face(&geos, w) else {
+        let Some(host) = crate::planar::window_face(&geos, w) else {
             continue;
         };
         let area = w.width * w.height;
-        // On a dormer the calculation takes it off the dormer's roof, so
-        // room there is enough (`MODEL-019`).
-        let dormer = dormer_face(&geos, (g, k), w);
-        let left = |at: (usize, usize)| geos[at.0].faces[at.1].area;
-        let fits = |at: (usize, usize)| area <= left(at) + crate::check::OVERCUT_TOL;
-        let over = !fits((g, k)) && !dormer.is_some_and(fits);
+        let dormer = dormer_face(&geos, host, w).filter(|_| is_the_dormers(&geos, host, w));
+        let fits = |left: &[Vec<f64>], at: (usize, usize)| {
+            area <= left[at.0][at.1] + crate::check::OVERCUT_TOL
+        };
+        // Booked on the dormer only (`MODEL-019`). Its flatter roof may be
+        // smaller than a window that lies on it: room in the house's face
+        // under it is enough too.
+        let booked = dormer.unwrap_or(host);
+        let over = !fits(&left, booked) && !(dormer.is_some() && fits(&with_dormers, host));
         if over {
             out.push(OversizeWindow {
                 index,
                 area,
-                face_area: left(dormer.unwrap_or((g, k))).max(0.0),
+                face_area: left[booked.0][booked.1].max(0.0),
             });
         }
         if taken || !over {
-            for (g, k) in std::iter::once((g, k)).chain(dormer) {
-                geos[g].faces[k].area -= area;
-            }
+            left[booked.0][booked.1] -= area;
+            with_dormers[host.0][host.1] -= area;
         }
     }
     out
