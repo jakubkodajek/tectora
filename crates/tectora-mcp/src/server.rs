@@ -780,8 +780,10 @@ impl Server {
         // Inside the work bound for every job, not only by time for a
         // heavy one (ERR-003); too complex to calculate skips the rule.
         let check = move || {
-            tectora_core::work::calculate_apart(|| {
-                tectora_core::edit::check_object_write(before.as_ref(), &after)
+            tectora_core::work::apart(|| {
+                tectora_core::work::calculate(|| {
+                    tectora_core::edit::check_object_write(before.as_ref(), &after)
+                })
             })
         };
         // One still running is waited for: no rule is skipped for it.

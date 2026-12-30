@@ -119,7 +119,7 @@ thread_local! {
 /// Runs `f`, whose [`bounded`] calculations have one [`limit`] together: each
 /// starts with what the ones before it left. One that runs out answers for
 /// itself, and `f` goes on. Inside another one it shares that one's steps.
-/// The job before has one too in all their [`calculate_apart`].
+/// The job before a write has one too in all they do [`apart`].
 pub fn shared<T>(f: impl FnOnce() -> T) -> T {
     if SHARED.with(|s| s.get()).is_some() {
         return f();
@@ -138,19 +138,20 @@ pub fn shared<T>(f: impl FnOnce() -> T) -> T {
 }
 
 thread_local! {
-    /// Steps left for [`of_before`] in the running [`calculate_apart`].
+    /// Steps left for [`of_before`] in a running [`apart`].
     static BEFORE: Cell<Option<u64>> = const { Cell::new(None) };
     /// The same for all of them in a running [`shared`].
     static SHARED_BEFORE: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
-/// [`calculate`] for the rules that judge a write by the job after it and the
-/// job before it: what `f` measures [`of_before`] has a [`limit`] of its own,
-/// so a job that calculates inside the bound by itself is judged whatever it
-/// was before. Inside another calculation both share that one's steps.
-pub fn calculate_apart<T>(f: impl FnOnce() -> T) -> Result<T, Refusal> {
+/// Runs `f`, a [`calculate`] of the rules that judge a write by the job after
+/// it and the job before it: what it measures [`of_before`] has a [`limit`] of
+/// its own, so a job that calculates inside the bound by itself is judged
+/// whatever it was before. Inside another calculation both share that one's
+/// steps.
+pub fn apart<T>(f: impl FnOnce() -> T) -> T {
     if active() {
-        return calculate(f);
+        return f();
     }
     struct Reset;
     impl Drop for Reset {
@@ -166,11 +167,11 @@ pub fn calculate_apart<T>(f: impl FnOnce() -> T) -> Result<T, Refusal> {
     let left = SHARED_BEFORE.with(|s| s.get()).unwrap_or_else(limit_here);
     BEFORE.with(|b| b.set(Some(left)));
     let _reset = Reset;
-    calculate(f)
+    f()
 }
 
 /// Runs `f`, which measures the job before a write, on the steps
-/// [`calculate_apart`] keeps for that; elsewhere, and inside itself, on those
+/// [`apart`] keeps for that; elsewhere, and inside itself, on those
 /// of the running calculation.
 pub(crate) fn of_before<T>(f: impl FnOnce() -> T) -> T {
     let Some(before) = BEFORE.with(|b| b.take()) else {
@@ -304,26 +305,27 @@ mod tests {
 
     #[test]
     fn the_job_before_is_measured_on_steps_of_its_own() {
+        let judged = |f: &dyn Fn()| apart(|| calculate(f));
         with_limit(10, || {
             let both = |n| {
                 tick(6);
                 of_before(|| of_before(|| tick(n)));
                 tick(4);
             };
-            assert_eq!(calculate_apart(|| both(10)), Ok(()));
-            assert_eq!(calculate_apart(|| both(11)), Err(Refusal::TooComplex));
+            assert_eq!(judged(&|| both(10)), Ok(()));
+            assert_eq!(judged(&|| both(11)), Err(Refusal::TooComplex));
             assert_eq!(calculate(|| both(1)), Err(Refusal::TooComplex));
             // Inside another calculation nothing is added to its steps.
-            let inner = || calculate_apart(|| both(1));
+            let inner = || judged(&|| both(1));
             assert_eq!(calculate(inner), Err(Refusal::TooComplex));
             // One allowance each for all that run in `shared`.
             shared(|| {
-                assert_eq!(calculate_apart(|| of_before(|| tick(6))), Ok(()));
-                let more = calculate_apart(|| of_before(|| tick(6)));
+                assert_eq!(judged(&|| of_before(|| tick(6))), Ok(()));
+                let more = judged(&|| of_before(|| tick(6)));
                 assert_eq!(more, Err(Refusal::TooComplex));
-                assert_eq!(calculate_apart(|| tick(10)), Ok(()));
+                assert_eq!(judged(&|| tick(10)), Ok(()));
             });
-            assert_eq!(calculate_apart(|| both(10)), Ok(()));
+            assert_eq!(judged(&|| both(10)), Ok(()));
         });
     }
 

@@ -609,7 +609,7 @@ impl std::fmt::Display for EditError {
     }
 }
 
-/// The answer of the object rules run in [`crate::work::calculate_apart`], for
+/// The answer of the object rules run in [`crate::work::calculate`], for
 /// [`check_written_from`]: `Ok(false)` where the roof is too complex to judge
 /// them, a refusal with `internal` where the check itself failed (`INP-007`).
 pub fn judged(answer: Result<Result<(), String>, crate::work::Refusal>) -> Result<bool, EditError> {
@@ -652,8 +652,8 @@ pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), Ed
         ..Written::default()
     };
     check_written_from(w, after, || {
-        judged(crate::work::calculate_apart(|| {
-            check_object_write(before, after)
+        judged(crate::work::apart(|| {
+            crate::work::calculate(|| check_object_write(before, after))
         }))
     })
     .map(|_| ())
