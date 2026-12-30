@@ -1963,3 +1963,48 @@ fn a_typed_wall_comes_out_two_millimetres_longer_at_the_most() {
     let off = otherwise(&on_lines(&points(&drawn)), &whole);
     assert!(off < 1e-9, "{off} m off");
 }
+
+/// `pts` turned on by the angle of a 3-4-5 triangle, which leaves their digits
+/// all but exact: the turn of what lies on a grid that lies on a finer one again.
+fn turned_345(pts: &[V2]) -> Vec<V2> {
+    let turn = |p: &V2| V2::new(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y);
+    pts.iter().map(turn).collect()
+}
+
+/// A drawing on whole centimetres, turned and stored to the millimetre and then
+/// turned on by the exact angle of 3-4-5, has the same walls as without that: the
+/// squares lie along the grid it was stored to (MODEL-012, MODEL-026). The first
+/// is 6.85 by 7.70 m.
+#[test]
+fn a_stored_drawing_turned_on_by_a_3_4_5_angle_has_the_same_walls() {
+    let first = [
+        (-3.458, 5.22),
+        (-0.329, -0.873),
+        (6.521, 2.644),
+        (3.392, 8.738),
+    ];
+    let mut cases = vec![(rect(6.85, 7.70).to_vec(), points(&first))];
+    let mut rng = Rng(0x345_2026);
+    let mut cm = |least: f64, span: f64| ((least + span * rng.unit()) * 1e2).round() / 1e2;
+    for _ in 0..500 {
+        let (w, d, a, b) = (cm(6.0, 8.0), cm(6.0, 8.0), cm(2.0, 3.0), cm(2.0, 3.0));
+        let l_house = [(0.0, 0.0), (w, 0.0), (w, a), (b, a), (b, d), (0.0, d)];
+        for ring in [&rect(w, d)[..], &l_house] {
+            let about = (cm(0.0, 10.0) + 0.00037, cm(0.0, 10.0) + 0.00071);
+            let drawn = turned_about(ring, cm(0.0, 360.0), about, 1e-3);
+            cases.push((ring.to_vec(), drawn));
+        }
+    }
+    let mut wrong = Vec::new();
+    for (ring, drawn) in &cases {
+        let stored = otherwise(&on_lines(drawn), ring);
+        assert!(stored < 1e-9, "{ring:?} as stored: {stored} m off");
+        let off = otherwise(&on_lines(&turned_345(drawn)), ring);
+        if off > 1e-9 {
+            wrong.push(format!("{ring:?}: {off} m off"));
+        }
+    }
+    let first = wrong[..wrong.len().min(3)].join("\n");
+    let count = format!("{} of {} differ", wrong.len(), cases.len());
+    assert!(wrong.is_empty(), "{count}:\n{first}");
+}
