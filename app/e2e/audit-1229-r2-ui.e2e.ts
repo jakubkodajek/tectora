@@ -176,8 +176,13 @@ test.describe("issue 130: edits of a hand-drawn line and face run in the edit qu
     await expect(type).toHaveValue("F");
     // The line before it goes: the type goes with its line, not with its number.
     await select(10.5, 4, 1);
-    await b.getByRole("button", { name: cs("manual.deleteLine") }).click();
-    await expect(b).toHaveCount(0);
+    // The bar ignores Delete for FRESH_BUTTON_MS after it appears (dblclick.ts,
+    // pressTooSoon) and shows no sign of it, so the press is repeated until it
+    // takes. A press that takes closes the bar at once: no second line can go.
+    await expect(async () => {
+      if (await b.isVisible()) await b.getByRole("button", { name: cs("manual.deleteLine") }).click({ timeout: 1000 });
+      await expect(b).toHaveCount(0, { timeout: 500 });
+    }).toPass({ timeout: 8000 });
     await select(10.5, 6, 2);
     await expect(type).toHaveValue("M");
     await select(5.5, 1, 1);
