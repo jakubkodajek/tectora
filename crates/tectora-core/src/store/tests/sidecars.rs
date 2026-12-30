@@ -504,7 +504,7 @@ fn a_change_put_back_whose_review_cannot_be_written_is_not_put_back() {
                 r.project.notes,
                 store.pending_review(&id).unwrap().map(|p| p.count)
             ),
-            Err(e) => assert_eq!(e.code(), "io", "{name}: {e:?}"),
+            Err(e) => assert_eq!(e.code(), "disk_full", "{name}: {e:?}"),
         }
         assert!(library_files(&store) == before, "{name}: written");
         assert!(told(&store, &id).is_none(), "{name}: {:?}", store.live());
