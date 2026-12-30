@@ -10,10 +10,10 @@ import { partLabel } from "./partname";
 import type { CalcResult, CoveringShare, LineSums, Project, RoofWarning, RoofWindow } from "./types";
 import { hasBuilding } from "./offer";
 import { lineName } from "./linecodes";
-import { defaultMaterialName } from "./materials";
+import { materialName } from "./materials";
 
-/** The translated sentence of one plausibility warning; `result` (or the job) names the towers. */
-export function warningText(w: RoofWarning, result: { towers?: { label?: string }[] } | null = null): string {
+/** The translated sentence of one plausibility warning; `result` (or the job) names the towers, `project` the coverings. */
+export function warningText(w: RoofWarning, result: { towers?: { label?: string }[] } | null = null, project: Project | null = null): string {
   switch (w.kind) {
     case "tower_base_below_roof":
     case "tower_eave_below_roof":
@@ -145,8 +145,9 @@ export function warningText(w: RoofWarning, result: { towers?: { label?: string 
       return t(`res.warn.${w.kind}`, { v: Math.round(w.value) });
     case "manual_line_material": {
       // Lines round a face of another covering (PROD-012): theirs, then the face's.
-      const [a, b] = (w.materials ?? []).map(defaultMaterialName);
-      return t("res.warn.manual_line_material", { lines: (w.lines ?? []).map((l) => l + 1).join(", "), n: (w.face ?? 0) + 1, a: a ?? "", b: b ?? "" });
+      const [a, b] = (w.materials ?? []).map((m) => materialName(project, m));
+      const lines = w.lines ?? [];
+      return t(lines.length === 1 ? "res.warn.manual_line_material_one" : "res.warn.manual_line_material", { lines: lines.map((l) => l + 1).join(", "), n: (w.face ?? 0) + 1, a: a ?? "", b: b ?? "" });
     }
     case "area_mismatch":
       return t("res.warn.area_mismatch", { v: num(w.value * 100) });
@@ -351,15 +352,15 @@ export function areaListShown(rows: AreaRow[], facesOnly: boolean): boolean {
  * part when there are several, and those that belong to no building (a
  * crossing hand-drawn face in a job without one, ERR-1901), unnamed.
  */
-export function resultWarnings(result: CalcResult | null): { part: string | null; text: string }[] {
+export function resultWarnings(result: CalcResult | null, project: Project | null = null): { part: string | null; text: string }[] {
   if (!result) return [];
   const parts = result.parts.flatMap((p, i) =>
     (p.geometry.warnings ?? []).map((w) => ({
       part: result.parts.length > 1 ? partLabel(p.name, i) : null,
-      text: warningText(w, result),
+      text: warningText(w, result, project),
     })),
   );
-  return parts.concat((result.warnings ?? []).map((w) => ({ part: null, text: warningText(w, result) })));
+  return parts.concat((result.warnings ?? []).map((w) => ({ part: null, text: warningText(w, result, project) })));
 }
 
 /** Per part, the parts its roof is joined with, as the calculation joined them. */

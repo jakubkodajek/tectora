@@ -168,7 +168,7 @@
   let before: ReturnType<typeof resultWarnings> = [];
   /** Plausibility warnings of every part, with the part's name when there are several. */
   const warnings = $derived.by(() => {
-    const now = resultWarnings(result).concat(
+    const now = resultWarnings(result, project).concat(
       // Typed values that are allowed but unlikely (a lost decimal comma,
       // UX-009) and half-hips or breaks above the ridge (UX-003).
       inputWarnings(project, result),
