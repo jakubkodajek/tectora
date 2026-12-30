@@ -1072,7 +1072,10 @@ over by itself: one the settings refuse (`out_of_range`, `invalid_value`) is
 given up at once, the file's own is used from then on, and the others are
 carried over. They are read before anything else sets them, so a change of the
 settings by another program that arrives first does not take their place; only
-a language already in the file wins over the older one.
+a language already in the file wins over the older one. What is still to be
+carried is kept apart from the values in use, so a later start carries only what
+the older Tectora kept and the file has not taken: never the file's own values,
+nor one that went over already.
 
 - Status: enforced
 - Kind: decision

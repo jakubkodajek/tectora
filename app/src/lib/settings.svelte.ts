@@ -62,21 +62,27 @@ export function reviewedAt(id: string): number {
 /** The app-wide settings as last read from / written to the settings file. */
 export const app = $state<{ view: AppSettingsView | null }>({ view: null });
 
-type Carried = Partial<Pick<AppSettingsView["settings"], "locale" | "roof_defaults" | "follow_ai">>;
+type Carried = Partial<Pick<AppSettingsView["settings"], "locale" | "follow_ai">> & { roof_defaults?: Partial<Presets> };
+
+/** What is left to carry over, apart from the values in use: those become the file's own (DATA-011). */
+const CARRY = "tectora.settingsCarry";
 
 /**
  * What the browser storage holds of an older Tectora, null once it was carried
- * over. Read as this module loads: a `settings-changed` event that comes before
- * the carry-over writes the storage over (CODE-005).
+ * over. Read and set aside as this module loads: the app writes the values in
+ * use over it from then on (CODE-005).
  */
 function older(): Carried | null {
   try {
     if (localStorage.getItem("tectora.settingsMigrated") === "1") return null;
+    const left = localStorage.getItem(CARRY);
+    if (left) return JSON.parse(left) as Carried;
     const patch: Record<string, unknown> = {};
     if (localStorage.getItem("tectora.locale")) patch.locale = i18n.locale;
     if (localStorage.getItem("tectora.presets")) patch.roof_defaults = $state.snapshot(presets);
     // The view state without that value says nothing about it.
     if ("followAi" in read<object>("tectora.prefs", {})) patch.follow_ai = prefs.followAi;
+    write(CARRY, patch);
     return patch as Carried;
   } catch {
     return null;
@@ -103,6 +109,7 @@ function carryOver(view: AppSettingsView): Promise<AppSettingsView> {
 async function carryEach(view: AppSettingsView): Promise<AppSettingsView> {
   if (!carry) return view;
   if (view.settings.locale) delete carry.locale;
+  write(CARRY, carry);
   for (let key; (key = (Object.keys(carry) as (keyof Carried)[])[0]); ) {
     const value = carry[key];
     try {
@@ -114,10 +121,12 @@ async function carryEach(view: AppSettingsView): Promise<AppSettingsView> {
     }
     // Unless the user changed it meanwhile: then that is sent too.
     if (carry[key] === value) delete carry[key];
+    write(CARRY, carry);
   }
   carry = null;
   try {
     localStorage.setItem("tectora.settingsMigrated", "1");
+    localStorage.removeItem(CARRY);
   } catch {
     // Migrates again next time; harmless.
   }
@@ -126,7 +135,13 @@ async function carryEach(view: AppSettingsView): Promise<AppSettingsView> {
 
 /** Applies settings from the file to the running UI. */
 export function applySettings(read: AppSettingsView) {
-  const view = carry && !read.effective?.settings_error ? { ...read, settings: { ...read.settings, ...carry, ...(read.settings.locale ? { locale: read.settings.locale } : {}) } } : read;
+  let view = read;
+  if (carry && !read.effective?.settings_error) {
+    const own = read.settings;
+    const settings = { ...own, ...carry, roof_defaults: { ...own.roof_defaults, ...carry.roof_defaults } };
+    if (own.locale) settings.locale = own.locale;
+    view = { ...read, settings };
+  }
   const had = app.view?.settings.locale;
   app.view = view;
   // A file that cannot be read changes nothing in use: its defaults are no
@@ -160,9 +175,12 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<Ap
   let view = await api.updateSettings(patch);
   if (carry) {
     // What the user chose now is not written over by the older value.
-    const { roof_defaults, ...rest } = carry;
-    carry = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in patch)));
-    if (roof_defaults) carry.roof_defaults = { ...roof_defaults, ...(patch.roof_defaults as object | undefined) };
+    const without = (old: object, now: object) => Object.fromEntries(Object.entries(old).filter(([k]) => !(k in now)));
+    const { roof_defaults = {}, ...rest } = carry;
+    carry = without(rest, patch);
+    const roof = without(roof_defaults, (patch.roof_defaults as object | undefined) ?? {});
+    if (Object.keys(roof).length) carry.roof_defaults = roof;
+    write(CARRY, carry);
     view = await carryOver(view);
   }
   applySettings(view);
