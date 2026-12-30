@@ -14,6 +14,7 @@ macro_rules! log_err {
 mod error;
 mod updates;
 
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, RwLock, RwLockReadGuard};
 use std::time::Duration;
@@ -1577,13 +1578,13 @@ fn path_given_in(folder: &Path, arg: &Path) -> Option<PathBuf> {
 }
 
 /// Command-line arguments of this start that name Tectora files.
-fn file_args(args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
+fn file_args(args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Vec<PathBuf> {
     file_args_in(&std::env::current_dir().unwrap_or_default(), args)
 }
 
 /// Command-line arguments that name Tectora files, of a start that ran in
 /// `folder`.
-fn file_args_in(folder: &Path, args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
+fn file_args_in(folder: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Vec<PathBuf> {
     args.into_iter()
         .filter_map(|arg| path_given_in(folder, Path::new(&arg)))
         .filter(|p| {
@@ -1717,7 +1718,7 @@ pub fn run() {
             });
             start_report_drain(app.handle().clone(), wake_rx);
             set_watcher(app.handle(), dir);
-            open_files(app.handle(), file_args(std::env::args().skip(1)));
+            open_files(app.handle(), file_args(std::env::args_os().skip(1)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -2230,6 +2231,34 @@ mod tests {
         let got = super::file_args_in(&here, args);
         assert_eq!(got, [here.join("a.tectora"), here.join(&up), whole]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file name need not be valid Unicode; `std::env::args` panics on one,
+    /// so the app did not start (issue #120, fix round 1).
+    #[test]
+    fn a_start_with_a_name_that_is_no_unicode_still_opens_its_files() {
+        #[cfg(unix)]
+        let odd = <std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(
+            b"\xff.tectora".to_vec(),
+        );
+        #[cfg(windows)]
+        let odd =
+            <std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(&[0xd800, 0x2e]);
+        assert!(odd.to_str().is_none());
+        let file = std::env::temp_dir().join(format!(
+            "tectora-odd-name-{}-{}.tectora",
+            std::process::id(),
+            tectora_core::store::now_ms()
+        ));
+        std::fs::write(&file, "{}").unwrap();
+        let got = super::file_args([odd, file.clone().into_os_string()]);
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(got, [file]);
+        // Neither the app nor its `mcp` start reads the arguments that way.
+        let panics = concat!("env::", "args()");
+        for src in [include_str!("lib.rs"), include_str!("main.rs")] {
+            assert!(!src.contains(panics));
+        }
     }
 
     #[test]
