@@ -221,6 +221,51 @@ fn a_chimney_or_opening_that_takes_the_whole_roof_is_warned() {
     );
 }
 
+/// The same on a flat roof, 11 x 9 m with its overhang: one chimney over all
+/// of it, or two that cover it together, leave 0 m² without a word (review
+/// of the audit 2026-12-29).
+#[test]
+fn a_chimney_over_a_whole_flat_roof_is_warned() {
+    let flat = |objects: &[[f64; 4]]| {
+        let mut p = job(vec![
+            hip("A", 0.0, 0.0, 10.0, 8.0, 35.0, 3.0),
+            hip("B", 40.0, 0.0, 10.0, 8.0, 35.0, 3.0),
+        ]);
+        p.flat_roof = true;
+        for &[x, y, w, d] in objects {
+            p.chimneys.push(square(x, y, w, d, 7.0));
+        }
+        p
+    };
+    let warned = |p: &tectora_core::Project| {
+        let roof = calc(p);
+        let areas: Vec<f64> = (roof.geos.iter())
+            .map(|g| g.faces.iter().map(|f| f.area).sum())
+            .collect();
+        assert!(roof.geos.iter().all(|g| g.error.is_none()));
+        near("the other building", areas[1], 99.0, 1e-6);
+        assert!(!kinds(&roof, 1).contains(&WarningKind::NoRoofArea));
+        (areas[0], kinds(&roof, 0).contains(&WarningKind::NoRoofArea))
+    };
+    for objects in [
+        vec![[-40.0, -40.0, 60.0, 90.0]],
+        vec![[-0.5, -0.5, 11.0, 9.0]],
+        vec![[-1.0, -1.0, 6.0, 10.0], [5.0, -1.0, 6.0, 10.0]],
+    ] {
+        let mut p = flat(&objects);
+        let (area, told) = warned(&p);
+        near("area", area, 0.0, 0.005);
+        assert!(told, "chimneys {objects:?}");
+        std::mem::swap(&mut p.chimneys, &mut p.roof_openings);
+        assert!(warned(&p).1, "openings {objects:?}");
+    }
+    // One that leaves some roof is no roof without an area.
+    let (area, told) = warned(&flat(&[[-1.0, -1.0, 11.0, 10.0]]));
+    near("a strip", area, 0.5 * 9.0, 1e-6);
+    assert!(!told);
+    assert_eq!(warned(&flat(&[])), (99.0, false));
+}
+
 // ------------------------------------------------------------- MATH-003
 
 /// MATH-003: objects on top of each other are each deducted in full. The

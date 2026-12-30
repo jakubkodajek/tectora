@@ -7,28 +7,31 @@
 import type { EdgeDef, Point2 } from "./types";
 import { isMarker } from "./types";
 
-const at = (a: Point2, b: Point2, tol: number) => Math.abs(a.x - b.x) < tol && Math.abs(a.y - b.y) < tol;
+/** Wall `i` is a direction change the calculation takes as a point: up to 1 cm long it is on the corner after it (the core's `is_point`). */
+const isPoint = (es: EdgeDef[], i: number) => {
+  const [a, b] = [es[i].start, es[(i + 1) % es.length].start];
+  return isMarker(es[i]) && Math.hypot(a.x - b.x, a.y - b.y) <= 0.01;
+};
 
 /** Two plan points closer than 1 cm (the core's `MIN_WALL_LENGTH`) count as one corner. */
 export const samePoint = (a: Point2, b: Point2) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
 
-/** Corner `v` and the direction markers on the same point next to it. O(n). */
+/** Corner `v` and the direction markers on it. O(n). */
 export function cornerGroup(es: EdgeDef[], v: number): number[] {
   const n = es.length;
   if (!es[v]) return [];
-  const p = es[v].start;
   const out = [v];
-  // Markers just before v on the same point.
+  // Markers just before v.
   for (let k = 1; k < n; k++) {
     const j = (v - k + n) % n;
-    if (!isMarker(es[j]) || !at(es[j].start, p, 1e-6)) break;
+    if (!isPoint(es, j)) break;
     out.push(j);
   }
-  // v is a marker: the corners after it on the same point (markers, then the wall).
+  // v is a marker: the corners after it (markers, then the wall).
   for (let k = 1; k < n; k++) {
     const prev = (v + k - 1) % n;
     const j = (v + k) % n;
-    if (!isMarker(es[prev]) || !at(es[j].start, p, 1e-6)) break;
+    if (!isPoint(es, prev)) break;
     out.push(j);
   }
   return [...new Set(out)];
@@ -37,6 +40,12 @@ export function cornerGroup(es: EdgeDef[], v: number): number[] {
 /** Moves corner `v` (with its markers) to (x, y). */
 export function moveCorner(es: EdgeDef[], v: number, x: number, y: number) {
   for (const j of cornerGroup(es, v)) es[j].start = { x, y };
+}
+
+/** Deletes corner `v` with the markers on it, so none of them gets a length; a marker alone (the core's `delete_corner`). */
+export function deleteCorner(es: EdgeDef[], v: number) {
+  const gone = isMarker(es[v]) ? [v] : cornerGroup(es, v);
+  for (const j of gone.sort((a, b) => b - a)) es.splice(j, 1);
 }
 
 /**

@@ -17,6 +17,19 @@ fn house(s: &mut Server) -> String {
     r["id"].as_str().unwrap().to_string()
 }
 
+/// The house stored with a direction change at the start of wall `i`, halfway
+/// between the wall before and this one: written straight to the library, as
+/// no tool makes one (owner decision 2026-12-29).
+fn stored(s: &mut Server, i: usize) -> String {
+    let id = house(s);
+    let mut p = s.store.load(&id).unwrap();
+    let mut wall = p.parts[0].edges[i].clone();
+    wall.direction_rad = Some((90.0 * i as f64 + 315.0).rem_euclid(360.0).to_radians());
+    p.parts[0].edges.insert(i, wall);
+    s.store.save(Some(id.clone()), &p).unwrap();
+    id
+}
+
 fn walls(id: &str, operations: Value) -> Value {
     json!({ "id": id, "summary": "x", "operations": operations })
 }
@@ -24,12 +37,15 @@ fn walls(id: &str, operations: Value) -> Value {
 /// `call` is refused with a text that starts with `code:`, and the job and
 /// its log stay as they were.
 fn refused(s: &mut Server, id: &str, tool: &str, args: &Value, code: &str) {
-    let (before, log) = (s.store.load(id).unwrap(), s.store.activity(id).len());
+    let (before, log) = (
+        s.store.load(id).unwrap(),
+        s.store.activity(id).unwrap().len(),
+    );
     let e = s.call_tool(tool, args).expect_err(code);
     assert!(e.starts_with(&format!("{code}: ")), "{tool} {args}: {e}");
     assert_eq!(crate::protocol::error_code(&e), code);
     assert_eq!(s.store.load(id).unwrap(), before, "{code}");
-    assert_eq!(s.store.activity(id).len(), log, "{code}");
+    assert_eq!(s.store.activity(id).unwrap().len(), log, "{code}");
 }
 
 #[test]
@@ -226,40 +242,54 @@ fn a_steep_pitch_is_told() {
 }
 
 /// WALL-07, NEW-WALL-01, WALL-02, WALL-05, WALL-06: the reproductions of the
-/// second check, each one list of operations.
+/// second check, each one list of operations; those with a direction change
+/// on a job stored with one, as no operation makes it.
 #[test]
 fn corners_and_direction_changes_in_the_same_list_hide_nothing() {
     let mut s = server();
     let id = house(&mut s);
     let shift = |d: f64| json!({ "op": "shift_wall", "index": 0, "distance": d });
-    let marker = |i: usize| json!({ "op": "insert_direction_change", "index": i });
+    // The operation that made one is refused by its name.
+    let marker = json!([{ "op": "insert_direction_change", "index": 2 }, shift(-3.0)]);
+    let before = s.store.load(&id).unwrap();
+    let e = s
+        .call_tool("edit_walls", &walls(&id, marker))
+        .expect_err("no such operation");
+    assert!(e.contains("\"insert_direction_change\""), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), before);
     let point = |after: usize, x: f64, y: f64| json!({ "op": "insert_point", "after": after, "x": x, "y": y });
     let delete = |i: usize| json!({ "op": "delete_point", "index": i });
     let past = "wall_past_opposite";
     for (ops, code) in [
         (json!([point(2, 5.0, 8.0), shift(-9.0)]), past),
-        (json!([marker(2), shift(-9.0)]), past),
         (json!([delete(3), shift(-9.0)]), past),
         (json!([delete(2), shift(-20.0)]), past),
         (
             json!([{ "op": "move_point", "index": 2, "x": 9, "y": 9 }, delete(3), shift(-9.5)]),
             past,
         ),
+    ] {
+        refused(&mut s, &id, "edit_walls", &walls(&id, ops), code);
+    }
+    for (at, ops, code) in [
+        (2, json!([shift(-9.0)]), past),
         (
+            2,
             json!([
-                marker(2),
                 point(0, 5.0, 0.0),
                 point(1, 5.02, -40.0),
                 point(2, 5.04, 0.0)
             ]),
             "outline_too_thin",
         ),
-        (json!([marker(2), shift(-7.97)]), "outline_too_thin"),
+        (2, json!([shift(-7.97)]), "outline_too_thin"),
         (
-            json!([marker(0), { "op": "move_point", "index": 3, "x": 5, "y": -5 }]),
+            0,
+            json!([{ "op": "move_point", "index": 3, "x": 5, "y": -5 }]),
             "walls_cross",
         ),
     ] {
+        let id = stored(&mut s, at);
         refused(&mut s, &id, "edit_walls", &walls(&id, ops), code);
     }
     // The crossing point of a bow tie given as a corner, twice.

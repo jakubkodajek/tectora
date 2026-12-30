@@ -42,14 +42,20 @@ pub enum CheckedSave {
         /// caller's copy, as decided (ARCH-1302): the app says so (audit
         /// 2026-11-23 ERR-1502). False for a missing file.
         repaired: bool,
+        /// The job is saved, the review's baseline beside it could not be
+        /// written (`DATA-004`): the app says so, as the live line
+        /// `baseline_not_written` lies in the same folder and may fail with
+        /// it. Absent when false.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        review_not_written: bool,
     },
     /// Someone else saved the job after the base was read: `current` is the
     /// file now, to merge with and save again.
     Conflict { current: Box<Project> },
 }
 
-/// The operating system's refusal `e` to read the file of job `id`.
-fn not_read(id: &str, e: FileError) -> StoreError {
+/// The operating system's refusal `e` to read a file of job `id`.
+pub(super) fn not_read(id: &str, e: FileError) -> StoreError {
     StoreError::Io {
         id: Some(id.to_string()),
         kind: match e.code {
@@ -59,6 +65,16 @@ fn not_read(id: &str, e: FileError) -> StoreError {
         },
         detail: e.detail,
     }
+}
+
+/// What [`Store::log_and_write`] did.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Logged {
+    /// The time of the entry.
+    pub ts_ms: u64,
+    /// The review state could not be written, which the live status says
+    /// (`DATA-004`).
+    pub review_not_written: bool,
 }
 
 impl Store {
@@ -237,12 +253,14 @@ impl Store {
         let _lock = self.lock(&id)?;
         // R3: the user's edit goes into an open review's baseline too
         // (after R10 for the file as it is).
-        let undo = self.baseline_on_unlogged(&id, None, project);
+        let baseline::UnloggedBaseline { undo, written } =
+            self.baseline_on_unlogged(&id, None, project);
         self.write(&id, project, false).inspect_err(|_| {
             if let Some(raw) = undo {
                 self.restore_baseline_file(&id, raw);
             }
         })?;
+        self.baseline_written_or_notice(&id, written);
         // The user's own edit takes a handed-over job over (ADR 0011):
         // after the job is written (a save refused `newer_format` changes
         // nothing), best effort (ARCH-001).
@@ -295,11 +313,12 @@ impl Store {
         };
         // R3, with the file read above (one read per save, ARCH-504). A
         // file that could not be read gives the baseline nothing to merge.
-        let undo = match &file {
+        let (undo, written) = match &file {
             Some((old, digest)) => {
-                self.baseline_on_unlogged(id, Some((old, digest.as_str())), project)
+                let b = self.baseline_on_unlogged(id, Some((old, digest.as_str())), project);
+                (b.undo, b.written)
             }
-            None => None,
+            None => (None, Ok(())),
         };
         // `load` above refused a newer file.
         self.write(id, project, true).inspect_err(|_| {
@@ -307,12 +326,14 @@ impl Store {
                 self.restore_baseline_file(id, raw);
             }
         })?;
+        let review_not_written = self.baseline_written_or_notice(id, written);
         // The user's own edit takes a handed-over job over (ADR 0011),
         // once the job is saved and best effort (ARCH-001).
         self.check_reset_or_notice(id, "saved", self.check_on_user_edit(id));
         Ok(CheckedSave::Saved {
             id: id.to_string(),
             repaired,
+            review_not_written,
         })
     }
 
@@ -372,7 +393,7 @@ impl Store {
         // of a design edited since (R2-1), which must never be recalculated.
         if let Some(s) = &project.result_snapshot
             && old_taken != Some(s.taken_ms)
-            && self.result_origin(id, s.taken_ms).is_none()
+            && matches!(self.read_result_origin(id, s.taken_ms), Ok(None))
             && s.engine_version == crate::snapshot::ENGINE_VERSION
             && design_items(project) <= ORIGIN_MAX_ITEMS
             && crate::model::guarded(|| {
@@ -405,18 +426,57 @@ impl Store {
         actor: &str,
         summary: &str,
     ) -> Result<String, StoreError> {
+        self.save_as_reported(id, project, actor, summary)
+            .map(|(id, _)| id)
+    }
+
+    /// [`Store::save_as`] of a new job whose review state has to be written
+    /// (a copy): else nothing of the job is left.
+    pub(super) fn save_new_with_review(
+        &self,
+        project: &Project,
+        actor: &str,
+        summary: &str,
+    ) -> Result<String, StoreError> {
+        let _creating = self.creation_lock()?;
+        let id = self.free_id(&project.name)?;
+        let lock = self.lock(&id)?;
+        let (_, written) =
+            self.log_and_write_untold(&id, None, project, actor, summary, None, None, None, None)?;
+        drop(lock);
+        if let Err(e) = written {
+            let _ = self.purge(&id);
+            return Err(e);
+        }
+        Ok(id)
+    }
+
+    /// [`Store::save_as`] that also says whether the review state beside the
+    /// job could not be written (`DATA-004`).
+    pub fn save_as_reported(
+        &self,
+        id: Option<String>,
+        project: &Project,
+        actor: &str,
+        summary: &str,
+    ) -> Result<(String, bool), StoreError> {
         let id = match id {
             Some(id) => id,
             None => {
                 let _creating = self.creation_lock()?;
                 let id = self.free_id(&project.name)?;
                 let _lock = self.lock(&id)?;
-                self.log_and_write(&id, None, project, actor, summary, None, None, None, None)?;
-                return Ok(id);
+                let done =
+                    self.log_and_write(&id, None, project, actor, summary, None, None, None, None)?;
+                return Ok((id, done.review_not_written));
             }
         };
         match self.save_as_checked(&id, project, actor, summary, None)? {
-            CheckedSave::Saved { id, .. } => Ok(id),
+            CheckedSave::Saved {
+                id,
+                review_not_written,
+                ..
+            } => Ok((id, review_not_written)),
             CheckedSave::Conflict { .. } => unreachable!("no base, no conflict"),
         }
     }
@@ -456,19 +516,21 @@ impl Store {
             });
         }
         let wrote = before.as_ref() != Some(project);
+        let mut review_not_written = false;
         if wrote {
-            self.log_and_write(id, before, project, actor, summary, None, None, None, None)?;
+            review_not_written = self
+                .log_and_write(id, before, project, actor, summary, None, None, None, None)?
+                .review_not_written;
         }
         Ok(CheckedSave::Saved {
             id: id.to_string(),
             repaired: wrote && damaged,
+            review_not_written,
         })
     }
 
-    /// Logs the change and writes the file; the caller holds the job's lock.
-    /// `known`: the origin of the result it writes, as for
-    /// [`Store::write_known`]; one of a recalculation gets the entry's time.
-    /// Returns the time of the entry.
+    /// [`Store::log_and_write_untold`] that tells in the live status when the
+    /// review state could not be written (`DATA-004`).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn log_and_write(
         &self,
@@ -480,8 +542,34 @@ impl Store {
         reason: Option<String>,
         undid_from: Option<u64>,
         restores: Option<u64>,
+        known: Option<ResultOrigin>,
+    ) -> Result<Logged, StoreError> {
+        let (ts_ms, written) = self.log_and_write_untold(
+            id, before, project, actor, summary, reason, undid_from, restores, known,
+        )?;
+        Ok(Logged {
+            ts_ms,
+            review_not_written: self.baseline_written_or_notice(id, written),
+        })
+    }
+
+    /// Logs the change and writes the file; the caller holds the job's lock.
+    /// Returns the time of the entry and how writing the review state went.
+    /// `known`: the origin of the result it writes, as for
+    /// [`Store::write_known`]; one of a recalculation gets the entry's time.
+    #[allow(clippy::too_many_arguments)]
+    fn log_and_write_untold(
+        &self,
+        id: &str,
+        before: Option<Project>,
+        project: &Project,
+        actor: &str,
+        summary: &str,
+        reason: Option<String>,
+        undid_from: Option<u64>,
+        restores: Option<u64>,
         mut known: Option<ResultOrigin>,
-    ) -> Result<u64, StoreError> {
+    ) -> Result<(u64, Result<(), StoreError>), StoreError> {
         // An AI may not change a job while it is checked or after its fix
         // rounds are used (ADR 0011); under this lock, for every logged
         // write of every process.
@@ -496,6 +584,12 @@ impl Store {
         // in the history and the review (audit 2026-11-15 ERR-008).
         // The log is read once per save (ARCH-401).
         let log = self.read_log(id)?;
+        // The review's baseline before this entry (ADR 0007), from the log
+        // read here, and the file to put back if the job write fails. Read
+        // before anything is written: while the log or the baseline cannot
+        // be read nothing is (`DATA-010`).
+        let (prior, baseline_raw) =
+            self.baseline_before_write(id, &log.entries, before.as_ref())?;
         // Before this entry may push the engine's out of the log.
         self.keep_offer_figures(id, &log.entries);
         // Entries are found and accepted by their time, so each one is later
@@ -506,9 +600,6 @@ impl Store {
         // too (HUNTIO-005).
         let last_ts = log.entries.last().map_or(0, |e| e.ts_ms);
         let ts_ms = now_ms().max(last_ts.saturating_add(1));
-        // The review's baseline before this entry (ADR 0007), from the log
-        // read here, and the file to put back if the job write fails.
-        let (prior, baseline_raw) = self.baseline_before_write(id, &log.entries, before.as_ref());
         let before_job = prior.is_some() || !RESERVED_ACTORS.contains(&actor);
         let before_kept = before_job.then(|| before.clone()).flatten();
         let (undo, trim) = self.append_activity(
@@ -532,7 +623,7 @@ impl Store {
         if let Some(r) = known.as_mut().and_then(|o| o.refreshed.as_mut()) {
             r.entry_ts_ms = ts_ms;
         }
-        self.baseline_on_logged(
+        let written = self.baseline_on_logged(
             id,
             prior,
             before_kept.as_ref(),
@@ -553,6 +644,6 @@ impl Store {
         if let Some(entries) = trim {
             let _ = write_atomic(&self.activity_path(id)?, &self.trimmed_log(&entries));
         }
-        Ok(ts_ms)
+        Ok((ts_ms, written))
     }
 }

@@ -18,7 +18,7 @@
   import { describeBroken, toAppError, type Action } from "./errors";
   import { fold, searchWords } from "./fold";
   import { foreignSentences, type Foreign } from "./foreign";
-  import { dismiss, notify, notifyError } from "./notify.svelte";
+  import { dismiss, notify, notifyError, notifyWarning } from "./notify.svelte";
   import { takeDeleted } from "./deleted";
   import UpdateBanner from "./UpdateBanner.svelte";
   import { prefs, savePrefs } from "./settings.svelte";
@@ -76,7 +76,7 @@
       // One rule for "changed by AI", the core's (UX-806).
       if (p.changed_by_ai) c.ai++;
       // The banner's check, from the core (UX-2003).
-      if (p.review_pending) c.review++;
+      if (p.review_pending || p.review_unread) c.review++;
     }
     return c;
   });
@@ -87,7 +87,7 @@
     const list = projects.filter((p) => {
       if (year !== null && yearOf(p.modified_ms) !== year) return false;
       if (filter === "ai" && !p.changed_by_ai) return false;
-      if (filter === "review" && !p.review_pending) return false;
+      if (filter === "review" && !p.review_pending && !p.review_unread) return false;
       if (filter !== "all" && filter !== "ai" && filter !== "review" && filter !== "examples" && filter !== "trash" && p.job.status !== filter) return false;
       if (!words.length) return true;
       const hay = norm([p.name, p.job.number, p.job.customer, p.job.address, p.notes].join("\n"));
@@ -188,6 +188,8 @@
         const key = got.number ? "home.importedCopy" : "home.importedCopyNoNumber";
         notify({ kind: "info", title: t(key, { name: got.name }) });
       }
+      // The job added has nothing left to say it when it opens (INP-003).
+      for (const w of got.load_warnings ?? []) notifyWarning(w, t("snap.titleOf", { name: got.name }));
       onchanged();
       onopen(got.id);
     }
@@ -523,6 +525,8 @@
                     {/if}
                     {#if p.review_pending}
                       <span class="waits" data-testid="review-mark" title={t("lib.waitsReviewHint", { n: p.review_pending })}><i></i>{t("lib.waitsReview")}</span>
+                    {:else if p.review_unread}
+                      <span class="waits" data-testid="review-mark" title={t("lib.reviewUnreadHint")}><i></i>{t("lib.reviewUnread")}</span>
                     {/if}
                   </td>
                 </tr>
@@ -559,7 +563,7 @@
           {/if}
           {#if selected.has_result}<dt>{t("lib.stored")}</dt><dd>{#if offerDiffers(selected)}<span class="differs" title={t("lib.differsHint")} data-testid="detail-differs"><i></i>{t("lib.differs")}</span>{:else}{t("lib.storedYes")}{/if}</dd>{/if}
           <dt>{t("lib.colModified")}</dt><dd>{relativeTime(selected.modified_ms)}</dd>
-          {#if selected.review_pending}<dt>{t("lib.review")}</dt><dd><span class="waits" data-testid="detail-review-mark" title={t("lib.waitsReviewHint", { n: selected.review_pending })}><i></i>{t("lib.waitsReview")}</span></dd>{/if}
+          {#if selected.review_pending}<dt>{t("lib.review")}</dt><dd><span class="waits" data-testid="detail-review-mark" title={t("lib.waitsReviewHint", { n: selected.review_pending })}><i></i>{t("lib.waitsReview")}</span></dd>{:else if selected.review_unread}<dt>{t("lib.review")}</dt><dd><span class="waits" data-testid="detail-review-mark" title={t("lib.reviewUnreadHint")}><i></i>{t("lib.reviewUnread")}</span></dd>{/if}
         </dl>
         {#if selected.notes}<p class="notes">{selected.notes}</p>{/if}
         {#if selected.last_activity}

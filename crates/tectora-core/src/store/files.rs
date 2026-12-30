@@ -290,9 +290,9 @@ impl Store {
     /// [`crate::library::prepare_copy`]), as a new job with the files of
     /// `from` when `with_files`, logged as `actor`'s change `summary` when
     /// `logged` is given. A refused copy leaves nothing behind: the files
-    /// are checked before the save, and a new job whose files could not
-    /// all be copied is removed again (ARCH-602: each refused try left a
-    /// new job). The app and the MCP server copy through it.
+    /// are checked before the save, and a new job whose files or whose
+    /// waiting review could not all be written is removed again (ARCH-602: each
+    /// refused try left a new job; `DATA-010`). The app and the MCP server copy through it.
     pub fn copy_job(
         &self,
         from: &str,
@@ -303,15 +303,23 @@ impl Store {
         if with_files {
             self.try_attachments(from)?;
         }
+        // The source's waiting review is read before the copy is saved: one
+        // that cannot be read now is an error, never a copy that lost it
+        // (`DATA-010`). An AI's copy too: the job it copies may hold a change
+        // nobody has accepted, which its answer could not say.
+        let review = self.open_review(from)?;
         let id = match logged {
-            Some((actor, summary)) => self.save_as(None, project, actor, summary)?,
+            Some((actor, summary)) => self.save_new_with_review(project, actor, summary)?,
             None => {
                 let id = self.save(None, project)?;
                 // The app's Duplicate and new job from this roof carry the
                 // source's waiting AI changes with the same banner (owner
                 // decision 2 of round 20, UX-1905). An AI's copy is its own
                 // new job and waits as one.
-                self.copy_review(from, &id, project);
+                if let Err(e) = self.copy_review(review, &id, project) {
+                    let _ = self.purge(&id);
+                    return Err(e.into());
+                }
                 id
             }
         };

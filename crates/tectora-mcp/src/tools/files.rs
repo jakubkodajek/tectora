@@ -81,7 +81,7 @@ pub(crate) fn export_job_tool() -> Value {
 pub(crate) fn import_job_tool() -> Value {
     json!({
         "name": "import_job",
-        "description": "Add a job from a .tectorajob file, or a .tectora project file from outside the library, as a new design. Returns its `id` and `name`. A bundle whose job (same name and number) is already in the library overwrites nothing: it is added as \"… (2)\" with `copy_of` (that job's id) and a `note`; tell the user. `roof_trouble`, `warnings` and `input_notices` say what calc would about its roof.",
+        "description": "Add a job from a .tectorajob file, or a .tectora project file from outside the library, as a new design. Returns its `id` and `name`. A bundle whose job (same name and number) is already in the library overwrites nothing: it is added as \"… (2)\" with `copy_of` (that job's id) and a `note`; tell the user. `load_warnings` (only when there is one, code `result_dropped`): the file's stored result for the offer had an impossible date or value and was left out; tell the user to check the roof and store the result again. `roof_trouble`, `warnings` and `input_notices` say what calc would about its roof.",
         "inputSchema": schema(json!({ "path": { "type": "string", "description": "Absolute path of the file. A file outside the jobs folder and the drawings inbox is refused until the user allows it in the app." }, "summary": summary_prop() }), &["path", "summary"]),
     })
 }
@@ -158,7 +158,10 @@ impl Server {
         };
         let path = bundle::export_path(&self.store, &name).map_err(crate::present::coded_file)?;
         // Asked before the bundle is written, of the same file.
-        let recalculated = self.store.recalculation(&id);
+        let recalculated = self
+            .store
+            .recalculation(&id)
+            .map_err(crate::present::coded)?;
         let m = bundle::export(&self.store, &id, &path).map_err(crate::present::coded_file)?;
         self.live(
             "exported",
@@ -213,6 +216,11 @@ impl Server {
             id,
         );
         let mut out = json!({ "id": id, "name": imported.name });
+        // What reading the file left out: the job in the library no longer
+        // has it, so no later read says so (INP-003).
+        if !imported.load_warnings.is_empty() {
+            out["load_warnings"] = json!(imported.load_warnings);
+        }
         self.stored_notes_into(&mut out, id);
         // The same job imported again: a copy beside it, nothing
         // overwritten (owner decision 3 of audit r24, UX-2306).

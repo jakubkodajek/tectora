@@ -11,6 +11,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -173,6 +174,10 @@ pub enum SettingsError {
     /// the defaults (audit r3 ERR-301).
     #[error("settings_unreadable:{0}")]
     Unreadable(String),
+    /// Another process kept the settings lock for longer than [`LOCK_WAIT`]:
+    /// nothing was changed (`DATA-011`).
+    #[error("busy")]
+    Busy,
 }
 
 impl SettingsError {
@@ -200,6 +205,9 @@ impl SettingsError {
             Self::Unreadable(e) => format!(
                 "the Tectora settings file cannot be read ({e}); nothing was changed, the user has to check the settings in the app"
             ),
+            Self::Busy => {
+                "another Tectora is changing the settings right now; nothing was changed, call again".into()
+            }
         }
     }
 
@@ -213,6 +221,7 @@ impl SettingsError {
             Self::InvalidValue(_) => "invalid_value",
             Self::Io(_) => "io",
             Self::Unreadable(_) => "settings_unreadable",
+            Self::Busy => "busy",
         }
     }
 }
@@ -254,8 +263,13 @@ pub fn env_projects_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// How long a change of the settings waits for another process's change
+/// before it ends with [`SettingsError::Busy`] (`DATA-011`).
+pub const LOCK_WAIT: Duration = Duration::from_secs(3);
+
 /// Takes the lock of the settings file at `path` (`<file>.lock` beside it),
-/// held until the returned file is dropped. Best effort, like the job
+/// held until the returned file is dropped, waiting for at most
+/// [`LOCK_WAIT`]. Best effort, like the job
 /// library's locks: where the folder cannot hold a lock file the change
 /// goes on without it.
 fn settings_lock(path: &Path) -> Result<Option<fs::File>, SettingsError> {
@@ -267,8 +281,12 @@ fn settings_lock(path: &Path) -> Result<Option<fs::File>, SettingsError> {
     // Never through a link or a pipe put in its place (HUNT-402), and a
     // folder with files there refuses the change instead of going on
     // unlocked (HUNT-501).
-    crate::store::take_lock_file(&path.with_extension("json.lock"))
-        .map_err(|e| SettingsError::Io(e.to_string()))
+    crate::store::take_lock_file_within(&path.with_extension("json.lock"), Some(LOCK_WAIT)).map_err(
+        |e| match e.kind() {
+            std::io::ErrorKind::WouldBlock => SettingsError::Busy,
+            _ => SettingsError::Io(e.to_string()),
+        },
+    )
 }
 
 impl Settings {
@@ -378,12 +396,12 @@ impl Settings {
         path: &Path,
         change: impl FnOnce(&Settings) -> Result<Settings, SettingsError>,
     ) -> Result<(Settings, Settings), SettingsError> {
-        Self::update_with(path, None, change)
+        Self::update_with(path, None, |_| Ok(()), change)
     }
 
     /// [`Settings::update`] that writes over a damaged settings file, which
     /// is kept beside it as `settings.json.bad` (`save_to`). For the app's
-    /// Tauri `update_settings` command: the user's saves in Settings (after
+    /// Tauri `update_settings` command ([`Settings::update_patched`]): the user's saves in Settings (after
     /// the app has told them the file is damaged and the defaults apply),
     /// and also the app's one-time carry-over of values from before the
     /// settings file existed at its first start (`settings.svelte.ts`
@@ -407,42 +425,105 @@ impl Settings {
         in_use: &Path,
         change: impl FnOnce(&Settings) -> Result<Settings, SettingsError>,
     ) -> Result<(Settings, Settings), SettingsError> {
-        Self::update_with(path, Some(in_use), change)
+        Self::update_with(path, Some(in_use), |_| Ok(()), change)
     }
 
+    /// The user's change `patch` of the settings: its values and folders are
+    /// checked and the folders made before the settings lock is taken, so a
+    /// drive that answers slowly holds nobody else's change (`DATA-011`);
+    /// under the lock the patch is judged again on the file as it is then.
+    /// `in_use` as in [`Settings::update_over_damaged`]; with `None` a
+    /// damaged file is refused.
+    pub fn update_patched(
+        in_use: Option<&Path>,
+        patch: &Value,
+    ) -> Result<(Settings, Settings), SettingsError> {
+        Self::update_patched_at(&settings_path(), in_use, patch)
+    }
+
+    /// [`Settings::update_patched`] of the file at `path`.
+    pub fn update_patched_at(
+        path: &Path,
+        in_use: Option<&Path>,
+        patch: &Value,
+    ) -> Result<(Settings, Settings), SettingsError> {
+        Self::update_with(
+            path,
+            in_use,
+            |read| read.patched_with(patch, true).map(|_| ()),
+            |now| now.patched_with(patch, false),
+        )
+    }
+
+    /// The user's answer to a folder request
+    /// ([`Settings::answer_folder_request`]), its folders made before the
+    /// settings lock is taken (`DATA-011`).
+    pub fn update_folder_answer(
+        shown: &Map<String, Value>,
+        allow: bool,
+    ) -> Result<(Settings, Settings), SettingsError> {
+        Self::update_folder_answer_at(&settings_path(), shown, allow)
+    }
+
+    /// [`Settings::update_folder_answer`] of the file at `path`.
+    pub fn update_folder_answer_at(
+        path: &Path,
+        shown: &Map<String, Value>,
+        allow: bool,
+    ) -> Result<(Settings, Settings), SettingsError> {
+        Self::update_with(
+            path,
+            None,
+            |read| read.folder_answer(shown, allow, true).map(|_| ()),
+            |now| now.folder_answer(shown, allow, false),
+        )
+    }
+
+    /// Reads the file and runs `prepare` on it without the lock, then takes
+    /// the lock, reads the file again, applies `change` and writes.
+    ///
     /// `over_damaged`: the jobs folder in use when the file may be written
     /// over; `None` refuses a damaged file.
     fn update_with(
         path: &Path,
         over_damaged: Option<&Path>,
+        prepare: impl FnOnce(&Settings) -> Result<(), SettingsError>,
         change: impl FnOnce(&Settings) -> Result<Settings, SettingsError>,
     ) -> Result<(Settings, Settings), SettingsError> {
+        prepare(&Self::read_to_change(path, over_damaged)?.1)?;
         let _lock = settings_lock(path)?;
+        let (old, base) = Self::read_to_change(path, over_damaged)?;
+        let next = change(&base)?;
+        next.save_to(path)?;
+        Ok((old, next))
+    }
+
+    /// The settings as the file holds them and the ones a change starts
+    /// from; `over_damaged` as in [`Settings::update_with`].
+    fn read_to_change(
+        path: &Path,
+        over_damaged: Option<&Path>,
+    ) -> Result<(Settings, Settings), SettingsError> {
         let (old, problem) = Self::load_checked_from(path);
-        let mut base = None;
-        if problem.is_some() {
+        let mut base = old.clone();
+        if let Some(problem) = problem {
             match over_damaged {
                 // Only a regular file can hold the user's settings; a pipe
                 // or a link put in its place is replaced as before
                 // (HUNT-402).
                 None if fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) => {
-                    return Err(SettingsError::Unreadable(problem.unwrap_or_default()));
+                    return Err(SettingsError::Unreadable(problem));
                 }
                 None => {}
                 // The defaults' folder is not the one in use: start from
                 // the one in use (CODE-001).
                 Some(in_use) if old.projects_dir() != in_use => {
-                    base = Some(Settings {
-                        projects_dir: Some(in_use.to_path_buf()),
-                        ..old.clone()
-                    });
+                    base.projects_dir = Some(in_use.to_path_buf());
                 }
                 Some(_) => {}
             }
         }
-        let next = change(base.as_ref().unwrap_or(&old))?;
-        next.save_to(path)?;
-        Ok((old, next))
+        Ok((old, base))
     }
 
     /// Writes the settings file at `path`. Crate-only, so every writer
@@ -980,6 +1061,17 @@ impl Settings {
         shown: &Map<String, Value>,
         allow: bool,
     ) -> Result<Settings, SettingsError> {
+        self.folder_answer(shown, allow, true)
+    }
+
+    /// [`Settings::answer_folder_request`]; `prepare` makes and checks the
+    /// folders.
+    fn folder_answer(
+        &self,
+        shown: &Map<String, Value>,
+        allow: bool,
+        prepare: bool,
+    ) -> Result<Settings, SettingsError> {
         let mut next = self.clone();
         if next
             .folder_request
@@ -992,7 +1084,7 @@ impl Settings {
             return Ok(next);
         };
         if allow {
-            next = next.patched(&Value::Object(req.changes))?;
+            next = next.patched_with(&Value::Object(req.changes), prepare)?;
         }
         Ok(next)
     }
@@ -1826,6 +1918,43 @@ mod tests {
         assert_eq!(s.roof_defaults.pitch_deg, 33.0, "the AI's change");
         assert_eq!(s.roof_defaults.overhang, 0.7, "the user's change");
         assert!(s.ai_changes.iter().any(|c| c.summary == "AI change"));
+    }
+
+    /// `DATA-011` (review 2026-12-27 ARCH-001): the wait for the settings lock
+    /// ends. Another Tectora that never lets go of it held every settings
+    /// change of the app and of the MCP servers for good.
+    #[test]
+    fn a_change_ends_with_busy_when_the_lock_is_held_too_long() {
+        let d = tmp("busy");
+        let path = d.join(SETTINGS_FILE);
+        Settings::default().save_to(&path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let held = fs::File::create(path.with_extension("json.lock")).unwrap();
+        held.lock().expect("a file system with locks");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let p = path.clone();
+        std::thread::spawn(move || {
+            let mut asked = false;
+            let r = Settings::update_at(&p, |s| {
+                asked = true;
+                s.patched(&serde_json::json!({ "locale": "de" }))
+            });
+            let _ = tx.send((r.map(|_| ()), asked));
+        });
+        // 3 s and one for a busy machine.
+        let (r, asked) = rx
+            .recv_timeout(std::time::Duration::from_secs(4))
+            .expect("the change still waits for the lock after 4 s");
+        let e = r.expect_err("the lock is held");
+        assert_eq!(e.code(), "busy", "{e:?}");
+        assert!(e.explain().contains("nothing was changed"), "{e:?}");
+        assert!(!asked, "nothing was read or changed");
+        assert!(fs::read(&path).unwrap() == before, "the file was written");
+        // And once it is free the same change is made.
+        drop(held);
+        Settings::update_at(&path, |s| s.patched(&serde_json::json!({ "locale": "de" }))).unwrap();
+        assert_eq!(Settings::load_from(&path).locale.as_deref(), Some("de"));
+        let _ = fs::remove_dir_all(&d);
     }
 
     /// TEST-403: every settings writer of the app, the preview bridge and

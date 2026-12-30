@@ -72,7 +72,8 @@ pub fn search(list: Vec<ProjectSummary>, q: &Query) -> Result<Vec<ProjectSummary
                 // One rule with the app's filter, count and badge
                 // (`store::changed_by_ai`, audit 2026-11-22 UX-806).
                 && (!q.by_ai || p.changed_by_ai.is_some())
-                && (!q.review_pending || p.review_pending.is_some())
+                // A review that cannot be read now may wait (`DATA-010`).
+                && (!q.review_pending || p.review_pending.is_some() || p.review_unread)
                 && from.is_none_or(|f| p.modified_ms >= f)
                 && to.is_none_or(|t| p.modified_ms < t)
                 // An area not known yet (ARCH-001) hides no job.
@@ -304,6 +305,7 @@ mod tests {
             last_activity: None,
             changed_by_ai: None,
             review_pending: None,
+            review_unread: false,
             pitch_range: None,
             dormers: 0,
             files: 0,

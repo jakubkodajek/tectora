@@ -1383,8 +1383,10 @@ pub fn shift_wall(part: &mut RoofPart, ei: usize, d: f64) -> Result<(), String> 
             "wall {i} has no length, so the shifted wall has no corner there ({SHIFT_NO_LENGTH})"
         )
     };
-    let (a, b) = (at(ei), at(ei + 1));
-    let wall = run(a, b).ok_or_else(|| no_length(ei))?;
+    // A direction change stored up to 1 cm long has no length to stretch.
+    let wall_run =
+        |i: usize| (!super::corners::is_point(&part.edges, i)).then(|| run(at(i), at(i + 1)))?;
+    let wall = wall_run(ei).ok_or_else(|| no_length(ei))?;
     let u = wall.0;
     let area: f64 = (0..n)
         .map(|i| at(i).x * at(i + 1).y - at(i + 1).x * at(i).y)
@@ -1398,7 +1400,7 @@ pub fn shift_wall(part: &mut RoofPart, ei: usize, d: f64) -> Result<(), String> 
     };
     let mut moved: Vec<(usize, Point2)> = Vec::new();
     for (corner, beside) in [(ei, (ei + n - 1) % n), ((ei + 1) % n, (ei + 1) % n)] {
-        let next = run(at(beside), at(beside + 1)).ok_or_else(|| no_length(beside))?;
+        let next = wall_run(beside).ok_or_else(|| no_length(beside))?;
         if let Some(arc) = arcs::runs_into(part, ei, corner) {
             let far = if corner == ei {
                 arc.start
@@ -1407,7 +1409,7 @@ pub fn shift_wall(part: &mut RoofPart, ei: usize, d: f64) -> Result<(), String> 
             };
             let behind = if corner == ei { arc.start + n - 1 } else { far } % n;
             let straight = arcs::corner_as_stored(part, &arc)
-                .and_then(|_| run(at(behind), at(behind + 1)))
+                .and_then(|_| wall_run(behind))
                 .filter(|v| behind != ei && !in_line(wall, *v));
             let Some((v, _)) = straight else {
                 return Err(format!(

@@ -133,7 +133,7 @@ fn a_lost_revert_all_reset_leaves_a_lasting_notice() {
     store
         .save_as(Some(id.clone()), &p, "Claude", "AI change")
         .unwrap();
-    let since = store.pending_review(&id).unwrap().since_ts_ms;
+    let since = store.pending_review(&id).unwrap().unwrap().since_ts_ms;
     store.start_check(&id, CHECKER, "Checking").unwrap();
     {
         let _faults = Faults;
@@ -212,7 +212,7 @@ mod k1 {
         store
             .save_as(Some(id.to_string()), &p, "Claude", "AI change")
             .unwrap();
-        store.pending_review(id).unwrap().since_ts_ms
+        store.pending_review(id).unwrap().unwrap().since_ts_ms
     }
 
     fn new_finding(item: ChecklistItem) -> NewFinding {
@@ -358,7 +358,7 @@ mod k1 {
                 .map(|_| ())
                 .map_err(Into::into),
             Later::RevertAll => {
-                let since = match store.pending_review(id) {
+                let since = match store.pending_review(id).unwrap() {
                     Some(r) => r.since_ts_ms,
                     None => ai_change(store, id),
                 };

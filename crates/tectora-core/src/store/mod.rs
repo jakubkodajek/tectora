@@ -251,7 +251,7 @@ impl Store {
     /// [`Store::creation_lock`]: `Ok(None)` where no lock can be had (no
     /// library, a read-only folder), an error for a link in place of
     /// `.activity` or a lock path that cannot be made a lock file
-    /// ([`take_lock_file`]).
+    /// ([`take_lock_file_within`]).
     fn lock_file(&self, id: Option<&str>, name: &str) -> Result<Option<fs::File>, StoreError> {
         self.lock_file_within(id, name, None)
     }

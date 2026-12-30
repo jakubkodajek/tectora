@@ -36,6 +36,10 @@ pub struct SamePlace {
     pub over: ItemRef,
     /// The plan area both claim, m².
     pub area: f64,
+    /// They were in one place before the write too, and whether they are deeper
+    /// in each other now is too much work to tell (`INP-005`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub too_complex: bool,
 }
 
 /// The plan two objects both claim.
@@ -76,6 +80,9 @@ struct DormerPlace {
 /// is first asked for.
 pub(crate) struct Places<'a> {
     p: &'a Project,
+    /// It is the job before a write: measured on steps of its own
+    /// ([`crate::work::of_before`]).
+    was: bool,
     /// The roof the windows sit on: the walls alone.
     bare: OnceCell<Vec<RoofGeometry>>,
     plans: RefCell<HashMap<ItemRef, Option<Rc<MultiPolygon<f64>>>>>,
@@ -86,10 +93,24 @@ impl<'a> Places<'a> {
     pub(crate) fn new(p: &'a Project) -> Self {
         Places {
             p,
+            was: false,
             bare: OnceCell::new(),
             plans: RefCell::default(),
             dormers: RefCell::default(),
         }
+    }
+
+    /// The places in the job before a write.
+    pub(crate) fn of_before(p: &'a Project) -> Self {
+        Places {
+            was: true,
+            ..Places::new(p)
+        }
+    }
+
+    /// Runs `f` on the steps of its job.
+    fn measured<T>(&self, f: impl FnOnce() -> T) -> T {
+        crate::work::of_side(self.was, f)
     }
 
     /// Every object with a box it surely lies in; `dormers` too, or not.
@@ -159,7 +180,12 @@ impl<'a> Places<'a> {
                     && refused(item, over, both)
                 {
                     let area = both.area;
-                    return Some(SamePlace { item, over, area });
+                    return Some(SamePlace {
+                        item,
+                        over,
+                        area,
+                        too_complex: false,
+                    });
                 }
             }
         }
@@ -176,12 +202,12 @@ impl<'a> Places<'a> {
     pub(crate) fn shared_over(&self, a: ItemRef, b: ItemRef, eps: f64) -> Option<Shared> {
         #[cfg(any(test, feature = "test-hooks"))]
         crate::edit::judging::fail_if(crate::edit::judging::Fault::Shared);
-        match (a.kind, b.kind) {
+        self.measured(|| match (a.kind, b.kind) {
             (ItemKind::Dormer, ItemKind::Dormer) => None,
             (ItemKind::Dormer, _) => self.in_dormer(b, a.index, eps),
             (_, ItemKind::Dormer) => self.in_dormer(a, b.index, eps),
             _ => wider(&clip::intersection(&*self.plan(a)?, &*self.plan(b)?), eps),
-        }
+        })
     }
 
     /// Whether the calculation gives `it` a place: a dormer it leaves out has
@@ -191,16 +217,17 @@ impl<'a> Places<'a> {
     }
 
     /// How deep `a` and `b` lie in each other, m: the circle that fits into
-    /// the plan both claim. 0 for two that share nothing.
-    pub(crate) fn depth(&self, a: ItemRef, b: ItemRef) -> f64 {
+    /// the plan both claim. 0 for two that share nothing. Found on the steps of
+    /// the comparison, not of the job ([`crate::work::compare`]).
+    pub(crate) fn depth(&self, a: ItemRef, b: ItemRef) -> Result<f64, crate::work::TooComplex> {
         let plan = |it: ItemRef| match it.kind {
             ItemKind::Dormer => Some(self.dormer(it.index).cut.clone()),
             _ => self.plan(it).map(|m| (*m).clone()),
         };
         let (Some(a), Some(b)) = (plan(a), plan(b)) else {
-            return 0.0;
+            return Ok(0.0);
         };
-        depth(&clip::intersection(&a, &b))
+        crate::work::compare(|| depth(&clip::intersection(&a, &b)))
     }
 
     /// The part of `item` in the place dormer `k` takes from the host roof,
@@ -269,7 +296,7 @@ impl<'a> Places<'a> {
         only.roof_openings.clear();
         only.manual_lines.clear();
         only.manual_faces.clear();
-        crate::edit::judging::roof_or_none(&only)
+        self.measured(|| crate::edit::judging::roof_or_none(&only))
     }
 
     /// All the roof of dormer `k` with its overhangs, on the walls and nothing

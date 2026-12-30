@@ -28,6 +28,10 @@ pub struct RevertedChanges {
     /// app's Undo of the revert takes exactly this one back
     /// ([`Store::take_back_revert`], audit 2026-11-24 UX-1601).
     pub entry_ts_ms: Option<u64>,
+    /// The job is reverted, but the review state beside it could not be
+    /// written (`DATA-004`); left out of the answer else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub review_not_written: bool,
 }
 
 /// Summary prefixes of the change-log entries a revert writes; the app
@@ -136,12 +140,17 @@ pub(super) fn refuse_broken(
     let w = crate::edit::Written {
         before: Some(now),
         earlier,
-        restored: None,
+        ..Default::default()
     };
     let refused = crate::edit::check_written_from(w, target, || {
-        crate::edit::judged(crate::work::calculate(|| {
-            crate::edit::check_reverted_objects(now, earlier, target)
-        }))
+        let rules = |now: &Project, earlier: Option<&Project>| {
+            crate::work::calculate(|| crate::edit::check_reverted_objects(now, earlier, target))
+        };
+        let held = |p| crate::edit::held_unchanged(p, target);
+        crate::edit::judged(crate::work::apart_or(
+            || rules(now, earlier),
+            || rules(&held(now), earlier.map(held).as_ref()),
+        ))
     });
     let (id, e) = match refused {
         Ok(_) => return Ok(()),
@@ -152,7 +161,7 @@ pub(super) fn refuse_broken(
             id,
             detail: e.detail,
         },
-        "out_of_range" if e.detail.starts_with("objects_overlap") => StoreError::ObjectsOverlap {
+        "out_of_range" if e.detail.starts_with("objects_") => StoreError::ObjectsOverlap {
             id,
             detail: e.detail,
         },
@@ -218,7 +227,7 @@ impl Store {
             return Err(StoreError::NothingToRevert(id.to_string()));
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         let pos = latest_undone(&log).ok_or_else(|| StoreError::NothingToRevert(id.to_string()))?;
         if expect_ts_ms.is_some_and(|ts| ts != log[pos].ts_ms) {
             return Err(StoreError::RevertStale {
@@ -236,7 +245,8 @@ impl Store {
                 undone: usize::from(entry.is_some()),
                 undone_ai: usize::from(entry.is_some() && ai),
                 repaired,
-                entry_ts_ms: entry,
+                entry_ts_ms: entry.map(|e| e.ts_ms),
+                review_not_written: entry.is_some_and(|e| e.review_not_written),
             })
     }
 
@@ -291,7 +301,7 @@ impl Store {
             });
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         // From the review's start (`since_ts_ms`, the banner's Revert all
         // and an AI's revert of its whole review): the review's baseline is
         // written, also when the log no longer holds that entry (ADR 0007).
@@ -304,7 +314,7 @@ impl Store {
                 &log,
                 read.as_ref().map(|(p, _)| p),
                 read.as_ref().map(|(_, d)| d.as_str()),
-            ) && b.since_ts_ms == ts_ms
+            )? && b.since_ts_ms == ts_ms
                 && !b.created
             {
                 return self.revert_to_baseline(id, &log, &b, actor, reason);
@@ -358,7 +368,8 @@ impl Store {
             undone,
             undone_ai,
             repaired,
-            entry_ts_ms: entry,
+            entry_ts_ms: entry.map(|e| e.ts_ms),
+            review_not_written: entry.is_some_and(|e| e.review_not_written),
         })
     }
 
@@ -391,7 +402,7 @@ impl Store {
             return Err(stale("the job has no such revert"));
         }
         let _lock = self.lock_briefly(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         if log.last().is_none_or(|e| e.ts_ms != seen_ts) {
             return Err(stale("another change is the latest one by now"));
         }
@@ -415,7 +426,8 @@ impl Store {
             undone,
             undone_ai: 0,
             repaired,
-            entry_ts_ms: entry,
+            entry_ts_ms: entry.map(|e| e.ts_ms),
+            review_not_written: entry.is_some_and(|e| e.review_not_written),
         })
     }
 
@@ -436,7 +448,7 @@ impl Store {
     /// set, or when an object would come back on one placed there since
     /// or the result breaks another rule of a write ([`refuse_broken`]). The caller holds the job's lock and read `log` under it, so the
     /// file read here is the one written over (no second try with a log
-    /// that may be stale, ERR-1002). Returns the job, whether the revert
+    /// that may be stale, ERR-1002). Returns the job, the entry when the revert
     /// wrote it (nothing is written when it ends as it was) and whether
     /// that write replaced a file that could not be read (ERR-1502).
     fn revert_locked(
@@ -446,7 +458,7 @@ impl Store {
         pos: usize,
         actor: &str,
         (summary, reason): (String, Option<String>),
-    ) -> Result<(Project, Option<u64>, bool), StoreError> {
+    ) -> Result<(Project, Option<Logged>, bool), StoreError> {
         let mut wrote = None;
         // Of a damaged file (or one nested too deep to open) the version
         // before the change is restored: it is said to be replaced, and an
@@ -486,10 +498,12 @@ impl Store {
             };
             // R8: the user's revert that puts back an AI change which did
             // not stand at the last Accept opens a review (ADR 0007).
+            // Only its baseline says so, which no later read finds in the
+            // log: one that cannot be written is not put back (`DATA-004`).
             if actor == USER_ACTOR
                 && let Some(job) = before.as_ref()
             {
-                self.baseline_on_put_back(id, log, pos, job);
+                self.baseline_on_put_back(id, log, pos, job)?;
             }
             wrote = Some(self.log_and_write(
                 id,
@@ -522,7 +536,7 @@ impl Store {
         if !was_offer {
             return;
         }
-        if let Some(mut origin) = self.result_origin(id, stored.taken_ms)
+        if let Ok(Some(mut origin)) = self.read_result_origin(id, stored.taken_ms)
             && !origin.pinned
         {
             origin.pinned = true;

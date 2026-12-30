@@ -17,7 +17,7 @@ fn revert_last_refuses_when_another_change_is_the_latest_by_now() {
     store
         .save_as(Some(id.clone()), &a, "claude", "First")
         .unwrap();
-    let first = store.activity(&id).last().unwrap().ts_ms;
+    let first = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut b = a.clone();
     b.name = "Second".into();
     store
@@ -29,8 +29,8 @@ fn revert_last_refuses_when_another_change_is_the_latest_by_now() {
     assert_eq!(e.code(), "revert_stale");
     assert_eq!(e.id(), Some(id.as_str()));
     assert_eq!(store.load(&id).unwrap(), b);
-    assert_eq!(store.activity(&id).len(), 2);
-    let second = store.activity(&id).last().unwrap().ts_ms;
+    assert_eq!(store.activity(&id).unwrap().len(), 2);
+    let second = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let back = store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(second))
         .unwrap();
@@ -59,13 +59,13 @@ fn revert_all_after_more_ai_steps_than_the_log_keeps_restores_the_users_version(
             .save_as(Some(id.clone()), &p, "claude", &format!("step {i}"))
             .unwrap();
     }
-    assert_eq!(store.activity(&id).len(), ACTIVITY_KEEP);
-    let pending = store.pending_review(&id).unwrap();
+    assert_eq!(store.activity(&id).unwrap().len(), ACTIVITY_KEEP);
+    let pending = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(pending.before.as_ref(), Some(&mine));
     // The review starts at the AI's first step, which the log no longer
     // holds; Revert all from there writes the baseline (ADR 0007; was:
     // the oldest kept entry stood for it).
-    let oldest = store.activity(&id)[0].ts_ms;
+    let oldest = store.activity(&id).unwrap()[0].ts_ms;
     assert!(pending.since_ts_ms < oldest);
     assert_eq!(
         store
@@ -90,7 +90,7 @@ fn records_activity_and_reverts() {
         .save_as(Some(id.clone()), &b, "claude", "Steeper front")
         .unwrap();
 
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     assert_eq!(log.len(), 2);
     assert!(log[0].before.is_none());
     assert_eq!(log[1].before.as_ref(), Some(&a));
@@ -106,7 +106,7 @@ fn records_activity_and_reverts() {
     store
         .save_as(Some(id.clone()), &b, "claude", "Step 1")
         .unwrap();
-    let first = store.activity(&id).last().unwrap().ts_ms;
+    let first = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut c = b.clone();
     c.parts[0].edges[1].overhang = 0.9;
     std::thread::sleep(std::time::Duration::from_millis(2));
@@ -117,8 +117,8 @@ fn records_activity_and_reverts() {
     // UX-1501, owner decision 1 of round 16): the AI's creation, which
     // the user neither reverted nor accepted, still waits with the two
     // new steps; the reverted step is none.
-    let created = store.activity(&id)[0].ts_ms;
-    let review = store.pending_review(&id).unwrap();
+    let created = store.activity(&id).unwrap()[0].ts_ms;
+    let review = store.pending_review(&id).unwrap().unwrap();
     assert_eq!((review.count, review.since_ts_ms), (3, created));
     assert_eq!(review.steps[1], first);
     assert_eq!(review.before, None, "created by the agent");
@@ -126,9 +126,12 @@ fn records_activity_and_reverts() {
     assert_eq!(store.revert_to(&id, first, USER_ACTOR, None).unwrap(), a);
     assert_eq!(store.load(&id).unwrap(), a);
     // The user's revert takes the steps it undid out of the review.
-    assert_eq!(store.pending_review(&id).unwrap().steps, vec![created]);
+    assert_eq!(
+        store.pending_review(&id).unwrap().unwrap().steps,
+        vec![created]
+    );
     store.delete(&id, USER_ACTOR, "test").unwrap();
-    assert!(store.activity(&id).is_empty());
+    assert!(store.activity(&id).unwrap().is_empty());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -144,7 +147,7 @@ fn reverting_an_ai_change_keeps_the_users_later_edits() {
     store
         .save_as(Some(id.clone()), &ai, "claude", "Steeper wall 4")
         .unwrap();
-    let ts = store.activity(&id).last().unwrap().ts_ms;
+    let ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
     // The user's own correction, autosaved by the app (not logged).
     let mut mine = ai.clone();
     mine.parts[0].edges[0].overhang = 0.9;
@@ -165,7 +168,7 @@ fn reverting_an_ai_change_keeps_the_users_later_edits() {
     store
         .save_as(Some(id.clone()), &ai2, "claude", "Steeper wall 4")
         .unwrap();
-    let ts2 = store.activity(&id).last().unwrap().ts_ms;
+    let ts2 = store.activity(&id).unwrap().last().unwrap().ts_ms;
     assert_ne!(ts, ts2);
     let mut mine2 = ai2.clone();
     mine2.parts[0].edges[1].overhang = 0.7;
@@ -190,7 +193,7 @@ fn revert_all_keeps_the_users_edit_between_two_ai_steps() {
     store
         .save_as(Some(id.clone()), &ai, "claude", "Steeper wall 4")
         .unwrap();
-    let first = store.activity(&id).last().unwrap().ts_ms;
+    let first = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut mine = ai.clone();
     mine.parts[0].edges[0].overhang = 0.9;
     store.save(Some(id.clone()), &mine).unwrap();
@@ -214,7 +217,7 @@ fn revert_all_keeps_the_users_edit_between_two_ai_steps() {
     store
         .save_as(Some(id.clone()), &ai, "claude", "Steeper wall 4")
         .unwrap();
-    let first = store.activity(&id).last().unwrap().ts_ms;
+    let first = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut mine = ai.clone();
     mine.parts[0].edges[3].pitch_deg = 40.0;
     store.save(Some(id.clone()), &mine).unwrap();
@@ -224,11 +227,11 @@ fn revert_all_keeps_the_users_edit_between_two_ai_steps() {
     store
         .save_as(Some(id.clone()), &ai2, "claude", "Steeper wall 3")
         .unwrap();
-    let n = store.activity(&id).len();
+    let n = store.activity(&id).unwrap().len();
     let err = store.revert_to(&id, first, USER_ACTOR, None).unwrap_err();
     assert_eq!(err.code(), "revert_conflict");
     assert_eq!(store.load(&id).unwrap(), ai2);
-    assert_eq!(store.activity(&id).len(), n, "nothing logged");
+    assert_eq!(store.activity(&id).unwrap().len(), n, "nothing logged");
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -259,7 +262,7 @@ fn reverting_twice_goes_two_steps_back() {
     let back = store.revert_last(&id, "claude", None).unwrap();
     assert_eq!(pitch(&back), pitch(&a));
     assert_eq!(
-        store.activity(&id).last().unwrap().summary,
+        store.activity(&id).unwrap().last().unwrap().summary,
         format!("{REVERTED_PREFIX}to 30")
     );
     // A third one never brings a reverted pitch back.
@@ -286,7 +289,7 @@ fn the_reason_of_a_revert_or_a_put_back_is_its_own_field() {
     store
         .revert_last(&id, "claude", Some(" Mistake (reason: typo) fixed "))
         .unwrap();
-    let entry = store.activity(&id).last().unwrap().clone();
+    let entry = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(
         entry.reason.as_deref(),
         Some("Mistake (reason: typo) fixed")
@@ -298,11 +301,11 @@ fn the_reason_of_a_revert_or_a_put_back_is_its_own_field() {
         )
     );
     assert_eq!(
-        store.activity_items(&id)[0].reason.as_deref(),
+        store.activity_items(&id).unwrap()[0].reason.as_deref(),
         Some("Mistake (reason: typo) fixed")
     );
     // An ordinary save has none.
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     assert!(log[..log.len() - 1].iter().all(|e| e.reason.is_none()));
 
     let (oid, _) = old_offer(&store);
@@ -315,7 +318,7 @@ fn the_reason_of_a_revert_or_a_put_back_is_its_own_field() {
             Some("Signed (reason: contract)"),
         )
         .unwrap();
-    let item = &store.activity_items(&oid)[0];
+    let item = &store.activity_items(&oid).unwrap()[0];
     assert_eq!(item.reason.as_deref(), Some("Signed (reason: contract)"));
     assert!(
         item.summary.starts_with(RESTORED_PREFIX),
@@ -343,7 +346,7 @@ fn a_revert_with_a_reason_starts_with_the_fixed_sentence() {
     std::thread::sleep(std::time::Duration::from_millis(2));
     store.revert_last(&id, "claude", Some(" undo ")).unwrap();
     assert_eq!(
-        store.activity(&id).last().unwrap().summary,
+        store.activity(&id).unwrap().last().unwrap().summary,
         format!("{REVERTED_PREFIX}Steeper wall 4{REVERT_REASON_OPEN}undo)")
     );
     // Distinct times: `revert_to` finds the entry by its time.
@@ -351,9 +354,9 @@ fn a_revert_with_a_reason_starts_with_the_fixed_sentence() {
     store
         .save_as(Some(id.clone()), &ai, "claude", "Steeper wall 4")
         .unwrap();
-    let ts = store.activity(&id)[1].ts_ms;
+    let ts = store.activity(&id).unwrap()[1].ts_ms;
     store.revert_to(&id, ts, "claude", Some("back")).unwrap();
-    let s = store.activity(&id).last().unwrap().summary.clone();
+    let s = store.activity(&id).unwrap().last().unwrap().summary.clone();
     // Two changes and the AI's revert between them: the revert is not
     // a change of its own (audit 2026-11-23 HUNT-1401, design B).
     assert!(
@@ -368,7 +371,7 @@ fn a_revert_with_a_reason_starts_with_the_fixed_sentence() {
         .unwrap();
     store.revert_last(&id, "claude", Some("  ")).unwrap();
     assert_eq!(
-        store.activity(&id).last().unwrap().summary,
+        store.activity(&id).unwrap().last().unwrap().summary,
         "Reverted: Again"
     );
     let _ = fs::remove_dir_all(&store.dir);
@@ -391,7 +394,7 @@ fn revert_refuses_when_the_user_changed_the_same_value() {
     let mut mine = ai.clone();
     mine.parts[0].edges[3].pitch_deg = 40.0;
     store.save(Some(id.clone()), &mine).unwrap();
-    let n = store.activity(&id).len();
+    let n = store.activity(&id).unwrap().len();
     let err = store.revert_last(&id, USER_ACTOR, None).unwrap_err();
     assert_eq!(err.code(), "revert_conflict");
     assert!(
@@ -400,7 +403,7 @@ fn revert_refuses_when_the_user_changed_the_same_value() {
             .contains("parts[0].edges[3].pitch_deg")
     );
     assert_eq!(store.load(&id).unwrap(), mine);
-    assert_eq!(store.activity(&id).len(), n, "nothing logged");
+    assert_eq!(store.activity(&id).unwrap().len(), n, "nothing logged");
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -437,7 +440,7 @@ fn ai_change_a1(store: &Store) -> (String, Project, Project, u64) {
     store
         .save_as(Some(id.clone()), &a1, "claude", "A1: notes")
         .unwrap();
-    let a1_ts = store.activity(&id).last().unwrap().ts_ms;
+    let a1_ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut a2 = a1.clone();
     a2.job.customer = "A2 customer".into();
     (id, a1, a2, a1_ts)
@@ -447,7 +450,7 @@ fn ai_change_a1(store: &Store) -> (String, Project, Project, u64) {
 /// order: A2's customer stays and A2 waits for the review. `revert` is
 /// the press's answer.
 fn assert_a2_survives(store: &Store, id: &str, revert: Result<Project, StoreError>) {
-    let log = store.activity(id);
+    let log = store.activity(id).unwrap();
     let a2 = log
         .iter()
         .position(|e| e.summary == "A2: customer")
@@ -473,7 +476,10 @@ fn assert_a2_survives(store: &Store, id: &str, revert: Result<Project, StoreErro
             assert_eq!(now.notes, "");
         }
     }
-    let pending = store.pending_review(id).expect("A2 waits for review");
+    let pending = store
+        .pending_review(id)
+        .unwrap()
+        .expect("A2 waits for review");
     assert!(pending.since_ts_ms <= log[a2].ts_ms);
 }
 
@@ -541,7 +547,7 @@ fn revert_all_counts_the_changes_it_undid() {
     let p = examples::find("gable").unwrap().project();
     let id = store.save(None, &p).unwrap();
     logged_saves(&store, &id, 3);
-    let first = store.activity(&id)[0].ts_ms;
+    let first = store.activity(&id).unwrap()[0].ts_ms;
     let r = store
         .revert_to_counted(&id, first, USER_ACTOR, None)
         .unwrap();
@@ -574,11 +580,11 @@ fn revert_all_does_not_count_the_put_back_it_keeps() {
     store
         .save_as(Some(id.clone()), &q, "claude", "Note from AI")
         .unwrap();
-    let ai_ts = store.activity(&id).last().unwrap().ts_ms;
+    let ai_ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
     store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
-    assert_eq!(store.pending_review(&id).unwrap().count, 1);
+    assert_eq!(store.pending_review(&id).unwrap().unwrap().count, 1);
     let r = store
         .revert_to_counted(&id, ai_ts, USER_ACTOR, None)
         .unwrap();
@@ -587,7 +593,7 @@ fn revert_all_does_not_count_the_put_back_it_keeps() {
     // The put-back's figures are still the stored result.
     assert_eq!(r.project.result_snapshot, Some(offer.clone()));
     assert_eq!(store.load(&id).unwrap().result_snapshot, Some(offer));
-    let last = store.activity(&id).last().unwrap().clone();
+    let last = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(last.summary, format!("{REVERTED_PREFIX}Note from AI"));
     assert!(!last.summary.contains("2 changes"), "{}", last.summary);
     // Two AI changes later: both undone and counted.
@@ -596,7 +602,7 @@ fn revert_all_does_not_count_the_put_back_it_keeps() {
     store
         .save_as(Some(id.clone()), &q, "claude", "First")
         .unwrap();
-    let first = store.activity(&id).last().unwrap().ts_ms;
+    let first = store.activity(&id).unwrap().last().unwrap().ts_ms;
     q.job.address = "Somewhere 1".into();
     store
         .save_as(Some(id.clone()), &q, "claude", "Second")
@@ -608,6 +614,7 @@ fn revert_all_does_not_count_the_put_back_it_keeps() {
     assert!(
         store
             .activity(&id)
+            .unwrap()
             .last()
             .unwrap()
             .summary
@@ -659,10 +666,10 @@ fn an_ai_summary_that_reads_like_a_revert_is_a_change() {
         store
             .save_as(Some(id.clone()), &q, "claude", spoof)
             .unwrap();
-        let last = store.activity(&id).last().unwrap().clone();
+        let last = store.activity(&id).unwrap().last().unwrap().clone();
         assert_eq!(last.kind(), None, "{spoof}");
         assert_eq!(last.info().kind, None, "{spoof}");
-        let item = store.activity_items(&id).remove(0);
+        let item = store.activity_items(&id).unwrap().remove(0);
         assert_eq!(item.kind, None, "{spoof}");
         let json = serde_json::to_value(&item).unwrap();
         // Sent as `null`, never left out (audit 2026-11-24 ARCH-1601).
@@ -674,12 +681,15 @@ fn an_ai_summary_that_reads_like_a_revert_is_a_change() {
         assert_eq!(back, noted, "{spoof}");
         assert_eq!(store.load(&id).unwrap(), noted, "{spoof}");
         // The real revert has its kind; the next one undoes the note.
-        let real = store.activity(&id).last().unwrap().clone();
+        let real = store.activity(&id).unwrap().last().unwrap().clone();
         assert_eq!(real.undid_from, Some(last.ts_ms));
         assert_eq!(real.kind(), Some(EntryKind::Revert));
-        assert_eq!(store.activity_items(&id)[0].kind, Some(EntryKind::Revert));
         assert_eq!(
-            serde_json::to_value(store.activity(&id).last().unwrap().info()).unwrap()["kind"],
+            store.activity_items(&id).unwrap()[0].kind,
+            Some(EntryKind::Revert)
+        );
+        assert_eq!(
+            serde_json::to_value(store.activity(&id).unwrap().last().unwrap().info()).unwrap()["kind"],
             "revert"
         );
         let back = store.revert_last(&id, USER_ACTOR, None).unwrap();
@@ -702,12 +712,12 @@ fn an_ai_summary_that_reads_like_a_revert_is_a_change() {
     store
         .save_as(Some(id.clone()), &first, USER_ACTOR, "Reverted: Second")
         .unwrap();
-    let old = store.activity(&id).last().unwrap().clone();
+    let old = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(old.undid_from, None);
     assert_eq!(old.kind(), Some(EntryKind::Revert));
     assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
     assert_eq!(
-        store.activity(&id).last().unwrap().summary,
+        store.activity(&id).unwrap().last().unwrap().summary,
         format!("{REVERTED_PREFIX}First")
     );
     let _ = fs::remove_dir_all(&store.dir);
@@ -722,7 +732,7 @@ fn an_entry_is_a_recalculation_or_a_put_back_by_its_fields() {
     let store = temp_store("entry-kind");
     let (id, _) = old_offer(&store);
     let done = store.refresh_entry(&id).unwrap().expect("recalculated");
-    let refresh = store.activity(&id).last().unwrap().clone();
+    let refresh = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(refresh.kind(), Some(EntryKind::Refresh));
     let mut received = refresh.clone();
     received.actor = RECEIVED_ENGINE_ACTOR.into();
@@ -730,7 +740,7 @@ fn an_entry_is_a_recalculation_or_a_put_back_by_its_fields() {
     store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
-    let put_back = store.activity(&id).last().unwrap().clone();
+    let put_back = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(put_back.kind(), Some(EntryKind::Restore));
     let card = store.summarize(&id).unwrap().last_activity.unwrap();
     assert_eq!(card.kind, Some(EntryKind::Restore));
@@ -744,7 +754,7 @@ fn an_entry_is_a_recalculation_or_a_put_back_by_its_fields() {
         let mut q = store.load(&id).unwrap();
         q.notes.push('x');
         store.save_as(Some(id.clone()), &q, actor, summary).unwrap();
-        let e = store.activity(&id).last().unwrap().clone();
+        let e = store.activity(&id).unwrap().last().unwrap().clone();
         assert_eq!(e.kind(), None, "{actor}: {summary}");
         assert_eq!(e.info().kind, None, "{actor}: {summary}");
     }
@@ -762,7 +772,7 @@ fn t1401_a_put_back_reverted_by_itself_is_undone_and_counted() {
     store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
-    let put_back = store.activity(&id).last().unwrap().ts_ms;
+    let put_back = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let r = store
         .revert_to_counted(&id, put_back, USER_ACTOR, None)
         .unwrap();
@@ -855,7 +865,7 @@ fn a_revert_counts_the_changes_and_the_ai_steps_it_undid() {
     for (name, steps, undone, undone_ai, line) in rows {
         let (id, _) = old_offer(&store);
         let done = store.refresh_entry(&id).unwrap().expect("recalculated");
-        let start = store.activity(&id).len();
+        let start = store.activity(&id).unwrap().len();
         let mut n = 0;
         for step in steps {
             let mut q = store.load(&id).unwrap();
@@ -906,14 +916,14 @@ fn a_revert_counts_the_changes_and_the_ai_steps_it_undid() {
                 }
             }
         }
-        let log = store.activity(&id);
+        let log = store.activity(&id).unwrap();
         let from = &log[start];
         let file_before = fs::read(store.path(&id).unwrap()).unwrap();
         let r = store
             .revert_to_counted(&id, from.ts_ms, USER_ACTOR, None)
             .unwrap();
         assert_eq!((r.undone, r.undone_ai), (undone, undone_ai), "{name}");
-        let after = store.activity(&id);
+        let after = store.activity(&id).unwrap();
         match line {
             Some(line) => {
                 assert_eq!(after.len(), log.len() + 1, "{name}");
@@ -977,7 +987,7 @@ fn a_long_reason_always_ends_the_revert_and_put_back_line() {
     store
         .revert_last(&id, "claude", Some("Customer asked"))
         .unwrap();
-    let e = store.activity(&id).last().unwrap().clone();
+    let e = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(ends_with_reason(&e), "Customer asked");
     assert!(e.summary.starts_with(REVERTED_PREFIX));
     // A long reason after a long summary: both cut, the reason last.
@@ -987,7 +997,7 @@ fn a_long_reason_always_ends_the_revert_and_put_back_line() {
     store
         .revert_last(&id, "claude", Some(&"y".repeat(450)))
         .unwrap();
-    let e = store.activity(&id).last().unwrap().clone();
+    let e = store.activity(&id).unwrap().last().unwrap().clone();
     let r = ends_with_reason(&e);
     assert!(r.starts_with("yyyy") && r.chars().count() >= 300, "{r}");
     assert!(e.summary.chars().count() - r.chars().count() >= 120);
@@ -998,7 +1008,7 @@ fn a_long_reason_always_ends_the_revert_and_put_back_line() {
     store
         .restore_offer_result(&id, done.entry_ts_ms, "claude", Some(&reason))
         .unwrap();
-    let e = store.activity(&id).last().unwrap().clone();
+    let e = store.activity(&id).unwrap().last().unwrap().clone();
     let r = ends_with_reason(&e);
     assert!(r.starts_with("The customer signed"), "{r}");
     assert!(e.summary.starts_with(RESTORED_PREFIX), "{}", e.summary);
@@ -1042,11 +1052,11 @@ fn a_revert_puts_nothing_on_what_the_user_placed_since() {
     store
         .save_as(Some(id.clone()), &gone, "claude", "No chimney")
         .unwrap();
-    let step = store.activity(&id).last().unwrap().ts_ms;
+    let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut mine = gone.clone();
     mine.windows = vec![window_on_the_chimney()];
     store.save_checked(&id, &mine, &gone).unwrap();
-    let entries = store.activity(&id).len();
+    let entries = store.activity(&id).unwrap().len();
     for e in [
         store.revert_last(&id, "claude", None).unwrap_err(),
         store.revert_to(&id, step, USER_ACTOR, None).unwrap_err(),
@@ -1063,7 +1073,7 @@ fn a_revert_puts_nothing_on_what_the_user_placed_since() {
         );
     }
     assert_eq!(store.load(&id).unwrap(), mine);
-    assert_eq!(store.activity(&id).len(), entries);
+    assert_eq!(store.activity(&id).unwrap().len(), entries);
     // With the window moved away the chimney comes back.
     let mut apart = mine.clone();
     apart.windows[0].x = 8.0;
@@ -1094,7 +1104,7 @@ fn a_revert_brings_back_a_stored_overlap() {
         assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
         // And the revert of that revert, and once more back.
         for want in [&now, &p] {
-            let last = store.activity(&id).last().unwrap().ts_ms;
+            let last = store.activity(&id).unwrap().last().unwrap().ts_ms;
             assert_eq!(&store.revert_to(&id, last, USER_ACTOR, None).unwrap(), want);
         }
         let _ = fs::remove_dir_all(&store.dir);
@@ -1114,11 +1124,11 @@ fn a_revert_whose_check_fails_is_refused() {
     store
         .save_as(Some(id.clone()), &gone, "claude", "No chimney")
         .unwrap();
-    let step = store.activity(&id).last().unwrap().ts_ms;
+    let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
     let mut mine = gone.clone();
     mine.windows = vec![window_on_the_chimney()];
     store.save_checked(&id, &mine, &gone).unwrap();
-    let entries = store.activity(&id).len();
+    let entries = store.activity(&id).unwrap().len();
     for fault in [Fault::Shared, Fault::Roof] {
         while_failing(fault, || {
             for r in [
@@ -1135,7 +1145,7 @@ fn a_revert_whose_check_fails_is_refused() {
         });
     }
     assert_eq!(store.load(&id).unwrap(), mine);
-    assert_eq!(store.activity(&id).len(), entries);
+    assert_eq!(store.activity(&id).unwrap().len(), entries);
     // Too complex to calculate: not judged.
     let r = crate::work::with_limit(0, || store.revert_last(&id, USER_ACTOR, None));
     assert_eq!(r.unwrap().chimneys.len(), 1);
@@ -1177,7 +1187,7 @@ fn a_stored_state_comes_back_though_its_check_would_fail() {
         while_failing(fault, || {
             assert_eq!(store.revert_last(&id, USER_ACTOR, None).unwrap(), p);
             for want in [&now, &p] {
-                let last = store.activity(&id).last().unwrap().ts_ms;
+                let last = store.activity(&id).unwrap().last().unwrap().ts_ms;
                 assert_eq!(&store.revert_to(&id, last, USER_ACTOR, None).unwrap(), want);
             }
         });
@@ -1253,7 +1263,7 @@ fn a_revert_mixes_no_roof_an_edit_could_not_make() {
         store
             .save_as(Some(id.clone()), &ai, "claude", "Edit")
             .unwrap();
-        let step = store.activity(&id).last().unwrap().ts_ms;
+        let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
         let mut mine = ai.clone();
         by_user(&mut mine);
         assert_eq!(crate::edit::check_written(Some(&start), &ai), Ok(()));
@@ -1335,7 +1345,7 @@ fn a_revert_leaves_no_material_without_its_name() {
             store
                 .save_as(Some(id.clone()), ai, "claude", "Edit")
                 .unwrap();
-            let step = store.activity(&id).last().unwrap().ts_ms;
+            let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
             store.save_checked(&id, mine, ai).unwrap();
             for e in [
                 store.revert_last(&id, "claude", None).unwrap_err(),
@@ -1425,7 +1435,7 @@ fn a_revert_brings_back_a_stored_number_without_a_name() {
             store
                 .save_as(Some(id.clone()), ai, "claude", "Edit")
                 .unwrap();
-            let step = store.activity(&id).last().unwrap().ts_ms;
+            let step = store.activity(&id).unwrap().last().unwrap().ts_ms;
             if mine != ai {
                 store.save_checked(&id, mine, ai).unwrap();
             }
@@ -1501,9 +1511,9 @@ fn reverted_without_its_result(store: &Store, id: &str, p: &Project, back: &Proj
     assert_eq!(back, &want, "{what}");
     let file = Project::from_json(&fs::read_to_string(store.path(id).unwrap()).unwrap()).unwrap();
     assert_eq!(file, want, "{what}");
-    let after = store.activity(id).last().unwrap().after.clone();
+    let after = store.activity(id).unwrap().last().unwrap().after.clone();
     assert_eq!(after, Some(want), "{what}");
-    assert!(store.pending_review(id).is_none(), "{what}");
+    assert!(store.pending_review(id).unwrap().is_none(), "{what}");
 }
 
 /// `INP-003`, issue #108: a revert to a version whose stored result has a
@@ -1533,7 +1543,7 @@ fn revert_all_leaves_an_impossible_stored_result_of_the_baseline_out() {
             let what = format!("{bad}, baseline file: {baseline}");
             let store = temp_store("revert-all-bad-figure");
             let (id, p) = offer_logged_with(&store, &bad, baseline);
-            let since = store.pending_review(&id).unwrap().since_ts_ms;
+            let since = store.pending_review(&id).unwrap().unwrap().since_ts_ms;
             let r = store.revert_review(&id, since, USER_ACTOR, None).unwrap();
             reverted_without_its_result(&store, &id, &p, &r.project, &what);
             let _ = fs::remove_dir_all(&store.dir);
@@ -1634,7 +1644,7 @@ fn a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back() {
                     want.job.customer = "Novak".into();
                 }
                 assert!(want.result_snapshot.is_some());
-                let ts = store.activity(&id).last().unwrap().ts_ms;
+                let ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
                 let got = back(&store, &id, ts);
                 assert_eq!(got.as_ref(), Ok(&want), "{what}");
                 assert_eq!(store.load(&id).unwrap(), want, "{what}");

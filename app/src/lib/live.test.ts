@@ -27,6 +27,20 @@ const KINDS = [
 
 const status = (kind: string | undefined, message: string, name?: string) => ({ ts_ms: 0, actor: "claude", message, project_id: "a", kind, name });
 
+describe("a review state that could not be written (DATA-004)", () => {
+  it("is told in the app's language, with its file", () => {
+    const message = "Your change went through, but the review state could not be written";
+    const file = ".activity/a.baseline.json";
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      const text = liveText(status("baseline_not_written", message, file));
+      expect(text, l).toBe(DICTS[l]["ai.live.baseline_not_written"]?.replace("{name}", file));
+      expect(text, l).toContain(file);
+    }
+    i18n.locale = "cs";
+  });
+});
+
 describe("liveText (UX-002)", () => {
   it("has every status sentence in all four languages", () => {
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {

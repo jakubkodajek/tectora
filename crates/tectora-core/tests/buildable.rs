@@ -424,7 +424,9 @@ fn the_editor_is_told_the_rule_before_the_edit() {
     assert!(commands::check_wall_rules(&was, &was).unwrap().is_null());
 }
 
-/// No captured roof breaks a rule: a bound that one did would be wrong.
+/// No captured roof breaks a rule: a bound that one did would be wrong. Only
+/// the ban of direction changes is a decision against some (owner,
+/// 2026-12-29): these are named, and break no other rule.
 #[test]
 fn no_captured_roof_breaks_a_rule() {
     let (mut n, mut broken) = (0, Vec::new());
@@ -436,7 +438,25 @@ fn no_captured_roof_breaks_a_rule() {
                 .map(|e| format!("{name}: {e}")),
         );
     }
-    assert_eq!(broken, Vec::<String>::new());
+    let banned = [
+        "dacad_cases/C43_zero_wall_step",
+        "dacad_cases/C59_gable_markers_raised",
+        "dacad_cases/C72_wing_stub_marker_coplanar",
+        "dacad_cases/C73_wing_stub_marker_offplane",
+        "edit/parity.json/marker",
+    ];
+    assert_eq!(broken.len(), banned.len(), "{broken:?}");
+    for (b, name) in broken.iter().zip(banned) {
+        assert!(b.starts_with(&format!("{name}: direction_change: ")), "{b}");
+    }
+    // Without the walls that say a direction they break none either. (Taking
+    // the direction alone away leaves a wall without length.)
+    for (name, mut p) in fixture_jobs::known_jobs() {
+        for part in &mut p.parts {
+            part.edges.retain(|e| e.direction_rad.is_none());
+        }
+        assert_eq!(check_buildable(None, &p), Ok(()), "{name}");
+    }
     assert!(n > 50, "{n}");
 }
 
@@ -475,14 +495,26 @@ fn an_object_that_is_no_input_is_refused_and_a_stored_one_stays() {
     assert_eq!(check_written(Some(&bad), &edit), Ok(()));
 }
 
-/// The house or `p` with a direction change at the start of wall `i`.
+/// The house or `p` as a job stored with a direction change at the start of
+/// wall `i`, halfway between the wall before and this one. Built by hand: no
+/// tool makes one any more (owner decision 2026-12-29).
 fn marked(mut p: Project, i: usize) -> Project {
-    assert!(tectora_core::edit::corners::insert_direction_change(
-        &mut p.parts[0].edges,
-        i,
-        35.0
-    ));
+    mark(&mut p.parts[0], i);
     p
+}
+
+fn mark(part: &mut RoofPart, i: usize) {
+    use std::f64::consts::{PI, TAU};
+    let n = part.edges.len();
+    let along = |k: usize| {
+        let (a, b) = (part.edges[k].start, part.edges[(k + 1) % n].start);
+        (b.y - a.y).atan2(b.x - a.x)
+    };
+    let before = along((i + n - 1) % n);
+    let turn = (along(i) - before + PI).rem_euclid(TAU) - PI;
+    let mut wall = part.edges[i].clone();
+    wall.direction_rad = Some((before + turn / 2.0).rem_euclid(TAU));
+    part.edges.insert(i, wall);
 }
 
 /// `p` with a corner put in before corner `i`.
@@ -514,6 +546,7 @@ fn a_wall_pushed_through_is_refused_whatever_the_number_of_corners() {
             let m = marked(was.clone(), i);
             // One the direction change is not a neighbour of.
             let wall = (i + 2) % 5;
+            // Brought in by the same write too: the outline is named first.
             assert_eq!(
                 code(Some(&was), &shifted(m.clone(), wall, d - 2.0)),
                 past,
@@ -541,10 +574,8 @@ fn a_wall_pushed_through_is_refused_whatever_the_number_of_corners() {
             code(Some(&was), &shifted(corner(was.clone(), 3, 5.0, 8.0), 0, d)),
             None
         );
-        assert_eq!(
-            code(Some(&was), &shifted(marked(was.clone(), 2), 0, d)),
-            None
-        );
+        let m = marked(was.clone(), 2);
+        assert_eq!(code(Some(&m), &shifted(m.clone(), 0, d)), None);
     }
 }
 
@@ -556,7 +587,7 @@ fn a_wall_pushed_through_the_opposite_corner_is_refused() {
     for d in [-8.5, -9.0, -20.0] {
         assert_eq!(code(Some(&was), &shifted(was.clone(), 0, d)), past, "{d}");
         let m = marked(was.clone(), 2);
-        assert_eq!(code(Some(&was), &shifted(m, 0, d)), past, "{d}");
+        assert_eq!(code(Some(&m), &shifted(m.clone(), 0, d)), past, "{d}");
         let more = corner(shifted(was.clone(), 0, d), 1, 5.0, -d);
         assert_eq!(code(Some(&was), &more), past, "{d}, a corner on the wall");
         assert!(commands::offset_wall(&was, 0, 0, d).is_err());
@@ -617,17 +648,18 @@ fn a_building_beside_another_is_not_taken_for_it_turned_over() {
 }
 
 /// WALL-02, WALL-05, WALL-06: a direction change does not hide what the
-/// calculation takes.
+/// calculation takes, in a job stored with one.
 #[test]
 fn an_outline_with_a_direction_change_is_judged_too() {
     let was = marked(job(&[&HOUSE]), 2);
-    assert_eq!(code(None, &was), None);
+    assert_eq!(code(None, &was), Some("direction_change"));
     let thin = Some("outline_too_thin");
     for i in 0..=7 {
         let spike = job(&[&north(&[(5.04, 8.0), (5.02, 48.0), (5.0, 8.0)])]);
         let n = spike.parts[0].edges.len();
         let p = marked(spike, i % n);
         assert_eq!(code(Some(&was), &p), thin, "{i}");
+        // New, it breaks two rules: the outline is named before the decision.
         assert_eq!(code(None, &p), thin, "{i}");
     }
     assert_eq!(code(Some(&was), &shifted(was.clone(), 0, -7.97)), thin);
@@ -640,8 +672,8 @@ fn an_outline_with_a_direction_change_is_judged_too() {
     // A direction change drawn a few millimetres long is a point too.
     let mut p = was.clone();
     p.parts[0].edges[3].start.x += 0.004;
-    assert_eq!(code(None, &p), None);
-    // The step it is made for.
+    assert_eq!(code(Some(&was), &p), None);
+    // The step it was made for.
     let step = [
         (0.0, 0.0),
         (5.0, 0.0),
@@ -650,7 +682,7 @@ fn an_outline_with_a_direction_change_is_judged_too() {
         (10.0, 8.0),
         (0.0, 8.0),
     ];
-    assert_eq!(code(None, &marked(job(&[&step]), 1)), None);
+    assert_eq!(code(Some(&was), &marked(job(&[&step]), 1)), None);
 }
 
 /// Walls cut into short pieces are the walls they lie along.
@@ -1122,8 +1154,191 @@ fn a_wall_pushed_through_is_named_itself() {
     let was = job(&[&HOUSE]);
     let over = shifted(corner(was.clone(), 1, 5.0, 0.0), 3, -9.0);
     assert_eq!(edge(&was, &over), Some(3));
-    let over = shifted(marked(was.clone(), 0), 3, -9.0);
+    let was = marked(was, 0);
+    let over = shifted(was.clone(), 3, -9.0);
     assert_eq!(edge(&was, &over), Some(3));
+}
+
+/// The refusals of the walls that say a direction, with the text of each.
+fn direction_change(before: Option<&Project>, after: &Project) -> (usize, usize) {
+    assert_eq!(code(before, after), Some("direction_change"));
+    let states: Vec<&Project> = before.into_iter().collect();
+    let r = first_unbuildable(&states, None, after).unwrap();
+    let edge = r.edge.expect("the wall is named");
+    let named = format!("direction_change: part {}, edge {edge}: ", r.index);
+    assert!(r.text().starts_with(&named), "{}", r.text());
+    assert!(after.parts[r.index].edges[edge].direction_rad.is_some());
+    (r.index, edge)
+}
+
+/// Owner decision 2026-12-29: no write leaves a building with more walls that
+/// say a direction than it had, and a new building has none.
+#[test]
+fn a_write_that_brings_in_a_direction_change_is_refused() {
+    let plain = job(&[&HOUSE]);
+    for i in 0..4 {
+        let one = marked(plain.clone(), i);
+        assert_eq!(direction_change(None, &one), (0, i), "a new job");
+        assert_eq!(direction_change(Some(&plain), &one), (0, i), "put in");
+        // One more beside the stored one, and two for none.
+        let mut two = one.clone();
+        mark(&mut two.parts[0], (i + 3) % 5);
+        assert_eq!(direction_change(Some(&one), &two).0, 0, "one more");
+        assert_eq!(direction_change(Some(&plain), &two).0, 0, "two");
+    }
+    // A few millimetres long it is the same wall, and so is a long one that
+    // says a direction.
+    for length in [0.004, 4.0] {
+        let mut p = marked(plain.clone(), 1);
+        p.parts[0].edges[2].start.y += length;
+        assert_eq!(direction_change(Some(&plain), &p), (0, 1), "{length} m");
+    }
+    // A building that is added, beside a sound one and beside one that has it.
+    let mut added = job(&[&HOUSE, &moved(&HOUSE, 30.0, 0.0)]);
+    mark(&mut added.parts[1], 2);
+    assert_eq!(direction_change(Some(&plain), &added), (1, 2), "added");
+    let mut both = added.clone();
+    mark(&mut both.parts[0], 0);
+    let stored = marked(plain.clone(), 0);
+    assert_eq!(direction_change(Some(&stored), &both), (1, 2), "added");
+    // Each building counts for itself: the one has no more because the other
+    // has one less.
+    let mut other = job(&[&HOUSE, &moved(&HOUSE, 30.0, 0.0)]);
+    mark(&mut other.parts[0], 3);
+    assert_eq!(direction_change(Some(&added), &other), (0, 3), "swapped");
+    // Told to the editor before the edit, as every rule here.
+    assert_eq!(
+        commands::check_wall_rules(&plain, &marked(plain.clone(), 2)).unwrap(),
+        serde_json::json!({ "owner": "part", "index": 0, "edge": 2, "code": "direction_change" })
+    );
+}
+
+/// A-Q4: a copy of a building stored with one is a new building.
+#[test]
+fn a_copy_of_a_building_with_a_direction_change_is_refused() {
+    let stored = marked(job(&[&HOUSE]), 1);
+    let centre = Point2::new(20.0, 0.0);
+    for map in [
+        PlanMap::Move { dx: 30.0, dy: 0.0 },
+        PlanMap::Rotate { centre, deg: 90.0 },
+        PlanMap::Mirror { centre, deg: 90.0 },
+    ] {
+        let mut p = stored.clone();
+        transform_part(&mut p, 0, map, 1);
+        assert_eq!(p.parts.len(), 2);
+        assert_eq!(direction_change(Some(&stored), &p).0, 1, "{map:?}");
+        // The editor's own copy says so before the job is changed.
+        let e = commands::transform_part(&stored, 0, map, 1).unwrap_err();
+        assert_eq!(e.code, "not_buildable");
+        assert!(e.detail.starts_with("direction_change: part 1"), "{e:?}");
+        // Moved and not copied it is the building it was.
+        assert!(commands::transform_part(&stored, 0, map, 0).is_ok());
+    }
+}
+
+/// A-Q1: the cheeks of a dormer are walls without length and stay.
+#[test]
+fn a_dormer_has_its_cheeks_without_a_word() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    for was in [job(&[&HOUSE]), marked(job(&[&HOUSE]), 1)] {
+        let mut p = was.clone();
+        let front = default_params(DormerKind::Gable, Point2::new(4.0, 1.0), 0.0, 4.5);
+        p.dormers.push(build_dormer(&front));
+        let cheeks = p.dormers[0].edges.iter();
+        assert_eq!(cheeks.filter(|e| e.direction_rad.is_some()).count(), 2);
+        assert_eq!(code(Some(&was), &p), None);
+    }
+}
+
+/// A-Q2: a job stored with one is edited as before, and can lose it.
+#[test]
+fn a_stored_direction_change_stays_through_every_edit() {
+    let stored = marked(job(&[&HOUSE, &moved(&HOUSE, 30.0, 0.0)]), 1);
+    let edit = |what: &str, f: &dyn Fn(&mut Project)| {
+        let mut p = stored.clone();
+        f(&mut p);
+        assert_ne!(p, stored, "{what}");
+        assert_eq!(code(Some(&stored), &p), None, "{what}");
+        // Saved, the next edit starts from there.
+        let mut next = p.clone();
+        next.name = "Next".into();
+        assert_eq!(code(Some(&p), &next), None, "after {what}");
+        p
+    };
+    let centre = Point2::new(3.0, 2.0);
+    let count = |p: &Project, k: usize| {
+        let walls = p.parts[k].edges.iter();
+        walls.filter(|e| e.direction_rad.is_some()).count()
+    };
+    for (what, map) in [
+        ("moved", PlanMap::Move { dx: 5.0, dy: 20.0 }),
+        ("turned", PlanMap::Rotate { centre, deg: 65.0 }),
+        ("turned upright", PlanMap::Rotate { centre, deg: 90.0 }),
+        ("mirrored", PlanMap::Mirror { centre, deg: 33.0 }),
+    ] {
+        let p = edit(what, &|p| {
+            transform_part(p, 0, map, 0);
+        });
+        assert_eq!(count(&p, 0), 1, "{what}");
+    }
+    let dragged = edit("a corner dragged", &|p| {
+        let walls = &mut p.parts[0].edges;
+        for k in tectora_core::edit::corners::corner_group(walls, 2) {
+            walls[k].start = Point2::new(12.0, -1.0);
+        }
+    });
+    assert_eq!(dragged.parts[0].edges[1].start, Point2::new(12.0, -1.0));
+    edit("another corner dragged", &|p| {
+        p.parts[0].edges[3].start = Point2::new(11.0, 9.0);
+    });
+    edit("a wall shifted", &|p| {
+        assert!(offset_wall(&mut p.parts[0], 3, 1.0));
+    });
+    edit("a corner put in", &|p| {
+        *p = corner(p.clone(), 4, 5.0, 8.0);
+    });
+    edit("height, overhang and pitch to all", &|p| {
+        for e in &mut p.parts[0].edges {
+            (e.eave_height, e.overhang, e.pitch_deg) = (3.5, 0.8, 40.0);
+        }
+    });
+    edit("its own pitch", &|p| p.parts[0].edges[1].pitch_deg = 40.0);
+    edit("the other building", &|p| {
+        p.parts[1].edges[0].overhang = 0.8
+    });
+    edit("the job's name", &|p| p.name = "New".into());
+    // Deleted, it does not come back.
+    let gone = edit("deleted", &|p| drop(p.parts[0].edges.remove(1)));
+    assert_eq!(count(&gone, 0), 0);
+    assert_eq!(code(Some(&gone), &stored), Some("direction_change"));
+    // Its place in the list changes with the building before it.
+    let second = |p: &mut Project| p.parts.swap(0, 1);
+    let mut stored = stored.clone();
+    second(&mut stored);
+    let mut p = stored.clone();
+    p.parts.remove(0);
+    assert_eq!(code(Some(&stored), &p), None, "the building before deleted");
+    let mut p = stored.clone();
+    p.parts.remove(1);
+    assert_eq!(code(Some(&stored), &p), None, "its building deleted");
+}
+
+/// Undo puts back the building it was stored with, and lends nothing.
+#[test]
+fn undo_back_to_a_direction_change_is_not_refused() {
+    let stored = marked(job(&[&HOUSE]), 1);
+    let now = job(&[&HOUSE]);
+    assert_eq!(code(Some(&now), &stored), Some("direction_change"));
+    let back = RestoredObjects {
+        parts: stored.parts.clone(),
+        ..Default::default()
+    };
+    commands::check_write_restoring(Some(&now), &stored, &back).unwrap();
+    let mut copied = stored.clone();
+    transform_part(&mut copied, 0, PlanMap::Move { dx: 30.0, dy: 0.0 }, 1);
+    let e = commands::check_write_restoring(Some(&now), &copied, &back).unwrap_err();
+    assert_eq!(e.code, "not_buildable");
+    assert!(e.detail.starts_with("direction_change: part 1"), "{e:?}");
 }
 
 /// Issue #133, GAP-ARCH-002 (`INP-007`): from 89.999 degrees every wall is a

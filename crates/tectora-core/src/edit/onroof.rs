@@ -191,6 +191,9 @@ impl Overlap {
 /// worked out so far (each a calculation for a dormer).
 struct Side<'a> {
     p: &'a Project,
+    /// It is the job before: measured on steps of its own
+    /// ([`crate::work::of_before`]).
+    was: bool,
     bare: std::cell::OnceCell<Vec<crate::roof::RoofGeometry>>,
     /// The roof with its dormers, calculated when first needed.
     full: std::cell::OnceCell<Vec<crate::roof::RoofGeometry>>,
@@ -207,6 +210,18 @@ struct Side<'a> {
 }
 
 impl<'a> Side<'a> {
+    fn of_before(p: &'a Project) -> Self {
+        Side {
+            was: true,
+            ..Side::new(p)
+        }
+    }
+
+    /// Runs `f` on the steps of its side.
+    fn measured<T>(&self, f: impl FnOnce() -> T) -> T {
+        crate::work::of_side(self.was, f)
+    }
+
     fn new(p: &'a Project) -> Self {
         let mut shafts = Vec::new();
         let mut sound = Vec::new();
@@ -221,6 +236,7 @@ impl<'a> Side<'a> {
         }
         Side {
             p,
+            was: false,
             bare: std::cell::OnceCell::new(),
             full: std::cell::OnceCell::new(),
             shafts,
@@ -232,7 +248,8 @@ impl<'a> Side<'a> {
     }
 
     fn bare(&self) -> &[crate::roof::RoofGeometry] {
-        self.bare.get_or_init(|| bare_roof(self.p))
+        self.bare
+            .get_or_init(|| self.measured(|| bare_roof(self.p)))
     }
 
     /// How wide the front of dormer `index` stands beside its building's
@@ -241,7 +258,8 @@ impl<'a> Side<'a> {
     /// no roof (`DormerBesideBuilding`), else 0.
     fn dormer_beside(&self, index: usize) -> f64 {
         use crate::check::WarningKind;
-        let full = (self.full).get_or_init(|| super::judging::roof_or_none(self.p));
+        let full =
+            (self.full).get_or_init(|| self.measured(|| super::judging::roof_or_none(self.p)));
         let mut beside = 0.0f64;
         for w in full.iter().flat_map(|g| &g.warnings) {
             if w.dormer != Some(index) {
@@ -277,7 +295,7 @@ impl<'a> Side<'a> {
     fn plan(&self, item: ItemRef) -> Option<MultiPolygon<f64>> {
         if item.kind == ItemKind::Dormer {
             // As it is calculated on the walls alone.
-            let m = Places::new(self.p).dormer_roof(item.index);
+            let m = self.measured(|| Places::new(self.p).dormer_roof(item.index));
             return (!m.0.is_empty()).then_some(m);
         }
         let pts = outline(self.p, self.bare(), item)?;
@@ -443,7 +461,7 @@ pub fn dormer_into_shaft(
     };
     let a = Side::new(after);
     let o = a.overlap(item);
-    let b = before.map(Side::new);
+    let b = before.map(Side::of_before);
     if !grew(b.as_ref(), &a, item, o.total) {
         return None;
     }
@@ -469,7 +487,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
         return None;
     }
     let a = Side::new(after);
-    let b = before.map(Side::new);
+    let b = before.map(Side::of_before);
     // Dormers against the shafts only, before the roof is calculated for
     // the others (each a calculation of its own, only in a job with towers).
     if !after.towers.is_empty() {

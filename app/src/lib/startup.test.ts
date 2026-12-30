@@ -103,6 +103,39 @@ describe("startOpening", () => {
     expect(f.order.slice(-2).sort()).toEqual(["removed:failed", "removed:open"]);
   });
 
+  // A file that opened without its stored offer result says so, as the Import
+  // button does (INP-003, review 2026-12-30 CODE-001). Each such file is
+  // announced as a job that opened, so no event of its own is needed:
+  // `takeOpenWarnings` answers `[{ name, warning }]`, each once, and `warned`
+  // shows it.
+  it("tells what a file opened from the system lost, at start-up and later, once each", async () => {
+    const f = fakes();
+    const lost = ["job-1: result_dropped"];
+    const deps = {
+      ...f.deps,
+      takeOpenWarnings: async () => {
+        f.order.push("take:warnings");
+        return lost.splice(0);
+      },
+      warned: (w: string) => f.order.push(`warned:${w}`),
+    };
+    const opening = startOpening(deps);
+    await settle();
+    expect(f.order).toEqual([]);
+    f.listen.forEach((l) => l());
+    await opening.ready;
+    await settle();
+    expect(f.order.indexOf("take:warnings")).toBeGreaterThan(f.order.indexOf("listening:failed"));
+    expect(f.order.filter((o) => o.startsWith("warned:"))).toEqual(["warned:job-1: result_dropped"]);
+    f.order.length = 0;
+    lost.push("job-2: result_dropped");
+    f.heard.open!("job-2");
+    await settle();
+    expect(f.order).toContain("open:job-2");
+    expect(f.order.filter((o) => o.startsWith("warned:"))).toEqual(["warned:job-2: result_dropped"]);
+    opening.stop();
+  });
+
   it("is the only place that takes: App.svelte starts it and takes nothing itself", () => {
     const files = import.meta.glob("../App.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const app = Object.values(files)[0];

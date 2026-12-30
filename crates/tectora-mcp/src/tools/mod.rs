@@ -32,7 +32,6 @@ pub(crate) fn edge_props() -> Value {
             "properties": { "height": { "type": "number" }, "pitch_deg": { "type": "number" } }
         },
         "clad": { "type": "boolean", "description": "Gable (or a wall leaning outward) covered with the roof material: its area counts as roof area (the editor's \"Clad gable\")." },
-        "direction_deg": { "type": "number", "description": "Direction change walls only (zero-length markers from edit_walls insert_direction_change): the direction the roof turns to, degrees counter-clockwise from +x. Add 180 to flip it." },
         "priority": {
             "type": "integer",
             "enum": [0, 1],
@@ -60,7 +59,7 @@ pub(crate) fn edge_change_props() -> Value {
     let mut p = edge_props();
     p["indices"] = json!({ "type": "array", "items": { "type": "integer" } });
     p["index"] = json!({ "type": "integer" });
-    p["all"] = json!({ "type": "boolean", "description": "Apply to every wall of the part. A pitch_deg given with all leaves gables and direction changes as they are." });
+    p["all"] = json!({ "type": "boolean", "description": "Apply to every wall of the part. A pitch_deg given with all leaves gables and stored direction changes as they are." });
     p
 }
 

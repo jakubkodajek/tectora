@@ -981,7 +981,7 @@ fn gather(store: &Store, req: &Request, forced: &[&str], redact: &Redact) -> Gat
             g.job_name = Some(name);
             job["status"] = serde_json::to_value(project.job.status).unwrap_or(Value::Null);
             job["schema_version"] = json!(project.schema_version);
-            job["pending_review"] = json!(store.pending_review(id).is_some());
+            job["pending_review"] = json!(store.pending_review(id).ok().map(|r| r.is_some()));
             let bytes = if inc.customer {
                 file.or_else(|| project.to_json().ok().map(String::into_bytes))
             } else {

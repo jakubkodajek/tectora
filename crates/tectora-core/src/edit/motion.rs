@@ -394,6 +394,28 @@ pub(super) fn moved_as_one(
     })
 }
 
+/// Whether the plans of `was` in `before` stand to each other as those of `now`
+/// do in `after`, corner by corner: all stand as they stood or went by one
+/// shift, exactly. Two such objects share what they shared. Not for dormers,
+/// whose plan the roof under them makes.
+pub(super) fn stand_alike(
+    (before, was): (&Places, [ItemRef; 2]),
+    (after, now): (&Places, [ItemRef; 2]),
+) -> bool {
+    let mut all = Vec::new();
+    for (a, b) in was.into_iter().zip(now) {
+        let (Some(o), Some(n)) = (before.outline(a), after.outline(b)) else {
+            return false;
+        };
+        let Some(points) = paired(o, n, false) else {
+            return false;
+        };
+        all.extend(points);
+    }
+    crate::work::tick(all.len());
+    spread(&all, 0.0) < FLOAT
+}
+
 /// [`moved_as_one`] of two bodies.
 fn as_one(both: [Option<Body>; 2], mirrored: bool) -> bool {
     let [Some(a), Some(b)] = both else {

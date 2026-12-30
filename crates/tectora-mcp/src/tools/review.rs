@@ -5,7 +5,7 @@ use tectora_core::snapshot;
 
 use crate::Server;
 use crate::args::{arg_str, opt, req};
-use crate::present::{coded, roof_notes_into};
+use crate::present::{coded, review_not_written_into, roof_notes_into};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -69,17 +69,18 @@ impl Server {
             .revert_last_reported(&id, &self.client, Some(summary), expect)
             .map_err(coded)?;
         let p = &r.project;
-        self.live_follow(
+        self.live_written(
+            r.review_not_written,
             "reverted",
             Some(&p.name),
             format!("Reverted the latest change: {summary}"),
             &id,
         );
-        Ok(self.revert_answer(&id, &before, p, r.repaired))
+        Ok(self.revert_answer(&id, &before, &r))
     }
 
     pub(crate) fn get_history(&self, args: &Value) -> ToolResult {
-        self.load(args).map(|(id, _)| {
+        self.load(args).and_then(|(id, _)| {
             // The steps the banner lists: an AI step a standing revert
             // undid waits no more (audit 2026-11-23 UX-1501). Built
             // from the history the app shows, with its marks: an entry
@@ -88,12 +89,18 @@ impl Server {
             let steps = self
                 .store
                 .pending_review(&id)
+                .map_err(coded)?
                 .map(|r| r.steps)
                 .unwrap_or_default();
-            let recalculation = self.store.recalculation(&id).map(|r| r.entry_ts_ms);
-            json!(
+            let recalculation = self
+                .store
+                .recalculation(&id)
+                .map_err(coded)?
+                .map(|r| r.entry_ts_ms);
+            Ok(json!(
                 self.store
                     .activity_items(&id)
+                    .map_err(coded)?
                     .iter()
                     .map(|e| {
                         let mut v = json!({
@@ -142,13 +149,13 @@ impl Server {
                         v
                     })
                     .collect::<Vec<_>>()
-            )
+            ))
         })
     }
 
     pub(crate) fn get_review(&self, args: &Value) -> ToolResult {
         let (id, current) = self.load(args)?;
-        let pending = self.store.pending_review(&id);
+        let pending = self.store.pending_review(&id).map_err(coded)?;
         // The figures of `Store::review_status`, within the bound of
         // a heavy job too: a job too complex to calculate gives
         // `differences: null` ("not available") in seconds instead
@@ -195,22 +202,27 @@ impl Server {
         let p = &r.project;
         // A revert of a revert that only put changes back says so
         // (audit 2026-11-24 UX-1903).
-        if tectora_core::store::only_put_back(&self.store.activity(&id), r.entry_ts_ms) {
-            self.live_follow(
+        // The revert is done: a log that cannot be read now only costs the
+        // live line this word.
+        let log = self.store.activity(&id).unwrap_or_default();
+        if tectora_core::store::only_put_back(&log, r.entry_ts_ms) {
+            self.live_written(
+                r.review_not_written,
                 "put_back",
                 Some(&p.name),
                 format!("Put back changes: {summary}"),
                 &id,
             );
         } else {
-            self.live_follow(
+            self.live_written(
+                r.review_not_written,
                 "reverted_changes",
                 Some(&p.name),
                 format!("Reverted changes: {summary}"),
                 &id,
             );
         }
-        Ok(self.revert_answer(&id, &before, p, r.repaired))
+        Ok(self.revert_answer(&id, &before, &r))
     }
 
     pub(crate) fn restore_offer_result(&self, args: &Value) -> ToolResult {
@@ -221,20 +233,28 @@ impl Server {
             None => self
                 .store
                 .recalculation(&id)
+                .map_err(coded)?
                 .map(|r| r.entry_ts_ms)
                 .ok_or("the job's stored result is not a recalculation by Tectora: there are no offer figures to put back (see get_history)")?,
         };
-        let p = self
+        let (p, review_not_written) = self
             .store
-            .restore_offer_result(&id, ts, &self.client, Some(summary))
+            .restore_offer_result_reported(&id, ts, &self.client, Some(summary))
             .map_err(|e| format!("{}: {e}", e.code()))?;
-        self.live_follow("changed", Some(&p.name), summary.to_string(), &id);
+        self.live_written(
+            review_not_written,
+            "changed",
+            Some(&p.name),
+            summary.to_string(),
+            &id,
+        );
         let mut out = json!({
             "id": id,
             "restored": true,
             "stored_result": p.result_snapshot,
         });
         roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
+        review_not_written_into(&mut out, review_not_written, &id);
         Ok(out)
     }
 }

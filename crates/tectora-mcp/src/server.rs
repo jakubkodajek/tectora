@@ -11,7 +11,8 @@ use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
 use crate::args::{arg_str, schema_mismatch, unknown_keys};
 use crate::present::{
-    describe_part, lines_off_roof, quantities_of, roof_notes_into, stored_differs_into,
+    describe_part, lines_off_roof, quantities_of, review_not_written_into, roof_notes_into,
+    stored_differs_into,
 };
 use crate::tools::tools;
 use crate::worker;
@@ -465,6 +466,13 @@ impl Server {
                     path.display()
                 ));
             }
+            Err(e @ tectora_core::settings::SettingsError::Busy) => {
+                return Err(format!(
+                    "{} is outside the jobs folder and the drawings inbox, and the user could not be asked to allow it: {}",
+                    path.display(),
+                    e.explain()
+                ));
+            }
             Err(_) => false,
         };
         // A settings change: the app reads the settings again and asks.
@@ -509,6 +517,22 @@ impl Server {
         project_id: &str,
     ) {
         self.publish(kind, name, message, Some(project_id), true);
+    }
+
+    /// [`Server::live_follow`] of a logged write. Where the review state
+    /// beside the job could not be written the store's own line says so
+    /// (`baseline_not_written`), and this one would hide it (`DATA-004`).
+    pub(crate) fn live_written(
+        &self,
+        review_not_written: bool,
+        kind: &str,
+        name: Option<&str>,
+        message: String,
+        project_id: &str,
+    ) {
+        if !review_not_written {
+            self.live_follow(kind, name, message, project_id);
+        }
     }
 
     pub(crate) fn publish(
@@ -600,18 +624,27 @@ impl Server {
         // Read before the save, which writes the job without what reading
         // it left out (audit 2026-11-23 ARCH-902).
         let dropped = id.map(|id| self.load_warnings(id)).unwrap_or_default();
-        let (id, before, project) = match (id, before) {
-            (Some(id), Some(before)) => self.save_onto_current(id, before, project, summary)?,
+        let (id, before, project, review_not_written) = match (id, before) {
+            (Some(id), Some(before)) => self.save_merged(id, before, project, summary)?,
             _ => {
-                let id =
-                    self.store
-                        .save_as(id.map(str::to_string), project, &self.client, summary)?;
-                (id, before.cloned(), project.clone())
+                let (id, not_written) = self.store.save_as_reported(
+                    id.map(str::to_string),
+                    project,
+                    &self.client,
+                    summary,
+                )?;
+                (id, before.cloned(), project.clone(), not_written)
             }
         };
         let project = &project;
         let geos = self.roof_of(project);
-        self.live_follow("changed", None, summary.to_string(), &id);
+        self.live_written(
+            review_not_written,
+            "changed",
+            None,
+            summary.to_string(),
+            &id,
+        );
         let changes = before
             .as_ref()
             .map(|b| diff(b, project))
@@ -683,6 +716,7 @@ impl Server {
             out["note"] = json!(note);
             out["load_warnings"] = Value::Array(dropped);
         }
+        review_not_written_into(&mut out, review_not_written, &id);
         // Findings of the independent check wait on this job (ADR 0011).
         if let Some(c) = self.check_note(&id) {
             out["check"] = c;
@@ -745,11 +779,7 @@ impl Server {
         let (before, after) = (before.cloned(), project.clone());
         // Inside the work bound for every job, not only by time for a
         // heavy one (ERR-003); too complex to calculate skips the rule.
-        let check = move || {
-            tectora_core::work::calculate(|| {
-                tectora_core::edit::check_object_write(before.as_ref(), &after)
-            })
-        };
+        let check = move || tectora_core::edit::judge_write(before.as_ref(), &after);
         // One still running is waited for: no rule is skipped for it.
         if project.parts.len() >= Self::HEAVY_PARTS {
             self.wait_until_free();
@@ -762,12 +792,8 @@ impl Server {
         }
     }
 
-    /// Saves a change made on `before` (the job as the tool loaded it). When
-    /// the app saved the user's edit to the job meanwhile, the change is
-    /// merged onto that version instead of writing over it; where both
-    /// changed the same value nothing is saved and the AI is told to load
-    /// the job again. Returns the id, the version the change was saved onto
-    /// and the saved job.
+    /// [`Server::save_merged`] without its last word.
+    #[cfg(test)]
     pub(crate) fn save_onto_current(
         &self,
         id: &str,
@@ -775,6 +801,24 @@ impl Server {
         project: &Project,
         summary: &str,
     ) -> Result<(String, Option<Project>, Project), String> {
+        let (id, base, next, _) = self.save_merged(id, before, project, summary)?;
+        Ok((id, base, next))
+    }
+
+    /// Saves a change made on `before` (the job as the tool loaded it). When
+    /// the app saved the user's edit to the job meanwhile, the change is
+    /// merged onto that version instead of writing over it; where both
+    /// changed the same value nothing is saved and the AI is told to load
+    /// the job again. Returns the id, the version the change was saved onto
+    /// and the saved job, and whether the review state beside it could not be
+    /// written.
+    fn save_merged(
+        &self,
+        id: &str,
+        before: &Project,
+        project: &Project,
+        summary: &str,
+    ) -> Result<(String, Option<Project>, Project, bool), String> {
         let mut base = before.clone();
         let mut next = project.clone();
         for _ in 0..5 {
@@ -797,7 +841,11 @@ impl Server {
                     e => e.to_string(),
                 })?;
             match saved {
-                CheckedSave::Saved { id, .. } => return Ok((id, Some(base), next)),
+                CheckedSave::Saved {
+                    id,
+                    review_not_written,
+                    ..
+                } => return Ok((id, Some(base), next, review_not_written)),
                 CheckedSave::Conflict { current } => {
                     let value = |p: &Project| serde_json::to_value(p).map_err(|e| e.to_string());
                     let merged = tectora_core::merge::merge3(

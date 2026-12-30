@@ -87,7 +87,7 @@ fn refused_unread(
     for &how in BLOCKS {
         let store = temp_store("unread");
         let (id, now, ts) = changed_outside(&store);
-        let log = store.activity(&id).len();
+        let log = store.activity(&id).unwrap().len();
         let Some(got) = while_unread(&store, &id, how, || call(&store, &id, &now, ts)) else {
             continue;
         };
@@ -98,7 +98,7 @@ fn refused_unread(
             _ => "io",
         };
         assert_eq!(got, Err(want), "{name}, {how:?}");
-        assert_eq!(store.activity(&id).len(), log, "{name}, {how:?}");
+        assert_eq!(store.activity(&id).unwrap().len(), log, "{name}, {how:?}");
         assert_eq!(store.load(&id).unwrap(), now, "{name}, {how:?}");
         let _ = fs::remove_dir_all(&store.dir);
     }
@@ -133,7 +133,7 @@ fn an_unlogged_save_never_writes_over_a_file_it_cannot_read() {
         code(s.save_checked(id, &renamed(now), now))
     });
     refused_unread("save_project", |s, id, now, _| {
-        crate::jobcommands::save_project(s, Some(id.into()), &renamed(now), None)
+        crate::jobcommands::save_project(s, Some(id.into()), &renamed(now), None, None)
             .map(|_| ())
             .map_err(|e| e.code)
     });
@@ -166,7 +166,7 @@ fn a_reverts_take_back_never_writes_over_a_file_it_cannot_read() {
         let (id, _, _) = changed_outside(&store);
         let r = store.revert_last_reported(&id, USER_ACTOR, None, None);
         let ts = r.unwrap().entry_ts_ms.unwrap();
-        let log = store.activity(&id).len();
+        let log = store.activity(&id).unwrap().len();
         let back = || code(store.take_back_revert(&id, ts, ts, USER_ACTOR));
         if let Some(got) = while_unread(&store, &id, how, back) {
             assert!(
@@ -174,7 +174,7 @@ fn a_reverts_take_back_never_writes_over_a_file_it_cannot_read() {
                 "{how:?}: {got:?}"
             );
         }
-        assert_eq!(store.activity(&id).len(), log, "{how:?}");
+        assert_eq!(store.activity(&id).unwrap().len(), log, "{how:?}");
         let _ = fs::remove_dir_all(&store.dir);
     }
 }
@@ -197,7 +197,10 @@ fn an_accept_over_an_unread_file_loses_no_edit_of_the_user() {
         store.mark_reviewed(&id, first).unwrap()
     })
     .unwrap();
-    let left = store.pending_review(&id).expect("the second change waits");
+    let left = store
+        .pending_review(&id)
+        .unwrap()
+        .expect("the second change waits");
     let r = store.revert_review(&id, left.since_ts_ms, USER_ACTOR, None);
     let mut want = accepted;
     want.job.customer = "Novák".into();

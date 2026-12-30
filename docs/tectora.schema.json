@@ -64,7 +64,7 @@
           "type": "boolean"
         },
         "direction_rad": {
-          "description": "Direction of a zero-length edge (radians). DACAD uses such marker\nedges at steps between collinear walls to say how the roof turns.",
+          "description": "Direction of a wall without length (radians): a direction change, which\nsays how the roof turns at a step between collinear walls. Only jobs\nof older versions have one in a building; no edit adds one\n(`INP-007`). The cheeks of a dormer say theirs here.",
           "format": "double",
           "type": [
             "number",

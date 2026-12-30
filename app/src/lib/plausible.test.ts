@@ -70,6 +70,37 @@ describe("steep pitches and odd building sizes (INP-007)", () => {
     es[0].pitch_deg = 80;
     es[0].overhang = 4;
     expect(said()).toEqual([[0, "overhang", 4], [0, "pitch", 80], ...wall]);
+    // That it is one is told beside its values (owner decision 2026-12-29).
+    const text = t("res.warn.direction_change_stored", { n: 1 });
+    expect(inputWarnings(p, null).filter((w) => w.text === text)).toHaveLength(1);
+    expect(inputWarnings(p, null)).toHaveLength(5);
+  });
+
+  it("tells each building stored with a direction change once, in every language", () => {
+    // The twin of the core's `notices.rs::a_stored_direction_change_is_told`.
+    const p = rect();
+    p.parts[0].name = "House";
+    p.parts.push({ name: "Garage", edges: [edge(30, 0), edge(40, 0), edge(40, 6), edge(30, 6)] });
+    const store = (part: number, i: number) => {
+      const es = p.parts[part].edges;
+      es.splice(i, 0, { ...es[i], direction_rad: 1 });
+    };
+    expect(inputWarnings(p, null)).toEqual([]);
+    store(1, 2);
+    store(0, 3);
+    store(0, 1);
+    const seen = new Set<string>();
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      const said = inputWarnings(p, null);
+      const text = (n: number) => t("res.warn.direction_change_stored", { n });
+      expect(said, l).toEqual([{ part: "House", text: text(2) }, { part: "Garage", text: text(3) }]);
+      for (const w of said) expect(w.text, l).not.toMatch(/\{|res\.warn|_/);
+      expect(said[0].text, l).toContain("2");
+      seen.add(said[0].text);
+    }
+    expect(seen.size).toBe(4);
+    i18n.locale = "cs";
   });
 
   it("says each in the Results in every language, the size without a wall", () => {

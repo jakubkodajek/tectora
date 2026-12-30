@@ -65,3 +65,15 @@ thread_local! {
     /// The library's `.activity` folder cannot be listed on this thread.
     pub(super) static FAIL_CHECK_LIST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+#[cfg(test)]
+thread_local! {
+    /// What reading a job's change log fails with on this test thread, as
+    /// [`FAIL_JOB_READ`] for the job file (`DATA-010`, ERR-002).
+    pub(super) static FAIL_LOG_READ: std::cell::Cell<Option<std::io::ErrorKind>> = const { std::cell::Cell::new(None) };
+    /// The same for the review's baseline file.
+    pub(super) static FAIL_BASELINE_READ: std::cell::Cell<Option<std::io::ErrorKind>> = const { std::cell::Cell::new(None) };
+    /// The review's baseline file cannot be written on this test thread
+    /// (`DATA-004`).
+    pub(super) static FAIL_BASELINE_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}

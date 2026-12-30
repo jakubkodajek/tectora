@@ -39,7 +39,7 @@
   import { commitFocused } from "./commitfocus";
   import { textfield } from "./textfield";
   import ContextMenu, { type MenuEntry, type MenuState } from "./ContextMenu.svelte";
-  import { moveCorner, samePoint } from "./corners";
+  import { deleteCorner, moveCorner, samePoint } from "./corners";
   import { carriesAny, carryAlong, takeCarried } from "./carry";
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
@@ -62,6 +62,7 @@
   import { following, latest, sequence } from "./latest";
   import { dialogFieldEmpty } from "./numeric.svelte";
   import { refusedBeforeAll, type RefusedWall } from "./toall";
+  import { MAX_SAVE_STEPS, createSaveSteps, createStoredStates } from "./savesteps";
   import { api, onCheckChanged, onProjectsChanged, type PartRemoval, type RestoredObjects, type Stays } from "./api";
   import { handOverDeleted } from "./deleted";
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
@@ -340,15 +341,18 @@
   // Last JSON written by us, to tell our own saves from external edits.
   let lastSaved = "";
   /**
-   * The objects and hand-drawn items of the states Undo and Redo put back
-   * since the last save: the job's own earlier states, so the save does not
-   * judge them against the roof as new placements (a job saved before that
-   * rule may hold one off the roof; ERR-001). Cleared by the save that
-   * wrote them.
+   * The objects and hand-drawn items of the stored states behind the steps
+   * Undo and Redo put back since the last save (`storedStates`): the job's own
+   * earlier states, so the save does not judge them against the roof as new
+   * placements (a job saved before that rule may hold one off the roof;
+   * ERR-001). Cleared by the save that wrote them.
    */
   let restoredObjects: RestoredObjects | null = null;
+  /** The states the file held: an edit the core refused never excuses itself (savesteps.ts, INP-007). */
+  const storedStates = createStoredStates();
   function rememberRestored(p: Project) {
-    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], manual_lines: [], manual_faces: [], parts: [], jobs: [] };
+    const state = { material_names: p.material_names, parts: p.parts, windows: p.windows, chimneys: p.chimneys, roof_openings: p.roof_openings, dormers: p.dormers, towers: p.towers, manual_lines: p.manual_lines, manual_faces: p.manual_faces };
+    const seen = restoredObjects ?? { windows: [], chimneys: [], roof_openings: [], dormers: [], towers: [], manual_lines: [], manual_faces: [], parts: [], jobs: [], states: [] };
     const add = <T,>(list: T[], more: T[] | undefined) => {
       const have = new Set(list.map((v) => JSON.stringify(v)));
       return [...list, ...(more ?? []).filter((v) => !have.has(JSON.stringify(v)))];
@@ -367,7 +371,22 @@
       parts: add(seen.parts, p.parts),
       // Name, status and stored result: Undo back to a stored state must save.
       jobs: add(seen.jobs, [{ name: p.name, status: p.job.status, result_snapshot: p.result_snapshot ?? null }]),
+      // Each state by itself too: what stood together, and its names (INP-005, INP-007).
+      states: add(seen.states, [state]).slice(-MAX_SAVE_STEPS),
     };
+  }
+  /** The states since the job last read or written, for a save the core refuses as one write (savesteps.ts). */
+  const saveSteps = createSaveSteps();
+  /** The refusals of a save that its steps may lift: rules that judge an edit, not the file or the disk. */
+  const STEP_CODES = ["wall_rule", "not_buildable", "out_of_range", "objects_overlap", "tower_over_object"];
+  /** Saves by `call`, and where the core refuses the edits as one write once more with the steps `sent`. */
+  async function withSteps<T>(sent: string[], call: (steps: Project[] | null) => Promise<T>): Promise<T> {
+    try {
+      return await call(null);
+    } catch (e) {
+      if (!sent.length || !STEP_CODES.includes(toAppError(e).code)) throw e;
+      return call(sent.map((s) => JSON.parse(s) as Project));
+    }
   }
   /** The jobs folder the job was opened from (see `save`). */
   let libraryDir: string | null = null;
@@ -430,7 +449,13 @@
   function undoFrees(e: unknown): boolean {
     const err = toAppError(e);
     const text = `${err.code} ${err.detail ?? ""}`;
-    return /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+    // The text of a save that failed inside names Undo (`err.save_internal`).
+    return ["internal", "unknown"].includes(err.code) || /\b(tower_over_object|object_off_roof|objects_overlap|objects_too_complex|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+  }
+  /** The failed save is over (the job saved, or its edit not made): its notice goes with it. */
+  function clearFailedSave() {
+    if (failedSave) dismiss(failedSave.toast);
+    failedSave = null;
   }
   /**
    * The file is readable again after a save failed because of it (a newer
@@ -439,8 +464,7 @@
    */
   function retryFailedSave() {
     if (!failedSave || !["newer_format", "unreadable", "too_many"].includes(failedSave.code)) return;
-    dismiss(failedSave.toast);
-    failedSave = null;
+    clearFailedSave();
     if (saveState === "failed") void save();
   }
   /** Saves run one after another: two from the same base would conflict
@@ -701,6 +725,10 @@
 
   /** The last read of the history went through: `activity` is the log as it is (for `seenTs`, design B). */
   let activityOk = false;
+  /** The last read of the history failed: the AI tab says so beside the entries known before (DATA-010). */
+  let activityUnread = $state(false);
+  /** A save answered that the review state beside the job was not written (`review_not_written`, DATA-004), and the user was told; said again only after a save that wrote it. */
+  let reviewNotWrittenSaid = false;
   /** The last read of the review status succeeded (a failed one keeps the banner as it was, ERR-1903). */
   let reviewRead = true;
   /**
@@ -830,6 +858,7 @@
     // A failed read never replaces what is known: the banner, Accept and
     // Revert stay, only marked unchecked, and the read is tried once more
     // (ERR-1903).
+    activityUnread = activityFailed;
     if (activityFailed) activityOk = false;
     else {
       activity = a;
@@ -1023,8 +1052,10 @@
       }
       let repaired = false;
       for (let tries = 0; ; tries++) {
-        const written = JSON.parse(snapshot());
+        const state = snapshot();
+        const written = JSON.parse(state);
         const restored = restoredObjects;
+        const sent = saveSteps.pending(state);
         if (lastSaved) {
           // Written only if the file is still the one we last read or wrote
           // (checked and written in one step by the store). An external edit
@@ -1034,7 +1065,7 @@
           // catch below and the edits stay in memory. A file deleted outside
           // the app is written again, and a damaged one is repaired with the
           // editor's good copy, as the store allows (ERR-018).
-          const r = await api.saveProjectChecked(id, written, JSON.parse(lastSaved), restored);
+          const r = await withSteps(sent, (steps) => api.saveProjectChecked(id, written, JSON.parse(lastSaved), restored, steps));
           if (r.status === "conflict") {
             if (tries + 1 >= SAVE_TRIES) throw { code: "save_conflict", id };
             // Not into a drag: it is merged once the drag is over.
@@ -1043,9 +1074,10 @@
             const base = JSON.parse(lastSaved) as Project;
             const mine = JSON.stringify(project);
             const merged = merge3(base, JSON.parse(mine) as Project, r.current);
+            const onto = mergedOnto(base, r.current);
             // The merged job must pass the rules the save checks, else every
             // save after it fails (audit r25 ERR-2403, owner decision 5).
-            const why = await mergeRefusal(r.current, merged);
+            const why = await mergeRefusal(r.current, merged, saveSteps.pending(mine).map(onto));
             if (!project) return false;
             // The job changed or a drag began while the core answered: merge again.
             if (drag.active || snapshot() !== mine) continue;
@@ -1053,18 +1085,22 @@
               // The saved (outside) version wins; the user's edit is not made and he is told why.
               swapOutside(base, r.current, r.current);
               lastSaved = JSON.stringify(r.current);
+              storedStates.mark(lastSaved);
+              saveSteps.reset();
               mergedOutside = true;
               closeStaleDialogs();
               pushHistory();
               recalc();
               refreshActivity();
-              failedSave = null;
+              clearFailedSave();
               saveState = edits === seq ? "saved" : "dirty";
               mergeNotMade(why);
               return true;
             }
             swapOutside(base, r.current, merged);
             lastSaved = JSON.stringify(r.current);
+            storedStates.mark(lastSaved);
+            saveSteps.rewrite(onto);
             // The outside save's entries are in the job now (TEST-1905).
             mergedOutside = true;
             closeStaleDialogs();
@@ -1074,17 +1110,21 @@
             continue;
           }
           repaired = !!r.repaired;
+          if (r.review_not_written && !reviewNotWrittenSaid) notify({ kind: "warning", title: t("ai.live.baseline_not_written", { name: `.activity/${id}.baseline.json` }) });
+          reviewNotWrittenSaid = !!r.review_not_written;
         } else {
-          await api.saveProject(id, written, restored);
+          await withSteps(sent, (steps) => api.saveProject(id, written, restored, steps));
         }
         // The store writes its own canonical form (no nulls, empty lists or
         // defaults); remember that, or the file-change event would come back
         // as an external edit and break undo. Not read back from the file: an
         // AI edit saved right after ours would then pass for our own.
         lastSaved = JSON.stringify(await api.normalizeProject(written));
+        storedStates.mark(state);
         // Written: the file holds those objects now (a restore during the save stays).
         if (restoredObjects === restored) restoredObjects = null;
-        failedSave = null;
+        saveSteps.written(sent);
+        clearFailedSave();
         // An edit made while this save was running is still unsaved.
         saveState = edits === seq ? "saved" : "dirty";
         // The other program's file the store could not read is gone now.
@@ -1097,7 +1137,10 @@
       // Keep the edits in memory; the status bar offers to try again.
       saveState = "failed";
       // Named: the notice may outlive the editor (UI-1503).
-      failedSave = { code: toAppError(e).code, toast: notifyError(e, "save", project?.name.trim() || id), undo: undoFrees(e) };
+      const toast = notifyError(e, "save", project?.name.trim() || id);
+      // Of the tries that failed only the last one's reason still holds.
+      if (failedSave && failedSave.toast !== toast) dismiss(failedSave.toast);
+      failedSave = { code: toAppError(e).code, toast, undo: undoFrees(e) };
       return false;
     }
   }
@@ -1107,13 +1150,27 @@
    * would be refused by the save (the core's object rule against the
    * outside version, `object_off_roof`, and its wall rules), in the user's
    * language; null when it may be adopted. A check that fails lets the
-   * merge through: the save checks again (audit r25 ERR-2403).
+   * merge through: the save checks again (audit r25 ERR-2403). Refused as
+   * one write it is judged edit by edit, as the save would be: `steps` are
+   * the states the user went through, each merged onto the outside version
+   * (`mergedOnto`, INP-007).
    */
-  async function mergeRefusal(outside: Project, merged: Project): Promise<string | null> {
+  async function mergeRefusal(outside: Project, merged: Project, steps: string[]): Promise<string | null> {
     const [off, wall] = await Promise.all([offRoof(outside, merged), checkWalls(outside, merged)]);
-    if (off) return offRoofText(off);
-    if (wall) return `${wallRuleText(wall, merged)}.`;
-    return null;
+    if (!off && !wall) return null;
+    if (steps.length) {
+      try {
+        await api.checkSave(outside, merged, restoredObjects, steps.map((s) => JSON.parse(s) as Project));
+        return null;
+      } catch {
+        // Refused that way too: said as what is wrong with the job on screen.
+      }
+    }
+    return off ? offRoofText(off) : `${wallRuleText(wall!, merged)}.`;
+  }
+  /** A state the user went through since `base`, merged onto the `outside` version. */
+  function mergedOnto(base: Project, outside: Project): (s: string) => string {
+    return (s) => JSON.stringify(merge3(base, JSON.parse(s) as Project, outside));
   }
   /** The core's wall rules for the edit from `before` to `next`: the wall it would newly break, or null; a failed check is null (the save checks again). */
   async function checkWalls(before: Project, next: Project): Promise<WallRefusal | null> {
@@ -1160,6 +1217,7 @@
     const s = snapshot();
     if (history[at] === s) return false;
     steps++;
+    saveSteps.note(s);
     history = history.slice(0, at + 1);
     undoVia.length = at + 1;
     redoVia.length = at + 1;
@@ -1215,7 +1273,13 @@
     const prev = history[at];
     at = i;
     project = JSON.parse(history[i]);
-    if (project) rememberRestored(project);
+    if (project) {
+      const stored = storedStates.excuse(history, i);
+      if (stored !== null) rememberRestored(JSON.parse(stored) as Project);
+      const way = storedStates.path(history, i);
+      if (way.length) saveSteps.reset(way);
+      saveSteps.note(history[i]);
+    }
     if (project && prev) jobEdits.own(() => JSON.parse(prev) as Project, project);
     // The remembered pitches stay: a redo brings the gable back, and Eave
     // then gives the wall its own pitch again (UX-202).
@@ -1559,9 +1623,10 @@
       // not, the outside version wins and the user's unsaved edit is not
       // made (owner decision 5).
       let refusedMerge: string | null = null;
-      if (merged) {
+      const onto = merged ? mergedOnto(JSON.parse(lastSaved) as Project, p) : null;
+      if (onto) {
         const mine = snapshot();
-        refusedMerge = await mergeRefusal(p, next);
+        refusedMerge = await mergeRefusal(p, next, saveSteps.pending(mine).map(onto));
         if (destroyed) return;
         // The job, the save or a drag moved on while the core answered: read again.
         if (!project || drag.active || reviewing.active || inFlight || gen !== saveGen || snapshot() !== mine) {
@@ -1574,11 +1639,14 @@
       if (initial) project = next;
       else swapOutside(lastSaved ? (JSON.parse(lastSaved) as Project) : null, p, next);
       lastSaved = json;
+      storedStates.mark(json);
+      // Merged edits are still to be saved, with the steps they were made in.
+      if (onto && !refusedMerge) saveSteps.rewrite(onto);
+      else saveSteps.reset();
       if (refusedMerge) {
         // Nothing of the user's edit is left to save.
         clearTimeout(saveTimer);
-        if (failedSave) dismiss(failedSave.toast);
-        failedSave = null;
+        clearFailedSave();
         saveState = "saved";
         mergeNotMade(refusedMerge);
       }
@@ -1892,6 +1960,8 @@
   function applyCoreAnswer(base: string | null, p: Project, entry: number | null) {
     swapOutside(base ? (JSON.parse(base) as Project) : null, p, p);
     lastSaved = JSON.stringify(p);
+    storedStates.mark(lastSaved);
+    saveSteps.reset();
     saveState = "saved";
     if (entry !== null) seenTs = entry;
   }
@@ -2822,12 +2892,12 @@
     deleteVertexAt(selection.part, selection.edge);
   }
 
-  /** Deletes corner `edge` of part `part` (a marker, or a corner of a building with more than three). */
+  /** Deletes corner `edge` of part `part` (a marker, or a corner with its markers of a building with more than three). */
   function deleteVertexAt(part: number, edge: number) {
     const es = project?.parts[part]?.edges;
     if (!es?.[edge] || (!isMarker(es[edge]) && es.filter((e) => !isMarker(e)).length <= 3)) return;
     const from = snapshot();
-    es.splice(edge, 1);
+    deleteCorner(es, edge);
     selection = null;
     // A deleted corner breaks no wall rule (INP-007); only objects it pushes together or off the roof refuse it.
     if (!mayOverlap(project!)) {
@@ -2938,38 +3008,6 @@
     es.splice(edge + 1, 0, copy);
     selection = { part, edge: edge + 1 };
     commit();
-  }
-
-  /**
-   * Inserts a direction change (DACAD: Richtungswechsel) at the start of the
-   * selected wall: the core's operation, the MCP `insert_direction_change`.
-   */
-  function insertMarker() {
-    if (!project || !selection || !project.parts[selection.part]) return;
-    // The part it is inserted in, held now (jobedits.ts).
-    return pendingEdits.track(insertMarkerNow(jobEdits.hold("parts", selection.part), selection.edge));
-  }
-  async function insertMarkerNow(hold: Hold, edge: number) {
-    try {
-      const o = await jobEdits.run(
-        hold,
-        async (job, part) => {
-          const before = plain(job);
-          const next = await api.insertDirectionChange(before.parts[part], edge, presets.pitch_deg);
-          const refused = await refusedOutline(before, { ...before, parts: before.parts.map((p, i) => (i === part ? next : p)) });
-          if (refused) throw refused;
-          return next;
-        },
-        (next, part) => {
-          if (!project?.parts[part]) return;
-          project.parts[part].edges = next.edges;
-          commit();
-        },
-      );
-      notMade(o);
-    } catch (e) {
-      if (outlineNotMade(e) === null) notifyError(e, "calc");
-    }
   }
 
   /** Places a gable dormer with its front's left corner at the click (DACAD: Gaube plazieren). */
@@ -3625,8 +3663,8 @@
   /** Says in the user's language that `off` would lie off the roof, a dormer in a tower's shaft, or a tower over an object (core edit::onroof). */
   function notifyOffRoof(off: OffRoof) {
     // Titled like the dialogs: a dormer beside a tower is on the roof (r23 UX-2204).
-    const title = off.over ? t("opening.overlap.title") : off.by_tower ? t("tower.overObject.title") : off.kind === "dormer" ? t("dormer.refusedTitle") : t("opening.offRoof.title");
-    notify({ kind: "error", code: off.over ? "objects_overlap" : off.by_tower ? "tower_over_object" : "object_off_roof", title, message: offRoofText(off) });
+    const title = off.too_complex ? t("opening.tooComplex.title") : off.over ? t("opening.overlap.title") : off.by_tower ? t("tower.overObject.title") : off.kind === "dormer" ? t("dormer.refusedTitle") : t("opening.offRoof.title");
+    notify({ kind: "error", code: off.too_complex ? "objects_too_complex" : off.over ? "objects_overlap" : off.by_tower ? "tower_over_object" : "object_off_roof", title, message: offRoofText(off) });
   }
   /** Why `off` was refused, in the user's language. */
   function offRoofText(off: OffRoof): string {
@@ -4342,6 +4380,7 @@
     const back = JSON.stringify(good);
     if (!hold.gone && JSON.stringify(prev.dormers[hold.index]) === there) project.dormers[hold.index] = JSON.parse(back) as Dormer;
     for (let i = history.length - 1; i >= step && i > 0; i--) history[i] = history[i].replace(there, () => back);
+    saveSteps.rewrite((s) => s.replace(there, () => back));
     // A step that changed nothing else is none.
     for (let i = history.length - 1; i >= step && i > 0; i--) {
       if (history[i] !== history[i - 1]) continue;
@@ -4356,6 +4395,7 @@
     if (restoredObjects) {
       restoredObjects.dormers = restoredObjects.dormers.filter((d) => JSON.stringify(d) !== there);
       restoredObjects.jobs = restoredObjects.jobs.filter((j) => !JSON.stringify(j).includes(there));
+      restoredObjects.states = restoredObjects.states.filter((s) => !JSON.stringify(s).includes(there));
     }
     if (snapshot() === JSON.stringify(prev)) return;
     jobEdits.own(() => prev, project);
@@ -4673,7 +4713,6 @@
             ? { label: t("menu.makeEave"), icon: "roof", action: () => project?.parts[part] && patchEdge({ pitch_deg: eavePitchFor(part, project.parts[part].edges, edge, presets.pitch_deg), half_hip: null }) }
             : { label: t("menu.makeGable"), icon: "house", action: () => { const w = project?.parts[part]?.edges[edge]; if (w) rememberEavePitch(part, w); patchEdge(gablePatch()); } },
           { label: t("menu.insertPoint"), icon: "plus", action: () => insertVertex(part, edge, on.x, on.y) },
-          { label: t("edge.addMarker"), icon: "right", action: insertMarker },
           // Asked of the core as the menu opens: "Straighten" only on a wall of an arc (audit r3 UI-005).
           ...arcEntries(part, edge, run),
         ]),
@@ -5612,7 +5651,6 @@
             onlength={setLength}
             onpoint={(x, y) => (selection ? setCorner(selection.part, selection.edge, x, y) : undefined)}
             ondelete={deleteVertex}
-            onmarker={insertMarker}
             onround={opposite !== null ? openRound : undefined}
             oncalc={() => selection && openCalc(selection.part, selection.edge)}
             inarc={!!(selection && arcOf(selection.part, selection.edge))}
@@ -5639,7 +5677,7 @@
           {:else if dock === "breakdown"}
             <Breakdown {project} {result} {calculating} bind:data={breakdown} bind:pending={breakdownPending} onmark={(mk) => (planMark = mk)} />
           {:else if dock === "ai"}
-            <AiPanel {id} {project} {activity} recalculation={recalculatedResult} bind:shown={shownEntry} onrevert={(ts) => revert(false, ts)} onrestore={restoreOffer} busy={reviewBusy} {onconnect} onfocus={(c) => (focusChange = c)} check={checkState} {checkError} {checkBusy} {checkPick} oncheck={checkHandlers} />
+            <AiPanel {id} {project} {activity} unread={activityUnread} recalculation={recalculatedResult} bind:shown={shownEntry} onrevert={(ts) => revert(false, ts)} onrestore={restoreOffer} busy={reviewBusy} {onconnect} onfocus={(c) => (focusChange = c)} check={checkState} {checkError} {checkBusy} {checkPick} oncheck={checkHandlers} />
           {:else}
             <JobPanel {id} {project} current={() => (destroyed ? null : project)} onchange={commit} onsave={save} blocked={blockedReason} recalculated={!!recalculatedResult} edits={jobEdits} track={(p) => pendingEdits.track(p)} onresulttoast={resultToast} />
           {/if}

@@ -87,9 +87,15 @@ impl Server {
         // A settings file that cannot be read is refused as the library
         // tools refuse it, never replaced by the defaults and the patch
         // (audit r3 ERR-301); `Settings::update` refuses it too, under the lock.
-        if let (_, Some(e)) = Settings::load_checked() {
+        let (read, problem) = Settings::load_checked();
+        if let Some(e) = problem {
             return Err(self.settings_unreadable(&e));
         }
+        let refused = |e: SettingsError| format!("settings not saved: {}", e.explain());
+        // The folders it asks for are judged before the lock is taken
+        // (`DATA-011`), and again on the settings as they are then.
+        read.patched_by_ai(&patch, &self.client, &summary)
+            .map_err(refused)?;
         // Read, changed and written under the settings lock: a change the
         // user makes in the app at the same moment is not lost, nor this one (TEST-307).
         let mut asked = false;
@@ -100,7 +106,7 @@ impl Server {
         })
         .map_err(|e| match e {
             SettingsError::Unreadable(e) => self.settings_unreadable(&e),
-            e => format!("settings not saved: {}", e.explain()),
+            e => refused(e),
         })?;
         self.live(
             "settings",

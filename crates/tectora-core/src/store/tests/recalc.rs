@@ -45,13 +45,13 @@ fn opening_a_job_an_older_engine_stored_updates_its_result_with_a_log_entry() {
     let store = temp_store("refresh");
     let (id, p) = old_offer(&store);
     let s = p.result_snapshot.clone().unwrap();
-    let before = store.activity(&id).len();
+    let before = store.activity(&id).unwrap().len();
     assert!(store.refresh_stored_result(&id).unwrap());
     let q = store.load(&id).unwrap();
     let now = q.result_snapshot.as_ref().unwrap();
     assert_eq!(now.engine_version, crate::snapshot::ENGINE_VERSION);
     assert!((now.roof_area - (s.roof_area - 2.0)).abs() < 0.01);
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     assert_eq!(log.len(), before + 1);
     let entry = log.last().unwrap();
     assert_eq!(entry.actor, ENGINE_ACTOR);
@@ -60,7 +60,7 @@ fn opening_a_job_an_older_engine_stored_updates_its_result_with_a_log_entry() {
     assert_eq!(entry.before.as_ref().unwrap().result_snapshot, Some(s));
     // Once only.
     assert!(!store.refresh_stored_result(&id).unwrap());
-    assert_eq!(store.activity(&id).len(), before + 1);
+    assert_eq!(store.activity(&id).unwrap().len(), before + 1);
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -241,13 +241,13 @@ fn a_stored_result_waits_for_a_pending_ai_review() {
     store
         .save_as(Some(id.clone()), &p, "claude-ai", "Notes")
         .unwrap();
-    let pending = store.pending_review(&id).unwrap();
+    let pending = store.pending_review(&id).unwrap().unwrap();
     assert_eq!(pending.count, 1);
     assert_eq!(pending.before.unwrap().result_snapshot, fresh);
     // Alone it is no review.
     let (id, _) = old_offer(&store);
     assert!(store.refresh_stored_result(&id).unwrap());
-    assert!(store.pending_review(&id).is_none());
+    assert!(store.pending_review(&id).unwrap().is_none());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -285,7 +285,13 @@ fn only_an_offer_follows_the_corrected_calculation() {
         );
         if !refreshed {
             assert_eq!(store.load(&id).unwrap().result_snapshot, p.result_snapshot);
-            assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+            assert!(
+                store
+                    .activity(&id)
+                    .unwrap()
+                    .iter()
+                    .all(|e| e.actor != ENGINE_ACTOR)
+            );
         }
     }
     let _ = fs::remove_dir_all(&store.dir);
@@ -298,7 +304,7 @@ fn reverting_the_recalculation_puts_the_offer_figures_back_for_good() {
     let store = temp_store("refresh-revert-to");
     let (id, p) = old_offer(&store);
     let summary = store.refresh_result(&id).unwrap().expect("recalculated");
-    let entry = store.activity(&id).last().unwrap().clone();
+    let entry = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(
         (entry.actor.as_str(), entry.summary.as_str()),
         (ENGINE_ACTOR, summary.as_str())
@@ -312,6 +318,7 @@ fn reverting_the_recalculation_puts_the_offer_figures_back_for_good() {
     assert_eq!(store.load(&id).unwrap().result_snapshot, p.result_snapshot);
     let engine = store
         .activity(&id)
+        .unwrap()
         .iter()
         .filter(|e| e.actor == ENGINE_ACTOR)
         .count();
@@ -329,11 +336,11 @@ fn a_job_whose_lock_cannot_be_taken_is_not_recalculated() {
     let _ = fs::remove_file(&lock);
     fs::create_dir_all(&lock).unwrap();
     fs::write(lock.join("x"), "x").unwrap();
-    let log = store.activity(&id).len();
+    let log = store.activity(&id).unwrap().len();
     assert!(!store.refresh_stored_result(&id).unwrap());
     assert_eq!(store.refresh_result(&id).unwrap(), None);
     assert_eq!(store.load(&id).unwrap().result_snapshot, p.result_snapshot);
-    assert_eq!(store.activity(&id).len(), log);
+    assert_eq!(store.activity(&id).unwrap().len(), log);
     // Once the folder is gone, the next open recalculates it.
     fs::remove_dir_all(&lock).unwrap();
     assert!(store.refresh_stored_result(&id).unwrap());
@@ -362,6 +369,7 @@ fn two_opens_at_once_recalculate_a_stored_result_once() {
         assert_eq!(refreshed, 1);
         let engine = store
             .activity(&id)
+            .unwrap()
             .iter()
             .filter(|e| e.actor == ENGINE_ACTOR)
             .count();
@@ -434,7 +442,10 @@ fn the_recalculation_summary_is_the_one_the_app_translates() {
     let store = temp_store("refresh-fixture");
     let (id, _) = old_offer_off_by(&store, 2.345);
     let summary = store.refresh_result(&id).unwrap().expect("recalculated");
-    assert_eq!(store.activity(&id).last().unwrap().summary, summary);
+    assert_eq!(
+        store.activity(&id).unwrap().last().unwrap().summary,
+        summary
+    );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/parity/refreshed_entry.json");
     let _ = fs::remove_dir_all(&store.dir);
@@ -480,14 +491,17 @@ fn old_offer_lines_off(store: &Store) -> (String, Project, String) {
 fn the_recalculation_is_known_only_while_the_stored_result_is_the_engines() {
     let store = temp_store("recalc-known");
     let (id, p) = old_offer(&store);
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     let done = store.refresh_entry(&id).unwrap().expect("recalculated");
     let engines = store.load(&id).unwrap();
     let fresh = engines.result_snapshot.clone().unwrap();
     let offer = p.result_snapshot.clone().unwrap();
-    let rec = store.recalculation(&id).expect("the engine's result");
+    let rec = store
+        .recalculation(&id)
+        .unwrap()
+        .expect("the engine's result");
     assert_eq!(rec.entry_ts_ms, done.entry_ts_ms);
-    assert_eq!(rec.at, store.activity(&id).last().unwrap().ts_ms);
+    assert_eq!(rec.at, store.activity(&id).unwrap().last().unwrap().ts_ms);
     assert_eq!(rec.taken_ms, fresh.taken_ms);
     assert_eq!(rec.offer_ms, offer.taken_ms);
     assert_eq!(
@@ -513,7 +527,7 @@ fn the_recalculation_is_known_only_while_the_stored_result_is_the_engines() {
         )
         .unwrap();
     assert_eq!(
-        store.recalculation(&id).map(|r| r.entry_ts_ms),
+        store.recalculation(&id).unwrap().map(|r| r.entry_ts_ms),
         Some(done.entry_ts_ms)
     );
     // ERR-802: the user stores a new result (no log entry): no longer.
@@ -522,17 +536,17 @@ fn the_recalculation_is_known_only_while_the_stored_result_is_the_engines() {
     own.taken_ms = fresh.taken_ms + 5;
     stored.result_snapshot = Some(own);
     store.save(Some(id.clone()), &stored).unwrap();
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     // UI-802: an Undo that writes the engine's result back is visible.
     let mut undone = stored.clone();
     undone.result_snapshot = Some(fresh.clone());
     store.save(Some(id.clone()), &undone).unwrap();
     assert_eq!(
-        store.recalculation(&id).map(|r| r.entry_ts_ms),
+        store.recalculation(&id).unwrap().map(|r| r.entry_ts_ms),
         Some(done.entry_ts_ms)
     );
     // The result card's history rows of the entry stay either way.
-    let items = store.activity_items(&id);
+    let items = store.activity_items(&id).unwrap();
     let engine = items.iter().find(|a| a.actor == ENGINE_ACTOR).unwrap();
     assert_eq!(engine.ts_ms, done.entry_ts_ms);
     assert!(engine.refreshed.is_some());
@@ -549,22 +563,23 @@ fn the_offer_figures_outlive_the_trimmed_change_log() {
     let (id, p) = old_offer(&store);
     let offer = p.result_snapshot.clone().unwrap();
     let done = store.refresh_entry(&id).unwrap().expect("recalculated");
-    let rec = store.recalculation(&id).expect("recalculated");
+    let rec = store.recalculation(&id).unwrap().expect("recalculated");
     logged_saves(&store, &id, ACTIVITY_KEEP + 10);
     assert!(
         store
             .activity(&id)
+            .unwrap()
             .iter()
             .all(|e| e.ts_ms != done.entry_ts_ms),
         "the engine's entry is trimmed"
     );
-    assert_eq!(store.recalculation(&id), Some(rec));
+    assert_eq!(store.recalculation(&id).unwrap(), Some(rec));
     let back = store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!(back.result_snapshot, Some(offer.clone()));
     assert_eq!(store.load(&id).unwrap().result_snapshot, Some(offer));
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -577,7 +592,7 @@ fn a_recalculation_recorded_without_the_offer_figures_is_upgraded() {
     let (id, p) = old_offer(&store);
     let offer = p.result_snapshot.clone().unwrap();
     let done = store.refresh_entry(&id).unwrap().expect("recalculated");
-    let rec = store.recalculation(&id).expect("recalculated");
+    let rec = store.recalculation(&id).unwrap().expect("recalculated");
     // As round 9 wrote it.
     let path = store.result_origin_path(&id).unwrap();
     let mut all: Vec<serde_json::Value> =
@@ -591,9 +606,9 @@ fn a_recalculation_recorded_without_the_offer_figures_is_upgraded() {
     }
     assert_eq!(stripped, 1);
     fs::write(&path, serde_json::to_string(&all).unwrap()).unwrap();
-    assert_eq!(store.recalculation(&id), Some(rec.clone()));
+    assert_eq!(store.recalculation(&id).unwrap(), Some(rec.clone()));
     logged_saves(&store, &id, ACTIVITY_KEEP + 10);
-    assert_eq!(store.recalculation(&id), Some(rec));
+    assert_eq!(store.recalculation(&id).unwrap(), Some(rec));
     let back = store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
@@ -610,22 +625,22 @@ fn a_result_with_the_recalculations_time_but_other_figures_is_none() {
     let (id, _) = old_offer(&store);
     let done = store.refresh_entry(&id).unwrap().expect("recalculated");
     let engines = store.load(&id).unwrap();
-    assert!(store.recalculation(&id).is_some());
+    assert!(store.recalculation(&id).unwrap().is_some());
     let mut other = engines.clone();
     other.result_snapshot.as_mut().unwrap().roof_area += 7.0;
     store.save(Some(id.clone()), &other).unwrap();
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     let mut other = engines.clone();
     other.result_snapshot.as_mut().unwrap().engine_version = "0.0.2".into();
     store.save(Some(id.clone()), &other).unwrap();
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     store.save(Some(id.clone()), &engines).unwrap();
-    assert!(store.recalculation(&id).is_some());
+    assert!(store.recalculation(&id).unwrap().is_some());
     store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
     assert_eq!(
-        store.activity_items(&id)[0].restores,
+        store.activity_items(&id).unwrap()[0].restores,
         Some(done.entry_ts_ms)
     );
     let _ = fs::remove_dir_all(&store.dir);
@@ -648,13 +663,13 @@ fn restoring_an_offer_result_outside_the_limits_writes_nothing() {
     }
     fs::write(&path, serde_json::to_string(&all).unwrap()).unwrap();
     let job = fs::read(store.path(&id).unwrap()).unwrap();
-    let entries = store.activity(&id).len();
+    let entries = store.activity(&id).unwrap().len();
     let e = store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap_err();
     assert_eq!(e.code(), "unreadable", "{e}");
     assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), job);
-    assert_eq!(store.activity(&id).len(), entries);
+    assert_eq!(store.activity(&id).unwrap().len(), entries);
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -692,13 +707,13 @@ fn an_engine_entry_this_library_did_not_write_is_no_recalculation() {
         serde_json::to_string(&entry).unwrap() + "\n",
     )
     .unwrap();
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     let e = store
         .restore_offer_result(&id, entry.ts_ms, USER_ACTOR, None)
         .unwrap_err();
     assert_eq!(e.code(), "revert_stale");
     assert_eq!(store.load(&id).unwrap(), p);
-    assert_eq!(store.activity(&id).len(), 1);
+    assert_eq!(store.activity(&id).unwrap().len(), 1);
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -717,10 +732,10 @@ fn restoring_the_offer_result_changes_the_stored_result_only() {
     store
         .save_as(Some(id.clone()), &q, "claude", "Notes")
         .unwrap();
-    let ai_ts = store.activity(&id).last().unwrap().ts_ms;
+    let ai_ts = store.activity(&id).unwrap().last().unwrap().ts_ms;
     q.parts[0].edges[0].overhang += 0.1;
     store.save(Some(id.clone()), &q).unwrap();
-    assert_eq!(store.pending_review(&id).unwrap().count, 1);
+    assert_eq!(store.pending_review(&id).unwrap().unwrap().count, 1);
 
     // Another entry's time, or an AI's: refused, nothing written.
     let stale = store
@@ -736,7 +751,7 @@ fn restoring_the_offer_result_changes_the_stored_result_only() {
     want.result_snapshot = Some(offer.clone());
     assert_eq!(back, want);
     assert_eq!(store.load(&id).unwrap(), want);
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     let entry = log.last().unwrap();
     assert_eq!(entry.actor, USER_ACTOR);
     assert_eq!(entry.restores, Some(done.entry_ts_ms));
@@ -755,18 +770,18 @@ fn restoring_the_offer_result_changes_the_stored_result_only() {
             .collect::<Vec<_>>(),
         ["result_snapshot"]
     );
-    assert_eq!(store.recalculation(&id), None);
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     // A second press finds nothing to put back.
     let again = store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap_err();
     assert_eq!(again.code(), "revert_stale");
-    assert_eq!(store.activity(&id).len(), log.len());
+    assert_eq!(store.activity(&id).unwrap().len(), log.len());
 
     // The AI's change still waits for review, and "revert the latest
     // change" undoes it, not the restore (`review_of`,
     // `latest_undone`).
-    let pending = store.pending_review(&id).expect("still pending");
+    let pending = store.pending_review(&id).unwrap().expect("still pending");
     assert_eq!((pending.count, pending.since_ts_ms), (1, ai_ts));
     let e = store
         .revert_last_expecting(&id, USER_ACTOR, None, Some(entry.ts_ms))
@@ -794,7 +809,7 @@ fn restored_offer_figures_stay_for_good_also_after_the_job_is_ordered() {
     let mut q = store.load(&id).unwrap();
     q.job.status = crate::model::JobStatus::Ordered;
     store.save(Some(id.clone()), &q).unwrap();
-    assert!(store.recalculation(&id).is_some(), "still offered");
+    assert!(store.recalculation(&id).unwrap().is_some(), "still offered");
     store
         .restore_offer_result(
             &id,
@@ -803,7 +818,7 @@ fn restored_offer_figures_stay_for_good_also_after_the_job_is_ordered() {
             Some("The customer signed these"),
         )
         .unwrap();
-    let entry = store.activity(&id).last().unwrap().clone();
+    let entry = store.activity(&id).unwrap().last().unwrap().clone();
     assert_eq!(entry.actor, "claude");
     assert!(
         entry
@@ -851,7 +866,7 @@ fn refresh_figures_are_given_for_the_engines_entry_only() {
     let (id, p) = old_offer(&store);
     let offer = p.result_snapshot.clone().unwrap();
     store.refresh_entry(&id).unwrap().expect("recalculated");
-    let entry = store.activity(&id).last().unwrap().clone();
+    let entry = store.activity(&id).unwrap().last().unwrap().clone();
     let f = refresh_figures(&entry).expect("the engine's entry");
     assert_eq!(f.offer_ms, offer.taken_ms);
     assert_eq!(
@@ -911,7 +926,7 @@ fn a_job_with_nothing_to_recalculate_opens_without_the_lock() {
 fn a_due_recalculation_gives_up_on_a_held_lock_and_the_next_open_does_it() {
     let store = temp_store("refresh-heldlock");
     let (id, p) = old_offer(&store);
-    let log = store.activity(&id).len();
+    let log = store.activity(&id).unwrap().len();
     let held = store.lock(&id).unwrap().expect("a lock");
     let started = std::time::Instant::now();
     let r = store
@@ -920,7 +935,7 @@ fn a_due_recalculation_gives_up_on_a_held_lock_and_the_next_open_does_it() {
     assert_eq!(r, None);
     assert!(started.elapsed() >= std::time::Duration::from_millis(150));
     assert_eq!(store.load(&id).unwrap().result_snapshot, p.result_snapshot);
-    assert_eq!(store.activity(&id).len(), log);
+    assert_eq!(store.activity(&id).unwrap().len(), log);
     drop(held);
     assert!(store.refresh_entry(&id).unwrap().is_some());
     // The wait the app opens with is a few seconds, not for ever.
@@ -949,7 +964,13 @@ fn a_recalculation_over_the_work_bound_keeps_the_offer_figures() {
     let r = crate::work::with_limit(once / 2, || store.refresh_result(&id));
     assert_eq!(r.unwrap(), None);
     assert_eq!(store.load(&id).unwrap().result_snapshot, p.result_snapshot);
-    assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+    assert!(
+        store
+            .activity(&id)
+            .unwrap()
+            .iter()
+            .all(|e| e.actor != ENGINE_ACTOR)
+    );
     assert_eq!(
         store.result_origin(&id, taken).unwrap().checked,
         crate::snapshot::ENGINE_VERSION
@@ -966,7 +987,7 @@ fn refreshing_a_job_that_is_not_there_writes_nothing() {
     assert_eq!(store.refresh_result("no-such-job").unwrap(), None);
     assert_eq!(store.refresh_entry("no-such-job").unwrap(), None);
     assert!(!store.activity_dir().join("no-such-job.lock").exists());
-    assert_eq!(store.recalculation("no-such-job"), None);
+    assert_eq!(store.recalculation("no-such-job").unwrap(), None);
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -991,7 +1012,7 @@ fn a_recalculation_of_line_lengths_only_names_the_line_codes() {
     store
         .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
         .unwrap();
-    let restored = store.activity(&id).last().unwrap().summary.clone();
+    let restored = store.activity(&id).unwrap().last().unwrap().summary.clone();
     let _ = fs::remove_dir_all(&store.dir);
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures/parity/refreshed_more_entries.json");
@@ -1041,15 +1062,15 @@ fn the_recalculation_reads_the_change_log_only_when_it_needs_it() {
     logged_saves(&store, &draft, 3);
     let reads = || LOG_READS.with(|n| n.get());
     let before = reads();
-    assert_eq!(store.recalculation(&draft), None);
+    assert_eq!(store.recalculation(&draft).unwrap(), None);
     assert_eq!(reads(), before, "a draft without a stored result");
     let (offer, _) = old_offer(&store);
     let before = reads();
-    assert_eq!(store.recalculation(&offer), None);
+    assert_eq!(store.recalculation(&offer).unwrap(), None);
     assert_eq!(reads(), before, "an offer not recalculated");
     store.refresh_entry(&offer).unwrap().expect("recalculated");
     let before = reads();
-    assert!(store.recalculation(&offer).is_some());
+    assert!(store.recalculation(&offer).unwrap().is_some());
     assert_eq!(reads(), before, "a record with the offer's figures");
     // A record of a round-9 build: the figures from the log.
     let mut all = store.result_origins(&offer);
@@ -1061,7 +1082,7 @@ fn the_recalculation_reads_the_change_log_only_when_it_needs_it() {
     }
     store.write_result_origins(&offer, &all).unwrap();
     let before = reads();
-    assert!(store.recalculation(&offer).is_some());
+    assert!(store.recalculation(&offer).unwrap().is_some());
     assert_eq!(reads(), before + 1);
     let _ = fs::remove_dir_all(&store.dir);
 }
@@ -1076,7 +1097,7 @@ fn a_damaged_origin_record_is_no_recalculation() {
     let store = temp_store("recalc-hostile");
     let (id, _) = old_offer(&store);
     let done = store.refresh_entry(&id).unwrap().expect("recalculated");
-    assert!(store.recalculation(&id).is_some());
+    assert!(store.recalculation(&id).unwrap().is_some());
     let good = store.result_origins(&id);
     type Snap = crate::snapshot::ResultSnapshot;
     let damaged = |f: fn(&mut Snap)| {
@@ -1101,19 +1122,19 @@ fn a_damaged_origin_record_is_no_recalculation() {
         |o| o.taken_ms = crate::snapshot::MAX_TAKEN_MS + 1,
     ];
     let job = fs::read(store.path(&id).unwrap()).unwrap();
-    let entries = store.activity(&id).len();
+    let entries = store.activity(&id).unwrap().len();
     for f in checks {
         damaged(f);
-        assert_eq!(store.recalculation(&id), None);
+        assert_eq!(store.recalculation(&id).unwrap(), None);
         let e = store
             .restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None)
             .unwrap_err();
         assert!(["revert_stale", "unreadable"].contains(&e.code()), "{e}");
         assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), job);
-        assert_eq!(store.activity(&id).len(), entries);
+        assert_eq!(store.activity(&id).unwrap().len(), entries);
     }
     store.write_result_origins(&id, &good).unwrap();
-    assert!(store.recalculation(&id).is_some());
+    assert!(store.recalculation(&id).unwrap().is_some());
     let _ = fs::remove_dir_all(&store.dir);
 }
 
@@ -1211,7 +1232,7 @@ fn an_offer_from_before_the_own_core_is_recalculated_and_logged() {
     let now = q.result_snapshot.as_ref().unwrap();
     assert_eq!(now.roof_area, YARD_NOW);
     assert_eq!(now.engine_version, crate::snapshot::ENGINE_VERSION);
-    let log = store.activity(&id);
+    let log = store.activity(&id).unwrap();
     let entry = log.last().unwrap();
     assert_eq!(entry.actor, ENGINE_ACTOR);
     let before = entry.before.as_ref().unwrap();
@@ -1219,7 +1240,10 @@ fn an_offer_from_before_the_own_core_is_recalculated_and_logged() {
     let area = |d: &crate::snapshot::Difference| {
         d.key == "roof_area" && d.stored == YARD_BEFORE && d.current == YARD_NOW
     };
-    let known = store.recalculation(&id).expect("shown as recalculated");
+    let known = store
+        .recalculation(&id)
+        .unwrap()
+        .expect("shown as recalculated");
     assert!(known.differences.iter().any(area), "{known:?}");
     let _ = fs::remove_dir_all(&store.dir);
 }
@@ -1234,7 +1258,13 @@ fn a_job_that_is_no_offer_keeps_its_figures_from_before_the_own_core() {
         assert!(!store.refresh_stored_result(&id).unwrap(), "{status:?}");
         let q = store.load(&id).unwrap();
         assert_eq!(q.result_snapshot, p.result_snapshot, "{status:?}");
-        assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
+        assert!(
+            store
+                .activity(&id)
+                .unwrap()
+                .iter()
+                .all(|e| e.actor != ENGINE_ACTOR)
+        );
         let shown = crate::snapshot::status(&q).unwrap();
         assert!(shown.engine_changed, "{status:?}");
         let area = (shown.differences.iter())
@@ -1278,8 +1308,14 @@ fn an_offer_the_own_core_refuses_keeps_its_figures_unchecked() {
     );
     let q = store.load(&id).unwrap();
     assert_eq!(q.result_snapshot, p.result_snapshot);
-    assert!(store.activity(&id).iter().all(|e| e.actor != ENGINE_ACTOR));
-    assert_eq!(store.recalculation(&id), None);
+    assert!(
+        store
+            .activity(&id)
+            .unwrap()
+            .iter()
+            .all(|e| e.actor != ENGINE_ACTOR)
+    );
+    assert_eq!(store.recalculation(&id).unwrap(), None);
     // No figures to compare with, and none to store in their place.
     assert!(matches!(
         crate::snapshot::take_checked(&q),

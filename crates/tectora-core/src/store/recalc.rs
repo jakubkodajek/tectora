@@ -240,7 +240,7 @@ impl Store {
                     }),
                     pinned: false,
                 });
-                let entry_ts_ms = self.log_and_write(
+                let done = self.log_and_write(
                     id,
                     Some(before),
                     &after,
@@ -257,7 +257,7 @@ impl Store {
                 origin.checked = crate::snapshot::ENGINE_VERSION.to_string();
                 let _ = self.write_result_origin(id, &origin);
                 Ok(Some(RefreshedEntry {
-                    entry_ts_ms,
+                    entry_ts_ms: done.ts_ms,
                     summary,
                 }))
             }
@@ -285,7 +285,7 @@ impl Store {
         let Some(stored) = &before.result_snapshot else {
             return Ok(None);
         };
-        let Some(origin) = self.result_origin(id, stored.taken_ms) else {
+        let Some(origin) = self.read_result_origin(id, stored.taken_ms)? else {
             return Ok(None);
         };
         // While AI changes wait for review the result stays: Revert and
@@ -297,7 +297,7 @@ impl Store {
             // stay for good.
             || origin.pinned
             || origin.input != crate::snapshot::input_digest(&before)
-            || self.pending_review(id).is_some()
+            || self.pending_review(id)?.is_some()
             // Only a design small enough to have got its origin (audit
             // ERR-101).
             || design_items(&before) > ORIGIN_MAX_ITEMS
@@ -314,19 +314,27 @@ impl Store {
     /// ARCH-802). The result card's "recalculated" line and the history's
     /// "put the offer's figures back" show for this alone, at whatever
     /// position the entry has in the change log by now, in a job of any
-    /// status.
-    pub fn recalculation(&self, id: &str) -> Option<Recalculation> {
-        let project = self.load(id).ok()?;
+    /// status. An error when the origin record, or the log it needs, cannot
+    /// be read now (`DATA-010`).
+    pub fn recalculation(&self, id: &str) -> Result<Option<Recalculation>, StoreError> {
+        let Ok(project) = self.load(id) else {
+            return Ok(None);
+        };
         // The change log only for a record a round-9 build wrote without
         // the figures: a job without a recalculated stored result answers
         // without reading it (audit 2026-11-23 ARCH-1002, a large log
         // cost every MCP get_project a second).
-        let stored = project.result_snapshot.as_ref()?;
-        let from = self.result_origin(id, stored.taken_ms)?.refreshed?;
+        let Some(stored) = &project.result_snapshot else {
+            return Ok(None);
+        };
+        let origin = self.read_result_origin(id, stored.taken_ms)?;
+        let Some(from) = origin.and_then(|o| o.refreshed) else {
+            return Ok(None);
+        };
         let log = if from.offer.is_some() && from.result.is_some() {
             Vec::new()
         } else {
-            self.activity(id)
+            self.activity(id)?
         };
         self.recalculation_of(id, &project, &log)
     }
@@ -337,9 +345,10 @@ impl Store {
         id: &str,
         project: &Project,
         log: &[ActivityEntry],
-    ) -> Option<Recalculation> {
-        self.recalculation_and_offer(id, project, log)
-            .map(|(rec, _)| rec)
+    ) -> Result<Option<Recalculation>, StoreError> {
+        Ok(self
+            .recalculation_and_offer(id, project, log)?
+            .map(|(rec, _)| rec))
     }
 
     /// [`Store::recalculation_of`] with the offer's result it replaced.
@@ -355,10 +364,12 @@ impl Store {
         id: &str,
         project: &Project,
         log: &[ActivityEntry],
-    ) -> Option<(Recalculation, crate::snapshot::ResultSnapshot)> {
-        let (rec, offer) = self.recorded_recalculation(id, project, log)?;
-        let fresh = project.result_snapshot.as_ref()?;
-        (offer.writable().is_ok() && fresh.writable().is_ok()).then_some((rec, offer))
+    ) -> Result<Option<(Recalculation, crate::snapshot::ResultSnapshot)>, StoreError> {
+        let fresh = project.result_snapshot.as_ref();
+        let sound = |r: &crate::snapshot::ResultSnapshot| r.writable().is_ok();
+        Ok(self
+            .recorded_recalculation(id, project, log)?
+            .filter(|(_, offer)| sound(offer) && fresh.is_some_and(sound)))
     }
 
     /// [`Store::recalculation_and_offer`] as the origin record has it,
@@ -369,19 +380,27 @@ impl Store {
         id: &str,
         project: &Project,
         log: &[ActivityEntry],
-    ) -> Option<(Recalculation, crate::snapshot::ResultSnapshot)> {
-        let stored = project.result_snapshot.as_ref()?;
-        let from = self.result_origin(id, stored.taken_ms)?.refreshed?;
-        let (offer, fresh) = match (from.offer, from.result) {
-            (Some(offer), Some(fresh)) => (offer, fresh),
-            _ => entry_results(log, from.entry_ts_ms)?,
+    ) -> Result<Option<(Recalculation, crate::snapshot::ResultSnapshot)>, StoreError> {
+        let Some(stored) = &project.result_snapshot else {
+            return Ok(None);
+        };
+        let origin = self.read_result_origin(id, stored.taken_ms)?;
+        let Some(from) = origin.and_then(|o| o.refreshed) else {
+            return Ok(None);
+        };
+        let results = match (from.offer, from.result) {
+            (Some(offer), Some(fresh)) => Some((offer, fresh)),
+            _ => entry_results(log, from.entry_ts_ms),
+        };
+        let Some((offer, fresh)) = results else {
+            return Ok(None);
         };
         if offer.taken_ms != from.offer_taken_ms
             || fresh.taken_ms != stored.taken_ms
             || fresh.engine_version != stored.engine_version
             || !crate::snapshot::compare(&fresh, stored).is_empty()
         {
-            return None;
+            return Ok(None);
         }
         let rec = Recalculation {
             entry_ts_ms: from.entry_ts_ms,
@@ -392,7 +411,7 @@ impl Store {
             to: fresh.engine_version.clone(),
             differences: crate::snapshot::compare(&offer, &fresh),
         };
-        Some((rec, offer))
+        Ok(Some((rec, offer)))
     }
 
     /// Copies the offer's and the recalculated result from the engine's
@@ -402,7 +421,9 @@ impl Store {
     /// (audit 2026-11-23 HUNT-902). Best effort: a record it cannot write
     /// is tried again on the next save.
     pub(super) fn keep_offer_figures(&self, id: &str, log: &[ActivityEntry]) {
-        let mut all = self.result_origins(id);
+        let Ok(mut all) = self.read_result_origins(id) else {
+            return;
+        };
         let mut changed = false;
         for o in &mut all {
             if let Some(r) = o.refreshed.as_mut()
@@ -435,6 +456,19 @@ impl Store {
         actor: &str,
         reason: Option<&str>,
     ) -> Result<Project, StoreError> {
+        self.restore_offer_result_reported(id, entry_ts_ms, actor, reason)
+            .map(|(p, _)| p)
+    }
+
+    /// [`Store::restore_offer_result`] that also says whether the review
+    /// state beside the job could not be written (`DATA-004`).
+    pub fn restore_offer_result_reported(
+        &self,
+        id: &str,
+        entry_ts_ms: u64,
+        actor: &str,
+        reason: Option<&str>,
+    ) -> Result<(Project, bool), StoreError> {
         // A job that is not there makes no lock file for it, as Revert
         // (audit 2026-11-23 ARCH-1102).
         if !self.has_job_or_log(id)? {
@@ -443,7 +477,7 @@ impl Store {
         // A short action of the user: never waits long (ERR-1002).
         let _lock = self.lock_briefly(id)?;
         let current = self.load(id)?;
-        let log = self.activity(id);
+        let log = self.activity(id)?;
         let stale = || StoreError::RevertStale {
             id: id.to_string(),
             detail: "the stored result is not that recalculation".into(),
@@ -453,7 +487,7 @@ impl Store {
         // The record as it is: figures outside the limits are refused
         // below without writing anything (TEST-903).
         let (rec, old) = self
-            .recorded_recalculation(id, &current, &log)
+            .recorded_recalculation(id, &current, &log)?
             .filter(|(r, _)| r.entry_ts_ms == entry_ts_ms)
             .ok_or_else(stale)?;
         // Damaged figures or an impossible date are refused before
@@ -473,7 +507,7 @@ impl Store {
             what += &format!(": roof area {fresh_area:.2} -> {:.2} m2", old.roof_area);
         }
         let (summary, reason) = with_reason(reason, what);
-        let pinned = self.result_origin(id, old.taken_ms).map(|mut o| {
+        let pinned = self.read_result_origin(id, old.taken_ms)?.map(|mut o| {
             o.pinned = true;
             o
         });
@@ -486,7 +520,7 @@ impl Store {
                 id: id.to_string(),
                 detail,
             })?;
-        self.log_and_write(
+        let done = self.log_and_write(
             id,
             Some(current),
             &next,
@@ -497,7 +531,7 @@ impl Store {
             Some(entry_ts_ms),
             pinned,
         )?;
-        Ok(next)
+        Ok((next, done.review_not_written))
     }
 
     pub(super) fn result_origin_path(&self, id: &str) -> Result<PathBuf, StoreError> {
@@ -505,29 +539,47 @@ impl Store {
         Ok(self.activity_dir().join(format!("{id}.result.json")))
     }
 
-    pub(super) fn result_origins(&self, id: &str) -> Vec<ResultOrigin> {
-        self.result_origin_path(id)
-            .ok()
-            .and_then(|p| read_regular(&p, MAX_SMALL_FILE).ok())
+    /// The origin records of `id`: none when there is no such file, and when
+    /// it is damaged. One that is there and cannot be read now is an error
+    /// (`DATA-010`): it holds the offer's own figures.
+    pub(super) fn read_result_origins(&self, id: &str) -> Result<Vec<ResultOrigin>, StoreError> {
+        let path = self.result_origin_path(id)?;
+        let read = activity::none_if_missing(&path, read_regular(&path, MAX_SMALL_FILE))
+            .map_err(|e| save::not_read(id, e))?;
+        Ok(read
             .and_then(|t| serde_json::from_slice(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default())
     }
 
     /// The origin of the stored result taken at `taken_ms`.
+    pub(super) fn read_result_origin(
+        &self,
+        id: &str,
+        taken_ms: u64,
+    ) -> Result<Option<ResultOrigin>, StoreError> {
+        let mut all = self.read_result_origins(id)?.into_iter();
+        Ok(all.find(|o| o.taken_ms == taken_ms))
+    }
+
+    #[cfg(test)]
+    pub(super) fn result_origins(&self, id: &str) -> Vec<ResultOrigin> {
+        self.read_result_origins(id).unwrap_or_default()
+    }
+
+    #[cfg(test)]
     pub(super) fn result_origin(&self, id: &str, taken_ms: u64) -> Option<ResultOrigin> {
-        self.result_origins(id)
-            .into_iter()
-            .find(|o| o.taken_ms == taken_ms)
+        self.read_result_origin(id, taken_ms).ok().flatten()
     }
 
     /// Records `origin`, replacing the one of the same result; the oldest
-    /// recorded go beyond [`ORIGINS_KEPT`].
+    /// recorded go beyond [`ORIGINS_KEPT`]. Records that cannot be read are not
+    /// written over.
     pub(super) fn write_result_origin(
         &self,
         id: &str,
         origin: &ResultOrigin,
     ) -> Result<(), StoreError> {
-        let mut all = self.result_origins(id);
+        let mut all = self.read_result_origins(id)?;
         all.retain(|o| o.taken_ms != origin.taken_ms);
         all.push(origin.clone());
         let over = all.len().saturating_sub(ORIGINS_KEPT);

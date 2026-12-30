@@ -11,16 +11,17 @@ use super::turned;
 use crate::check::coincide::{WIDTH_NOISE, too_thin};
 use crate::model::{
     DACAD_MATERIALS, Dormer, EdgeDef, MAX_HEIGHT, MAX_WALL_OVERHANG, Problem, ProblemItem, Project,
-    RoofPart,
+    RoofPart, zero_length_walls,
 };
 use crate::tower::Tower;
+use std::cmp::Reverse;
 
 /// By how much the rounding of moved corners to millimetres may change a
 /// width of `too_thin`, m.
 const ROUNDING: f64 = 2e-3;
 
 /// The rule codes of this module with their English texts.
-pub const BUILD_RULES: [(&str, &str); 8] = [
+pub const BUILD_RULES: [(&str, &str); 10] = [
     (
         "outline_too_thin",
         "the building, or a piece or gap of it, would be narrower than 5 cm between two walls; move or delete a corner",
@@ -50,11 +51,20 @@ pub const BUILD_RULES: [(&str, &str); 8] = [
         "no material of the job has this number: 1 tiles, 2 sheet metal, 3 stone, 4 slate, 5 solar panels, or a number the job names itself (material_names)",
     ),
     ("priority_range", "priority must be 0 or 1"),
+    (
+        "direction_change",
+        "a wall without length that says a direction can no longer be added to a building; draw the step as walls with a length",
+    ),
+    (
+        "zero_length_wall",
+        "the wall is shorter than 1 cm, two corners almost on one point; delete one of the two corners or move them apart",
+    ),
 ];
 
 /// Problems of a building ([`Project::problems`]) a write may not introduce.
-/// The wall rules' own codes are `wallrules`'; a wall of no length and walls
-/// on each other are still taken and told after (`INP-007`).
+/// The wall rules' own codes are `wallrules`'; a wall without length is
+/// counted building by building ([`point_walls`]); walls on each other are
+/// still taken and told after (`INP-007`).
 const PROBLEMS: [&str; 10] = [
     "too_few_edges",
     "walls_cross",
@@ -649,6 +659,254 @@ fn touching(own: &[&Project], after: &Project) -> Option<BuildRefusal> {
     })
 }
 
+/// The walls of a building that a write may not bring in.
+type Walls = fn(&RoofPart) -> Vec<usize>;
+
+/// The walls of `part` that say a direction: a stored direction change, or a
+/// wall with a length that says one.
+fn directions(part: &RoofPart) -> Vec<usize> {
+    (0..part.edges.len())
+        .filter(|&i| part.edges[i].direction_rad.is_some())
+        .collect()
+}
+
+/// How much building `b` looks like `a`, the best first in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Likeness {
+    /// It has more than half of its corners from it.
+    stands: bool,
+    /// It is `a` moved, turned or mirrored.
+    congruent: bool,
+    /// The corners they share.
+    shared: usize,
+}
+
+impl Likeness {
+    fn of(a: &RoofPart, b: &RoofPart) -> Likeness {
+        let (a_walls, b_walls) = (&a.edges, &b.edges);
+        crate::work::tick((a_walls.len() + b_walls.len()) * b_walls.len());
+        // Two walls that start at one point are one corner.
+        let corners = (b_walls.iter().enumerate())
+            .filter(|(i, e)| b_walls[..*i].iter().all(|o| o.start != e.start));
+        let (mut all, mut shared) = (0, 0);
+        for (_, e) in corners {
+            all += 1;
+            shared += usize::from(a_walls.iter().any(|o| o.start == e.start));
+        }
+        Likeness {
+            stands: 2 * shared > all,
+            congruent: turned::congruent(a, b),
+            shared,
+        }
+    }
+
+    fn any(self) -> bool {
+        self.congruent || self.shared > 0
+    }
+}
+
+/// The building of `state` each building of `after` was, one for one: the very
+/// same, else the best by [`Likeness`], else one that is left, its own place
+/// first. A deleted building moves those after it up and a tool adds at the
+/// end, so one from further up the list is taken last: only Undo puts a
+/// building in between. Buildings have no name of their own, so what looks alike goes to the
+/// one it leaves with no more of `walls` than it had. None for a new
+/// building.
+fn origins<'a>(state: &'a Project, after: &Project, walls: Walls) -> Vec<Option<&'a RoofPart>> {
+    let (old, new) = (&state.parts, &after.parts);
+    let had: Vec<usize> = old.iter().map(|p| walls(p).len()).collect();
+    let has: Vec<usize> = new.iter().map(|p| walls(p).len()).collect();
+    let mut from: Vec<Option<usize>> = vec![None; new.len()];
+    // The building of `after` that takes each of `state`.
+    let mut taken: Vec<Option<usize>> = vec![None; old.len()];
+    for (i, p) in new.iter().enumerate() {
+        from[i] = (0..old.len()).find(|&k| taken[k].is_none() && old[k] == *p);
+        from[i].inspect(|&k| taken[k] = Some(i));
+    }
+    let fits = |k: usize, i: usize| (had[k] >= has[i], Reverse(had[k].abs_diff(has[i])));
+    let mut pairs = Vec::new();
+    for i in (0..new.len()).filter(|&i| from[i].is_none()) {
+        for k in (0..old.len()).filter(|&k| taken[k].is_none()) {
+            let like = Likeness::of(&old[k], &new[i]);
+            if like.any() {
+                let rank = (like.stands, k >= i, like, fits(k, i), k == i);
+                pairs.push((rank, k, i));
+            }
+        }
+    }
+    pairs.sort_by_key(|p| Reverse(p.0));
+    let mut likes: Vec<Option<Likeness>> = vec![None; new.len()];
+    for ((_, _, like, ..), k, i) in pairs {
+        if from[i].is_none() && taken[k].is_none() {
+            (from[i], taken[k], likes[i]) = (Some(k), Some(i), Some(like));
+        }
+    }
+    for i in (0..new.len()).filter(|&i| likes[i].is_none()) {
+        if from[i].is_none() {
+            from[i] = (i..old.len())
+                .filter(|&k| taken[k].is_none())
+                .max_by_key(|&k| (fits(k, i).0, k == i, Reverse(k)));
+            from[i].inspect(|&k| taken[k] = Some(i));
+        }
+    }
+    // One with more than its origin may have been another: one that is left, or
+    // that went to a building by its looks alone or to one further down the
+    // list, which was added. One that stands where it stood was another only
+    // if that is the same moved, its `walls` at the same corners: two houses
+    // of one size may have changed places.
+    for i in 0..new.len() {
+        let back = from[i];
+        let own = back.map_or(0, |k| had[k]);
+        if has[i] <= own {
+            continue;
+        }
+        let stands = likes[i].is_some_and(|l| l.stands);
+        let moved = |k: usize, i: usize| {
+            turned::congruent(&old[k], &new[i]) && walls(&old[k]) == walls(&new[i])
+        };
+        let other = (i..old.len()).filter(|&k| had[k] >= has[i]).find(|&k| {
+            (!stands || moved(k, i))
+                && taken[k].is_none_or(|j| {
+                    has[j] <= own
+                        && (k < j
+                            || old[k] != new[j] && likes[j].is_none_or(|l| l.shared == 0)
+                            || moved(k, i) && back.is_some_and(|b| moved(b, j)))
+                })
+        });
+        let Some(k) = other else { continue };
+        if let Some(j) = taken[k] {
+            from[j] = back;
+        }
+        if let Some(b) = back {
+            taken[b] = taken[k];
+        }
+        (from[i], taken[k]) = (Some(k), Some(i));
+        likes[i] = None;
+    }
+    from.into_iter().map(|k| k.map(|k| &old[k])).collect()
+}
+
+/// Which of `over`, buildings of `after` with walls they did not have, are
+/// not what Undo put back, as it was or edited since. The states of one
+/// building the editor stepped through excuse one building together, so a
+/// copy beside it stays refused. `had`: whether building `i` of `after` was the
+/// given one before the write; it uses that state up, however it was edited.
+fn not_restored(
+    over: Vec<usize>,
+    back: &Project,
+    after: &Project,
+    walls: Walls,
+    had: impl Fn(usize, &RoofPart) -> bool,
+) -> Vec<usize> {
+    let mut buildings: Vec<Vec<&RoofPart>> = Vec::new();
+    for p in &back.parts {
+        let same = |states: &&mut Vec<&RoofPart>| {
+            let half = |q: &&RoofPart| {
+                2 * Likeness::of(q, p).shared >= p.edges.len().max(q.edges.len()).max(1)
+            };
+            states.iter().any(half)
+        };
+        match buildings.iter_mut().find(same) {
+            Some(states) => states.push(p),
+            None => buildings.push(vec![p]),
+        }
+    }
+    // Every building with such walls, also one the job had: the state of a
+    // building that is there is used up by it.
+    let mut pairs = Vec::new();
+    for i in (0..after.parts.len()).filter(|&i| !walls(&after.parts[i]).is_empty()) {
+        let now = &after.parts[i];
+        for (b, states) in buildings.iter().enumerate() {
+            let best = (states.iter())
+                .filter(|q| walls(q).len() >= walls(now).len())
+                .map(|q| (**q == *now, had(i, q), Likeness::of(q, now)))
+                .filter(|(_, own, like)| *own || like.any())
+                .max();
+            pairs.extend(best.map(|how| (how, b, i)));
+        }
+    }
+    pairs.sort_by_key(|p| Reverse(p.0));
+    let mut used = vec![false; buildings.len()];
+    let mut found = vec![false; after.parts.len()];
+    for (_, b, i) in pairs {
+        if !used[b] && !found[i] {
+            (used[b], found[i]) = (true, true);
+        }
+    }
+    over.into_iter().filter(|&i| !found[i]).collect()
+}
+
+/// The first building of `after` with more `walls` than it had in any of
+/// `states`; a new one may have none. One that Undo put back may keep its own.
+fn more_of(
+    states: &[&Project],
+    restored: Option<&Project>,
+    after: &Project,
+    walls: Walls,
+    code: &'static str,
+) -> Option<BuildRefusal> {
+    if after.parts.iter().all(|p| walls(p).is_empty()) {
+        return None;
+    }
+    let was: Vec<Vec<Option<&RoofPart>>> =
+        (states.iter().map(|s| origins(s, after, walls))).collect();
+    let had = |i: usize| was.iter().filter_map(move |w| w[i]);
+    let most = |i: usize| had(i).map(|p| walls(p).len()).max().unwrap_or(0);
+    let mut over: Vec<usize> = (0..after.parts.len())
+        .filter(|&i| walls(&after.parts[i]).len() > most(i))
+        .collect();
+    if let Some(back) = restored.filter(|_| !over.is_empty()) {
+        let was = |i: usize, q: &RoofPart| had(i).any(|p| p == q);
+        over = not_restored(over, back, after, walls, was);
+    }
+    let index = *over.first()?;
+    let part = &after.parts[index];
+    // The first that was not there, else the first.
+    let known = |i: &usize| {
+        let e = &part.edges[*i];
+        had(index).any(|p| {
+            (walls(p).iter().map(|&k| &p.edges[k]))
+                .any(|o| (o.start, o.direction_rad) == (e.start, e.direction_rad))
+        })
+    };
+    let all = walls(part);
+    Some(BuildRefusal {
+        owner: ProblemItem::Part,
+        index,
+        edge: (all.iter().find(|i| !known(i))).or(all.first()).copied(),
+        code,
+    })
+}
+
+/// The first building of `after` with one more wall that says a direction
+/// (`MODEL-021`, owner decision 2026-12-29).
+fn direction_added(
+    states: &[&Project],
+    restored: Option<&Project>,
+    after: &Project,
+) -> Option<BuildRefusal> {
+    more_of(states, restored, after, directions, "direction_change")
+}
+
+/// The first building of `after` with one more wall without length, one that
+/// says a direction or one the calculation leaves the building out for
+/// ([`zero_length_walls`]).
+fn point_walls(
+    states: &[&Project],
+    restored: Option<&Project>,
+    after: &Project,
+) -> Option<BuildRefusal> {
+    direction_added(states, restored, after).or_else(|| {
+        more_of(
+            states,
+            restored,
+            after,
+            zero_length_walls,
+            "zero_length_wall",
+        )
+    })
+}
+
 fn past(index: usize, edge: Option<usize>) -> BuildRefusal {
     BuildRefusal {
         owner: ProblemItem::Part,
@@ -692,12 +950,34 @@ pub fn first_unbuildable(
     restored: Option<&Project>,
     after: &Project,
 ) -> Option<BuildRefusal> {
-    let own: Vec<&Project> = states.iter().copied().chain(restored).collect();
+    first_unbuildable_since(states, restored, &[], after)
+}
+
+/// [`first_unbuildable`] with `steps`, the states `restored` is made of, each
+/// with its names of materials: a number is excused where one of them held it
+/// without a name (`PROD-008`). Without them `restored` says no names.
+pub(super) fn first_unbuildable_since(
+    states: &[&Project],
+    restored: Option<&Project>,
+    steps: &[Project],
+    after: &Project,
+) -> Option<BuildRefusal> {
+    // The names are judged below, against the states that had them.
+    let put_back = restored.map(|r| Project {
+        material_names: after.material_names.clone(),
+        ..r.clone()
+    });
+    let own: Vec<&Project> = states.iter().copied().chain(&put_back).collect();
     let parts = all(&own, |s| &s.parts);
     let towers = all::<Tower>(&own, |s| &s.towers);
-    // Undo gives back what it was, the names too.
-    let undone = restored
-        .is_some_and(|r| !(r.parts.is_empty() && r.dormers.is_empty() && r.towers.is_empty()));
+    let holds_numbers = |r: &&Project| {
+        !(r.parts.is_empty() && r.dormers.is_empty() && r.towers.is_empty())
+            || !(r.manual_lines.is_empty() && r.manual_faces.is_empty())
+    };
+    let nameless = restored.filter(|r| steps.is_empty() && holds_numbers(r));
+    let named: Vec<&Project> = (states.iter().copied().chain(nameless))
+        .chain(steps)
+        .collect();
     let wall = |own: &[&Project], only| {
         first_wall(
             ProblemItem::Part,
@@ -718,12 +998,12 @@ pub fn first_unbuildable(
             )
         })
     };
-    // A revert may take a number's name away under a wall that stands: only a
-    // state that held the number there without a name is a reason for it.
-    let mixed = states.len() > 1;
+    // A revert or Undo may take a number's name away under a wall that stands:
+    // only a state that held the number there without a name is a reason for it.
+    let mixed = named.len() > 1;
     let before = states.first().copied();
     let tier = || {
-        unnamed_tier(states, restored, after).map(|index| BuildRefusal {
+        unnamed_tier(&named, nameless, after).map(|index| BuildRefusal {
             owner: ProblemItem::Tower,
             index,
             edge: None,
@@ -745,7 +1025,7 @@ pub fn first_unbuildable(
     .or_else(|| wall(&own, None))
     .or_else(|| {
         mixed
-            .then(|| wall(&own, Some("material_unknown")))
+            .then(|| wall(&named, Some("material_unknown")))
             .flatten()
     })
     .or_else(|| {
@@ -757,15 +1037,13 @@ pub fn first_unbuildable(
             broken_tower,
         )
     })
-    .or_else(|| tier().filter(|_| !undone))
-    .or_else(|| unnamed_by_hand(states, restored, after).filter(|_| !undone))
-    .or_else(|| {
-        before
-            .filter(|_| !undone && !mixed)
-            .and_then(|b| unnamed(b, after))
-    })
+    .or_else(tier)
+    .or_else(|| unnamed_by_hand(&named, nameless, after))
+    .or_else(|| before.filter(|_| !mixed).and_then(|b| unnamed(b, after)))
     .or_else(|| touching(&own, after))
     .or_else(|| turned_over(states, restored, after))
+    // Last: an outline that is no roof is named before the decision.
+    .or_else(|| point_walls(states, restored, after))
 }
 
 /// [`first_unbuildable`] as the refusal text of a write.
@@ -810,9 +1088,8 @@ pub(super) fn new_problems(known: &[&Project], after: &Project) -> Vec<Problem> 
 }
 
 /// Refuses a write that adds any input problem, as the tools that make or
-/// place one thing do, before the check of every write: also a wall of no
-/// length and walls on each other, which that one does not refuse
-/// (`INP-007`). Indices in the message are from 0.
+/// place one thing do, before the check of every write: also walls on each
+/// other, which that one does not refuse (`INP-007`). Indices in the message are from 0.
 pub fn check_new_problems(before: &Project, after: &Project) -> Result<(), String> {
     let new = new_problems(&[before], after);
     if new.is_empty() {
@@ -823,4 +1100,97 @@ pub fn check_new_problems(before: &Project, after: &Project) -> Result<(), Strin
         .map(|p| after.describe(p))
         .collect::<Vec<_>>()
         .join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::edit::transform::{PlanMap, transform_part};
+    use crate::geom::Point2;
+
+    /// A job of `w` x `d` m houses at `x`, stored with a direction change in
+    /// the corner before the second wall where the last says so.
+    fn job(houses: &[(f64, f64, f64, bool)]) -> Project {
+        let mut p = Project::new("Job");
+        for &(x, w, d, marked) in houses {
+            let mut walls: Vec<EdgeDef> = [(x, 0.0), (x + w, 0.0), (x + w, d), (x, d)]
+                .iter()
+                .map(|&(x, y)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5))
+                .collect();
+            if marked {
+                let mut wall = walls[1].clone();
+                wall.direction_rad = Some(std::f64::consts::FRAC_PI_4);
+                walls.insert(1, wall);
+            }
+            p.parts.push(RoofPart::new("House", walls));
+        }
+        p
+    }
+
+    fn turn(p: &mut Project, part: usize, copies: u32) {
+        let centre = Point2::new(200.0, 0.0);
+        transform_part(p, part, PlanMap::Rotate { centre, deg: 65.0 }, copies);
+    }
+
+    /// The building of the first direction change `after` has too many.
+    fn added(before: &Project, after: &Project) -> Option<usize> {
+        direction_added(&[before], None, after).map(|r| r.index)
+    }
+
+    /// Several edits in one write (a merged save, a slow one): which building
+    /// is which is told by its corners and shape, one for one.
+    #[test]
+    fn a_direction_change_is_counted_with_its_own_building() {
+        let house = (0.0, 10.0, 8.0, false);
+        let marked = (30.0, 10.0, 8.0, true);
+        // Edited and copied: the original has the right to it, the copy not.
+        let was = job(&[marked]);
+        let mut p = was.clone();
+        p.parts[0].edges.iter_mut().for_each(|e| e.overhang = 0.8);
+        turn(&mut p, 0, 1);
+        assert_eq!(added(&was, &p), Some(1));
+        // The one before it, of the same shape, deleted, and it turned.
+        let was = job(&[house, marked]);
+        let mut p = was.clone();
+        p.parts.remove(0);
+        turn(&mut p, 0, 0);
+        assert_eq!(added(&was, &p), None);
+        // The one after it deleted, and both others turned.
+        let was = job(&[house, marked, (60.0, 6.0, 5.0, false)]);
+        let mut p = was.clone();
+        p.parts.remove(2);
+        turn(&mut p, 0, 0);
+        turn(&mut p, 1, 0);
+        assert_eq!(added(&was, &p), None);
+        // Drawn anew in another size and place, it stays the one at its place.
+        let was = job(&[house, marked]);
+        assert_eq!(added(&was, &job(&[house, (90.0, 7.0, 4.0, true)])), None);
+        // Deleted, and another one added at the end of the list.
+        let was = job(&[marked, house]);
+        let p = job(&[house, (90.0, 7.0, 4.0, true)]);
+        assert_eq!(added(&was, &p), Some(1));
+        // Turned and a copy of the plain one put beside it.
+        let mut p = was.clone();
+        turn(&mut p, 0, 0);
+        transform_part(&mut p, 1, PlanMap::Move { dx: 0.0, dy: 30.0 }, 1);
+        assert_eq!(added(&was, &p), None);
+    }
+
+    /// The largest job the limits take is judged in a moment.
+    #[test]
+    fn many_direction_changes_are_counted_quickly() {
+        let row = |x0: f64| -> Vec<_> {
+            (0..crate::model::MAX_PARTS)
+                .map(|i| (x0 + 30.0 * i as f64, 10.0, 8.0, true))
+                .collect()
+        };
+        let (was, now) = (job(&row(0.0)), job(&row(3.0)));
+        let (r, steps) = crate::work::bounded_by(crate::work::LIMIT, || added(&was, &now));
+        assert_eq!(r, Ok(None));
+        assert!(steps < crate::work::LIMIT / 100, "{steps}");
+        // All past the end of the list, so all are new.
+        let mut more = was.clone();
+        more.parts.truncate(1);
+        assert_eq!(added(&more, &was), Some(1));
+    }
 }

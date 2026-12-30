@@ -4,7 +4,7 @@
 // building the calculation leaves out is neither "unchanged" nor Done (UX-103).
 import type { Page } from "@playwright/test";
 import { openEditor } from "./editor";
-import { createExample, expect, loadProject, test, waitForProject } from "./fixtures";
+import { createExample, expect, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 const jobTab = (page: Page) => page.locator("aside .tabs").getByRole("tab", { name: cs("dock.job") });
@@ -66,8 +66,14 @@ test.describe("round-2 audit: job status", () => {
     await openEditor(app, "Nabídka a garáž");
     await mcp.call("update_job", { id, status: "offer", summary: "Offer sent." });
     // A garage with a 0.5 mm wall: left out of the calculation, so the figures stay equal.
-    await mcp.call("add_part", { id, part: { name: "Garáž", points: [[20, 0], [20.0005, 0], [26, 0], [26, 6], [20, 6]] }, summary: "Garage." });
-    expect((await loadProject(id)).parts).toHaveLength(2);
+    // No tool makes one (owner decision 2026-12-29); another program's file still may.
+    const garage = (d: number) => ({ id, part: { name: "Garáž", points: [[20, 0], [20 + d, 0], [26, 0], [26, 6], [20, 6]] }, summary: "Garage." });
+    await expect(mcp.call("add_part", garage(0.0005))).rejects.toThrow("zero_length_wall: part 1, edge 0");
+    await mcp.call("add_part", garage(3));
+    const p = await loadProject(id);
+    expect(p.parts).toHaveLength(2);
+    p.parts[1].edges[1].start.x = 20.0005;
+    writeOldJob(id, p);
     // The app has taken the garage (it says the wall is too short), then Results.
     await expect(page.getByText("zero_length_wall").first()).toBeVisible();
     await page.locator("aside .tabs").getByRole("tab", { name: cs("dock.results") }).click();

@@ -6,6 +6,7 @@ mod check;
 mod check_mode;
 mod check_panel;
 mod core_tools;
+mod direction_change;
 mod drawings;
 mod edit_fuzz;
 mod editor_tools;
@@ -19,13 +20,16 @@ mod object_shapes;
 mod object_values;
 mod own_consumers;
 mod parity;
+mod point_walls;
 mod present;
 mod relay;
 mod same_place;
+mod save_steps;
 mod session;
 mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
+mod unread_log;
 mod write_answers;
 
 /// Tests that read or write the settings file (through

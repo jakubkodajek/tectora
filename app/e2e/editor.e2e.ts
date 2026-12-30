@@ -1,8 +1,8 @@
 // Editor: toolbar, layout, keyboard shortcuts, undo / redo, saving, the dock
 // tabs and every control of the roof definition bar, checked against the
 // stored file and the core's own calculation.
-import { bar, firstArea, openEditor, plan, selectWall, setField, shownArea, tool } from "./editor";
-import { bridge, createExample, expect, listProjects, loadProject, test, waitForProject } from "./fixtures";
+import { bar, firstArea, openEditor, plan, planXY, selectWall, setField, shownArea, tool } from "./editor";
+import { bridge, createExample, expect, listProjects, loadProject, test, waitForProject, writeOldJob } from "./fixtures";
 import { cs } from "./i18n";
 
 const calcArea = async (id: string) => (await bridge<any>("calc", { project: await loadProject(id) })).totals.roof_area as number;
@@ -10,6 +10,14 @@ const calcArea = async (id: string) => (await bridge<any>("calc", { project: awa
 /** The area in the results tab matches the core's calculation of the saved file. */
 async function areaMatchesCore(page: import("@playwright/test").Page, id: string) {
   await expect.poll(async () => Math.abs((await shownArea(page)) - (await calcArea(id))), { timeout: 8000 }).toBeLessThan(0.01);
+}
+
+/** Job `id`, made from the hip example, stored with a direction change at the start of its second wall: no tool makes one (owner decision 2026-12-29). */
+async function storeDirectionChange(id: string) {
+  const p = await loadProject(id);
+  const es = p.parts[0].edges;
+  es.splice(1, 0, { ...structuredClone(es[1]), direction_rad: Math.PI / 4 });
+  writeOldJob(id, p);
 }
 
 test.describe("editor shell", () => {
@@ -299,28 +307,44 @@ test.describe("roof definition bar", () => {
     await waitForProject(id, (p) => !p.parts[0].edges[0].priority);
   });
 
-  test("direction change: insert, set direction, flip, delete", async ({ app, page }) => {
+  // No wall without length in a building (owner decision 2026-12-29, INP-007).
+  test("a stored direction change can be deleted and not made", async ({ app, page }) => {
     const id = await createExample("hip", "Valba");
+    await storeDirectionChange(id);
     await openEditor(app, "Valba");
     const def = bar(page, "def.title");
+    await expect(page.locator(".results")).toContainText(cs("res.warn.direction_change_stored", { n: 2 }));
     await selectWall(page, 1);
-    await def.getByRole("button", { name: cs("edge.addMarker") }).click();
-    let p = await waitForProject(id, (p) => p.parts[0].edges.length === 5);
-    // HUNTC-008: the default is the bisector of the previous wall (east, 0)
-    // and this one (north, 90°), so 45°; wall + 90° broke every example roof.
-    expect(p.parts[0].edges[1].direction_rad).toBeCloseTo(Math.PI / 4, 6);
     await expect(def.locator(".kind")).toHaveText(cs("edge.marker"));
-    // A marker keeps the apply-to-all buttons for height and material (PR #64 TEST-003).
+    await expect(def).toContainText(cs("edge.direction"));
+    await expect(def).toContainText("45°");
+    await expect(def.getByRole("textbox", { name: new RegExp(`^${cs("edge.direction")}`) })).toHaveCount(0);
+    // It keeps the apply-to-all buttons for height and material (PR #64 TEST-003).
     const all = def.getByRole("group", { name: cs("edge.grpAll") });
     await expect(all.getByRole("button", { name: cs("edge.heightAll"), exact: true })).toBeVisible();
     await expect(all.getByRole("button", { name: cs("edge.materialAll"), exact: true })).toBeVisible();
-    await setField(def.getByRole("textbox", { name: new RegExp(`^${cs("edge.direction")}`) }), 170);
-    p = await waitForProject(id, (p) => Math.abs(p.parts[0].edges[1].direction_rad - (170 * Math.PI) / 180) < 1e-9);
-    await def.getByRole("button", { name: cs("edge.flip") }).click();
-    p = await waitForProject(id, (p) => Math.abs(p.parts[0].edges[1].direction_rad - (350 * Math.PI) / 180) < 1e-9);
     await areaMatchesCore(page, id);
+
+    // An ordinary wall offers none, in the bar and in the plan's menu.
+    const makes = new RegExp(cs("edge.marker"), "i");
+    await selectWall(page, 2);
+    await expect(def.locator(".kind")).toHaveCount(0);
+    await expect(def.getByRole("button", { name: makes })).toHaveCount(0);
+    const at = await planXY(page, 12, 4);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(page.getByRole("menuitem", { name: cs("menu.insertPoint") })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: makes })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await selectWall(page, 1);
     await def.getByRole("button", { name: cs("edge.deleteMarker") }).click();
-    await waitForProject(id, (p) => p.parts[0].edges.length === 4);
+    const p = await waitForProject(id, (p) => p.parts[0].edges.length === 4);
+    expect(p.parts[0].edges.filter((e: any) => e.direction_rad != null)).toEqual([]);
+    await expect(page.locator(".results")).not.toContainText(cs("res.warn.direction_change_stored", { n: 2 }));
+    await areaMatchesCore(page, id);
+    // Undo puts back what the job was.
+    await tool(page, "editor.undo").click();
+    await waitForProject(id, (p) => p.parts[0].edges[1].direction_rad === Math.PI / 4);
   });
 
   // Audit r24 TEST-2308: the apply-to-all buttons do what they say, from a
@@ -328,12 +352,11 @@ test.describe("roof definition bar", () => {
   // tests 3 and 4, adopted).
   test("height to all from a direction-change marker gives every wall that height and the roof follows (r24 TEST-2308)", async ({ app, page }) => {
     const id = await createExample("hip", "R24 značka");
+    await storeDirectionChange(id);
     await openEditor(app, "R24 značka");
     await firstArea(page);
     const def = bar(page, "def.title");
     await selectWall(page, 1);
-    await def.getByRole("button", { name: cs("edge.addMarker") }).click();
-    await waitForProject(id, (p) => p.parts[0].edges.length === 5);
     await expect(def.locator(".kind")).toHaveText(cs("edge.marker"));
     await setField(def.getByLabel(cs("edge.eaveHeight")), 3.9);
     await def.getByRole("button", { name: cs("edge.heightAll"), exact: true }).click();

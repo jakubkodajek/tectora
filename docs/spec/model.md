@@ -5027,6 +5027,14 @@ nothing moves yet, what happens at the next knot of the three profiles
 decides. A wall without length that runs on in the line of the wall before
 it with that wall's roof is that wall; one without a direction is no wall.
 
+Since 2026-12-29 no tool makes such a wall in a building and no write
+brings one in (`INP-007`, `direction_change`; without a direction,
+`zero_length_wall`; owner decision). This rule
+is what a building stored with one, and DACAD's own cases (C43, C59, C72,
+C73), are calculated by, and what a wall with a length is whose side comes
+down to a point (below). The cheeks of a dormer say their directions in the
+same field and are not meant here (`MODEL-020`).
+
 A wall without length that stands back (`MODEL-017`) beside a lower eave
 whose overhang passes its point has no side while the walls move out
 alike, and has an eave all the same: its eave line lies outside the corner
@@ -5120,7 +5128,8 @@ A wall without length that says no direction is refused by name.
 
 - Status: enforced
 - Kind: closed-form
-- Source: the limit of a wall whose length goes to nothing (`MODEL-003`); plane geometry; DACAD's results on its own cases as the second opinion
+- Source: the limit of a wall whose length goes to nothing (`MODEL-003`); plane geometry; DACAD's results on its own cases as the second opinion; owner decision 2026-12-29 (no wall without length in a building)
+- Oracle: `crates/tectora-core/tests/stored_direction_change.rs`
 - Oracle: `crates/tectora-roof/tests/points.rs::walls_without_length_carry_a_cross_gable`
 - Oracle: `crates/tectora-roof/tests/points.rs::the_start_wall_does_not_change_a_roof_with_walls_without_length`
 - Oracle: `crates/tectora-roof/tests/points.rs::a_wall_without_length_starts_its_plane_from_the_corner_of_the_eaves_beside_it`

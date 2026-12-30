@@ -149,13 +149,17 @@ impl Store {
         // and the banner stays (audit 2026-11-23 ARCH-1001).
         let _lock = self.lock_briefly(id)?;
         there()?;
+        // While the log cannot be read, what is accepted is not known:
+        // nothing is written (`DATA-010`).
+        let log = self.activity(id)?;
         let accepted_ms = self.reviewed_at(id).max(ts_ms);
         let io = |e| StoreError::io(Some(id), e);
         own_folder(&self.activity_dir()).map_err(io)?;
         let text = serde_json::to_string(&ReviewMark { accepted_ms }).map_err(|e| io(e.into()))?;
         write_atomic(&path, &text).map_err(io)?;
         // R9: the review's baseline goes (ADR 0007).
-        self.baseline_on_accept(id, accepted_ms);
+        let written = self.baseline_on_accept(id, &log, accepted_ms);
+        self.baseline_written_or_notice(id, written);
         // The check cycle starts again (ADR 0011), after the Accept is
         // done (a failed mark never ends a hand-over) and best effort: the
         // check file never fails the user's Accept (ARCH-002, ARCH-003).
@@ -172,11 +176,11 @@ impl Store {
         log: &[ActivityEntry],
         now: &Project,
         file: Option<&str>,
-    ) -> Vec<usize> {
-        match self.review_baseline_at(id, log, Some(now), file) {
+    ) -> Result<Vec<usize>, StoreError> {
+        Ok(match self.review_baseline_at(id, log, Some(now), file)? {
             Some(b) if baseline::is_open(&b, Some(now)) => baseline::steps_of(log, &b),
             _ => Vec::new(),
-        }
+        })
     }
 
     /// The agents' changes to `id` that wait for the user's review: open
@@ -186,10 +190,11 @@ impl Store {
     /// logged from, the AI's first entry after the job was settled, which
     /// the log may no longer hold; `before` is the baseline (`None` for an
     /// AI's new job); `steps` are for display. `None` when no review is
-    /// open.
-    pub fn pending_review(&self, id: &str) -> Option<PendingReview> {
-        let (b, _, log) = self.open_review(id)?;
-        Some(Self::pending_of(b, &log))
+    /// open; an error when the log or the baseline cannot be read now
+    /// (`DATA-010`).
+    pub fn pending_review(&self, id: &str) -> Result<Option<PendingReview>, StoreError> {
+        let open = self.open_review(id)?;
+        Ok(open.map(|(b, _, log)| Self::pending_of(b, &log)))
     }
 
     /// The [`PendingReview`] of the open review of baseline `b`.
@@ -215,7 +220,7 @@ impl Store {
     /// The pending review of `id` with its effect on the figures, or `None`
     /// when every change is reviewed.
     pub fn review_status(&self, id: &str) -> Result<Option<ReviewStatus>, StoreError> {
-        let Some((b, now, log)) = self.open_review(id) else {
+        let Some((b, now, log)) = self.open_review(id)? else {
             return Ok(None);
         };
         let current = match now {

@@ -38,6 +38,11 @@ pub struct ProjectSummary {
     /// MCP `list_projects` read it (audit 2026-11-24 UX-2003).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_pending: Option<u32>,
+    /// The job's change log or its review's baseline is there and cannot be
+    /// read now, so it is not known whether AI changes wait: `review_pending`
+    /// is `None` and says nothing (`DATA-010`). Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review_unread: bool,
     /// Lowest and highest roof pitch, degrees (gables left out).
     pub pitch_range: Option<[f64; 2]>,
     pub dormers: usize,
@@ -338,6 +343,18 @@ fn lock_cache(cache: &Mutex<SummaryCache>) -> std::sync::MutexGuard<'_, SummaryC
     cache.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+impl ProjectSummary {
+    /// The roof figures of `card`, the card of the same job file.
+    fn take_figures(&mut self, card: &ProjectSummary) {
+        self.roof_area = card.roof_area;
+        self.lines = card.lines.clone();
+        self.parts_failed = card.parts_failed;
+        self.result_differs = card.result_differs;
+        self.too_complex = card.too_complex;
+        self.figures_pending = card.figures_pending;
+    }
+}
+
 /// What a cached summary depends on: the project file, its activity log and
 /// its files folder (modification time and size of each).
 type Stamp = [Option<(SystemTime, u64)>; 5];
@@ -352,6 +369,7 @@ impl Store {
         if stamp[0].is_some()
             && let Some((s, summary)) = lock_cache(&self.cache).entries.get(id)
             && *s == stamp
+            && !summary.review_unread
         {
             return Ok(summary.clone());
         }
@@ -364,6 +382,16 @@ impl Store {
             lock_cache(&self.cache)
                 .entries
                 .insert(id.to_string(), (stamp, summary.clone()));
+            return Ok(summary);
+        }
+        // A card whose review was not known is read again on every listing;
+        // its roof figures are the file's and are not calculated again.
+        if stamp[0].is_some()
+            && let Some((s, card)) = lock_cache(&self.cache).entries.get_mut(id)
+            && *s == stamp
+        {
+            summary.take_figures(card);
+            *card = summary.clone();
             return Ok(summary);
         }
         if !lock_cache(&self.cache).running.insert(id.to_string()) {
@@ -444,8 +472,17 @@ impl Store {
     /// The card of job `id` without its roof figures, and the job.
     fn summarize_uncached(&self, id: &str) -> Result<(ProjectSummary, Project), StoreError> {
         let (project, digest) = self.load_with_digest(id)?;
+        // A log or a baseline that cannot be read now is no job without
+        // changes: the card says that it is not known (`DATA-010`).
         let log = self.activity(id);
-        let waiting = self.pending_steps(id, &log, &project, Some(&digest));
+        let waiting = match &log {
+            Ok(log) => self
+                .pending_steps(id, log, &project, Some(&digest))
+                .map_err(|_| ()),
+            Err(_) => Err(()),
+        };
+        let review_unread = waiting.is_err();
+        let (log, waiting) = (log.unwrap_or_default(), waiting.unwrap_or_default());
         let summary = ProjectSummary {
             id: id.to_string(),
             name: project.name.clone(),
@@ -463,10 +500,12 @@ impl Store {
             // 2026-11-24 HUNT-1702).
             changed_by_ai: match waiting.last() {
                 Some(&i) => Some(log[i].info()),
+                None if review_unread => None,
                 None => changed_by_ai(&log).map(ActivityEntry::info),
             },
             review_pending: (!waiting.is_empty())
                 .then(|| u32::try_from(waiting.len()).unwrap_or(u32::MAX)),
+            review_unread,
             pitch_range: crate::library::pitch_range(&project),
             dormers: project.dormers.len(),
             files: self.attachments(id).len(),
