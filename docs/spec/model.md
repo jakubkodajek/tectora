@@ -5575,8 +5575,12 @@ everything after it is exact.
   a frame when it is such an outline.
   - The directions of the grid are those its corners lie on, read from the
     walls: x and y as stored, and its own where the stored drawing was turned
-    after that by an exact angle (`MODEL-012`). Where the walls lie on grids of
-    several directions one of them is enough. Where they lie on none (a corner
+    after that by an exact angle (`MODEL-012`). The step `g` that way is that of
+    the coarsest grid along it that the walls lie on, a millimetre at the most:
+    a drawing stored to 1 mm and turned on by the angle of 3-4-5 lies on 0.1 mm
+    along the axes and still on 1 mm along its own direction, and one stored to
+    0.2 mm lies on that, though its grid of the list is 0.1 mm. Where the walls lie on
+    grids of several directions one of them is enough. Where they lie on none (a corner
     given finer) the directions are not known, and half a diagonal, `g·√2/2`,
     along each direction of the frame holds for all of them.
   - Where a frame of `FRAME_WALLS` walls or more has corners that lie on no

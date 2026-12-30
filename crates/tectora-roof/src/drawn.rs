@@ -574,7 +574,7 @@ fn grid_of(drawing: &Drawing, near: &[(usize, Side)], askew: &[(usize, Side)]) -
         let mut on = (near.iter().take(leads))
             .filter_map(|(_, lead)| Some((turned_grid(near, grid, lead)?, lead)));
         let (mut found, lead) = on.find(|(g, _)| but_few(g))?;
-        found.u = directions(near, &found, lead)[0];
+        found.u = directions(near, &found, lead)[0].0;
         Some(found)
     })
 }
@@ -632,20 +632,24 @@ fn turned_grid(
 }
 
 /// The directions a grid may have that the walls on `grid` lie on, `lead`
-/// among them, one of the two of each: the one nearest to theirs first.
+/// among them, one of the two of each: the one nearest to theirs first. Each with
+/// the step of the coarsest grid along it that they lie on.
 ///
 /// Seen as whole complex numbers of its steps, the walls on it are multiples
 /// of their greatest common divisor `d`. The products of `lead` with them are
 /// whole numbers however the grid is turned, and theirs is `d` times the
 /// conjugate of `lead`: so `d` is known by its direction in the drawing and
 /// by the square `n` of its length. Along the grid it is `a + bi` with
-/// `a² + b² = n`; mostly it is a single step, and then that says it all. Of a
-/// wall too long to be looked for on a turned grid only the grid's own
+/// `a² + b² = n`; mostly it is a single step, and then that says it all. So the
+/// walls run whole numbers of `a` and of `b` steps along it and lie on a grid of
+/// the greatest common divisor of the two: a drawing stored to a millimetre and
+/// turned on by the angle of 3-4-5 lies on one of 0.1 mm along the axes and still
+/// on that of 1 mm along its own. Of a wall too long to be looked for on a turned grid only the grid's own
 /// direction is known.
-fn directions(near: &[(usize, Side)], grid: &Grid, lead: &Side) -> Vec<V2> {
+fn directions(near: &[(usize, Side)], grid: &Grid, lead: &Side) -> Vec<(V2, f64)> {
     type Whole = (i128, i128);
     if lead.len > grid.step * MOST_STEPS {
-        return vec![grid.u];
+        return vec![(grid.u, grid.step)];
     }
     let steps = |v: f64| (v / (grid.step * grid.step)).round() as i128;
     let square = |(x, y): Whole| x * x + y * y;
@@ -688,10 +692,20 @@ fn directions(near: &[(usize, Side)], grid: &Grid, lead: &Side) -> Vec<V2> {
     });
     let turned = |v: V2, by: V2| V2::new(v.x * by.x - v.y * by.y, v.x * by.y + v.y * by.x);
     let in_drawing = turned(lead.dir, V2::new(d.0 as f64, d.1 as f64));
-    let on_grid = |(b, a): Whole| turned(in_drawing, V2::new(b as f64, -a as f64)).unit();
-    let mut out: Vec<V2> = either.filter_map(on_grid).collect();
+    let divisor = |(mut b, mut a): Whole| {
+        while a != 0 {
+            work::tick(1);
+            (b, a) = (a, b % a);
+        }
+        b as f64
+    };
+    let on_grid = |w: Whole| {
+        let u = turned(in_drawing, V2::new(w.0 as f64, -w.1 as f64)).unit()?;
+        Some((u, grid.step * divisor(w)))
+    };
+    let mut out: Vec<(V2, f64)> = either.filter_map(on_grid).collect();
     if out.is_empty() {
-        out.push(lead.dir);
+        out.push((lead.dir, grid.step));
     }
     out
 }
@@ -765,7 +779,7 @@ struct Frame {
     /// The step of the grid it is drawn on.
     step: f64,
     /// One direction of each grid its walls may lie on ([`turns`]).
-    grids: Vec<V2>,
+    grids: Vec<(V2, f64)>,
     /// Of an exact frame the grid it may be rounded to all the same, and its
     /// step: a wall on that grid is askew by no more than rounding makes it.
     /// Turned by a few hundredths of a degree most walls of a house stay on
@@ -799,12 +813,12 @@ impl Frame {
     /// grid turned in several ways, each of which it may have been. Where it lies
     /// on none, half a diagonal along the frame holds every way.
     fn stored(&self) -> Vec<Stored> {
-        let step = self.step.min(MILLIMETRE);
-        let on = |&u: &V2| Stored {
+        let on = |&(u, step): &(V2, f64)| Stored {
             u,
-            half: step / 2.0 + EXACT_EPS,
+            half: step.min(MILLIMETRE) / 2.0 + EXACT_EPS,
         };
         if self.grids.is_empty() {
+            let step = self.step.min(MILLIMETRE);
             let half = step * SQRT_2 / 2.0 + EXACT_EPS;
             return vec![Stored { u: self.u, half }];
         }
@@ -963,7 +977,7 @@ fn on_whole_centimetres(
     drawing: &Drawing,
     u: V2,
     walls: &[(usize, Side)],
-    (step, grids): (f64, Vec<V2>),
+    (step, grids): (f64, Vec<(V2, f64)>),
 ) -> Option<Whole> {
     let mut walls: Vec<usize> = walls.iter().map(|&(w, _)| w).collect();
     walls.sort_unstable();
@@ -1015,13 +1029,14 @@ fn beside_strays(
 }
 
 /// The ways the walls `near` may lie on their `grid`, one of the two directions of
-/// each.
-fn turns(near: &[(usize, Side)], grid: &Grid) -> Vec<V2> {
+/// each, with the step of the coarsest grid that way ([`directions`]).
+fn turns(near: &[(usize, Side)], grid: &Grid) -> Vec<(V2, f64)> {
     let lead = grid.walls.first();
     let mut along = lead.map_or(Vec::new(), |&k| directions(near, grid, &near[k].1));
-    let is_own = |u: &V2| u.dot(grid.u).abs().min(u.cross(grid.u).abs()) <= PARALLEL_EPS;
+    let is_own =
+        |(u, _): &(V2, f64)| u.dot(grid.u).abs().min(u.cross(grid.u).abs()) <= PARALLEL_EPS;
     if !along.iter().any(is_own) {
-        along.push(grid.u);
+        along.push((grid.u, grid.step));
     }
     along
 }
@@ -1047,7 +1062,7 @@ fn strays(
     let along = turns(near, grid);
     work::tick(off.len() * along.len());
     let farthest = |s: &Side| {
-        let by = along.iter().map(|&u| s.off_grid(u, grid.step));
+        let by = along.iter().map(|&(u, _)| s.off_grid(u, grid.step));
         by.fold(0.0, f64::max)
     };
     off.iter().map(|(w, s)| (*w, farthest(s))).collect()
