@@ -1169,8 +1169,11 @@ height and its slope both from that face. That is a dormer's only where the
 window's rectangle on the house's face (`MODEL-019`) lies wholly on that
 dormer's roof, its overhang included and a strip up to 5 mm aside
 (`INP-005`), or where the house has no roof under the window's corner; else
-it is the house's, also where the window reaches under a dormer's overhang. A
-chimney stands through every roof: it starts 0.3 m under the lowest point of
+it is the house's, also where the window reaches under a dormer's overhang.
+Until the view takes the window's face from the core, one difference stays: a
+window whose corner is on a dormer, that is not wholly on it and that the
+house's face does not hold whole, is drawn on the house, while the calculation
+books it on the dormer (`MODEL-019`). A chimney stands through every roof: it starts 0.3 m under the lowest point of
 the house's roof at its corners (a dormer's where the house has none), and
 one that does not end above the roof seen from above at its corners, the
 dormers' faces included, is drawn up to 1 m above the highest of those points.

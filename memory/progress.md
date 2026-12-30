@@ -1225,4 +1225,4 @@ sessions that use it know where things stand.
 - Fix round 1 after the review (main merged in): a window begun under a dormer's overhang stays on the house and a chimney comes out of the house's roof (PROD-009, cfef08a); a file name that is no valid Unicode no longer stops the start (DATA-010).
 - Open:
   - GAP-UI-003: `windowOutline` turns a window to the dormer's eave, against MODEL-019.
-  - Seen, not recorded in a ledger: `scene3d.ts` `dormerFaces` finds a dormer's faces by its wall lines, so a dormer with an overhang gets none: its roof cannot be picked in 3D and its cheeks and front are not drawn from it.
+  - GAP-UI-004: `scene3d.ts` `dormerFaces` finds a dormer's faces by its wall lines, so a dormer with an overhang gets none: its roof cannot be picked in 3D and its cheeks and front are not drawn from it.
