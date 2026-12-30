@@ -71,8 +71,8 @@ impl Straightened<'_> {
 /// corners names it where it has gone.
 ///
 /// Every step is counted in the work bound of the running calculation, as
-/// those of the roof are (`INP-004`): some 3,000 for a turned house, up to
-/// eight for each pair of walls (MODEL-026).
+/// those of the roof are (`INP-004`); how many it takes says MODEL-026, "Its
+/// cost".
 pub(crate) fn straighten(project: &Project) -> Straightened<'_> {
     tectora_roof::work::metered(crate::work::charge, || on_common_lines(project))
 }
