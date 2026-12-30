@@ -1830,3 +1830,93 @@ fn a_square_stored_exactly_square_stays_within_a_micrometre() {
     let side = (pyramid[1] - pyramid[0]).len();
     assert!((side - 7.999_999_5).abs() < 1e-8, "{side} m");
 }
+
+/// A notch in the back wall of a house of 12 by 8 m whose tip lies `off` before
+/// the front wall (beyond it below 0) and on no whole centimetre, in every
+/// degree stored to the millimetre. Where the stored tip is within 1.5 mm
+/// (`MM_ALIGNED`) of the line of the front wall it is on that line, as far along
+/// it as stored; else it stays as it is stored (MODEL-026). Along the axes the
+/// house is an exact drawing, and the tip stays where it is drawn there.
+#[test]
+fn a_notch_tip_within_a_millimetre_and_a_half_of_a_wall_goes_onto_it() {
+    let (mut on, mut stays) = (0, 0);
+    for off in [
+        0.0, 0.0008, -0.0008, 0.0015, -0.0015, 0.0025, -0.0025, 0.004,
+    ] {
+        let house = [
+            (0.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 8.0),
+            (8.0, 8.0),
+            (6.004, off),
+            (4.0, 8.0),
+            (0.0, 8.0),
+        ];
+        for deg in 0..360 {
+            let drawn = turned(&house, f64::from(deg), 1e-3);
+            let out = on_lines(&drawn);
+            let what = format!("{off} m before the wall, {deg} deg");
+            let u = (out[1] - out[0]).unit().unwrap();
+            let far = u.cross(drawn[4] - out[0]).abs();
+            assert!((far - 0.0015).abs() > 1e-9, "{what}: on the limit");
+            let went = out[4] - drawn[4];
+            if far < 0.0015 && deg % 90 != 0 {
+                on += 1;
+                let left = u.cross(out[4] - out[0]).abs();
+                assert!(left < 1e-9, "{what}: {left} m off the wall");
+                assert!(went.dot(u).abs() < 1e-9, "{what}: moved along it");
+            } else {
+                stays += 1;
+                assert!(went.len() < 1e-9, "{what}: moved {} m", went.len());
+            }
+            if off.abs() >= 0.0025 {
+                assert!(far > 0.0015, "{what}: {far}");
+            } else if off == 0.0 {
+                assert!(far < 0.0015, "{what}: {far}");
+            }
+        }
+    }
+    assert!(on > 1_000 && stays > 1_000, "{on} on the wall, {stays} not");
+}
+
+/// A house on whole centimetres, drawn along the axes with one corner 1 mm
+/// aside in x, is on the edge of the squares, which counts: it is taken for a
+/// turned one, and the millimetre goes (MODEL-026, MODEL-027). No wall changes by
+/// more than 1.0 mm and no corner moves by more than 1.4 mm. Two millimetres
+/// aside are too far, and the corner is not brought back.
+#[test]
+fn a_centimetre_house_with_a_corner_a_millimetre_aside_is_taken_for_a_turned_one() {
+    let l_house = [
+        (0.0, 0.0),
+        (11.0, 0.0),
+        (11.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 9.0),
+        (0.0, 9.0),
+    ];
+    let rect = rect(12.34, 7.89);
+    for ring in [&rect[..], &l_house, &T_HOUSE, &U_HOUSE] {
+        for k in 0..ring.len() {
+            for aside in [0.001, -0.001, 0.002, -0.002] {
+                let mut typed = ring.to_vec();
+                typed[k].0 += aside;
+                let what = format!("{} walls, corner {k} {aside} aside", ring.len());
+                let drawn = points(&typed);
+                let out = on_lines(&drawn);
+                let left = otherwise(&out, ring);
+                if aside.abs() > 0.0015 {
+                    assert!(left > 1e-4, "{what}: {left} m from whole");
+                    continue;
+                }
+                assert!(left < 1e-9, "{what}: {left} m off");
+                for (i, (o, d)) in out.iter().zip(&drawn).enumerate() {
+                    let next = (i + 1) % ring.len();
+                    let longer = (out[next] - *o).len() - (drawn[next] - *d).len();
+                    assert!(longer.abs() <= 1.0e-3 + 1e-9, "{what}: wall {i} {longer}");
+                    let went = (*o - *d).len();
+                    assert!(went <= 1.4e-3, "{what}: corner {i} went {went} m");
+                }
+            }
+        }
+    }
+}
