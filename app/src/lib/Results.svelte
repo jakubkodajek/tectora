@@ -388,6 +388,18 @@
       </tbody>
     </table>
   {/each}
+  <!-- The verges past which the roof goes on: in none of the rows above (PROD-013). -->
+  {#if result?.uncounted && !none}
+    <table data-testid="res-uncounted">
+      <tbody>
+        <tr>
+          <td>{t("res.uncounted")}
+            <small class="joined">{subRows("O", result.uncounted.codes).map((s) => `${s.code} ${m(s.value)}`).join(" · ")}</small></td>
+          <td class="v">{m(result.uncounted.total)}</td>
+        </tr>
+      </tbody>
+    </table>
+  {/if}
   {#if shownCodes.length}
   <p class="note" data-testid="res-legend">{legend(shownCodes, legendCodes)}</p>
   {/if}

@@ -15,6 +15,16 @@ export function gablePatch(): Pick<EdgeDef, "pitch_deg" | "breaks"> {
   return { pitch_deg: GABLE_PITCH, breaks: [] };
 }
 
+/**
+ * What makes a wall an eave of `pitch`: the half-hip and "Roof continues",
+ * which belong to a gable, go (core `wallrules::to_eave`, MCP `update_edges`
+ * with `gable: false`). For the wall bar's Eave button and the plan's context
+ * menu alike.
+ */
+export function eavePatch(pitch: number): Pick<EdgeDef, "pitch_deg" | "half_hip" | "roof_continues"> {
+  return { pitch_deg: pitch, half_hip: null, roof_continues: false };
+}
+
 /** What unticking a gable's half-hip changes: the half-hip and the breaks above it go (as `gablePatch`, UX-2301). */
 export function halfHipOffPatch(): Pick<EdgeDef, "half_hip" | "breaks"> {
   return { half_hip: null, breaks: [] };

@@ -195,7 +195,7 @@
                   <td>{w.no}</td>
                   <td>{fixed(w.length, 3)}</td>
                   <td>
-                    {w.gable ? t("edge.gable") : deg(w.pitch_deg)}{#if w.half_hip}<span class="tag">{t("bd.halfHip")}</span>{/if}{#if w.breaks}<span class="tag">{t("bd.breaks", { n: w.breaks })}</span>{/if}{#if w.clad}<span class="tag">{t("bd.clad")}</span>{/if}
+                    {w.gable ? t("edge.gable") : deg(w.pitch_deg)}{#if w.half_hip}<span class="tag">{t("bd.halfHip")}</span>{/if}{#if w.breaks}<span class="tag">{t("bd.breaks", { n: w.breaks })}</span>{/if}{#if w.clad}<span class="tag">{t("bd.clad")}</span>{/if}{#if w.roof_continues}<span class="tag">{t("bd.roofContinues")}</span>{/if}
                   </td>
                   <td>{fixed(w.eave_height, 3)}</td>
                   <td>{fixed(w.overhang, 3)}</td>
@@ -419,6 +419,9 @@
           <p class="by" title={t("bd.lineCoverings")} data-testid="bd-line-coverings">{coveringSharesText(g.coverings, coveringName, len)}</p>
         {/if}
       {/each}
+      {#if data.uncounted}
+        <p class="by" data-testid="bd-uncounted">{t("res.uncounted")}: {Object.entries(data.uncounted.codes).map(([c, v]) => `${c} ${len(v)}`).join(" · ")}</p>
+      {/if}
     </section>
     {/if}
 

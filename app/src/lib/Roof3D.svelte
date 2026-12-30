@@ -451,12 +451,18 @@
           if (!byKind.has(tok)) byKind.set(tok, []);
           byKind.get(tok)!.push(a.x, a.y, a.z, b.x, b.y, b.z);
         }
-        for (const [tok, pos] of byKind) {
+        // The edge past which the roof goes on is no line that counts: dashed
+        // and muted, as in the plan (PROD-013).
+        const drawn = [...byKind].map(([tok, pos]) => ({ tok, pos, dashed: false }));
+        const uncounted = (rp.geometry.uncounted_lines ?? []).flatMap((l) => [v3(l.a), v3(l.b)].flatMap((p) => [p.x, p.y, p.z]));
+        if (uncounted.length) drawn.push({ tok: "--text-2", pos: uncounted, dashed: true });
+        for (const { tok, pos, dashed } of drawn) {
           const g = new LineSegmentsGeometry().setPositions(pos);
-          const mat = new LineMaterial({ color: token(tok).getHex(), linewidth: LINE_PX });
+          const mat = new LineMaterial({ color: token(tok).getHex(), linewidth: LINE_PX, dashed, dashSize: 0.25, gapSize: 0.2 });
           mat.resolution.set(host.clientWidth, host.clientHeight);
           lineMats.push(mat);
           const ls = new LineSegments2(g, mat);
+          if (dashed) ls.computeLineDistances();
           // Lines are not pickable: a click goes to the face under them.
           ls.raycast = () => {};
           content.add(ls);

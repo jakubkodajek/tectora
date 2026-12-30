@@ -6,7 +6,7 @@
   import { following } from "./latest";
   import type { CalcResult, LineRef, PlanLabel, PlanMark, Point2, Project, Selection, Tower } from "./types";
   import { materialToken, tiledColour } from "./materials";
-  import { isGable } from "./types";
+  import { continuesRoof, isGable } from "./types";
   import { onWall } from "./corners";
   import { t } from "./i18n.svelte";
   import { partLabel } from "./partname";
@@ -1264,6 +1264,13 @@
       {/each}
     {/each}
 
+    <!-- Past these edges the roof goes on: drawn, and in no length (PROD-013). -->
+    {#each result?.parts ?? [] as rp}
+      {#each rp.geometry.uncounted_lines ?? [] as l}
+        <line class="roofline uncounted" x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])}><title>{t("res.uncounted")}</title></line>
+      {/each}
+    {/each}
+
     {#if ghost}
       <g class="ghost" aria-hidden="true">
         {#each ghost.shapes as pts}
@@ -1303,7 +1310,7 @@
         {@const b = part.edges[(i + 1) % part.edges.length].start}
         {@const sel = selection?.part === pi && selection?.edge === i}
         {@const changed = highlight.has(`${pi}:${i}`)}
-        <g class="edge" class:gable={isGable(e)} class:sel class:changed>
+        <g class="edge" class:gable={isGable(e)} class:continues={!project.flat_roof && continuesRoof(e)} class:sel class:changed>
           {#if changed}
             <line class="glow" x1={sx(e.start.x)} y1={sy(e.start.y)} x2={sx(b.x)} y2={sy(b.y)} />
           {/if}
@@ -1825,6 +1832,12 @@
     stroke-linecap: butt;
     opacity: 0.55;
   }
+  /* Past it the roof goes on: no length of the roof, so none of its colours. */
+  .roofline.uncounted {
+    stroke: var(--text-2);
+    stroke-dasharray: 5 4;
+    stroke-linecap: butt;
+  }
   /* Walls in a neutral colour: blue is the eave line at the overhang, so the
      blue lines in the plan add up to the eave length in the results (UX-004).
      A gable wall stays dashed. */
@@ -1836,6 +1849,10 @@
   }
   .edge.gable .wall {
     stroke-dasharray: 8 5;
+  }
+  /* A gable past which the roof goes on: dotted. */
+  .edge.continues .wall {
+    stroke-dasharray: 0.1 7;
   }
   .edge .glow {
     stroke: var(--ai);

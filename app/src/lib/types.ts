@@ -25,6 +25,8 @@ export interface EdgeDef {
   priority?: number;
   /** Gable covered with roof material: its area above the eave is roof area. */
   clad?: boolean;
+  /** The roof goes on past this plain gable (a part cut out of a bigger roof): the verge along it is in no total (PROD-013). */
+  roof_continues?: boolean;
   /** Roof material number, DACAD's list from 1 (1 = tiles, the default). */
   material?: number;
   direction_rad?: number | null;
@@ -706,12 +708,20 @@ export interface LineSums {
   groups: Record<string, number>;
 }
 
+/** Lines that are drawn and not counted: by code and their sum, m (core `quantities::UncountedLines`). */
+export interface UncountedLines {
+  codes: { [code: string]: number };
+  total: number;
+}
+
 export interface CalcResult {
   parts: {
     name: string;
     geometry: {
       faces: RoofFace[];
       lines: RoofLine[];
+      /** The verges past which the roof goes on: drawn, and in no total (PROD-013). */
+      uncounted_lines?: RoofLine[];
       gables: [number, number, number][][];
       error?: CalcError;
       warnings?: RoofWarning[];
@@ -733,6 +743,8 @@ export interface CalcResult {
   code_groups?: { O: number; W: number };
   /** On a roof of tiles and another covering, the tiles' lines (the price list's) and each other covering's; null on a roof of one covering (core `export::covering_lines_of`, PROD-007). */
   covering_lines?: { tiles: LineSums; other: ({ material: number } & LineSums)[] } | null;
+  /** The lengths of the verges past which the roof goes on, which no other figure holds (PROD-013). */
+  uncounted?: UncountedLines;
   problems: Problem[];
   /** The objects on the roof, off it and left out, by index (core `quantities::object_counts`). */
   objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
@@ -993,6 +1005,8 @@ export function emptyProject(name: string): Project {
 export const GABLE_PITCH = 90;
 /** A vertical wall (pitch 90°, as the engine's GABLE_PITCH_DEG tolerance). */
 export const isGable = (e: EdgeDef) => Math.abs(e.pitch_deg - 90) <= 0.001;
+/** The roof goes on past this wall of a building (core `EdgeDef::continues_roof`, PROD-013). */
+export const continuesRoof = (e: EdgeDef) => !!e.roof_continues && isGable(e) && !e.half_hip && !e.clad;
 /** A zero-length wall that only carries a roof direction (DACAD: Richtungswechsel). */
 export const isMarker = (e: EdgeDef) => e.direction_rad != null;
 
@@ -1043,6 +1057,7 @@ export interface CalcBreakdown {
       half_hip?: boolean;
       breaks?: number;
       clad?: boolean;
+      roof_continues?: boolean;
     }[];
     faces: BreakdownFace[];
     clad?: [number, number][];
@@ -1070,6 +1085,8 @@ export interface CalcBreakdown {
     area: number;
     digits: number;
   }[];
+  /** The verges past which the roof goes on, which `lines` does not have (PROD-013). */
+  uncounted?: UncountedLines;
   lines: {
     code: string;
     items: BreakdownLine[];

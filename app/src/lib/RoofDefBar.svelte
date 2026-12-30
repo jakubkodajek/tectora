@@ -18,7 +18,7 @@
   import { tick } from "svelte";
   import { stepMemory, stepStart, stepTarget, stepWall, wallStepKey, type StepMemory } from "./wallstep";
   import { pressClock } from "./toall";
-  import { eavePitchFor, gablePatch, halfHipOffPatch, rememberEavePitch } from "./walltype";
+  import { eavePatch, eavePitchFor, gablePatch, halfHipOffPatch, rememberEavePitch } from "./walltype";
 
   let {
     project,
@@ -139,6 +139,13 @@
    * wall), so the bar shows it for each of them (audit r25 UX-2402).
    */
   const covered = $derived(!!edge && (!gable || !!edge.clad || !!edge.half_hip));
+  /**
+   * "Roof continues" belongs to a gable without a half-hip and cladding (core
+   * `wallrules`, PROD-013): each is off while the other is on. One that is on
+   * can always be taken off, also where a stored job has both.
+   */
+  const continues = $derived(!!edge?.roof_continues);
+  const plainGable = $derived(gable && !edge?.clad && !edge?.half_hip);
   /** What the selected wall has set in the "More" row, so a closed row hides nothing silently. */
   const moreSet = $derived.by(() => {
     if (!edge || marker) return [] as string[];
@@ -146,6 +153,7 @@
     // An eave set lower or higher than the building is said on the button.
     if (onheight && buildingHeight !== null && Math.abs(edge.eave_height - buildingHeight) > 1e-9) out.push(t("edge.eaveHeight"));
     if (gable && edge.clad) out.push(t("edge.clad"));
+    if (gable && edge.roof_continues) out.push(t("edge.roofContinues"));
     if (gable && edge.half_hip) out.push(t("edge.halfHip"));
     if (!gable && edge.priority) out.push(t("edge.priority"));
     // Breaks on a plain gable (a file or an AI save) are said too, so they can be found and removed (UX-2301).
@@ -302,7 +310,7 @@
       rememberEavePitch(selection.part, edge);
       onchange(gablePatch());
     } else {
-      onchange({ pitch_deg: eaveFallback(), half_hip: null });
+      onchange(eavePatch(eaveFallback()));
     }
   }
 
@@ -432,8 +440,8 @@
             <span class="obj-cap" id="def-grp-roof">{t("edge.grpRoof")}</span>
             <div class="fields">
               {#if gable}
-                <label class="check">
-                  <input type="checkbox" checked={!!edge.half_hip}
+                <label class="check" title={continues && !edge.half_hip ? t("edge.roofContinuesAlone") : undefined}>
+                  <input type="checkbox" checked={!!edge.half_hip} disabled={continues && !edge.half_hip}
                     onchange={(e) => onchange((e.target as HTMLInputElement).checked ? { half_hip: { height: halfHipDefault(edge, ridge), pitch_deg: HALF_HIP_PITCH } } : halfHipOffPatch())} />
                   {t("edge.halfHip")}
                 </label>
@@ -514,10 +522,15 @@
             <span class="obj-cap" id="def-grp-cover">{t("edge.grpCover")}</span>
             <div class="fields">
               {#if gable}
-                <label class="check" title={t("edge.cladHint")}>
-                  <input type="checkbox" checked={!!edge.clad}
+                <label class="check" title={t(continues && !edge.clad ? "edge.roofContinuesAlone" : "edge.cladHint")}>
+                  <input type="checkbox" checked={!!edge.clad} disabled={continues && !edge.clad}
                     onchange={(e) => onchange({ clad: (e.target as HTMLInputElement).checked })} />
                   {t("edge.clad")}
+                </label>
+                <label class="check" title={t(flat ? "edge.flatOff" : plainGable || continues ? "edge.roofContinuesHint" : "edge.roofContinuesAlone")}>
+                  <input type="checkbox" checked={continues} disabled={!continues && (flat || !plainGable)}
+                    onchange={(e) => onchange({ roof_continues: (e.target as HTMLInputElement).checked })} />
+                  {t("edge.roofContinues")}
                 </label>
               {/if}
               {#if covered}
