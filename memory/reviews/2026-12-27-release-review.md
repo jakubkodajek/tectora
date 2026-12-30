@@ -98,7 +98,12 @@ from `docs/ui-mcp-parity.json` (fixed) and no behaviour defect.
 
 ## Held for the next version (in order)
 
-1. HUNT-001 / HUNT-002 / HUNT-006 with TEST-001. Diagnosis (math reviewer):
+1. HUNT-001 / HUNT-002 / HUNT-006 with TEST-001. **Fixed 2026-12-30** on
+   `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not merged): not by
+   whole frame steps as proposed here, but by the whole centimetres the drawing
+   was made on (MODEL-026 "Whole centimetres", "Buildings turned one after the
+   other", "A direction that is said"). `turned_fixtures.rs` is the test.
+   The diagnosis as it was written (math reviewer):
    MODEL-026 leaves two things as rounding left them and the kernel judges
    them at micrometre tolerances: (a) the place of a joint of two in-line
    walls along their line (`crates/tectora-roof/src/drawn.rs:288`, up to

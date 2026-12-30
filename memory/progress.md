@@ -1186,3 +1186,13 @@ sessions that use it know where things stand.
   - Jobs: a revert, a bundle import and the CLI leave out an impossible stored result without saying so; Undo over several versions before one save measures window sizes again.
   - Drawings: rendering an extreme dashed line (`view_drawing`) is held only by the worker's limit; the walk is bounded per line, so many long lines and marks can still be slow; `drawing_lines` promises exact ends though lines are cut 30 mm off the sheet.
   - Texts: `dormer.err.bad_pitch` and `edge.pitchRange` still say "below 90°".
+
+## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
+- Done, on `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not pushed): a building turned by any angle and stored to 1 mm keeps the roof it had as drawn. Straightening gives back the whole centimetres the drawing was made on, not only its lines, where one turn and move puts every corner in the square of half a step round its own (MODEL-026). The same for buildings turned one after the other, for a house turned by a hundredth of a degree, and for a direction a wall without length says. Far from the origin C59 is calculated (MODEL-021).
+- What a user can notice:
+  - A house on whole centimetres, drawn along the axes with one corner 1 mm aside, is taken for a turned one and the millimetre goes; 2 mm stay. No wall changes by more than 1.0 mm.
+  - Of rectangles typed to the millimetre and turned, 2.9 % are taken for centimetre ones by chance (L, T and U houses 0.02 % or less); no wall comes out more than 1.3 mm other than typed.
+  - A step of up to 1 mm between two buildings goes once both are turned one by one, one of up to 2.8 mm in some turns.
+- State: `turned_fixtures` with every tenth of a degree, 5,000 property cases and the survey of 2,044 captured roofs pass; no figure of a captured roof differs from c8f9ee0.
+- Open: a drawing turned and stored twice comes back only where every corner lies in the squares by chance (588 of 3,592 turns, MODEL-012 Open); a notch tip 0.5 to 2 mm from the wall behind it is judged by the turn.
+- Next: the test engineer narrows the edge margin in `a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further`; then the review of the whole branch.
