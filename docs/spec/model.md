@@ -5567,7 +5567,9 @@ everything after it is exact.
   that, laid on the stored drawing by a turn and a move, has every stored corner
   in the square of its own: 0.5 mm in x and in y at 1 mm, less on a finer
   grid, and `EXACT_EPS` for the
-  arithmetic. Then every corner goes to its whole centimetre, a joint
+  arithmetic. The squares lie along the grid the drawing was stored to and turn
+  with it, not with the outline laid on it: the two are a few hundred-thousandths
+  apart, up to 40 nm at the edge, and the edge counts. Then every corner goes to its whole centimetre, a joint
   in line (with any wall without length stored at it, `MODEL-021`) and the end
   of an oblique wall too. How many walls the outline has does not matter:
   one of fewer than `FRAME_WALLS` walls, two of them square to each other, has
@@ -5618,14 +5620,15 @@ everything after it is exact.
     | one corner aside | rectangle | four sides in five walls | L | T | U |
     | --- | --- | --- | --- | --- | --- |
     | whole centimetres, 1 mm in x | 100 % | 80 % | 100 % | 100 % | 100 % |
-    | whole centimetres, 1 mm in x and in y | 49 % | 60 % | 21 % | 11 % | 26 % |
+    | whole centimetres, 1 mm in x and in y | 100 % | 100 % | 100 % | 100 % | 100 % |
     | whole centimetres, 2 mm in x | 0 | 0 | 0 | 0 | 0 |
-    | typed to the millimetre, 1 mm in x | 2.5 % | 2.0 % | 0.03 % | 0.02 % | 0.01 % |
-    | typed to the millimetre, 1 mm in x and in y | 2.1 % | 2.7 % | 0.03 % | 0 | 0 |
+    | typed to the millimetre, 1 mm in x | 5.8 % | 5.0 % | 0.3 % | 0.05 % | 0.08 % |
+    | typed to the millimetre, 1 mm in x and in y | 3.7 % | 4.6 % | 0.2 % | 0.06 % | 0.03 % |
 
-    A millimetre in x alone is on the edge of the squares, which count with
-    their edge: such a drawing is stored where corners lie half a step off the
-    grid. No wall changes by more than 1.0 mm and no corner moves by more than
+    A millimetre in x, in y or in both is on the edge of the squares, which
+    count with their edge: such a drawing is stored where corners lie half a
+    step off the grid. (The 80 %: a joint in line moved along its own wall leaves
+    every wall exactly along the frame, and the drawing stays.) No wall changes by more than 1.0 mm and no corner moves by more than
     1.4 mm. A house without a corner aside stays.
     Before 2026-12-29 201 of 6,528 fixtures turned by thousandths of a degree
     had another roof (C46 at 0.018 degrees: 9.47 m of valley, code `K`, as `S`,
