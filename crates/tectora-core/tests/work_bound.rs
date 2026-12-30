@@ -331,3 +331,68 @@ fn combs_turned_by_an_exact_angle_take_no_more_work_than_along_the_axes() {
     }
     assert!(wrong.is_empty(), "roofs and steps, {}", wrong.join("; "));
 }
+
+/// `m` combs of `teeth` teeth of a metre in a row along the axes, 4 `teeth` walls
+/// each, 1 m from the end of one to the next, which the overhangs of 0.6 m close.
+/// Corner `at` of the first is `aside`.
+fn row_of_combs(m: usize, teeth: usize, at: usize, aside: (f64, f64)) -> Project {
+    let mut p = Project::new("row of combs");
+    for k in 0..m {
+        let from = 2.0 * (teeth * k) as f64;
+        let mut comb = Vec::new();
+        for j in 0..teeth {
+            let x = from + 2.0 * j as f64;
+            comb.extend([(x, 0.0), (x + 1.0, 0.0)]);
+            if j + 1 < teeth {
+                comb.extend([(x + 1.0, 0.57), (x + 2.0, 0.57)]);
+            }
+        }
+        comb.extend([(from + 2.0 * teeth as f64 - 1.0, 3.0), (from, 3.0)]);
+        if k == 0 {
+            comb[at].0 += aside.0;
+            comb[at].1 += aside.1;
+        }
+        let edges = comb.iter().map(|&(x, y)| EdgeDef {
+            overhang: 0.6,
+            ..edge(x, y)
+        });
+        p.parts
+            .push(RoofPart::new(format!("C{k}"), edges.collect()));
+    }
+    p
+}
+
+/// INP-004: combs in a row, one corner of the first a millimetre aside in x or in
+/// y, are a job of 1,800 walls inside every limit and have their roofs. The work is
+/// no more than it was before an exact drawing with a wall askew was asked for its
+/// whole centimetres (c8f9ee0, the figure of each case), and a fiftieth of the
+/// bound, 5 million, for that question. The roof takes nearly all of it, so this
+/// leaves no room for putting the lines of the drawing together once more.
+#[test]
+fn a_row_of_combs_with_a_corner_a_millimetre_aside_has_a_roof() {
+    let (in_x, in_y) = ((2, (0.001, 0.0)), (0, (0.0, 0.001)));
+    let mut wrong = Vec::new();
+    for (m, teeth, (at, aside), before) in [
+        (18, 25, in_x, 179_699_698),
+        (18, 25, in_y, 182_492_106),
+        (9, 50, in_x, 191_126_072),
+        (9, 50, in_y, 192_206_123),
+    ] {
+        let p = row_of_combs(m, teeth, at, aside);
+        p.check_limits().expect("inside every count limit");
+        let (r, used) = bounded_by(LIMIT, || {
+            let geos = tectora_core::calc::generate_project(&p);
+            let roofs = geos
+                .iter()
+                .filter(|g| g.error.is_none() && !g.faces.is_empty());
+            roofs.count()
+        });
+        let most = before + LIMIT / 50;
+        if r != Ok(m) || used > most {
+            wrong.push(format!(
+                "{m} combs of {teeth} teeth, corner {at}: {r:?}, {used} steps for {most}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("; "));
+}
