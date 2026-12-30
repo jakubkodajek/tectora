@@ -122,7 +122,7 @@ export async function loadSettings(): Promise<void> {
     migrated = true;
   }
   if (!migrated) {
-    const patch: NonNullable<typeof carry> = {};
+    const patch: Record<string, unknown> = {};
     const raw = (k: string) => {
       try {
         return localStorage.getItem(k);
