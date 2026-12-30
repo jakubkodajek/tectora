@@ -283,6 +283,9 @@ pub fn save_png(path: &Path, bytes: &[u8]) -> Answer<()> {
 /// The job's bundle at `path`, which gets the bundle's ending when it has
 /// another: never the job file itself (HUNTIO-002).
 pub fn export_job(store: &Store, id: &str, path: &Path) -> Answer<()> {
+    // Before the bundle is written: without the record of the offer's figures
+    // the job is not whole (`DATA-010`), as MCP `export_job` asks.
+    store.recalculation(id)?;
     crate::bundle::export(store, id, &crate::bundle::with_extension(path))?;
     Ok(())
 }

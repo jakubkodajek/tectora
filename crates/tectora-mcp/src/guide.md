@@ -726,7 +726,9 @@ job in the app, with a change-log entry by `tectora` (`get_history` marks
 it `stored_result_recalculation` while the job's stored result still is
 that recalculation). `get_project` gives it as `result_recalculation`
 (`entry_ts_ms`, the offer's date `offer_ms`, engines `from` / `to`,
-`differences`; null when the stored result is not a recalculation), also
+`differences`; null when the stored result is not a recalculation, or, with
+`offer_record_unreadable: true` and a `note`, when the record of the offer's
+figures cannot be read now: tell the user), also
 after the change log dropped the entry: the offer's figures are kept
 apart from the log. The user can put the
 offer's own figures back in the app, and so can you with
