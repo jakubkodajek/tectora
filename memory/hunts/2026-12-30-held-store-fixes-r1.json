@@ -315,7 +315,7 @@
     "source": "target/work/verify-r2/",
     "repro": "target/work/verify-r2/long.sh",
     "decision": "fix",
-    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the work is counted by the segments the clipper is given and every crossing among them, for any outline. Round 3 verifier (2026-12-30): PARTLY; thin-spiked chimneys still take 47 to 95 s per bound (the clipper does up to 466 ns per counted step). Older than the branch, main is slower: listed for the owner, not fixed now.",
+    "decision_text": "review held-store-fixes-r2 round 3, decided 2026-12-30 (orchestrator): the work is counted by the segments the clipper is given and every crossing among them, for any outline. Round 3 verifier (2026-12-30): PARTLY; thin-spiked chimneys still take 47 to 95 s per bound (the clipper does up to 466 ns per counted step). Older than the branch, main is slower: listed for the owner, not fixed now. Round 4 verifier (2026-12-30, 18d86284) corrects the times: 39.3 s at the worst (spike 140x3, one chimney moved; main 32.6 s), the others 9.6 to 27.7 s, each refused as too complex.",
     "package": "held-r3",
     "oracle": [
       "narrowing_counts_the_sides_and_the_inward_corners_it_compares",
@@ -368,8 +368,9 @@
       "a_chimney_too_high_is_refused_beside_stored_overlaps",
       "stored_overlaps_excuse_no_new_object_from_its_rules"
     ],
-    "status": "fixed",
-    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33"
+    "status": "verified",
+    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33",
+    "verified_by": "independent verifier (FIXED lens), round 4, on 18d86284: the original repro is fixed; the regression tests fail on 803290d5 and pass on 18d86284; 1,751 random writes compared with main. Other inputs: HELD-R1-TURN-1, HELD-R1-TURN-2, HELD-R1-NEAR-1"
   },
   {
     "id": "HELD-R1-NEW-2",
@@ -386,7 +387,56 @@
       "a_changed_pair_too_complex_to_compare_is_refused_as_that",
       "stored_overlaps_moved_together_are_written_with_their_rules_judged"
     ],
-    "status": "fixed",
-    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33"
+    "status": "verified",
+    "closed_by": "INP-004, INP-005, INP-007; 1fe7cd33",
+    "verified_by": "independent verifier (FIXED lens), round 4, on 18d86284: the original repro is fixed; the regression tests fail on 803290d5 and pass on 18d86284; 1,751 random writes compared with main. Other inputs: HELD-R1-TURN-1, HELD-R1-TURN-2, HELD-R1-NEAR-1"
+  },
+  {
+    "id": "HELD-R1-TURN-1",
+    "title": "A bad object is saved unjudged when the same save turns a building with hundreds of stored overlapping chimneys",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "DEG=90 target/work/verify-r4/bin/turn4 100 48 turn c",
+    "decision": "owner",
+    "decision_text": "S3, on main too, no regression. With 100 chimneys of 48 corners, or 300 of 12, stored in each other, turning the building by 90 degrees uses up the steps of the job, and a window on a window or a 900 m chimney added in the same save is saved. Likely cause (read, not profiled): motion.rs::one_motion and Places::shared count on the steps of the job. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "HELD-R1-TURN-2",
+    "title": "Turning a building with stored overlapping objects of many corners is refused as objects_too_complex",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "DEG=13 target/work/verify-r4/bin/turn4 3 150 turn c 0.01",
+    "decision": "owner",
+    "decision_text": "S3, a regression against main. main saves such turns after 7 to 9.4 s: 3 chimneys of 150 corners at 3, 13, 41 and 77 degrees, 4 of 100 at 41 and 45 degrees; 200 overlapping windows as well. Likely cause: moved_as_one no longer holds once the rounding of the turned corners to millimetres spreads past WITHIN (0.995 mm). The refusal names the objects and says what to do. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "HELD-R1-NEAR-1",
+    "title": "A job near the work bound calculates, but its object rules are skipped",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "target/work/verify-r4/bin/near4 24 27 3",
+    "decision": "owner",
+    "decision_text": "S3, on main too, no regression. With 24 or 27 stacked houses the job calculates by itself inside the bound and its objects are not judged, against the sentence of INP-004 that they are. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "HELD-R1-SLACK-1",
+    "title": "The 1e-7 m within which two overlapping objects count as unchanged can add up over many saves",
+    "severity": "C",
+    "source": "target/work/verify-r4/ (round 4 verifier, 18d86284)",
+    "repro": "reading of crates/tectora-core/src/edit/motion.rs (FLOAT)",
+    "decision": "owner",
+    "decision_text": "S4, found by reading only, not reproduced. The slack of INP-005 is measured from the job just before each save, so about 50,000 saves could deepen an overlap by 5 mm. The slack of main is 1e-8 m. Orchestrator, 2026-12-30: the fix loop stops after round 4; hostile input only, no wrong roof figure is saved. For the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
   }
 ]

@@ -1207,7 +1207,7 @@ sessions that use it know where things stand.
 - Fix round 3 (2026-12-30, same ledger, `HELD-R1-CODE-005/006`, `HELD-R1-VER-007/008`): refused old settings are given up one by one; a save over a job that alone was too complex is judged, excusing only what stood unchanged (`edit::held_unchanged`); the narrowing of overlaps is counted for any outline, so a save ends after about two work bounds; `tectora export-job` refuses without the offer's record. They wait for an independent verifier.
 - Open after round 3: a damaged, empty or non-UTF-8 `result.json` reads as no record, without a flag; Undo after an AI merge also undoes the AI's writes.
 - Fix round 4 (2026-12-30, same ledger, `HELD-R1-NEW-1`, `HELD-R1-NEW-2`): comparing two objects stored in each other has a work bound of its own (`work::one_comparison`); a pair that stands as it stood or moved as one is not measured; a changed pair with too many corners is refused as `objects_too_complex`.
-- Open after round 4: chimneys with thin spikes (every second corner at a small part of the radius) still take 47 to 95 s for one work bound, because the clipper does up to 466 ns per counted step there; older than the branch, main is slower (VER-007).
+- Open after round 4 (times superseded 2026-12-30: 39.3 s at the worst, main 32.6 s, see the closing entry): chimneys with thin spikes (every second corner at a small part of the radius) still take 47 to 95 s for one work bound, because the clipper does up to 466 ns per counted step there; older than the branch, main is slower (VER-007).
 - Open for the owner's list: f5b4aba4 changed `app_commands.rs::the_settings_writers_that_may_replace_a_damaged_file_are_the_users_own` (it still proves the same).
 - Open: `WindowCut.window` of the other thread is not used here; #132 (`undo_onto`) is that thread's.
 
@@ -1228,7 +1228,7 @@ sessions that use it know where things stand.
 - Next: push, open the PR and read the full E2E run in CI.
 - Open:
   - With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
-  - R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
+  - (superseded 2026-12-30: a wrong test, fixed in 65b48adb) R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
 
 ## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
 - Done, on `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not pushed): a building turned by any angle and stored to 1 mm keeps the roof it had as drawn. Straightening gives back the whole centimetres the drawing was made on, not only its lines, where one turn and move puts every corner in the square of half a step round its own (MODEL-026). The same for buildings turned one after the other, for a house turned by a hundredth of a degree, and for a direction a wall without length says. Far from the origin C59 is calculated (MODEL-021).
@@ -1246,10 +1246,16 @@ sessions that use it know where things stand.
 ## 2026-12-30 - one branch for 1.0.0 (hunt-001-straighten, ban-point-walls, held-store-fixes)
 - Done: the three pieces of work above and origin/main (1cadebd0, PRs 136 and 137) are merged into `claude/project-thread-9yad58` at fd985f21. PR 139 is open as a draft. Its text lists the tests removed and changed, for the owner's label `human-approved:tests`.
 - State: on fd985f21 `scripts/check.sh` exit 0 (Rust 3638 passed, 0 failed, 2 ignored; vitest 1346; check_spec 105 entries, 0 problems) and `make sweeps` exit 0. E2E 566 + 554 passed (two shards) on the held-store branch, before this merge.
-- Not verified: the compile of the Tauri crate (no WebKitGTK here), macOS and Windows, the installers, the E2E suite on the merged tip. The independent check of round 4 of the held saves was still running; the entries of the ledgers `2026-12-29-ban-point-walls` and `2026-12-30-held-store-fixes-r1` are `fixed` (BAN-05 `owner`), none `verified`.
-- Next: read CI on PR 139 (first compile of `app/src-tauri/src/lib.rs`, full E2E) and the result of the round 4 check.
-- Open for the owner:
-  - VER-007: one check of overlapping chimneys with thin spikes is slow, but ends at the work bound. About 25 s in many shapes; the round 3 verifier has 47 to 95 s, and one shape at 117 s in its log. main is slower.
+- Not verified: the compile of the Tauri crate (no WebKitGTK here), macOS and Windows, the installers, the E2E suite on the merged tip. (superseded 2026-12-30: CI and the round 4 check are in, see below) The independent check of round 4 of the held saves was still running; the entries of the ledgers `2026-12-29-ban-point-walls` and `2026-12-30-held-store-fixes-r1` are `fixed` (BAN-05 `owner`), none `verified`.
+- CI on PR 139 is green at fd985f21: check, guard, workflows, windows-tests, E2E 4 of 4 shards. The jobs for macOS, the installers and the signing rehearsal do not run on a pull request and were skipped. This settles the E2E suite on the merged tip and the compile of the Tauri crate (CI builds and tests the whole workspace on Linux and Windows). Still open: macOS, the installers, the app run by hand on either system.
+- Round 4 check done (independent verifier, on 18d86284, `target/work/verify-r4/`): `HELD-R1-NEW-1` and `HELD-R1-NEW-2` are fixed for their original inputs and `verified`. 1,751 random writes: none refused that main accepts. 836 fixture lines with 6 checks each differ from main only in 364 intended `direction_change` refusals. New, for the owner: TURN-1, TURN-2, NEAR-1, SLACK-1 below; the fix loop stops here (orchestrator).
+- Next: the check of ERR-004 / OPEN-012 and R2-MATH-001E, then the owner's review of PR 139.
+- Open for the owner (the first five: hostile input only, no wrong roof figure is saved; ledger `2026-12-30-held-store-fixes-r1`):
+  - VER-007: one check of overlapping chimneys with thin spikes is slow, but ends at the work bound and is refused as too complex: 39.3 s at the worst (main 32.6 s), other shapes 9.6 to 27.7 s (round 4; the 47 to 95 s of round 3 are superseded 2026-12-30).
+  - TURN-1 (S3, on main too): a save that turns a building with hundreds of stored overlapping chimneys and adds a bad object saves that object unjudged.
+  - TURN-2 (S3, a regression against main): turning a building with stored overlapping objects of many corners is refused as `objects_too_complex` at some angles, where main saves after 7 to 9.4 s.
+  - NEAR-1 (S3, on main too): a job near the work bound (24 stacked houses) calculates, but its object rules are skipped.
+  - SLACK-1 (S4, by reading only): the 1e-7 m slack of INP-005 can add up over about 50,000 saves per 5 mm.
   - A pointed dormer changed to gable stays pointed without a note (gap in INP-007: the front wall stays 0 m).
   - The dormer kind list jumps back on quick picks (`setKind` in `DormerBar.svelte`, also on main; cosmetic).
   - MODEL-012 open lines: drawings typed to the millimetre.

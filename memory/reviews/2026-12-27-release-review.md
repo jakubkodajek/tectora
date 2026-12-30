@@ -44,10 +44,10 @@ Votes: R = REPRODUCE verifier, U = RULES verifier.
 | HUNT-003 | S1 (U: S2) | Revert refuses (`material_unknown`) to give back a building of an older job whose walls carry a covering number without a name. INP-007. | R, U | fixed in PR 103 |
 | HUNT-004 | S2 (R: S3) | Undo of a deleted building is not saved when the job holds a stored window larger than its face. INP-007. | R, U | fixed in PR 103 |
 | UI-001 | S2 | "Pitch to all eaves" pressed right after a refused pitch writes the old pitch onto the other eave walls. | reviewer's browser run only | fixed in PR 103 |
-| ERR-002 | S2 | When the change log cannot be read it counts as empty: the AI review banner and history vanish and the job looks reviewed. Breaks ADR-0007; no spec rule (GAP-ERR-001). | R; U: gap | held |
-| ERR-007 | S2 (R: S3) | Edits accepted one by one (corner deleted beside a window, then the building moved) are refused when one save carries them, e.g. after a save outage. INP-007. Same root as HUNT-004: the save is judged against the last file. | R, U | held |
+| ERR-002 | S2 | When the change log cannot be read it counts as empty: the AI review banner and history vanish and the job looks reviewed. Breaks ADR-0007; no spec rule (GAP-ERR-001). | R; U: gap | fixed in PR 139 (DATA-010), see "Held" |
+| ERR-007 | S2 (R: S3) | Edits accepted one by one (corner deleted beside a window, then the building moved) are refused when one save carries them, e.g. after a save outage. INP-007. Same root as HUNT-004: the save is judged against the last file. | R, U | fixed in PR 139 (INP-007), see "Held" |
 | RR-001 | S2 | The warning `break_below_half_hip`, the guide and the UI say such a stored break "is not used"; the core uses it (126.18 -> 124.52 m2). GEO-010. Texts only; the roof follows MODEL-006 (GAP-MATH-005 asks which is meant). | R, U | fixed in PR 103 |
-| ARCH-001 | S2 (low) | The settings lock is waited for with no limit (MCP `update_settings`; by reading also four app commands on the main thread). Realistic holder: a slow or dead mapped drive named in a setting. | R | held |
+| ARCH-001 | S2 (low) | The settings lock is waited for with no limit (MCP `update_settings`; by reading also four app commands on the main thread). Realistic holder: a slow or dead mapped drive named in a setting. | R | fixed in PR 139 (DATA-011), see "Held" |
 | HUNT-002 | S3 | A gable split under the ridge with two overhangs: 0.6 m of eave / ridge differ in half of the turns. MODEL-012. | U | fixed in PR 139 (MODEL-026) |
 | HUNT-005 | S3 | MCP `update_edges` refuses any change of a wall with a stored fault; the app saves the same edit. INP-002. | U | fixed in PR 103 |
 | RR-002 | S3 | `guide.md` tells AI clients a chimney with an inward corner stops the job; it is cut out exactly. | R | fixed in PR 103 |
@@ -128,12 +128,18 @@ from `docs/ui-mcp-parity.json` (fixed) and no behaviour defect.
    wrong).
 2. ERR-007 / TEST-003: judge a save step by step (the editor sends the states
    since the last good save, as it does for Undo), or at least name the
-   object in the refusal.
+   object in the refusal. **Fixed in PR 139** (INP-007): test
+   `save_steps.rs::edits_taken_one_by_one_are_taken_in_one_save`.
 3. ERR-002 / TEST-007: `Store::activity` returns `Result`; only "not there"
    is an empty log; the editor's `review.unread` state already exists.
+   **Fixed in PR 139** (DATA-010): test
+   `store/tests/unread_log.rs::a_log_that_cannot_be_read_is_an_error_not_an_empty_log`.
 4. ARCH-001: bound the wait for the settings lock; do the folder checks
    before taking it; `update_settings` and `answer_folder_request` are sync
    by an owner decision of 2026-11-23, so making them async is the owner's.
+   **Fixed in PR 139** (DATA-011; still sync): tests
+   `settings_lock.rs::a_folder_is_checked_before_the_lock_is_taken` and
+   `a_change_of_a_folder_ends_with_busy_too`.
 5. ERR-003, ERR-004, ERR-005 (exports and attachments under failing disks).
 6. PERF-001 (drag asks for a calculation per pointer step), PERF-003
    (shaders recompiled on every 3D rebuild; trial diff showed 20 -> 0 links),

@@ -102,6 +102,11 @@ Finding out whether two objects that were in one place lie deeper in each other
 now (`INP-005`) has one work bound of its own for a whole save, with all its
 steps (`work::one_comparison`), and never uses up the steps of the job. A pair
 it does not get done with is refused, not skipped.
+Open: two hostile jobs that calculate inside the bound have their objects not
+judged (`memory/hunts/2026-12-30-held-store-fixes-r1.json`): a save that
+turns a building with hundreds of stored overlapping chimneys and adds an object
+(`HELD-R1-TURN-1`), and a job near the bound, 24 stacked houses
+(`HELD-R1-NEAR-1`).
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
@@ -215,6 +220,11 @@ millimetre grid. A changed pair that has too many corners to compare within the
 bound kept for it (`INP-004`) refuses the write with `out_of_range` and
 `objects_too_complex`, naming both, not as two objects in one place: they
 were that before.
+Open (`memory/hunts/2026-12-30-held-store-fixes-r1.json`): a building with
+stored overlapping objects of many corners cannot be turned by some angles, the
+turn is refused as `objects_too_complex` (`HELD-R1-TURN-2`); and the 1e-7 m are
+measured from the job just before, so they can add up over tens of thousands of
+saves (`HELD-R1-SLACK-1`, by reading only).
 
 The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's
