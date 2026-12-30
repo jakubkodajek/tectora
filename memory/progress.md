@@ -1222,4 +1222,7 @@ sessions that use it know where things stand.
   - `scripts/hunt_ledger.py` looks for tests in `app/src-tauri/src` too.
 - `sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev` worked in the cloud container, so `tectora-app` is built and tested there.
 - Not verified: the Windows path test runs only on Windows CI; WebKit and WebView2 with a really lost context.
-- Open: on a dormer the editor's plan and the 3D view lay a window along the dormer's own face (`openings.ts` `windowOutline`), but MODEL-019 lays it along the house's face under it, as the core counts it and the plan sheet prints it.
+- Fix round 1 after the review (main merged in): a window begun under a dormer's overhang stays on the house and a chimney comes out of the house's roof (PROD-009, cfef08a); a file name that is no valid Unicode no longer stops the start (DATA-010).
+- Open:
+  - GAP-UI-003: `windowOutline` turns a window to the dormer's eave, against MODEL-019.
+  - Seen, not recorded in a ledger: `scene3d.ts` `dormerFaces` finds a dormer's faces by its wall lines, so a dormer with an overhang gets none: its roof cannot be picked in 3D and its cheeks and front are not drawn from it.

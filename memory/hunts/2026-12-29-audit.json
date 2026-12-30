@@ -451,16 +451,19 @@
     "source": "GitHub issue #120",
     "repro": "GitHub issue #120",
     "decision": "fix",
-    "decision_text": "Orchestrator, 2026-12-30: Height and slope come from the one face the object lies on, the dormer's on a dormer. (PROD-009)",
+    "decision_text": "Orchestrator, 2026-12-30: A window's height and slope come from one face, a dormer's only where the window lies wholly on its roof; a chimney comes out of the house's roof and ends above the roof seen. (PROD-009)",
     "package": "r3-gaps",
     "oracle": [
       "on a dormer: the dormer's height and slope",
-      "on a dormer: from the dormer's roof, 1 m above it"
+      "begun under a dormer's side overhang: the house's, plan and height",
+      "on a dormer: out of the main roof, 1 m above the dormer's",
+      "under a dormer's overhang, before its front and half beside it: from the main roof, not in the air",
+      "a window on a dormer, one under its overhang and the chimneys beside it are drawn on their roofs"
     ],
     "status": "fixed",
     "issue": 120,
     "class": "gap",
-    "closed_by": "c255020"
+    "closed_by": "c255020, cfef08a"
   },
   {
     "id": "GAP-UI-002",
@@ -474,7 +477,8 @@
     "oracle": [
       "a closed 3D view leaves nothing on the graphics card, also after a lost context",
       "a 3D view closed while its context is lost opens again with a picture",
-      "frees every geometry, material and texture under the root, a shared one once"
+      "frees every geometry, material and texture under the root, a shared one once",
+      "a bug report made while the context is lost says there is no 3D picture"
     ],
     "status": "fixed",
     "issue": 120,
@@ -602,5 +606,19 @@
     "status": "owner",
     "issue": 120,
     "class": "suspicion"
+  },
+  {
+    "id": "GAP-UI-003",
+    "title": "The editor turns a roof window to the eave of the dormer over its corner; MODEL-019 lays it on the face of the building",
+    "severity": "B",
+    "source": "review of r3-gaps, 2026-12-30",
+    "repro": "Gable house 12 x 8 m, 40 degrees, eaves 3 m; gable dormer with its front from (4, 1) to (6, 1), 45 degrees, eave 5.2, overhang 0.6; window at (6.2, 1.0), 0.8 x 0.6. Core outline x 6.2 to 7.0, y 1.0 to 1.46; editor x 5.78 to 6.2, y 1.0 to 1.8.",
+    "decision": "",
+    "decision_text": "Not decided. windowOutline (app/src/lib/openings.ts) asks slopeAt with the dormers included. Affects the plan, 3D (a window on a dormer; one of the house is laid right since fix round 1), changes.ts (shape of a deleted window) and Editor.svelte (window being placed). Cure: take the outline from the core.",
+    "package": "",
+    "oracle": [],
+    "status": "open",
+    "issue": 120,
+    "class": "gap"
   }
 ]
