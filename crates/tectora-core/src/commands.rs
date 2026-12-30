@@ -3399,4 +3399,45 @@ mod tests {
             }
         }
     }
+
+    /// Review round 3: a plain save (an overhang changed) of a house with two
+    /// saw-toothed chimneys standing in each other, as such a job was stored.
+    /// How deep they stand in each other before and after is found by halving
+    /// some 4 m to a nanometre, more than 25 times each, and each time what is
+    /// left of the 200 sides and the 100 corners between the teeth is worked
+    /// out (`clip::narrowed`). The save counts at least a step for every two of
+    /// those sides and every such corner with every side, or is stopped as too
+    /// complex on the way; it never goes on for a minute inside the bound.
+    #[test]
+    fn a_save_of_toothed_chimneys_counts_its_work_or_is_stopped() {
+        const TEETH: usize = 100;
+        let mut before = Project::new("Saw");
+        let wall =
+            |&(x, y): &(f64, f64)| crate::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+        let corners = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+        let part = crate::model::RoofPart::new("House", corners.iter().map(wall).collect());
+        before.parts.push(part);
+        for x in [8.0, 8.01] {
+            let at = |i: usize| {
+                let a = i as f64 / (2 * TEETH) as f64 * std::f64::consts::TAU;
+                let r = if i.is_multiple_of(2) { 2.0 } else { 1.9 };
+                Point2::new(x + r * a.cos(), 6.0 + r * a.sin())
+            };
+            before.chimneys.push(crate::model::Chimney {
+                corners: (0..2 * TEETH).map(at).collect(),
+                height: 14.0,
+            });
+        }
+        let mut after = before.clone();
+        after.parts[0].edges[0].overhang = 0.51;
+        let sides = 2 * TEETH;
+        let due = (2 * 25 * (sides * (sides - 1) / 2 + TEETH * sides)) as u64;
+        assert!(due < crate::work::LIMIT, "{due}");
+        let (saved, counted) = crate::work::bounded_by(due, || check_write(Some(&before), &after));
+        assert_eq!(
+            saved,
+            Err(crate::work::TooComplex),
+            "{counted} steps counted, {due} due at the least"
+        );
+    }
 }

@@ -282,6 +282,47 @@ mod tests {
         }
     }
 
+    /// Review round 3: a plan with teeth. What is left of it is bounded by its
+    /// sides and by the arcs round its inward corners, and nothing says without
+    /// comparing which other side cuts one off: so a narrowing counts at least a
+    /// step for every two sides and for every inward corner with every side.
+    /// Counted by the corners and the crossings of the moved sides, a saw of 200
+    /// corners came to 3500 steps for a call of 20 ms, and a plain save of four
+    /// such chimneys took 42 s inside the bound.
+    #[test]
+    fn narrowing_counts_the_sides_and_the_inward_corners_it_compares() {
+        let mut short = Vec::new();
+        for (shape, inner) in [("round", 2.0), ("star", 1.0), ("saw", 1.9)] {
+            for n in [16, 48, 200] {
+                let at = |i: usize| {
+                    let a = (i as f64 + 0.5) / n as f64 * std::f64::consts::TAU;
+                    let r = if i.is_multiple_of(2) { 2.0 } else { inner };
+                    Coord {
+                        x: r * a.cos(),
+                        y: r * a.sin(),
+                    }
+                };
+                // The ring runs anticlockwise: a right turn points into it.
+                let inward = (0..n)
+                    .filter(|&i| {
+                        let (a, b, c) = (at(i), at(i + 1), at(i + 2));
+                        (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < 0.0
+                    })
+                    .count();
+                let floor = (n * (n - 1) / 2 + inward * n) as u64;
+                let ring = one(Polygon::new((0..n).map(at).collect(), vec![]));
+                for by in [1.0, 1.9] {
+                    let (_, steps) =
+                        crate::work::bounded_by(u64::MAX, || drop(narrowed(&ring, by)));
+                    if steps < floor {
+                        short.push(format!("{shape} {n} by {by}: {steps} of {floor} steps"));
+                    }
+                }
+            }
+        }
+        assert!(short.is_empty(), "{short:#?}");
+    }
+
     /// No other file of the checks imports the clipper's trait, so none can
     /// call it uncounted.
     #[test]
