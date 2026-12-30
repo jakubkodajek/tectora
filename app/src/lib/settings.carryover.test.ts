@@ -213,4 +213,19 @@ describe("each value of an older Tectora is carried over by itself (DATA-011)", 
     expect(old("tectora.prefs")).toMatchObject({ layout: "3d", followAi: false });
     expect(kept.get(FLAG)).toBe("1");
   });
+
+  // What the app writes into the storage while it waits is not an old value.
+  it("only what the older Tectora kept is carried over after busy, not the file's own values", async () => {
+    kept.delete("tectora.presets");
+    kept.set("tectora.prefs", JSON.stringify({ layout: "3d" }));
+    file.follow_ai = false;
+    busyAfter(0);
+    await (await open()).loadSettings();
+    // Meanwhile another program changes the other two.
+    const now = { roof_defaults: { pitch_deg: 27, eave_height: 2, overhang: 0.3 }, follow_ai: true };
+    file = { ...file, ...now };
+    refuse = () => null;
+    await (await open()).loadSettings();
+    expect(file).toEqual({ locale: "sk", ...now });
+  });
 });
