@@ -326,10 +326,11 @@ test.describe("held edits and an AI's write in between (INP-007, R2-6)", () => {
 
   /** The disk works again after the AI's write: both are in the file, and nobody is told of an edit that was not made. */
   async function bothSaved(app: App, page: Page, id: string) {
+    // The AI tab opens once the outside write is merged. No save goes out by
+    // itself after a disk error, so Retry stays there until it is pressed.
+    await expect(page.locator("[role=tab]").filter({ hasText: cs("dock.ai") })).toHaveAttribute("aria-selected", "true");
     await expect(review(page)).toBeVisible();
-    // The outside write may bring the save by itself; else the user asks for it.
-    const retry = page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") });
-    if (await retry.count()) await retry.click().catch(() => {});
+    await page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") }).click();
     await app.saved();
     await expect(app.toasts().filter({ hasText: cs("merge.notMade.title") })).toHaveCount(0);
     const p = await loadProject(id);
@@ -376,12 +377,11 @@ test.describe("held edits and an AI's write in between (INP-007, R2-6)", () => {
     const walls = structuredClone(opened.parts[0].edges);
     walls[3].overhang = 0.7;
     expect(outside.parts[0].edges, "the stored walls with the AI's change").toEqual(walls);
-    broken = false;
-    await expect(review(page)).toBeVisible();
-    const retry = page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") });
-    if (await retry.count()) await retry.click().catch(() => {});
+    // The outside write alone settles it, with no save: the disk is still broken.
     await expect(app.toasts().filter({ hasText: cs("merge.notMade.title") })).toHaveCount(1);
+    await expect(review(page)).toBeVisible();
     await app.saved();
+    broken = false;
     expect(await loadProject(id), "the file").toEqual(outside);
     // The editor shows the file, and its next save starts from there.
     await expect(page.locator(".view .wrap > svg g.edge")).toHaveCount(6);
