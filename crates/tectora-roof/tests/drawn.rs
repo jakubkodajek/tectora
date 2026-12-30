@@ -1333,23 +1333,35 @@ fn an_arc_stays_as_drawn_in_a_house_that_goes_to_its_centimetres() {
     }
 }
 
-/// Of rectangles with both lengths typed to the millimetre, turned by any angle
-/// and stored to the millimetre, about one in 35 has every corner within half a
-/// millimetre in x and in y of one on whole centimetres and is taken for that
-/// (MODEL-026: 2.8 % of these 20,000, 2.9 % of others). Its walls come out no
-/// more than 1.3 mm longer or shorter. Every other stays as it is stored, and it
-/// is one that has a corner outside the square of its whole centimetre.
+/// Of rectangles typed to the millimetre and not on whole centimetres, turned by
+/// any angle about any point and stored to the millimetre, one or two in a hundred
+/// have every corner within half a millimetre in x and in y of one on whole
+/// centimetres and are taken for that (MODEL-026). Every other stays as it is
+/// stored, and it is one that has a corner outside the square of its whole
+/// centimetre.
+///
+/// A wall comes out 2 mm longer or shorter at the most: both the typed corner and
+/// the whole one lie within half a step in x and in y of the stored one, so
+/// up to a step from each other in each, and the two ends of a wall together up to
+/// two steps in each, 2.8 mm; and the two lengths are whole millimetres apart.
 #[test]
-fn a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty() {
+fn a_rectangle_typed_to_the_millimetre_goes_to_centimetres_in_one_or_two_of_a_hundred() {
     let mut rng = Rng(0x26_2026);
     let mut typed = |least: f64, span: f64| ((least + span * rng.unit()) * 1e3).round() / 1e3;
-    let (mut whole, mut most) = (0, 0.0);
-    let turns = 20_000;
-    for _ in 0..turns {
+    let cm = |v: f64| (v * 100.0).round() / 100.0;
+    let on_centimetres = |v: f64| (v - cm(v)).abs() < 1e-9;
+    let (mut turns, mut whole, mut most) = (0, 0, 0.0);
+    for _ in 0..20_000 {
         let (w, d, deg) = (typed(4.0, 16.0), typed(4.0, 16.0), typed(0.0, 360.0));
-        let drawn = turned(&rect(w, d), deg, 1e-3);
-        let cm = |v: f64| (v * 100.0).round() / 100.0;
-        let what = format!("{w} by {d} at {deg}");
+        // About a point that is no corner: a corner turned about itself is never
+        // rounded.
+        let about = (typed(0.0, 10.0) + 0.000_37, typed(0.0, 10.0) + 0.000_71);
+        if on_centimetres(w) && on_centimetres(d) {
+            continue;
+        }
+        turns += 1;
+        let drawn = turned_about(&rect(w, d), deg, about, 1e-3);
+        let what = format!("{w} by {d} at {deg} about {about:?}");
         let Some(out) = straightened(std::slice::from_ref(&drawn)) else {
             let off = stored_off(&drawn, &rect(cm(w), cm(d)));
             assert!(off > HALF_A_STEP, "{what}: {off} off whole centimetres");
@@ -1363,8 +1375,8 @@ fn a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty() {
         whole += 1;
     }
     let share = f64::from(whole) / f64::from(turns);
-    assert!((0.025..=0.031).contains(&share), "{share} on centimetres");
-    assert!(most <= 1.3e-3, "a wall {most} m longer or shorter");
+    assert!((0.014..=0.02).contains(&share), "{share} on centimetres");
+    assert!(most <= 2.0e-3 + 1e-9, "a wall {most} m longer or shorter");
 }
 
 /// What is drawn exactly is as it is drawn, on whatever grid: a house typed to
@@ -1933,4 +1945,21 @@ fn a_centimetre_house_with_a_corner_a_millimetre_aside_is_taken_for_a_turned_one
             }
         }
     }
+}
+
+/// The rectangle 14.608 by 6.540 m turned by 229.136158 degrees and stored to the
+/// millimetre lies in the squares of one of 14.61 by 6.54 m and is taken for that,
+/// 2 mm longer than typed: as far as it can be (MODEL-026).
+#[test]
+fn a_typed_wall_comes_out_two_millimetres_longer_at_the_most() {
+    let drawn = [
+        (4.689, 3.131),
+        (-4.869, -7.917),
+        (0.077, -12.196),
+        (9.635, -1.148),
+    ];
+    let whole = rect(14.61, 6.54);
+    assert!(stored_off(&points(&drawn), &whole) < HALF_A_STEP);
+    let off = otherwise(&on_lines(&points(&drawn)), &whole);
+    assert!(off < 1e-9, "{off} m off");
 }
