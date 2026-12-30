@@ -644,8 +644,8 @@ fn turned_grid(
 /// walls run whole numbers of `a` and of `b` steps along it and lie on a grid of
 /// the greatest common divisor of the two: a drawing stored to a millimetre and
 /// turned on by the angle of 3-4-5 lies on one of 0.1 mm along the axes and still
-/// on that of 1 mm along its own. Of a wall too long to be looked for on a turned grid only the grid's own
-/// direction is known.
+/// on that of 1 mm along its own. Of a wall too long to be looked for on a
+/// turned grid only the grid's own direction is known.
 fn directions(near: &[(usize, Side)], grid: &Grid, lead: &Side) -> Vec<(V2, f64)> {
     type Whole = (i128, i128);
     if lead.len > grid.step * MOST_STEPS {
