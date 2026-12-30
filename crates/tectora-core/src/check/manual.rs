@@ -554,6 +554,10 @@ fn sides(points: impl Iterator<Item = [f64; 2]>) -> Vec<Flat> {
     flat.iter().copied().zip(next.copied()).collect()
 }
 
+/// Where a line runs along edges of one covering: the first hand-drawn face
+/// among them, and the pieces of the line ([`shared_share`]).
+type Along = (Option<usize>, Vec<(f64, f64)>);
+
 /// Whether `pieces` of a line of plan length `run` cover all of it, gaps up to
 /// [`SAME_LINE`] aside.
 fn cover(mut pieces: Vec<(f64, f64)>, run: f64) -> bool {
@@ -620,8 +624,7 @@ pub(super) fn manual_line_material(
     }
     let mut told: BTreeMap<(usize, u8, u8), Vec<usize>> = BTreeMap::new();
     for (i, own, line, run) in lines {
-        // By covering: the first hand-drawn face of it here and the pieces.
-        let mut along: BTreeMap<u8, (Option<usize>, Vec<(f64, f64)>)> = BTreeMap::new();
+        let mut along: BTreeMap<u8, Along> = BTreeMap::new();
         for (material, face, edge) in &edges {
             // Of the calculated roofs only the line's own covering counts.
             if face.is_none() && *material != own {
