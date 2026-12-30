@@ -334,8 +334,8 @@ fn combs_turned_by_an_exact_angle_take_no_more_work_than_along_the_axes() {
 
 /// `m` combs of `teeth` teeth of a metre in a row along the axes, 4 `teeth` walls
 /// each, 1 m from the end of one to the next, which the overhangs of 0.6 m close.
-/// Corner `at` of the first is `aside`.
-fn row_of_combs(m: usize, teeth: usize, at: usize, aside: (f64, f64)) -> Project {
+/// Corner `at` of the first `askew` combs is `aside`.
+fn row_of_combs(m: usize, teeth: usize, askew: usize, (at, aside): (usize, (f64, f64))) -> Project {
     let mut p = Project::new("row of combs");
     for k in 0..m {
         let from = 2.0 * (teeth * k) as f64;
@@ -348,7 +348,7 @@ fn row_of_combs(m: usize, teeth: usize, at: usize, aside: (f64, f64)) -> Project
             }
         }
         comb.extend([(from + 2.0 * teeth as f64 - 1.0, 3.0), (from, 3.0)]);
-        if k == 0 {
+        if k < askew {
             comb[at].0 += aside.0;
             comb[at].1 += aside.1;
         }
@@ -362,37 +362,54 @@ fn row_of_combs(m: usize, teeth: usize, at: usize, aside: (f64, f64)) -> Project
     p
 }
 
-/// INP-004: combs in a row, one corner of the first a millimetre aside in x or in
-/// y, are a job of 1,800 walls inside every limit and have their roofs. The work is
-/// no more than it was before an exact drawing with a wall askew was asked for its
-/// whole centimetres (c8f9ee0, the figure of each case), and a fiftieth of the
-/// bound, 5 million, for that question. The roof takes nearly all of it, so this
-/// leaves no room for putting the lines of the drawing together once more.
+/// The buildings of `p`, a job inside every limit, that have a roof, and the steps
+/// of the whole calculation.
+fn roofs_and_steps(p: &Project) -> (Result<usize, TooComplex>, u64) {
+    p.check_limits().expect("inside every count limit");
+    bounded_by(LIMIT, || {
+        let geos = tectora_core::calc::generate_project(p);
+        let roofs = geos
+            .iter()
+            .filter(|g| g.error.is_none() && !g.faces.is_empty());
+        roofs.count()
+    })
+}
+
+/// INP-004, MODEL-026: combs in a row, one corner of the first a millimetre aside in
+/// x or in y, are a job of 1,800 walls inside every limit and have their roofs. The
+/// work is no more than it was before an exact drawing with a wall askew was asked
+/// for its whole centimetres (c8f9ee0, `before`), and no more than twice what was
+/// measured once the search for the nearest lines kept what it had asked (011f114c,
+/// `measured`): 6 to 9 % of the bound, so the old cost, 72 to 77 % of it, fails.
 #[test]
 fn a_row_of_combs_with_a_corner_a_millimetre_aside_has_a_roof() {
     let (in_x, in_y) = ((2, (0.001, 0.0)), (0, (0.0, 0.001)));
     let mut wrong = Vec::new();
-    for (m, teeth, (at, aside), before) in [
-        (18, 25, in_x, 179_699_698),
-        (18, 25, in_y, 182_492_106),
-        (9, 50, in_x, 191_126_072),
-        (9, 50, in_y, 192_206_123),
+    for (m, teeth, corner, before, measured) in [
+        (18, 25, in_x, 179_699_698, 16_304_831),
+        (18, 25, in_y, 182_492_106, 14_869_105),
+        (9, 50, in_x, 191_126_072, 23_181_381),
+        (9, 50, in_y, 192_206_123, 21_538_426),
     ] {
-        let p = row_of_combs(m, teeth, at, aside);
-        p.check_limits().expect("inside every count limit");
-        let (r, used) = bounded_by(LIMIT, || {
-            let geos = tectora_core::calc::generate_project(&p);
-            let roofs = geos
-                .iter()
-                .filter(|g| g.error.is_none() && !g.faces.is_empty());
-            roofs.count()
-        });
-        let most = before + LIMIT / 50;
+        let (r, used) = roofs_and_steps(&row_of_combs(m, teeth, 1, corner));
+        let most = before.min(2 * measured);
         if r != Ok(m) || used > most {
+            let at = corner.0;
             wrong.push(format!(
                 "{m} combs of {teeth} teeth, corner {at}: {r:?}, {used} steps for {most}"
             ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("; "));
+}
+
+/// INP-004, MODEL-026: the dearest row of such combs found for the whole calculation
+/// (review finding MATH-N02), 8 of 248 walls with the first corner of every one two
+/// micrometres aside in y, has its roofs too. It took 95,048,402 steps, 38 % of the
+/// bound; 130 million leaves it about a third more and stays well under the 250.
+#[test]
+fn a_row_of_combs_with_every_first_corner_two_micrometres_aside_has_a_roof() {
+    let (r, used) = roofs_and_steps(&row_of_combs(8, 62, 8, (0, (0.0, 2e-6))));
+    assert_eq!(r, Ok(8), "{used} of {LIMIT} steps");
+    assert!(used <= 130_000_000, "{used} steps");
 }
