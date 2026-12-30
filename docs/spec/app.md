@@ -47,9 +47,10 @@ the app window for a file opened from the system (`take_open_warnings`); a
 revert leaves it out of the version it puts back, and the undo of logged
 changes, step by step (`undo_onto`), also out of the versions of the change
 log it compares with the job, so it is no edit in the way of that undo (one of
-two results that could be is). Open is Revert all of a review whose baseline
-took over another program's save (`OPEN-012`); one
-that is only old or differs from the roof stays. `null` is what a writer makes
+two results that could be is). Revert all of a review whose baseline took over
+another program's save (`fold_outside`) leaves such a result out of the versions
+it compares too. A stored result that is only old or differs from the roof
+stays. `null` is what a writer makes
 of a figure that is no number and is read as one; a value of another JSON type
 (a string, an object) or a number too large for a 64-bit float (`1e400`) is a
 damaged file, which does not open.
@@ -64,6 +65,7 @@ damaged file, which does not open.
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_folded_in_from_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_past_an_impossible_stored_result_puts_the_earlier_one_back`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_still_stops_at_two_possible_stored_results`
+- Oracle: `crates/tectora-core/src/store/tests/review_outside.rs::an_impossible_stored_result_in_the_log_is_no_edit_of_another_program`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_reverts_past_an_impossible_stored_result`
 - Oracle: `crates/tectora-mcp/src/tests/tool_coverage.rs::mcp_opens_a_job_whose_stored_result_has_an_impossible_figure`
 - Oracle: `crates/tectora-core/src/bundle.rs::an_import_tells_that_the_stored_result_was_left_out`

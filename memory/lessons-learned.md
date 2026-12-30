@@ -4,6 +4,7 @@ Short imperative rules learned the hard way. Add one when the same mistake
 happens twice or a review finding would have been prevented by a rule.
 Newest first. Format: `- YYYY-MM-DD: <rule> (why: <one line, with the commit or PR>)`
 
+- 2026-12-30: A test that waits until a folder exists and then removes it races the code still writing into it: wait for the end of that work; and two green runs on Windows CI do not prove that there is no race (why: `settings_lock.rs` removed the folder between `create_dir_all` and the probe write and failed on main after green runs, run 52770757150).
 - 2026-12-30: Give parallel E2E runs a `TECTORA_E2E_SLOT` each when they start from different worktrees (why: slots are claimed per checkout, so each worktree takes slot 0 and its ports 1440 and 7890; `app/e2e/env.ts`).
 - 2026-12-30: Give every worktree a `CARGO_TARGET_DIR` of its own, never a shared one (why: builds of two trees in one directory wait for each other and can run the other tree's binaries; mind the disk, see 2026-12-29 on worktrees).
 - 2026-12-30: Brief agents with absolute paths, the worktree's included (why: an agent's shell starts in the main checkout, so a relative path reads or edits the wrong tree).

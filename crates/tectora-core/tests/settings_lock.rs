@@ -99,13 +99,29 @@ fn made(dir: &Path) {
     }
 }
 
+/// Waits until the folder is made and its check is over, so that the folder
+/// can be removed: the check writes a probe file into the folder right after
+/// making it, and a folder removed in between is one that cannot be written
+/// to (seen on Windows). The check is over when the folder has stayed empty
+/// for a quarter of a second.
+fn checked(dir: &Path) {
+    made(dir);
+    let mut quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(250) {
+        if fs::read_dir(dir).unwrap().next().is_some() {
+            quiet = Instant::now();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn a_folder_is_checked_before_the_lock_is_taken() {
     let place = Place::new("before");
     let jobs = place.dir.join("Zakázky/Nový Dům");
     let held = place.hold();
     let rx = patching(&place, json!({ "projects_dir": jobs }));
-    made(&jobs);
+    checked(&jobs);
     // Under the lock it is only compared: gone again, it is not made anew.
     fs::remove_dir(&jobs).unwrap();
     drop(held);
@@ -219,7 +235,7 @@ fn an_allowed_folder_request_makes_its_folder_before_the_lock() {
     place.write(&s);
     let held = place.hold();
     let rx = answering(&place, &shown, true);
-    made(&one);
+    checked(&one);
     fs::remove_dir(&one).unwrap();
     drop(held);
     answered(&rx).unwrap();
