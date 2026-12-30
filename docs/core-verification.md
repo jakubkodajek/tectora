@@ -129,8 +129,8 @@ roof against its walls and the app and MCP show a warning (`RoofGeometry::warnin
 | `window_past_face` | area of a window that lies beyond its roof face and is not deducted; with `code` `no_face` all of it, as its foot is on the ridge or the top edge of the roof | 0.01 m² |
 | `tower_roof_blocked` | a tower's roof that runs into another tower's shaft, or into a building beside its own that is higher there | 2 cm |
 | `manual_without_building` | hand-drawn faces and lines that count and lie farther from the eaves of every building than they are large; `value` = how many (`INP-007`) | its own diagonal |
-| `manual_only` | a notice: hand-drawn faces that count in a job without a building, so no roof is calculated; `value` = how many (`PROD-011`) | — |
-| `manual_line_material` | a notice: hand-drawn `lines` that count and run in plan along one edge of a hand-drawn `face` of another covering, and along none of a face of their own; `materials` = the lines', the face's (`PROD-012`) | 5 cm |
+| `manual_only` | a notice: hand-drawn faces that count in a job without a building, so no roof is calculated from them; `value` = how many (`PROD-011`) | — |
+| `manual_line_material` | a notice: hand-drawn `lines` that count and run in plan along edges of hand-drawn faces of another covering (`face` the first), and along none of their own, of a hand-drawn face or a calculated roof; not told over 50 million pairs of line and edge; `materials` = the lines', the face's (`PROD-012`) | 5 cm |
 | `tower_without_building` | a tower's shaft that stands off the eaves of every building by more than its own overhang; `value` = m to the nearest one | 1 m |
 | `flat_roof_dormer` | a dormer stored in a job with a flat roof, left out of the figures | — |
 | `inside_another` | a building whose walls lie within another building's walls (99 % of its plan) while both roofs have faces and its sloped faces do not all lie in the other roof's planes (a box in the house's plane, DACAD cases C60, C63 to C65, splits a face and adds no area) | 2 cm |

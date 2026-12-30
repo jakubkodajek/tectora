@@ -19,7 +19,10 @@ const AT: f64 = 1.0;
 const FREE: f64 = 20.0;
 
 /// The warnings of this module, each with the plan point it is at.
-pub(super) fn left_behind(project: &crate::Project) -> Vec<(Point2, RoofWarning)> {
+pub(super) fn left_behind(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(Point2, RoofWarning)> {
     let mut out = Vec::new();
     if project.flat_roof {
         out.extend(project.dormers.iter().enumerate().map(|(i, d)| {
@@ -33,7 +36,7 @@ pub(super) fn left_behind(project: &crate::Project) -> Vec<(Point2, RoofWarning)
     out.extend(towers_alone(project));
     out.extend(manual_alone(project));
     out.extend(manual_only(project));
-    out.extend(manual_line_material(project));
+    out.extend(manual_line_material(project, geos));
     out
 }
 
@@ -42,7 +45,7 @@ pub(crate) fn left_behind_by_part(
     project: &crate::Project,
     geos: &[RoofGeometry],
 ) -> Vec<(usize, RoofWarning)> {
-    (left_behind(project).into_iter())
+    (left_behind(project, geos).into_iter())
         .filter_map(|(at, w)| Some((nearest_part(project, geos, at)?, w)))
         .collect()
 }

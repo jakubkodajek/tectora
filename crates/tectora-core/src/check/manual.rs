@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use geo::{BooleanOps, Distance, Euclidean};
+use geo::BooleanOps;
 
 use super::*;
 
@@ -544,48 +544,102 @@ pub(super) fn manual_only(project: &crate::Project) -> Option<(Point2, RoofWarni
     Some((*face.points.first()?, w))
 }
 
+/// A line or edge in plan, at height 0, for [`shared_share`].
+type Flat = ([f64; 3], [f64; 3]);
+
+/// The sides of a plan outline.
+fn sides(points: impl Iterator<Item = [f64; 2]>) -> Vec<Flat> {
+    let flat: Vec<[f64; 3]> = points.map(|[x, y]| [x, y, 0.0]).collect();
+    let next = flat.iter().cycle().skip(1);
+    flat.iter().copied().zip(next.copied()).collect()
+}
+
+/// Whether `pieces` of a line of plan length `run` cover all of it, gaps up to
+/// [`SAME_LINE`] aside.
+fn cover(mut pieces: Vec<(f64, f64)>, run: f64) -> bool {
+    pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let gap = SAME_LINE / run;
+    let mut end = 0.0f64;
+    for (from, to) in &pieces {
+        if *from > end + gap {
+            return false;
+        }
+        end = end.max(*to);
+    }
+    !pieces.is_empty() && end >= 1.0 - gap
+}
+
 /// [`WarningKind::ManualLineMaterial`] (`PROD-012`), each at the first end of
-/// its first line: the counted lines along one edge of a face of another
-/// covering, and along none of a face of their own.
-pub(super) fn manual_line_material(project: &crate::Project) -> Vec<(Point2, RoofWarning)> {
+/// its first line: the counted lines that edges of hand-drawn faces of another
+/// covering cover together, and that no edges of their own cover, of hand-drawn
+/// faces or of the calculated roofs. A job over [`LINE_PAIRS`] is not told:
+/// a list cut short would read as a whole one.
+pub(super) fn manual_line_material(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(Point2, RoofWarning)> {
     use crate::result::counted_material;
-    let coord = |p: Point2| geo::Coord { x: p.x, y: p.y };
-    // Index, covering and edges of each face.
-    let faces: Vec<(usize, u8, Vec<geo::Line<f64>>)> = (project.manual_faces.iter().enumerate())
-        .filter(|(_, f)| adds_area(f))
-        .map(|(i, f)| {
-            let next = f.points.iter().cycle().skip(1);
-            let edges = f.points.iter().zip(next);
-            let edges = edges.map(|(a, b)| geo::Line::new(coord(*a), coord(*b)));
-            (i, counted_material(f.material), edges.collect())
+    let lines: Vec<(usize, u8, Flat, f64)> = (project.manual_lines.iter().enumerate())
+        .filter(|(_, l)| l.counted() && l.length() > 0.0)
+        .map(|(i, l)| {
+            let flat = ([l.a[0], l.a[1], 0.0], [l.b[0], l.b[1], 0.0]);
+            let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
+            (i, counted_material(l.material), flat, run)
         })
-        .collect();
-    let edges: usize = faces.iter().map(|(_, _, e)| e.len()).sum();
-    let mut told: BTreeMap<(usize, u8, u8), Vec<usize>> = BTreeMap::new();
-    let mut left = LINE_PAIRS;
-    for (i, l) in project.manual_lines.iter().enumerate() {
-        let ends = [[l.a[0], l.a[1]], [l.b[0], l.b[1]]].map(|[x, y]| geo::Point::new(x, y));
         // One that stands upright runs along no edge.
-        let run = Euclidean.distance(ends[0], ends[1]);
-        let runs = run.is_finite() && run > DOUBLED_TOL;
-        if !(runs && l.counted() && l.length() > 0.0) {
+        .filter(|(.., run)| run.is_finite() && *run > DOUBLED_TOL)
+        .collect();
+    // Without a face of another covering there is nothing to tell.
+    let other = |f: &crate::model::ManualFace| {
+        adds_area(f) && (lines.iter()).any(|(_, own, ..)| *own != counted_material(f.material))
+    };
+    if !project.manual_faces.iter().any(other) {
+        return Vec::new();
+    }
+    // The edges by covering, those drawn by hand with their face.
+    let mut edges: Vec<(u8, Option<usize>, Flat)> = Vec::new();
+    for (i, f) in project.manual_faces.iter().enumerate() {
+        if adds_area(f) {
+            let own = sides(f.points.iter().map(|p| [p.x, p.y]));
+            edges.extend(
+                own.into_iter()
+                    .map(|e| (counted_material(f.material), Some(i), e)),
+            );
+        }
+    }
+    let towers = crate::edit::probe::tower_roofs(project);
+    for f in geos.iter().chain(&towers).flat_map(|g| &g.faces) {
+        let own = sides(f.polygon.iter().map(|p| [p[0], p[1]]));
+        edges.extend(
+            own.into_iter()
+                .map(|e| (counted_material(f.material), None, e)),
+        );
+    }
+    if lines.len().saturating_mul(edges.len()) > LINE_PAIRS {
+        return Vec::new();
+    }
+    let mut told: BTreeMap<(usize, u8, u8), Vec<usize>> = BTreeMap::new();
+    for (i, own, line, run) in lines {
+        // By covering: the first hand-drawn face of it here and the pieces.
+        let mut along: BTreeMap<u8, (Option<usize>, Vec<(f64, f64)>)> = BTreeMap::new();
+        for (material, face, edge) in &edges {
+            // Of the calculated roofs only the line's own covering counts.
+            if face.is_none() && *material != own {
+                continue;
+            }
+            if let Some(piece) = shared_share(line, run, *edge) {
+                let (first, pieces) = along.entry(*material).or_default();
+                *first = first.or(*face);
+                pieces.push(piece);
+            }
+        }
+        along.retain(|_, (_, pieces)| cover(std::mem::take(pieces), run));
+        if along.contains_key(&own) {
             continue;
         }
-        let Some(rest) = left.checked_sub(edges) else {
-            break;
-        };
-        left = rest;
-        // With both ends near an edge, all between them is.
-        let on = |e: &geo::Line<f64>| ends.iter().all(|q| Euclidean.distance(q, e) <= SAME_LINE);
-        let own = counted_material(l.material);
-        let mut other = None;
-        let mut on_own = false;
-        for (face, material, _) in faces.iter().filter(|(_, _, e)| e.iter().any(on)) {
-            on_own |= *material == own;
-            other = other.or(Some((*face, own, *material)));
-        }
-        if let Some(key) = other.filter(|_| !on_own) {
-            told.entry(key).or_default().push(i);
+        let first = (along.iter()).filter_map(|(m, (face, _))| Some(((*face)?, *m)));
+        if let Some((face, material)) = first.min() {
+            told.entry((face, own, material)).or_default().push(i);
         }
     }
     (told.into_iter())

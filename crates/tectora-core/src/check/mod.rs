@@ -382,13 +382,13 @@ pub enum WarningKind {
     /// building is, m.
     TowerWithoutBuilding,
     /// The job has hand-drawn faces that count and no building (`PROD-011`):
-    /// their areas are added up, no roof is calculated and there is no 3D
-    /// model. A notice, as a flat take-off may be meant. `face`: the first of
+    /// their areas are added up, no roof is calculated from them and they give
+    /// no 3D model. A notice, as a flat take-off may be meant. `face`: the first of
     /// them. `value`: how many they are.
     ManualOnly,
-    /// Hand-drawn lines lie on the outline of a hand-drawn face of another
+    /// Hand-drawn lines run along edges of hand-drawn faces of another
     /// covering and count with their own (`PROD-012`). A notice. One for each
-    /// face and covering of its lines. `face`: the face. `lines`: all of them,
+    /// face and covering of its lines. `face`: the first of those faces. `lines`: all of them,
     /// `line` the first. `materials`: the lines', then the face's. `value`:
     /// how many lines.
     ManualLineMaterial,
@@ -584,7 +584,7 @@ pub fn job_warnings(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<Roof
     out.append(&mut manual_faces_overlap(&manual_plans(project, &crossing)));
     out.extend(manual_faces_too_few(project).into_iter().map(|(_, w)| w));
     out.extend(odd_items_alone(project));
-    out.extend(left_behind(project).into_iter().map(|(_, w)| w));
+    out.extend(left_behind(project, geos).into_iter().map(|(_, w)| w));
     out
 }
 
