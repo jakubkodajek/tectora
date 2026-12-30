@@ -105,6 +105,9 @@ pub(crate) fn describe_part(part: &RoofPart) -> Value {
             if e.clad {
                 v["clad"] = json!(true);
             }
+            if e.roof_continues {
+                v["roof_continues"] = json!(true);
+            }
             if let Some(d) = e.direction_rad {
                 v["direction_change"] = json!(true);
                 v["direction_deg"] = json!(round(d.to_degrees().rem_euclid(360.0), 3));
@@ -1015,6 +1018,11 @@ pub(crate) fn quantities_of(geos: &[RoofGeometry], project: &Project) -> Value {
     // the price list gives them) apart from each other covering's (PROD-007).
     if let Some(c) = tectora_core::export::covering_lines_of(project, geos) {
         q["covering_lines_m"] = json!(c);
+    }
+    // The verges past which the roof goes on: in none of the lengths above
+    // (PROD-013).
+    if let Some(u) = tectora_core::quantities::uncounted_lines_of(geos) {
+        q["uncounted_lines_m"] = json!(u);
     }
     q["heights_m"] = heights(geos, project);
     q

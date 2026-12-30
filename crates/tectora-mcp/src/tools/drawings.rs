@@ -388,6 +388,15 @@ impl Server {
                     color: line_color(l.kind),
                 });
             }
+            // The edge past which the roof goes on (PROD-013): no line of the
+            // roof as it is built.
+            for l in &g.uncounted_lines {
+                ov.lines.push(OverlayLine {
+                    a: to_sheet(l.a[0], l.a[1]),
+                    b: to_sheet(l.b[0], l.b[1]),
+                    color: UNCOUNTED,
+                });
+            }
             // A part that did not calculate still shows its walls.
             if g.faces.is_empty() {
                 let n = part.edges.len();
@@ -779,6 +788,8 @@ pub(crate) const EDGE_DRAWN_MIN: f64 = 0.5;
 
 /// Openings, chimneys, windows and walls of a part that did not calculate.
 pub(crate) const OUTLINE: [u8; 3] = [0x26, 0x26, 0x26];
+/// A line that is drawn and not counted: the plan sheet's muted colour.
+const UNCOUNTED: [u8; 3] = [0x5c, 0x5b, 0x5a];
 
 /// The plane of a roof face as `z = a*x + b*y + c` (Newell normal); `None`
 /// for a vertical or degenerate face.

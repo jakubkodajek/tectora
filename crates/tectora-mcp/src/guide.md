@@ -175,7 +175,8 @@ The tools cover every operation of the Tectora editor:
   same corners change nothing; with corners added or left out stored
   direction changes are dropped, and walls that are new get the building's usual eave
   and are listed in `new_walls`: set their roof with `update_edges`),
-  `update_edges` (also `clad` for a clad gable; with `all` a pitch leaves gables
+  `update_edges` (also `clad` for a clad gable, and `roof_continues` for a plain
+  gable past which the real roof goes on; with `all` a pitch leaves gables
   alone). A direction change, a wall without length that says a direction,
   cannot be made any more: draw a step in the eave as walls with a length. One
   an older job was stored with (`direction_change` and `direction_deg` in
@@ -1357,9 +1358,11 @@ trace its faces with `set_manual` (`manual_only`).
 - **A low sheet-metal roof** against the main roof: a shed dormer, or a part
   of its own, with `material` 2. If `doubled_line` is told at its top edge,
   let the part run a few centimetres into the slope.
-- **Only an outlined part is asked for.** Model that part. An edge where the
-  real roof goes on is calculated as a verge: tell the user its length to
-  subtract.
+- **Only an outlined part is asked for.** Model that part. Make an edge where
+  the real roof goes on a gable with `roof_continues: true`: its verge is in no
+  total (`uncounted_lines_m` has it), so there is nothing to subtract. Where
+  only a stretch goes on, first split the wall there (`edit_walls`
+  `insert_point`), e.g. at the ridge foot.
 - **Self-check.** Compare `calc`'s `area_by_pitch_m2` face by face, and the
   ridge (F), valley (K) and verge (OL + OR + OS together: the side codes may
   differ from the plan's) lengths, with the plan, not only the total.

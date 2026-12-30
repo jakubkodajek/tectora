@@ -27,6 +27,9 @@ app, restart the AI app, and try again.
    it stands against if `doubled_line` is told there, keep a stepped eave of
    one plane in one outline with exactly parallel eaves (right when no
    abutment line W appears at the step),
+   make an edge where the real roof goes on (only a part of it is asked for) a
+   gable with `roof_continues: true` (split the wall first where only a stretch
+   goes on): its verge is in no total, `uncounted_lines_m` of `calc` lists it;
    compare the verges as OL + OR + OS together, and correct the one job
    (`set_outline`, `update_edges`) instead of creating trial jobs.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings
