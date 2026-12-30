@@ -1213,3 +1213,13 @@ sessions that use it know where things stand.
 - Open:
   - With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
   - R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
+
+## 2026-12-30 - r3-gaps (the last open gaps of issue #120)
+- Done, on `work/r3-gaps` (not pushed), each `fixed` in `memory/hunts/2026-12-29-audit.json`, not `verified`:
+  - GAP-ARCH-010 (DATA-010, e3ef65d): a second start's relative path is read from the folder it ran in.
+  - GAP-UI-001 (PROD-009, c255020): in 3D a window or chimney on a dormer takes height and slope from the dormer's face.
+  - GAP-UI-002 (PROD-010, 0d74650): one line while the WebGL context is lost, the picture again when it is back, everything freed on close.
+  - `scripts/hunt_ledger.py` looks for tests in `app/src-tauri/src` too.
+- `sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev` worked in the cloud container, so `tectora-app` is built and tested there.
+- Not verified: the Windows path test runs only on Windows CI; WebKit and WebView2 with a really lost context.
+- Open: on a dormer the editor's plan and the 3D view lay a window along the dormer's own face (`openings.ts` `windowOutline`), but MODEL-019 lays it along the house's face under it, as the core counts it and the plan sheet prints it.

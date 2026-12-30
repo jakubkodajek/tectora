@@ -431,13 +431,18 @@
     "severity": "B",
     "source": "GitHub issue #120",
     "repro": "GitHub issue #120",
-    "decision": "",
-    "decision_text": "Not decided: put off, it needs a run of the desktop app.",
-    "package": "",
-    "oracle": [],
-    "status": "open",
+    "decision": "fix",
+    "decision_text": "Orchestrator, 2026-12-30: A second start's relative path is read from the folder that start ran in. (DATA-010)",
+    "package": "r3-gaps",
+    "oracle": [
+      "a_second_starts_relative_path_is_read_from_its_own_folder",
+      "a_relative_path_of_an_unknown_folder_is_no_path",
+      "windows_paths_of_a_second_start"
+    ],
+    "status": "fixed",
     "issue": 120,
-    "class": "gap"
+    "class": "gap",
+    "closed_by": "e3ef65d"
   },
   {
     "id": "GAP-UI-001",
@@ -445,13 +450,17 @@
     "severity": "C",
     "source": "GitHub issue #120",
     "repro": "GitHub issue #120",
-    "decision": "",
-    "decision_text": "Not decided: put off, it needs the running app.",
-    "package": "",
-    "oracle": [],
-    "status": "open",
+    "decision": "fix",
+    "decision_text": "Orchestrator, 2026-12-30: Height and slope come from the one face the object lies on, the dormer's on a dormer. (PROD-009)",
+    "package": "r3-gaps",
+    "oracle": [
+      "on a dormer: the dormer's height and slope",
+      "on a dormer: from the dormer's roof, 1 m above it"
+    ],
+    "status": "fixed",
     "issue": 120,
-    "class": "gap"
+    "class": "gap",
+    "closed_by": "c255020"
   },
   {
     "id": "GAP-UI-002",
@@ -459,13 +468,18 @@
     "severity": "C",
     "source": "GitHub issue #120",
     "repro": "GitHub issue #120",
-    "decision": "",
-    "decision_text": "Not decided: put off, it needs the running app.",
-    "package": "",
-    "oracle": [],
-    "status": "open",
+    "decision": "fix",
+    "decision_text": "Orchestrator, 2026-12-30: One technical line while the context is lost, the picture again when it is back, everything freed on close. (PROD-010)",
+    "package": "r3-gaps",
+    "oracle": [
+      "a closed 3D view leaves nothing on the graphics card, also after a lost context",
+      "a 3D view closed while its context is lost opens again with a picture",
+      "frees every geometry, material and texture under the root, a shared one once"
+    ],
+    "status": "fixed",
     "issue": 120,
-    "class": "gap"
+    "class": "gap",
+    "closed_by": "0d74650"
   },
   {
     "id": "GAP-UX-002",
