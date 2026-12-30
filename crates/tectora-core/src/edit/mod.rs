@@ -496,6 +496,10 @@ fn check_windows_from(
         if found.is_empty() {
             break;
         }
+        // One that held none of these windows excuses none: not measured.
+        if !(found.iter()).any(|o| s.windows.contains(&after.windows[o.index])) {
+            continue;
+        }
         let state = Project {
             flat_roof: after.flat_roof,
             ..(*s).clone()

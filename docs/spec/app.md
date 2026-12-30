@@ -311,7 +311,10 @@ that was, so an edit the core refused does not excuse itself when Undo or Redo
 comes back to it. A save brings at most 32 restored states; the editor sends
 the newest. Every state is checked against
 the limits (`INP-001`). When no chain of steps passes, the refusal is the
-one of the save as one write. MCP has no such list: each call is a write of
+one of the save as one write. The steps and the restored states of one save
+share the work bound of one calculation (`INP-004`). Where it runs out before a
+step or a restored state is judged, the refusal of the save as one write
+stands: running out of work never turns a refusal into a save. MCP has no such list: each call is a write of
 its own, and a list of operations is judged by the job it ends in.
 
 A state Undo or Redo put back comes with its own list of material names. It
@@ -430,7 +433,7 @@ or in the editor's bar and dialog, takes that record along with its front
 (`edit::dormers::host_wall_after`), as `transform_items` does: on another slope
 it names no wall any more and the dormer is calculated as one made there.
 
-A rule is skipped only for a job too complex to calculate (`INP-004`): one that
+A rule is skipped only for a job too complex to calculate by itself (`INP-004`): one that
 finds another calculation still running waits for it to end. A check that fails
 inside, or a roof it needs whose calculation breaks off, refuses the write on
 every route with `internal`: a save of the editor, an MCP write, one merged onto
@@ -595,6 +598,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `app/src/lib/savesteps.test.ts`
 - Oracle: `app/e2e/held-saves.e2e.ts`
 - Oracle: `crates/tectora-core/tests/save_steps_command.rs`
+- Oracle: `crates/tectora-core/src/commands.rs::states_put_back_that_use_up_the_work_do_not_excuse_a_refused_save`
+- Oracle: `crates/tectora-core/src/commands.rs::the_steps_of_one_save_share_one_work_bound`
+- Oracle: `crates/tectora-core/src/commands.rs::a_step_too_complex_to_judge_passes_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/save_steps.rs`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/stored_direction_change.rs`

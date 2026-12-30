@@ -94,11 +94,44 @@ pub fn is_too_complex(payload: &(dyn std::any::Any + Send)) -> bool {
 /// another bounded calculation it shares that one's steps and lets the
 /// outer one answer.
 pub fn bounded<T>(f: impl FnOnce() -> T) -> Result<T, TooComplex> {
+    let Some(left) = SHARED.with(|s| s.get()) else {
+        return bounded_by(limit_here(), f).0;
+    };
+    let (r, used) = bounded_by(left, f);
+    SHARED.with(|s| s.set(Some(left - used)));
+    r
+}
+
+/// [`limit`], or the one a test holds this thread to.
+fn limit_here() -> u64 {
     #[cfg(test)]
     if let Some(limit) = TEST_LIMIT.with(|l| l.get()) {
-        return bounded_by(limit, f).0;
+        return limit;
     }
-    bounded_by(limit(), f).0
+    limit()
+}
+
+thread_local! {
+    /// Steps left to all the bounded calculations of a running [`shared`].
+    static SHARED: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// Runs `f`, whose [`bounded`] calculations have one [`limit`] together: each
+/// starts with what the ones before it left. One that runs out answers for
+/// itself, and `f` goes on. Inside another one it shares that one's steps.
+pub fn shared<T>(f: impl FnOnce() -> T) -> T {
+    if SHARED.with(|s| s.get()).is_some() {
+        return f();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            SHARED.with(|s| s.set(None));
+        }
+    }
+    SHARED.with(|s| s.set(Some(limit_here())));
+    let _reset = Reset;
+    f()
 }
 
 #[cfg(test)]
@@ -201,6 +234,18 @@ mod tests {
         assert_eq!((r, used), (Ok(()), 4));
         // Outside a bounded calculation nothing is counted.
         tick(usize::MAX);
+    }
+
+    #[test]
+    fn shared_calculations_use_one_limit_up() {
+        with_limit(10, || {
+            shared(|| {
+                assert_eq!(bounded(|| tick(6)), Ok(()));
+                assert_eq!(shared(|| bounded(|| tick(6))), Err(TooComplex));
+                assert_eq!(bounded(|| tick(1)), Err(TooComplex));
+            });
+            assert_eq!(bounded(|| tick(10)), Ok(()));
+        });
     }
 
     #[test]
