@@ -420,6 +420,40 @@ fn a_corner_on_another_wall_is_saved_just_where_it_has_a_roof() {
     assert_eq!(code(Some(&crossing), &was), None);
 }
 
+/// `INP-007`, MODEL-026: a notch whose tip lies 0.6 to 1.5 mm before the wall
+/// behind it, or beyond that wall, is on it in some turns and off it in others.
+/// Whichever it is, the write says so: what it takes has a roof in every turn.
+#[test]
+fn a_notch_a_hair_off_the_wall_behind_it_is_not_saved_without_a_roof() {
+    let mut silent = Vec::new();
+    let mut taken = 0;
+    for hair in [0.0006, 0.0008, 0.001, 0.0015] {
+        for y in [hair, -hair] {
+            let notch = [
+                (0.0, 0.0),
+                (12.0, 0.0),
+                (12.0, 8.0),
+                (8.0, 8.0),
+                (6.0, y),
+                (4.0, 8.0),
+                (0.0, 8.0),
+            ];
+            for deg in 0..360 {
+                let p = job(&[&stored(&notch, f64::from(deg), (20.0, -7.0))]);
+                if code(None, &p).is_some() {
+                    continue;
+                }
+                taken += 1;
+                if let Some(e) = &generate_project(&p)[0].error {
+                    silent.push(format!("{y} m, {deg} deg: {e:?}"));
+                }
+            }
+        }
+    }
+    assert!(silent.is_empty(), "{} saved: {silent:#?}", silent.len());
+    assert!(taken > 0, "every turn was refused");
+}
+
 /// Deleting the outer corner of an L with equal wings leaves a closing wall
 /// through the corner of its notch. There is no roof for it, but it is a step
 /// on the way and ordinary: it is taken, over any number of deletions, and
