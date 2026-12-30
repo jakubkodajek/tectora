@@ -107,3 +107,21 @@ describe("audit r24 UX-2301: a gable keeps no hidden pitch break", () => {
     for (const src of [bar, editor]) expect(src, "a gable switch that keeps the breaks").not.toMatch(/(onchange|patchEdge)\(\{\s*pitch_deg:\s*GABLE_PITCH\s*\}\)/);
   });
 });
+
+describe("PROD-013: a wall made an eave has no roof that continues", () => {
+  it("one patch gives the pitch and takes off the half-hip and the flag", async () => {
+    const { eavePatch } = (await import("./walltype")) as unknown as { eavePatch: (pitch: number) => Partial<EdgeDef> };
+    expect(eavePatch, "walltype.ts has no eavePatch").toBeTypeOf("function");
+    const gable = { ...wall(12, 0, 90), half_hip: { height: 5, pitch_deg: 50 }, roof_continues: true };
+    const eave = { ...gable, ...eavePatch(35) };
+    expect(eave).toEqual({ ...wall(12, 0, 35), half_hip: null, roof_continues: false });
+  });
+
+  it("the wall bar and the context menu both use it", () => {
+    const files = import.meta.glob(["./RoofDefBar.svelte", "./Editor.svelte"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    for (const [name, src] of Object.entries(files)) {
+      expect(src.includes("eavePatch("), `${name} does not use eavePatch`).toBe(true);
+      expect(/pitch_deg: eave(Fallback|PitchFor)\([^{}]*\), half_hip: null/.test(src), `${name}: an eave switch of its own`).toBe(false);
+    }
+  });
+});

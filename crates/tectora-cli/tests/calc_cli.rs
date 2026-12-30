@@ -455,3 +455,29 @@ fn calc_lists_the_input_notices() {
     assert_eq!(n.len(), 4, "{r}");
     assert!(n.iter().all(|n| n["kind"] == "unusual_overhang"), "{r}");
 }
+
+/// `PROD-013`: the verges past which the roof goes on are given apart, as
+/// `quantities.uncounted_lines`, and are in no other figure: a 10 x 8 m
+/// gable roof of 40 degrees has verges of `4 / cos 40` = 5.22 m.
+#[test]
+fn an_edge_where_the_roof_continues_is_given_apart() {
+    let wall = |x: f64, y: f64, pitch: f64| json!({ "start": { "x": x, "y": y }, "pitch_deg": pitch, "eave_height": 3, "overhang": 0 });
+    let mut p = json!({ "name": "Cut", "parts": [{ "name": "Cut", "edges": [
+        wall(0.0, 0.0, 40.0), wall(10.0, 0.0, 90.0), wall(10.0, 8.0, 40.0), wall(0.0, 8.0, 90.0)
+    ] }] });
+    let whole = calc(&job("whole", &p));
+    let q = &whole["quantities"];
+    assert_eq!(q["lines_by_type"]["OL"], 10.44, "{whole}");
+    assert!(q.get("uncounted_lines").is_none(), "{whole}");
+
+    p["parts"][0]["edges"][1]["roof_continues"] = json!(true);
+    let r = calc(&job("cut", &p));
+    let q = &r["quantities"];
+    for code in ["OL", "OR"] {
+        assert_eq!(q["lines_by_type"][code], 5.22, "{r}");
+        assert_eq!(q["uncounted_lines"]["codes"][code], 5.22, "{r}");
+    }
+    let total = q["uncounted_lines"]["total"].as_f64().expect("a total");
+    assert!((total - 10.44).abs() < 0.011, "{r}");
+    assert_eq!(q["roof_area"], whole["quantities"]["roof_area"]);
+}

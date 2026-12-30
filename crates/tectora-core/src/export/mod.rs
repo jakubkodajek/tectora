@@ -1899,4 +1899,45 @@ Z1.02 35,00° 19,53m\u{2db} Dĺžka krokvy=4,88m
         let got: f64 = rows.iter().map(|r| r.area).sum();
         assert!((want - got).abs() < 1e-3, "{want} {got}");
     }
+
+    /// `PROD-013`: a 10 x 8 m gable roof of 40 degrees whose east end goes
+    /// on lists the verges of its west end alone, `4 / cos 40` = 5.222 m
+    /// left and right, and every other row as without it.
+    #[test]
+    fn the_price_list_leaves_out_an_uncounted_verge() {
+        let mut p = Project::new("gable");
+        p.parts.push(standard_roof(
+            StandardRoof::Gable,
+            10.0,
+            8.0,
+            40.0,
+            3.0,
+            0.0,
+        ));
+        let mut v = serde_json::to_value(&p).unwrap();
+        v["parts"][0]["edges"][1]["roof_continues"] = true.into();
+        let cut = Project::from_json(&v.to_string()).unwrap();
+        let opts = ListOptions::new("", "30.12.2026 10:00");
+        let (whole, list) = (dacad_list(&p, &opts), dacad_list(&cut, &opts));
+        let rows = |t: &str| -> Vec<(String, f64)> {
+            let s = sheet(t);
+            assert!(!s.lines.is_empty(), "{t}");
+            s.lines
+        };
+        let (whole, list) = (rows(&whole), rows(&list));
+        assert_eq!(whole.len(), list.len(), "{list:?}");
+        let verge = 4.0 / 40f64.to_radians().cos();
+        let mut verges = 0;
+        for ((name, was), (same, is)) in whole.iter().zip(&list) {
+            assert_eq!(name, same);
+            if name.starts_with("Krajné") {
+                verges += 1;
+                assert!((was - 2.0 * verge).abs() < 0.0011, "{name} {was}");
+                assert!((is - verge).abs() < 0.0011, "{name} {is}");
+            } else {
+                assert_eq!(was, is, "{name}");
+            }
+        }
+        assert_eq!(verges, 2, "{list:?}");
+    }
 }

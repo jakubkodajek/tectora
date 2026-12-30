@@ -413,4 +413,86 @@ mod tests {
         half_hip_off(&mut e);
         assert_eq!(e.breaks.len(), 1);
     }
+
+    /// `e` with `roof_continues`, as a job file writes it.
+    fn continuing(e: &EdgeDef) -> EdgeDef {
+        let mut v = serde_json::to_value(e).unwrap();
+        v["roof_continues"] = true.into();
+        serde_json::from_value(v).unwrap()
+    }
+
+    /// `PROD-013`: the roof goes on only past a gable of a building without
+    /// a half-hip and without cladding. A write that newly says so of any
+    /// other wall, or makes such a wall of one that says so, is refused; a
+    /// stored one is carried through other edits and back.
+    #[test]
+    fn roof_continues_belongs_to_a_plain_gable_of_a_building() {
+        const CODE: &str = "roof_continues_not_plain_gable";
+        let half_hip = |e: &mut EdgeDef| {
+            e.half_hip = Some(HalfHip {
+                height: 4.5,
+                pitch_deg: 50.0,
+            });
+        };
+        type Change<'a> = &'a dyn Fn(&mut EdgeDef);
+        let cases: [(&str, Change); 4] = [
+            ("an eave", &|e| e.pitch_deg = 40.0),
+            ("a leaning wall", &|e| e.pitch_deg = 100.0),
+            ("a half-hip", &half_hip),
+            ("a clad gable", &|e| e.clad = true),
+        ];
+        for (what, change) in cases {
+            // The wall was such a wall and is told to continue.
+            let mut before = job();
+            change(&mut before.parts[0].edges[1]);
+            let mut after = before.clone();
+            after.parts[0].edges[1] = continuing(&after.parts[0].edges[1]);
+            let r = first_new_wall_break(Some(&before), &after, &[]);
+            let r = r.unwrap_or_else(|| panic!("{what}: not refused"));
+            assert_eq!(
+                (r.owner, r.index, r.edge, r.code),
+                (WallOwner::Part, 0, 1, CODE),
+                "{what}"
+            );
+            assert!(!wall_rule_text(CODE).is_empty());
+            assert_ne!(wall_rule_text(CODE), "wall rule", "{what}: no words");
+            assert!(check_walls_write(None, &after).is_err(), "{what}: new job");
+            // It continued and becomes such a wall.
+            let mut gable = job();
+            gable.parts[0].edges[1] = continuing(&gable.parts[0].edges[1]);
+            let mut turned = gable.clone();
+            change(&mut turned.parts[0].edges[1]);
+            let r = first_new_wall_break(Some(&gable), &turned, &[]);
+            assert_eq!(r.map(|r| r.code), Some(CODE), "{what}: turned into");
+            // Stored so, it is carried: another edit, a copy, the way back.
+            let mut edit = after.clone();
+            edit.parts[0].edges[2].material = 2;
+            edit.parts.push(after.parts[0].clone());
+            assert_eq!(check_walls_write(Some(&after), &edit), Ok(()), "{what}");
+            assert_eq!(check_walls_write(Some(&edit), &after), Ok(()), "{what}");
+            let known = after.parts[0].edges.clone();
+            let undone = first_new_wall_break(Some(&before), &after, &known);
+            assert_eq!(undone, None, "{what}: Undo");
+        }
+        // A dormer's wall, a gable too.
+        let mut before = job();
+        before.dormers.push(crate::model::Dormer {
+            edges: vec![
+                wall(4.0, 1.0, 40.0),
+                wall(4.0, 1.0, 90.0),
+                wall(6.0, 1.0, 40.0),
+            ],
+            end: Point2::new(6.0, 1.0),
+            host_wall: None,
+        });
+        let mut after = before.clone();
+        after.dormers[0].edges[1] = continuing(&after.dormers[0].edges[1]);
+        let r = first_new_wall_break(Some(&before), &after, &[]).expect("a dormer's wall");
+        assert_eq!((r.owner, r.edge, r.code), (WallOwner::Dormer, 1, CODE));
+        // A plain gable of a building takes it.
+        let mut gable = job();
+        gable.parts[0].edges[1] = continuing(&gable.parts[0].edges[1]);
+        assert_eq!(check_walls_write(Some(&job()), &gable), Ok(()));
+        assert_eq!(check_walls_write(None, &gable), Ok(()));
+    }
 }

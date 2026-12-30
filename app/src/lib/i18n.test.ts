@@ -219,3 +219,30 @@ describe("round-17 wording (SAVEHINT, UI-1602, UI-1603, UI-1604)", () => {
     for (const [loc, dict] of Object.entries(DICTS)) expect(dict["update.confirm"], loc).toMatch(restart[loc as keyof typeof restart]);
   });
 });
+
+// PROD-013: a gable past which the roof goes on.
+describe("the words of a roof that continues", () => {
+  const NAMES = { cs: "Střecha pokračuje", sk: "Strecha pokračuje", en: "Roof continues", de: "Dach läuft weiter" };
+  const ROWS = {
+    cs: "Nepočítáno (střecha pokračuje)",
+    sk: "Nepočítané (strecha pokračuje)",
+    en: "Not counted (roof continues)",
+    de: "Nicht gezählt (Dach läuft weiter)",
+  };
+
+  it("one term for the tick and the results row in each language", () => {
+    for (const [loc, dict] of Object.entries(DICTS)) {
+      expect(dict["edge.roofContinues"], loc).toBe(NAMES[loc as keyof typeof NAMES]);
+      expect(dict["res.uncounted"], loc).toBe(ROWS[loc as keyof typeof ROWS]);
+    }
+  });
+
+  it("has its hint, history lines, tag and refusal in every language, without a line code", () => {
+    for (const key of ["edge.roofContinuesHint", "chg.roofContinuesOn", "chg.roofContinuesOff", "bd.roofContinues", "wall.rule.roof_continues_not_plain_gable"]) {
+      const texts = Object.values(DICTS).map((d) => d[key]?.trim());
+      expect(texts.every((v) => !!v), `${key}: ${texts}`).toBe(true);
+      expect(new Set(texts).size, `${key}: ${texts}`).toBe(4);
+      for (const text of texts) expect(text, key).not.toMatch(/\b(OL|OR|OS|roof_continues)\b/);
+    }
+  });
+});

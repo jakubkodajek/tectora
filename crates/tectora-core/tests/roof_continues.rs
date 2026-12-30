@@ -1,0 +1,769 @@
+//! `PROD-013`: past a gable where the roof goes on, the verge is not
+//! counted. The figures are closed forms of a gable rectangle, a roofer's
+//! sheet, or derived by hand in the test that uses them.
+//!
+//! The flag, the list and the report's key are read and written as JSON, as
+//! a job file and a client do.
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+use tectora_core::examples::EXAMPLES;
+use tectora_core::export::{
+    ListOptions, Shape, SheetInfo, covering_lines_of, dacad_list_of, plan_sheet,
+};
+use tectora_core::geom::Point2;
+use tectora_core::roof::RoofGeometry;
+use tectora_core::{Project, RoofPart};
+
+mod support;
+
+use support::cut_out::{CUT_WALL, WEST, cut_out_roof};
+use support::plain_roofs::plain_roofs;
+use support::{G, cos, edge, generate_project, project, rect, tan};
+
+/// Raw lengths, metres.
+const TOL: f64 = 1e-6;
+
+type Codes = BTreeMap<String, f64>;
+
+// ---------------------------------------------------------------- the job
+
+/// `p` with `roof_continues` on the walls `(building, wall)`, written into
+/// the job file and read back.
+fn flagged(p: &Project, walls: &[(usize, usize)]) -> Project {
+    let mut v = serde_json::to_value(p).unwrap();
+    for &(part, wall) in walls {
+        let e = &mut v["parts"][part]["edges"][wall];
+        assert!(e.is_object(), "no wall {wall} of building {part}");
+        e["roof_continues"] = true.into();
+    }
+    Project::from_json(&v.to_string()).expect("a job with the flag opens")
+}
+
+/// 10 x 8 m, eaves on the 10 m sides at 40 degrees from 3 m, gables on the
+/// 8 m sides; walls south, east, north, west.
+fn house(ov: f64) -> Project {
+    rect(
+        10.0,
+        8.0,
+        [(40.0, 3.0, ov), (G, 3.0, ov), (40.0, 3.0, ov), (G, 3.0, ov)],
+    )
+}
+
+/// [`house`] with the east gable drawn as two walls that meet at `y`: wall 1
+/// is the south one, wall 2 the north one.
+fn house_cut_at(y: f64, ov: f64) -> Project {
+    let e = |x: f64, y: f64, pitch: f64| edge(x, y, pitch, 3.0, ov);
+    project(vec![
+        e(0.0, 0.0, 40.0),
+        e(10.0, 0.0, G),
+        e(10.0, y, G),
+        e(10.0, 8.0, 40.0),
+        e(0.0, 8.0, G),
+    ])
+}
+
+/// A gable house over `x0..x1` by `y0..y1` with its gables east and west.
+fn block(x0: f64, x1: f64, y0: f64, y1: f64, eave: f64, ov: f64) -> RoofPart {
+    RoofPart::new(
+        format!("at {x0}"),
+        vec![
+            edge(x0, y0, 40.0, eave, ov),
+            edge(x1, y0, G, eave, ov),
+            edge(x1, y1, 40.0, eave, ov),
+            edge(x0, y1, G, eave, ov),
+        ],
+    )
+}
+
+fn job(parts: Vec<RoofPart>) -> Project {
+    let mut p = Project::new("joined");
+    p.parts = parts;
+    p
+}
+
+// ------------------------------------------------------------ the results
+
+fn dist(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// Length of a verge over the plan length `l` up a plane of 40 degrees, with
+/// the plan length `rise` square to the eave.
+fn verge(l: f64, rise: f64) -> f64 {
+    l.hypot(rise * tan(40.0))
+}
+
+/// The counted lines by code, not rounded.
+fn counted(geos: &[RoofGeometry]) -> Codes {
+    let mut out = Codes::new();
+    for l in geos.iter().flat_map(|g| &g.lines) {
+        *out.entry(l.dacad_code().into()).or_default() += dist(l.a, l.b);
+    }
+    out
+}
+
+/// The lines of `geometry.uncounted_lines`, by code, not rounded, and how
+/// many there are.
+fn uncounted(geos: &[RoofGeometry]) -> (Codes, usize) {
+    let (mut out, mut n) = (Codes::new(), 0);
+    for g in geos {
+        let v = serde_json::to_value(g).unwrap();
+        for l in v["uncounted_lines"].as_array().into_iter().flatten() {
+            assert_eq!(l["kind"], "verge", "only verges are left out: {l}");
+            let code = match l["side"].as_str() {
+                Some("left") => "OL",
+                Some("right") => "OR",
+                Some("oblique") => "OS",
+                side => panic!("a verge without its side ({side:?}): {l}"),
+            };
+            let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
+            *out.entry(code.into()).or_default() += dist(end("a"), end("b"));
+            n += 1;
+        }
+    }
+    (out, n)
+}
+
+fn area(geos: &[RoofGeometry]) -> f64 {
+    geos.iter()
+        .flat_map(|g| &g.faces)
+        .map(|f| f.area)
+        .sum::<f64>()
+}
+
+/// `got` are the codes of `want` with their lengths, and no other.
+#[track_caller]
+fn same_codes(what: &str, got: &Codes, want: &[(&str, f64)], tol: f64) {
+    let want: Codes = want.iter().map(|(c, v)| (c.to_string(), *v)).collect();
+    for code in got.keys().chain(want.keys()) {
+        let of = |m: &Codes| m.get(code).copied().unwrap_or(0.0);
+        assert!(
+            (of(got) - of(&want)).abs() <= tol,
+            "{what}: {code} is {}, want {}\n got {got:?}\nwant {want:?}",
+            of(got),
+            of(&want)
+        );
+    }
+}
+
+/// Faces, area and every line are those of `plain`, and nothing is left out.
+#[track_caller]
+fn as_without_the_flag(what: &str, with: &Project, plain: &Project) {
+    let (a, b) = (generate_project(with), generate_project(plain));
+    assert_eq!(a.len(), b.len(), "{what}");
+    for (x, y) in a.iter().zip(&b) {
+        assert_eq!(x.faces, y.faces, "{what}: faces");
+        assert_eq!(x.lines, y.lines, "{what}: lines");
+        assert_eq!(x.error, y.error, "{what}: error");
+    }
+    assert_eq!(uncounted(&a), (Codes::new(), 0), "{what}: uncounted");
+}
+
+// ------------------------------------------------------------- criterion 1
+
+/// A verge rises over half the 8 m gable: `4 / cos 40` without overhang and
+/// `4.5 / cos 40` with 0.5 m; the roof is `10 x 8` and `11 x 9` in plan.
+#[test]
+fn a_continuing_gable_loses_its_two_verges_and_nothing_else() {
+    let c = cos(40.0);
+    for (ov, half, eave, ridge, plan) in
+        [(0.0, 4.0, 20.0, 10.0, 80.0), (0.5, 4.5, 22.0, 11.0, 99.0)]
+    {
+        let v = half / c;
+        let plain = house(ov);
+        let with = flagged(&plain, &[(0, 1)]);
+        let (a, b) = (generate_project(&plain), generate_project(&with));
+        let what = format!("overhang {ov}");
+        // The oracle itself: the plain roof has both pairs.
+        let whole = [("T", eave), ("F", ridge), ("OL", 2.0 * v), ("OR", 2.0 * v)];
+        same_codes(&format!("{what}, plain"), &counted(&a), &whole, TOL);
+
+        let left = [("OL", v), ("OR", v)];
+        same_codes(&format!("{what}, uncounted"), &uncounted(&b).0, &left, TOL);
+        let rest = [("T", eave), ("F", ridge), ("OL", v), ("OR", v)];
+        same_codes(&format!("{what}, counted"), &counted(&b), &rest, TOL);
+        assert_eq!(a[0].faces, b[0].faces, "{what}: the faces stay");
+        assert!((area(&b) - plan / c).abs() < TOL, "{what}: {}", area(&b));
+
+        let report = tectora_core::commands::calc(&with).unwrap();
+        let cm = |x: f64| (x * 100.0).round() / 100.0;
+        let u = &report["uncounted"];
+        assert_eq!(u["codes"]["OL"], cm(v), "{what}: {u}");
+        assert_eq!(u["codes"]["OR"], cm(v), "{what}: {u}");
+        // The sum of what is shown or the rounded sum: a centimetre apart.
+        let total = u["total"].as_f64().expect("a total");
+        assert!((total - 2.0 * v).abs() < 0.011, "{what}: {u}");
+    }
+}
+
+// ------------------------------------------------------------- criterion 2
+
+/// Seen from outside the south eave the east gable is on the right, from
+/// outside the north eave on the left (`own_cases.rs::
+/// verge_sides_do_not_depend_on_the_way_round`, turned about): of the cut
+/// gable's south half the south plane's verge, OR, is not counted. The cut
+/// at y = 3 leaves `1 / cos 40` of it, the overhang adds its part below the
+/// corner, to y = -0.5.
+#[test]
+fn a_verge_is_cut_at_the_end_of_the_continuing_wall() {
+    let c = cos(40.0);
+    for (y, ov, left_out) in [
+        (4.0, 0.0, 4.0),
+        (4.0, 0.5, 4.5),
+        (3.0, 0.0, 3.0),
+        (3.0, 0.5, 3.5),
+    ] {
+        let what = format!("cut at {y}, overhang {ov}");
+        let geos = generate_project(&flagged(&house_cut_at(y, ov), &[(0, 1)]));
+        let (u, n) = uncounted(&geos);
+        same_codes(&what, &u, &[("OR", left_out / c)], TOL);
+        assert_eq!(n, 1, "{what}: one stretch");
+        let pair = 2.0 * (4.0 + ov) / c;
+        let want = [
+            ("T", 2.0 * (10.0 + 2.0 * ov)),
+            ("F", 10.0 + 2.0 * ov),
+            ("OL", pair),
+            ("OR", pair - left_out / c),
+        ];
+        same_codes(&what, &counted(&geos), &want, TOL);
+    }
+}
+
+/// The east gable leans 10 degrees off square: it meets the south eave at
+/// 100 degrees and runs from (10, 0) to (10 + 8 / tan 80, 8). A stretch of
+/// it over `h` metres square to the eave is `h / sin 80` long in plan and
+/// rises `h tan 40`. Cut at y = 3:
+/// - the roof edge lies `ov` outside the wall and starts at the corner of
+///   the eave outline, at y = -ov;
+/// - the two walls in line share the corner at y = 3, and on the roof edge
+///   the point square to the wall over it: `ov cos 80` lower.
+#[test]
+fn a_verge_at_a_corner_that_is_not_square_is_cut_square_to_its_wall() {
+    let (s, t) = (80f64.to_radians().sin(), tan(80.0));
+    for ov in [0.0, 0.5] {
+        let e = |x: f64, y: f64, pitch: f64| edge(x, y, pitch, 3.0, ov);
+        let plain = project(vec![
+            e(0.0, 0.0, 40.0),
+            e(10.0, 0.0, G),
+            e(10.0 + 3.0 / t, 3.0, G),
+            e(10.0 + 8.0 / t, 8.0, 40.0),
+            e(0.0, 8.0, G),
+        ]);
+        let what = format!("overhang {ov}");
+        let both = 2.0 * verge((4.0 + ov) / s, 4.0 + ov);
+        let whole = counted(&generate_project(&plain));
+        assert!((whole["OS"] - both).abs() < TOL, "{what}, plain: {whole:?}");
+
+        let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+        let h = 3.0 + ov - ov * cos(80.0);
+        let left_out = verge(h / s, h);
+        let u = uncounted(&geos).0;
+        same_codes(&what, &u, &[("OS", left_out)], 1e-5);
+        let got = counted(&geos)["OS"];
+        assert!((got - (both - left_out)).abs() < 1e-5, "{what}: {got}");
+    }
+}
+
+/// 3 mm of plan, 3.9 mm of verge, are less than what is drawn (5 mm): the
+/// verge goes whole to the side where most of it lies, and no sliver stays.
+#[test]
+fn no_sliver_is_cut_off_a_verge() {
+    let v = 4.0 / cos(40.0);
+    // The continuing wall ends 3 mm short of the ridge.
+    let geos = generate_project(&flagged(&house_cut_at(3.997, 0.0), &[(0, 1)]));
+    same_codes("short of the ridge", &uncounted(&geos).0, &[("OR", v)], TOL);
+    assert!((counted(&geos)["OR"] - v).abs() < TOL, "{geos:?}");
+    // It ends 3 mm past the ridge: nothing of the north plane's verge.
+    let geos = generate_project(&flagged(&house_cut_at(4.003, 0.0), &[(0, 1)]));
+    same_codes("past the ridge", &uncounted(&geos).0, &[("OR", v)], TOL);
+    assert!((counted(&geos)["OL"] - 2.0 * v).abs() < TOL, "{geos:?}");
+}
+
+// ------------------------------------------------------------- criterion 4
+
+/// The walls of `p` in the other direction round, each with its definition
+/// and its flag.
+fn turned_round(p: &Project) -> Project {
+    let mut q = p.clone();
+    for part in &mut q.parts {
+        let starts: Vec<Point2> = part.edges.iter().map(|e| e.start).collect();
+        let n = starts.len();
+        part.edges.reverse();
+        for (i, e) in part.edges.iter_mut().enumerate() {
+            e.start = starts[(n - i) % n];
+        }
+    }
+    q
+}
+
+fn moved(p: &Project, f: impl Fn(Point2) -> Point2) -> Project {
+    let mut q = p.clone();
+    for e in q.parts.iter_mut().flat_map(|p| &mut p.edges) {
+        e.start = f(e.start);
+    }
+    q
+}
+
+/// The gable cut at y = 3 (its stretch tells a left from a right verge, as
+/// the whole gable does not) in 72 turns with corners on the millimetre,
+/// drawn both ways round and mirrored, which makes the right verge a left.
+#[test]
+fn the_uncounted_verge_does_not_depend_on_the_pose() {
+    let mut bad = Vec::new();
+    for ov in [0.0, 0.5] {
+        let v = |plan: f64| plan / cos(40.0);
+        let (left_out, pair) = (v(3.0 + ov), v(2.0 * (4.0 + ov)));
+        let drawn = flagged(&house_cut_at(3.0, ov), &[(0, 1)]);
+        let mirrored = moved(&drawn, |c| Point2::new(-c.x, c.y));
+        let poses = [
+            ("as drawn", drawn.clone(), "OR", "OL"),
+            ("clockwise", turned_round(&drawn), "OR", "OL"),
+            ("mirrored, clockwise", mirrored.clone(), "OL", "OR"),
+            ("mirrored", turned_round(&mirrored), "OL", "OR"),
+        ];
+        for (name, p, cut, whole) in &poses {
+            for k in 0..72 {
+                let (s, c) = (f64::from(k) * 5.0).to_radians().sin_cos();
+                let mm = |x: f64| (x * 1000.0).round() / 1000.0;
+                let turn = |q: Point2| Point2::new(mm(q.x * c - q.y * s), mm(q.x * s + q.y * c));
+                let geos = generate_project(&moved(p, turn));
+                let (sum, u) = (counted(&geos), uncounted(&geos).0);
+                let of = |m: &Codes, k: &str| m.get(k).copied().unwrap_or(0.0);
+                for (what, got, want) in [
+                    ("uncounted", of(&u, cut), left_out),
+                    ("uncounted of the other side", of(&u, whole), 0.0),
+                    ("counted", of(&sum, cut), pair - left_out),
+                    ("counted of the other side", of(&sum, whole), pair),
+                    ("eaves", of(&sum, "T"), 2.0 * (10.0 + 2.0 * ov)),
+                ] {
+                    if (got - want).abs() > 0.01 {
+                        let at = 5 * k;
+                        bad.push(format!(
+                            "{name}, overhang {ov}, {at} degrees: {what} {got}, want {want}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let first = bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n");
+    assert!(bad.is_empty(), "{} differ:\n{first}", bad.len());
+}
+
+// ------------------------------------------------------------- criterion 5
+
+/// The roofer counts the right verges of 7.57 and 5.60 m, 13.17 m in all,
+/// and not the 5.10 m of the edge his plan was cut along (the owner's bug
+/// report of 2026-12-30). Everything else stays.
+#[test]
+fn the_part_cut_out_of_a_bigger_roof_has_the_roofers_verges() {
+    let plain = cut_out_roof();
+    let with = flagged(&plain, &[(WEST, CUT_WALL)]);
+    let (a, b) = (generate_project(&plain), generate_project(&with));
+    assert!(a.iter().all(|g| g.error.is_none()));
+    same_codes("uncounted", &uncounted(&b).0, &[("OR", 5.10)], 0.01);
+
+    let tiles = |p: &Project, g: &[RoofGeometry]| covering_lines_of(p, g).expect("two coverings");
+    let (before, after) = (tiles(&plain, &a), tiles(&with, &b));
+    let or = after.tiles.codes["OR"];
+    // Shown in centimetres, so up to one of them off.
+    assert!((or - 13.17).abs() < 0.0101, "tiles OR {or}");
+    for (code, len) in &before.tiles.codes {
+        if code != "OR" {
+            assert_eq!(after.tiles.codes.get(code), Some(len), "tiles {code}");
+        }
+    }
+    assert_eq!(before.other, after.other, "the sheet metal's lines");
+    let by_covering = |g: &[RoofGeometry], m: u8| -> f64 {
+        let faces = g.iter().flat_map(|g| &g.faces);
+        faces.filter(|f| f.material == m).map(|f| f.area).sum()
+    };
+    for (m, want) in [(1, 221.49), (2, 23.59)] {
+        let got = by_covering(&b, m);
+        assert_eq!(got, by_covering(&a, m), "covering {m}");
+        assert!((got - want).abs() < 0.01, "covering {m}: {got}");
+    }
+}
+
+// ------------------------------------------------------------- criterion 6
+
+fn sheet_of(p: &Project) -> Vec<Shape> {
+    let info = SheetInfo {
+        stamp: "x".into(),
+        decimals: 2,
+    };
+    plan_sheet(p, &info)
+}
+
+fn dashed(shapes: &[Shape]) -> usize {
+    let is = |s: &&Shape| matches!(s, Shape::Line { dashed: true, .. });
+    shapes.iter().filter(is).count()
+}
+
+fn texts(shapes: &[Shape]) -> Vec<&str> {
+    shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every place that gives a verge's length for the house without overhang:
+/// 5.22 m (`4 / cos 40`) left and right, 10.44 together, not 10.44 and
+/// 20.89.
+#[test]
+fn no_total_and_no_export_holds_an_uncounted_verge() {
+    let v = 4.0 / cos(40.0);
+    let plain = house(0.0);
+    let with = flagged(&plain, &[(0, 1)]);
+    let near = |what: &str, got: &Value, want: f64| {
+        let got = got.as_f64().unwrap_or_else(|| panic!("{what}: {got}"));
+        assert!((got - want).abs() < 0.011, "{what}: {got}, want {want}");
+    };
+
+    let r = tectora_core::commands::calc(&with).unwrap();
+    near("codes OL", &r["codes"]["OL"], v);
+    near("codes OR", &r["codes"]["OR"], v);
+    near("code_groups O", &r["code_groups"]["O"], 2.0 * v);
+    near("totals", &r["totals"]["verge_length"], 2.0 * v);
+    let part = &r["parts"][0];
+    near("part", &part["quantities"]["verge_length"], 2.0 * v);
+    near("uncounted", &r["uncounted"]["total"], 2.0 * v);
+    let list = part["geometry"]["uncounted_lines"].as_array();
+    assert_eq!(list.map(Vec::len), Some(2), "the lines to draw");
+    // A line of `line_details` is one of `lines`: two eaves, the ridge and
+    // the west gable's verges, at x = 0.
+    let details = r["line_details"].as_array().unwrap();
+    assert_eq!(details.len(), 5, "{details:?}");
+    for d in details.iter().filter(|d| d["kind"] == "verge") {
+        near("a verge in line_details lies at x", &d["a"][0], 0.0);
+    }
+
+    let b = tectora_core::commands::calc_breakdown(&with).unwrap();
+    for g in b["lines"].as_array().unwrap() {
+        if g["code"].as_str().unwrap().starts_with('O') {
+            near("breakdown", &g["sum"], v);
+            assert_eq!(g["items"].as_array().map(Vec::len), Some(1), "{g}");
+        }
+    }
+    near("breakdown uncounted", &b["uncounted"]["total"], 2.0 * v);
+    let walls = &b["parts"][0]["walls"];
+    assert_eq!(walls[1]["roof_continues"], true, "{walls}");
+    assert_ne!(walls[3]["roof_continues"], true, "{walls}");
+
+    let stored = tectora_core::commands::take_snapshot(&with).unwrap();
+    for code in ["OL", "OR"] {
+        near("stored", &stored.lines_by_code[code].into(), v);
+    }
+
+    // The list: the plain house's, but for its two verge rows.
+    let opts = ListOptions::new("x", "30.12.2026 10:00");
+    let list = |p: &Project| dacad_list_of(p, &generate_project(p), &opts);
+    let (old, new) = (list(&plain), list(&with));
+    let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    assert_eq!(old.len(), new.len(), "{new:#?}");
+    let differ: Vec<_> = old.iter().zip(&new).filter(|(a, b)| a != b).collect();
+    assert_eq!(differ.len(), 2, "{differ:#?}");
+    for (was, is) in differ {
+        assert!(is.contains("Krajné"), "{is}");
+        assert!(was.contains("10,443"), "{was}");
+        assert!(is.contains("5,222"), "{is}");
+    }
+
+    // The plan sheet: both stretches dashed, without a length; the foot has
+    // the counted totals.
+    let (old, new) = (sheet_of(&plain), sheet_of(&with));
+    // The four walls under the roof's edge are dashed on every sheet.
+    assert_eq!((dashed(&old), dashed(&new)), (4, 6));
+    let (old, new) = (texts(&old), texts(&new));
+    let count = |t: &[&str], s: &str| t.iter().filter(|x| **x == s).count();
+    assert_eq!(count(&old, "5,22m"), 4, "{old:?}");
+    assert_eq!(count(&new, "5,22m"), 2, "{new:?}");
+    assert_eq!(count(&new, "5,22 m"), 2, "the foot: {new:?}");
+
+    // The library card still outlines the whole roof.
+    let card = |p: &Project| tectora_core::store::roof_lines(p).len();
+    assert_eq!(card(&with), card(&plain));
+}
+
+/// `PROD-007`: with a metal lean-to beside the house (4 x 3 m, 10 degrees,
+/// apart) the tiles' rows hold their own 5.22 m, the metal's all of its
+/// `3 / cos 10`, and the offer's stored figures say the same.
+#[test]
+fn the_tiles_line_rows_hold_no_uncounted_verge() {
+    let mut plain = house(0.0);
+    let mut shed = RoofPart::new(
+        "lean-to",
+        vec![
+            edge(20.0, 0.0, 10.0, 2.5, 0.0),
+            edge(24.0, 0.0, G, 2.5, 0.0),
+            edge(24.0, 3.0, G, 2.5, 0.0),
+            edge(20.0, 3.0, G, 2.5, 0.0),
+        ],
+    );
+    shed.edges.iter_mut().for_each(|e| e.material = 2);
+    plain.parts.push(shed);
+    let with = flagged(&plain, &[(0, 1)]);
+    let lines = covering_lines_of(&with, &generate_project(&with)).expect("two coverings");
+    let stored = tectora_core::commands::take_snapshot(&with).unwrap();
+    let figures = stored.figures.expect("rows by covering");
+    for (rows, material, want) in [
+        (&lines.tiles, 1, 4.0 / cos(40.0)),
+        (&lines.other[0].lines, 2, 3.0 / cos(10.0)),
+    ] {
+        for code in ["OL", "OR"] {
+            let got = rows.codes[code];
+            assert!((got - want).abs() < 0.0051, "{material} {code}: {got}");
+            let got = figures[&format!("covering:{material}:line:{code}")];
+            assert!((got - want).abs() < 0.0051, "stored {material} {code}");
+        }
+    }
+}
+
+// ------------------------------------------------------------- criterion 7
+
+#[test]
+fn a_job_without_the_flag_has_no_trace_of_it() {
+    for ex in EXAMPLES {
+        let p = ex.project();
+        let file = p.to_json().unwrap();
+        assert!(!file.contains("roof_continues"), "{}: {file}", ex.id);
+        let r = tectora_core::commands::calc(&p).unwrap();
+        assert!(r.get("uncounted").is_none(), "{}", ex.id);
+        let b = tectora_core::commands::calc_breakdown(&p).unwrap();
+        for text in [r.to_string(), b.to_string()] {
+            for word in ["uncounted", "roof_continues"] {
+                assert!(!text.contains(word), "{}: {word}", ex.id);
+            }
+        }
+        // `false` said in a file is the same as nothing said.
+        let mut v: Value = serde_json::from_str(&file).unwrap();
+        for e in v["parts"][0]["edges"].as_array_mut().unwrap() {
+            e["roof_continues"] = false.into();
+        }
+        let back = Project::from_json(&v.to_string()).unwrap();
+        assert_eq!(back.to_json().unwrap(), file, "{}", ex.id);
+    }
+}
+
+// ------------------------------------------------------------- criterion 8
+
+/// The join names the edges first, then the flag speaks for its own
+/// building's verges. All gables at 40 degrees; an 8 m gable without
+/// overhang has verges of `v = 4 / cos 40`, a 12 m one of `6 / cos 40`.
+///
+/// Two buildings' verges on one line in space: house A over x 0 to 10, and
+/// B from there to x = 20, spreading from 8 to 12 m wide (its eaves run
+/// `d = 2` m out over 10 m, so its planes of `atan(tan 40 / cos a)` with
+/// `tan a = 0.2` hold the very lines of A's east verges). The join keeps
+/// them once, as A's OR and OL, for B's are oblique (`MODEL-018`).
+#[test]
+fn the_join_decides_first_and_the_flag_speaks_for_its_own_building() {
+    let v = 4.0 / cos(40.0);
+    let pitch_b = (tan(40.0) / 0.2f64.atan().cos()).atan().to_degrees();
+    let spreading = RoofPart::new(
+        "B",
+        vec![
+            edge(10.0, 0.0, pitch_b, 3.0, 0.0),
+            edge(20.0, -2.0, G, 3.0, 0.0),
+            edge(20.0, 10.0, pitch_b, 3.0, 0.0),
+            edge(10.0, 8.0, G, 3.0, 0.0),
+        ],
+    );
+    let two = job(vec![block(0.0, 10.0, 0.0, 8.0, 3.0, 0.0), spreading]);
+    let whole = counted(&generate_project(&two));
+    for code in ["OL", "OR"] {
+        assert!((whole[code] - 2.0 * v).abs() < TOL, "{whole:?}");
+    }
+    // B's own far gable, 12 m wide at x = 20.
+    assert!((whole["OS"] - 2.0 * verge(6.0, 6.0)).abs() < 1e-3);
+    let geos = generate_project(&flagged(&two, &[(0, 1)]));
+    let pair = [("OL", v), ("OR", v)];
+    same_codes("the keeper's wall", &uncounted(&geos).0, &pair, TOL);
+    assert!((counted(&geos)["OL"] - v).abs() < TOL);
+    assert!((counted(&geos)["OR"] - v).abs() < TOL);
+    as_without_the_flag("the other wall", &flagged(&two, &[(1, 3)]), &two);
+
+    // Half a metre higher next door: each building has its own pair there,
+    // and only the flagged one's is left out.
+    let steps = job(vec![
+        block(0.0, 10.0, 0.0, 8.0, 3.0, 0.0),
+        block(10.0, 20.0, 0.0, 8.0, 3.5, 0.0),
+    ]);
+    for wall in [(0, 1), (1, 3)] {
+        let geos = generate_project(&flagged(&steps, &[wall]));
+        same_codes("a step", &uncounted(&geos).0, &pair, TOL);
+        assert!((counted(&geos)["OL"] - 3.0 * v).abs() < TOL);
+        assert!((counted(&geos)["OR"] - 3.0 * v).abs() < TOL);
+        let whose = serde_json::to_value(&geos[1 - wall.0]).unwrap();
+        assert!(whose.get("uncounted_lines").is_none(), "{whose}");
+    }
+    // One roof through both houses has no verge between them.
+    let one = job(vec![
+        block(0.0, 10.0, 0.0, 8.0, 3.0, 0.0),
+        block(10.0, 20.0, 0.0, 8.0, 3.0, 0.0),
+    ]);
+    let both = flagged(&one, &[(0, 1), (1, 3)]);
+    as_without_the_flag("one roof", &both, &one);
+}
+
+/// A gable that ends under a higher building's roof, 2 m inside it, or with
+/// its overhang of 0.5 m against that building's wall: no verge is left
+/// there, the roof meets the wall along its slope (WS, `4 / cos 40` or
+/// `4.5 / cos 40` twice), which is counted with the flag as without. The
+/// gable at the other end has its two verges left out, so the flag is read.
+#[test]
+fn a_continuing_gable_against_a_higher_wall_keeps_its_abutment() {
+    for (x, ov) in [(8.0, 0.0), (10.0, 0.5)] {
+        let v = (4.0 + ov) / cos(40.0);
+        let high = 6.0 / cos(40.0);
+        let plain = job(vec![
+            block(0.0, 10.0, 0.0, 8.0, 3.0, ov),
+            block(x, 20.0, -2.0, 10.0, 10.0, 0.0),
+        ]);
+        let what = format!("higher from x = {x}, overhang {ov}");
+        let whole = counted(&generate_project(&plain));
+        assert!((whole["WS"] - 2.0 * v).abs() < TOL, "{what}: {whole:?}");
+        as_without_the_flag(&what, &flagged(&plain, &[(0, 1)]), &plain);
+
+        let geos = generate_project(&flagged(&plain, &[(0, 1), (0, 3)]));
+        let pair = [("OL", v), ("OR", v)];
+        same_codes(&what, &uncounted(&geos).0, &pair, TOL);
+        let left = counted(&geos);
+        assert!((left["WS"] - 2.0 * v).abs() < TOL, "{what}: {left:?}");
+        assert!((left["OL"] - 2.0 * high).abs() < TOL, "{what}: {left:?}");
+        assert!((left["OR"] - 2.0 * high).abs() < TOL, "{what}: {left:?}");
+    }
+}
+
+// ------------------------------------------------------------- criterion 9
+
+/// A stored flag stays in the file and changes no figure on a wall it does
+/// not belong to.
+#[test]
+fn a_flag_on_a_wall_it_does_not_belong_to_means_nothing() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    use tectora_core::model::HalfHip;
+
+    let mut half = house(0.5);
+    half.parts[0].edges[1].half_hip = Some(HalfHip {
+        height: 5.0,
+        pitch_deg: 50.0,
+    });
+    let mut clad = house(0.5);
+    clad.parts[0].edges[1].clad = true;
+    let mut leaning = house(0.5);
+    leaning.parts[0].edges[1].pitch_deg = 100.0;
+    let mut flat = house(0.5);
+    flat.flat_roof = true;
+    let cases = [
+        ("an eave", house(0.5), 0),
+        ("a half-hip", half, 1),
+        ("a clad gable", clad, 1),
+        ("a leaning wall", leaning, 1),
+        ("a flat roof", flat, 1),
+    ];
+    for (what, plain, wall) in cases {
+        let with = flagged(&plain, &[(0, wall)]);
+        let saved: Value = serde_json::from_str(&with.to_json().unwrap()).unwrap();
+        let e = &saved["parts"][0]["edges"][wall];
+        assert_eq!(e["roof_continues"], true, "{what}: kept in the file");
+        as_without_the_flag(what, &with, &plain);
+    }
+
+    let mut plain = house(0.5);
+    let at = Point2::new(5.0, 1.0);
+    let params = default_params(DormerKind::Gable, at, 0.0, 5.0);
+    plain.dormers.push(build_dormer(&params));
+    let mut v = serde_json::to_value(&plain).unwrap();
+    for e in v["dormers"][0]["edges"].as_array_mut().unwrap() {
+        e["roof_continues"] = true.into();
+    }
+    let with = Project::from_json(&v.to_string()).unwrap();
+    let saved: Value = serde_json::from_str(&with.to_json().unwrap()).unwrap();
+    let e = &saved["dormers"][0]["edges"][1];
+    assert_eq!(e["roof_continues"], true, "a dormer: kept in the file");
+    as_without_the_flag("a dormer's walls", &with, &plain);
+}
+
+/// Such a stored flag does not stand in the way of another edit, nor of the
+/// way back; put on by the edit itself it is refused (`INP-002`).
+#[test]
+fn a_stored_flag_on_an_eave_is_carried_and_a_new_one_refused() {
+    use tectora_core::commands::check_write;
+    let plain = house(0.5);
+    let stored = flagged(&plain, &[(0, 0)]);
+    let mut edited = stored.clone();
+    edited.parts[0].edges[2].eave_height = 3.2;
+    assert_eq!(check_write(Some(&stored), &edited).err(), None);
+    assert_eq!(check_write(Some(&edited), &stored).err(), None);
+    let e = check_write(Some(&plain), &stored).expect_err("a new flag on an eave");
+    let text = format!("{e:?}");
+    assert!(text.contains("roof_continues_not_plain_gable"), "{text}");
+    // On a gable it is an edit like any other.
+    let gable = flagged(&plain, &[(0, 1)]);
+    assert_eq!(check_write(Some(&plain), &gable).err(), None);
+}
+
+// ------------------------------------------------------- hostile and random
+
+/// A comb of 124 teeth, each 1 m wide with a gable at its end, the flag on
+/// every one: two verges of `0.5 / cos 35` per tooth are left out and the
+/// job stays far under the work bound (`INP-004`).
+#[test]
+fn a_comb_of_continuing_gables_calculates_under_the_bound() {
+    use tectora_core::work::{LIMIT, bounded_by};
+    let teeth = 124;
+    let w = 2.0 * teeth as f64;
+    let mut walls = vec![edge(0.0, 0.0, 35.0, 3.0, 0.0), edge(w, 0.0, 35.0, 3.0, 0.0)];
+    let mut ends = Vec::new();
+    for t in 0..teeth {
+        let x = w - 2.0 * t as f64;
+        ends.push((0, walls.len()));
+        walls.push(edge(x, 8.0, G, 3.0, 0.0));
+        walls.push(edge(x - 1.0, 8.0, 35.0, 3.0, 0.0));
+        walls.push(edge(x - 1.0, 5.0, 35.0, 3.0, 0.0));
+        walls.push(edge(x - 2.0, 5.0, 35.0, 3.0, 0.0));
+    }
+    let p = flagged(&project(walls), &ends);
+    p.check_limits().unwrap();
+    let (r, used) = bounded_by(LIMIT, || generate_project(&p));
+    let geos = r.unwrap_or_else(|_| panic!("too complex"));
+    assert!(geos[0].error.is_none(), "{:?}", geos[0].error);
+    let v = teeth as f64 * 0.5 / cos(35.0);
+    same_codes("comb", &uncounted(&geos).0, &[("OL", v), ("OR", v)], 1e-4);
+    assert!(used < LIMIT / 10, "{used} steps");
+}
+
+/// With every gable of a rectangle flagged no verge is counted at all, and
+/// with one of two just that end's pair (a plain rectangle or gambrel has
+/// verges at its gables only).
+#[test]
+fn a_rectangle_whose_gables_all_continue_counts_no_verge() {
+    let mut seen = 0;
+    for (k, (class, plain)) in plain_roofs().into_iter().enumerate().take(200) {
+        let gables: Vec<(usize, usize)> = (plain.parts[0].edges.iter().enumerate())
+            .filter(|(_, e)| e.is_gable())
+            .map(|(i, _)| (0, i))
+            .collect();
+        if gables.is_empty() || !matches!(class, "rectangle" | "gambrel") {
+            continue;
+        }
+        seen += 1;
+        let whole = counted(&generate_project(&plain));
+        let geos = generate_project(&flagged(&plain, &gables));
+        let left = counted(&geos);
+        for code in ["OL", "OR", "OS"] {
+            let of = |m: &Codes| m.get(code).copied().unwrap_or(0.0);
+            assert!(of(&left) < TOL, "{class} {k}: {code} {}", of(&left));
+            let u = uncounted(&geos).0;
+            assert!((of(&u) - of(&whole)).abs() < TOL, "{class} {k}: {code}");
+        }
+        assert!(whole["OL"] + whole["OR"] > 1.0, "{class} {k}: no verge");
+    }
+    assert!(seen > 60, "only {seen} roofs");
+}

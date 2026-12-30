@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod buildings;
+pub mod cut_out;
 pub mod generated_roofs;
 pub mod plain_roofs;
 pub mod tower;

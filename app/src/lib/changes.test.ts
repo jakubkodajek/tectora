@@ -192,3 +192,30 @@ describe("evidence changes (plan roof-check)", () => {
     );
   });
 });
+
+describe("a wall where the roof continues (PROD-013)", () => {
+  const change = (after: boolean): Change => ({ kind: "modified", field: "roof_continues", part: 0, edge: 1, before: !after, after });
+  const p = { ...emptyProject("x"), parts: [rect(10)] };
+
+  it("is named by its wall in the history", () => {
+    expect(describeChange(change(true), p)).toBe("Wall 2: roof continues");
+    const off = describeChange(change(false), p);
+    expect(off).toMatch(/^Wall 2: /);
+    expect(off).not.toBe("Wall 2: roof continues");
+    expect(off).not.toMatch(/_|chg\./);
+    i18n.locale = "cs";
+    expect(describeChange(change(true), p)).toBe("Stěna 2: střecha pokračuje");
+  });
+
+  it("marks the wall and keeps the lines of the roof before it whole, those not counted too", () => {
+    expect([...changedEdges([change(true)], p)]).toHaveLength(1);
+    const line = (kind: string, a: number[], b: number[]) => ({ kind, a, b });
+    const ridge = line("ridge", [0, 4, 6], [10, 4, 6]);
+    const verge = line("verge", [10, 0, 3], [10, 4, 6]);
+    // Before, the stretch was one not counted; now nothing lies there.
+    const was = { parts: [{ geometry: { lines: [ridge], uncounted_lines: [verge] } }] } as unknown as CalcResult;
+    const now = { parts: [{ geometry: { lines: [ridge] } }] } as unknown as CalcResult;
+    const pitch: Change[] = [{ kind: "modified", field: "pitch_deg", part: 0, edge: 0, before: 40, after: 35 }];
+    expect(ghostOf(pitch, p, p, now, was).lines).toEqual([[{ x: 10, y: 0 }, { x: 10, y: 4 }]]);
+  });
+});

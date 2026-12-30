@@ -76,3 +76,24 @@ describe("what cannot be a roof is refused with its reason (INP-007)", () => {
     i18n.locale = "cs";
   });
 });
+
+describe("a roof that would continue past no plain gable (PROD-013)", () => {
+  const code = "roof_continues_not_plain_gable";
+  it("is read from the core's refusal and worded in every language", () => {
+    const r = parseWallRefusal(`part 1, edge 2: ${code}: the roof can continue only past a gable`);
+    expect(r).toEqual({ owner: "part", index: 1, edge: 2, code });
+    expect(wallRefusalOf({ owner: "dormer", index: 0, edge: 1, code })).toEqual({ owner: "dormer", index: 0, edge: 1, code });
+    const p = { parts: [{ name: "Dům", edges: [] }, { name: "Garáž", edges: [] }] } as never;
+    const seen = new Set<string>();
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const text = wallRuleText(r!, p);
+      expect(text, locale).toContain("„Garáž“");
+      expect(text, locale).not.toMatch(/_|wall\.rule|wallrule/);
+      expect(text, `${locale}: no words of its own`).not.toContain(t("wallrule.other"));
+      seen.add(text);
+    }
+    expect(seen.size).toBe(4);
+    i18n.locale = "cs";
+  });
+});

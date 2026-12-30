@@ -24,6 +24,7 @@ mod point_walls;
 mod present;
 mod real_model;
 mod relay;
+mod roof_continues;
 mod same_place;
 mod save_steps;
 mod session;

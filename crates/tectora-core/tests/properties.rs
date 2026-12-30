@@ -2172,3 +2172,113 @@ fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
     let area = totals(&run(&sliver).unwrap()).1;
     assert!((area - 63.993511).abs() <= 1e-5, "{area}");
 }
+
+// ------------------------------------------------- where the roof continues
+
+/// `PROD-013` on every example and 200 generated roofs, with
+/// `roof_continues` on a random choice of their plain gables: faces, areas
+/// and every code but the verges' are those of the roof without it; code by
+/// code, the counted and the uncounted lines add up to that roof's; and a
+/// roof that passes the check of its own geometry still does, though its
+/// faces' sides now lie on lines of two lists.
+#[test]
+fn roof_continues_only_moves_verges_out_of_the_totals() {
+    use tectora_core::check::{Fit, sound};
+
+    fn length(a: [f64; 3], b: [f64; 3]) -> f64 {
+        support::norm(support::sub(a, b))
+    }
+    fn listed(g: &RoofGeometry, out: &mut BTreeMap<String, f64>) {
+        for l in &g.lines {
+            *out.entry(l.dacad_code().into()).or_default() += length(l.a, l.b);
+        }
+    }
+    fn left_out(g: &RoofGeometry, out: &mut BTreeMap<String, f64>) {
+        let v = serde_json::to_value(g).unwrap();
+        for l in v["uncounted_lines"].as_array().into_iter().flatten() {
+            assert_eq!(l["kind"], "verge", "{l}");
+            let code = match l["side"].as_str() {
+                Some("left") => "OL",
+                Some("right") => "OR",
+                _ => "OS",
+            };
+            let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
+            *out.entry(code.into()).or_default() += length(end("a"), end("b"));
+        }
+    }
+
+    let mut bits: u64 = 0x5EED_C017_7A1E_5EED;
+    let mut coin = || {
+        bits ^= bits << 13;
+        bits ^= bits >> 7;
+        bits ^= bits << 17;
+        bits.is_multiple_of(2)
+    };
+    let examples = tectora_core::examples::EXAMPLES
+        .iter()
+        .map(|e| (e.id.to_string(), e.project()));
+    let generated = support::plain_roofs::plain_roofs().into_iter().take(200);
+    let generated = generated
+        .enumerate()
+        .map(|(i, (class, p))| (format!("{class} {i}"), p));
+    let (mut flagged, mut moved, mut checked) = (0, 0, 0);
+    for (name, plain) in examples.chain(generated) {
+        let mut v = serde_json::to_value(&plain).unwrap();
+        let mut walls = Vec::new();
+        for (pi, part) in plain.parts.iter().enumerate() {
+            for (ei, e) in part.edges.iter().enumerate() {
+                if e.is_gable() && e.half_hip.is_none() && !e.clad && coin() {
+                    v["parts"][pi]["edges"][ei]["roof_continues"] = true.into();
+                    walls.push((pi, ei));
+                }
+            }
+        }
+        if walls.is_empty() {
+            continue;
+        }
+        flagged += 1;
+        let with = Project::from_json(&v.to_string()).unwrap();
+        let (a, b) = (generate_project(&plain), generate_project(&with));
+        let at = format!("{name}, walls {walls:?}");
+        let (mut was, mut is, mut both) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for (pi, (x, y)) in a.iter().zip(&b).enumerate() {
+            assert_eq!(x.faces, y.faces, "{at}");
+            assert_eq!(x.clad_area, y.clad_area, "{at}");
+            assert_eq!(x.clad_materials, y.clad_materials, "{at}");
+            assert_eq!(x.gables, y.gables, "{at}");
+            assert_eq!(x.warnings, y.warnings, "{at}");
+            listed(x, &mut was);
+            listed(y, &mut is);
+            listed(y, &mut both);
+            left_out(y, &mut both);
+            let part = &plain.parts[pi];
+            if sound(part, x, Fit::STANDARD).is_ok() {
+                checked += 1;
+                assert_eq!(sound(&with.parts[pi], y, Fit::STANDARD), Ok(()), "{at}");
+            }
+        }
+        for code in was.keys().chain(both.keys()) {
+            let of = |m: &BTreeMap<String, f64>| m.get(code).copied().unwrap_or(0.0);
+            assert!(
+                (of(&was) - of(&both)).abs() < 1e-6,
+                "{at}: {code} {} became {}",
+                of(&was),
+                of(&both)
+            );
+            if !code.starts_with('O') {
+                assert_eq!(of(&was), of(&is), "{at}: {code}");
+            }
+        }
+        // Every flagged gable of these roofs has a verge of its own.
+        let verges = |m: &BTreeMap<String, f64>| -> f64 {
+            ["OL", "OR", "OS"].iter().filter_map(|c| m.get(*c)).sum()
+        };
+        assert!(
+            verges(&is) < verges(&was) - 0.5,
+            "{at}: no verge was left out of {was:?}"
+        );
+        moved += 1;
+    }
+    assert!(flagged > 50 && moved == flagged, "{moved} of {flagged}");
+    assert!(checked > 50, "only {checked} roofs were checked");
+}

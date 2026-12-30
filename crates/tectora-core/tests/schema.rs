@@ -245,8 +245,9 @@ fn a_project_made_at_an_older_version_is_written_in_the_current_one() {
 #[test]
 fn the_roof_check_evidence_is_format_version_5() {
     assert_eq!(
-        SCHEMA_VERSION, 6,
-        "evidence is added with format version 5, the covering of hand-drawn items with 6"
+        SCHEMA_VERSION, 7,
+        "evidence is added with format version 5, the covering of hand-drawn items with 6, \
+         `roof_continues` on a wall with 7"
     );
     let schema = tectora_core::model::json_schema();
     assert!(
@@ -302,7 +303,7 @@ fn the_stored_results_figures_are_in_format_6() {
 /// face and line, an offer's figures) opens with the roof and the offer it
 /// had, and nothing is told as changed since.
 #[test]
-fn a_job_saved_by_0_15_1_opens_and_is_saved_as_format_6() {
+fn a_job_saved_by_0_15_1_opens_and_is_saved_in_the_current_format() {
     let text = include_str!("../../../tests/fixtures/formats/5_from_0.15.1.tectora");
     let file: Value = serde_json::from_str(text).unwrap();
     assert_eq!(file["schema_version"], 5);
@@ -314,7 +315,82 @@ fn a_job_saved_by_0_15_1_opens_and_is_saved_as_format_6() {
     // The fingerprint 0.15.1 recorded for it still names it.
     assert_eq!(tectora_core::snapshot::input_digest(&p), "cdcd54276a221943");
     let mut want = file.clone();
-    want["schema_version"] = 6.into();
+    want["schema_version"] = 7.into();
     let saved: Value = serde_json::from_str(&p.to_json().unwrap()).unwrap();
     assert_eq!(saved, want);
+}
+
+// ---- format version 7: a wall where the roof continues (PROD-013) --------
+
+/// The gable example with the flag `value` on its east gable, as a file.
+fn continuing(value: Value) -> Value {
+    let mut v = serde_json::to_value(gable()).unwrap();
+    assert!(gable().parts[0].edges[1].is_gable());
+    v["parts"][0]["edges"][1]["roof_continues"] = value;
+    v
+}
+
+/// A job 1.0.0 wrote (format 6: a clad gable, two coverings, hand-drawn
+/// items of a covering, an offer with its figures) opens with the roof and
+/// the offer it had, and is saved as format 7 with nothing else changed.
+#[test]
+fn a_job_saved_by_1_0_0_opens_and_is_saved_as_format_7() {
+    let text = include_str!("../../../tests/fixtures/formats/6_from_1.0.0.tectora");
+    let file: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(file["schema_version"], 6);
+    let p = Project::from_json(text).unwrap();
+    assert_eq!(tectora_core::snapshot::status(&p).unwrap().differences, []);
+    assert_eq!(tectora_core::snapshot::input_digest(&p), "ed1cf4f368795ee2");
+    let mut want = file;
+    want["schema_version"] = 7.into();
+    let saved: Value = serde_json::from_str(&p.to_json().unwrap()).unwrap();
+    assert_eq!(saved, want);
+}
+
+#[test]
+fn a_wall_where_the_roof_continues_is_in_format_7() {
+    assert_eq!(SCHEMA_VERSION, 7);
+    let schema = tectora_core::model::json_schema();
+    let wall = &schema["$defs"]["EdgeDef"];
+    assert_eq!(
+        wall["properties"]["roof_continues"]["type"], "boolean",
+        "the schema names `roof_continues`"
+    );
+    let required = wall["required"].as_array().unwrap();
+    assert!(!required.contains(&json!("roof_continues")));
+    let versions: Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/schema_versions.json")).unwrap();
+    assert!(versions["7"].is_string(), "{versions}");
+    assert_eq!(versions["6"], "21870948f15952c4", "an older entry stays");
+
+    // It comes back from a file as it was, false is not written, and
+    // anything but true or false refuses the file.
+    let p = Project::from_json(&continuing(true.into()).to_string()).unwrap();
+    let saved: Value = serde_json::from_str(&p.to_json().unwrap()).unwrap();
+    assert_eq!(saved, {
+        let mut v = continuing(true.into());
+        v["schema_version"] = 7.into();
+        v
+    });
+    assert_eq!(Project::from_json(&saved.to_string()).unwrap(), p);
+    assert_ne!(p, gable());
+    let none = Project::from_json(&continuing(false.into()).to_string()).unwrap();
+    assert_eq!(none.to_json().unwrap(), gable().to_json().unwrap());
+    for bad in [json!("yes"), json!(1), Value::Null] {
+        let text = continuing(bad.clone()).to_string();
+        assert!(Project::from_json(&text).is_err(), "{bad} was read");
+    }
+
+    // The next format is refused.
+    let mut next = continuing(true.into());
+    next["schema_version"] = 8.into();
+    let e = Project::from_json(&next.to_string()).unwrap_err();
+    assert!(e.to_string().contains("newer"), "{e}");
+
+    // It is roof input: the fingerprint of the design tells it, and stays
+    // what older releases recorded for a job without it.
+    use tectora_core::snapshot::input_digest;
+    assert_eq!(input_digest(&gable()), "465ee8156fd10a12");
+    assert_eq!(input_digest(&none), "465ee8156fd10a12");
+    assert_ne!(input_digest(&p), "465ee8156fd10a12");
 }
