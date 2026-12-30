@@ -28,6 +28,10 @@ pub struct RevertedChanges {
     /// app's Undo of the revert takes exactly this one back
     /// ([`Store::take_back_revert`], audit 2026-11-24 UX-1601).
     pub entry_ts_ms: Option<u64>,
+    /// The job is reverted, but the review state beside it could not be
+    /// written (`DATA-004`); left out of the answer else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub review_not_written: bool,
 }
 
 /// Summary prefixes of the change-log entries a revert writes; the app
@@ -236,7 +240,8 @@ impl Store {
                 undone: usize::from(entry.is_some()),
                 undone_ai: usize::from(entry.is_some() && ai),
                 repaired,
-                entry_ts_ms: entry,
+                entry_ts_ms: entry.map(|e| e.ts_ms),
+                review_not_written: entry.is_some_and(|e| e.review_not_written),
             })
     }
 
@@ -358,7 +363,8 @@ impl Store {
             undone,
             undone_ai,
             repaired,
-            entry_ts_ms: entry,
+            entry_ts_ms: entry.map(|e| e.ts_ms),
+            review_not_written: entry.is_some_and(|e| e.review_not_written),
         })
     }
 
@@ -415,7 +421,8 @@ impl Store {
             undone,
             undone_ai: 0,
             repaired,
-            entry_ts_ms: entry,
+            entry_ts_ms: entry.map(|e| e.ts_ms),
+            review_not_written: entry.is_some_and(|e| e.review_not_written),
         })
     }
 
@@ -436,7 +443,7 @@ impl Store {
     /// set, or when an object would come back on one placed there since
     /// or the result breaks another rule of a write ([`refuse_broken`]). The caller holds the job's lock and read `log` under it, so the
     /// file read here is the one written over (no second try with a log
-    /// that may be stale, ERR-1002). Returns the job, whether the revert
+    /// that may be stale, ERR-1002). Returns the job, the entry when the revert
     /// wrote it (nothing is written when it ends as it was) and whether
     /// that write replaced a file that could not be read (ERR-1502).
     fn revert_locked(
@@ -446,7 +453,7 @@ impl Store {
         pos: usize,
         actor: &str,
         (summary, reason): (String, Option<String>),
-    ) -> Result<(Project, Option<u64>, bool), StoreError> {
+    ) -> Result<(Project, Option<Logged>, bool), StoreError> {
         let mut wrote = None;
         // Of a damaged file (or one nested too deep to open) the version
         // before the change is restored: it is said to be replaced, and an

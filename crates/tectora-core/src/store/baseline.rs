@@ -1146,7 +1146,8 @@ impl Store {
             undone: if entry.is_some() { undone } else { 0 },
             undone_ai: if entry.is_some() { undone_ai } else { 0 },
             repaired: entry.is_some() && damaged,
-            entry_ts_ms: entry,
+            entry_ts_ms: entry.map(|e| e.ts_ms),
+            review_not_written: entry.is_some_and(|e| e.review_not_written),
         })
     }
 

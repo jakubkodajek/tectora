@@ -45,7 +45,7 @@ pub enum CheckedSave {
         /// The job is saved, the review's baseline beside it could not be
         /// written (`DATA-004`): the app says so, as the live line
         /// `baseline_not_written` lies in the same folder and may fail with
-        /// it. Absent when false; a logged save tells by the live line only.
+        /// it. Absent when false.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         review_not_written: bool,
     },
@@ -65,6 +65,16 @@ pub(super) fn not_read(id: &str, e: FileError) -> StoreError {
         },
         detail: e.detail,
     }
+}
+
+/// What [`Store::log_and_write`] did.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Logged {
+    /// The time of the entry.
+    pub ts_ms: u64,
+    /// The review state could not be written, which the live status says
+    /// (`DATA-004`).
+    pub review_not_written: bool,
 }
 
 impl Store {
@@ -416,18 +426,36 @@ impl Store {
         actor: &str,
         summary: &str,
     ) -> Result<String, StoreError> {
+        self.save_as_reported(id, project, actor, summary)
+            .map(|(id, _)| id)
+    }
+
+    /// [`Store::save_as`] that also says whether the review state beside the
+    /// job could not be written (`DATA-004`).
+    pub fn save_as_reported(
+        &self,
+        id: Option<String>,
+        project: &Project,
+        actor: &str,
+        summary: &str,
+    ) -> Result<(String, bool), StoreError> {
         let id = match id {
             Some(id) => id,
             None => {
                 let _creating = self.creation_lock()?;
                 let id = self.free_id(&project.name)?;
                 let _lock = self.lock(&id)?;
-                self.log_and_write(&id, None, project, actor, summary, None, None, None, None)?;
-                return Ok(id);
+                let done =
+                    self.log_and_write(&id, None, project, actor, summary, None, None, None, None)?;
+                return Ok((id, done.review_not_written));
             }
         };
         match self.save_as_checked(&id, project, actor, summary, None)? {
-            CheckedSave::Saved { id, .. } => Ok(id),
+            CheckedSave::Saved {
+                id,
+                review_not_written,
+                ..
+            } => Ok((id, review_not_written)),
             CheckedSave::Conflict { .. } => unreachable!("no base, no conflict"),
         }
     }
@@ -467,20 +495,21 @@ impl Store {
             });
         }
         let wrote = before.as_ref() != Some(project);
+        let mut review_not_written = false;
         if wrote {
-            self.log_and_write(id, before, project, actor, summary, None, None, None, None)?;
+            review_not_written = self
+                .log_and_write(id, before, project, actor, summary, None, None, None, None)?
+                .review_not_written;
         }
         Ok(CheckedSave::Saved {
             id: id.to_string(),
             repaired: wrote && damaged,
-            review_not_written: false,
+            review_not_written,
         })
     }
 
-    /// Logs the change and writes the file; the caller holds the job's lock.
-    /// `known`: the origin of the result it writes, as for
-    /// [`Store::write_known`]; one of a recalculation gets the entry's time.
-    /// Returns the time of the entry.
+    /// [`Store::log_and_write_untold`] that tells in the live status when the
+    /// review state could not be written (`DATA-004`).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn log_and_write(
         &self,
@@ -492,8 +521,34 @@ impl Store {
         reason: Option<String>,
         undid_from: Option<u64>,
         restores: Option<u64>,
+        known: Option<ResultOrigin>,
+    ) -> Result<Logged, StoreError> {
+        let (ts_ms, written) = self.log_and_write_untold(
+            id, before, project, actor, summary, reason, undid_from, restores, known,
+        )?;
+        Ok(Logged {
+            ts_ms,
+            review_not_written: self.baseline_written_or_notice(id, written),
+        })
+    }
+
+    /// Logs the change and writes the file; the caller holds the job's lock.
+    /// Returns the time of the entry and how writing the review state went.
+    /// `known`: the origin of the result it writes, as for
+    /// [`Store::write_known`]; one of a recalculation gets the entry's time.
+    #[allow(clippy::too_many_arguments)]
+    fn log_and_write_untold(
+        &self,
+        id: &str,
+        before: Option<Project>,
+        project: &Project,
+        actor: &str,
+        summary: &str,
+        reason: Option<String>,
+        undid_from: Option<u64>,
+        restores: Option<u64>,
         mut known: Option<ResultOrigin>,
-    ) -> Result<u64, StoreError> {
+    ) -> Result<(u64, Result<(), StoreError>), StoreError> {
         // An AI may not change a job while it is checked or after its fix
         // rounds are used (ADR 0011); under this lock, for every logged
         // write of every process.
@@ -562,13 +617,12 @@ impl Store {
                 let _ = undo.apply();
                 self.restore_baseline_file(id, baseline_raw);
             })?;
-        self.baseline_written_or_notice(id, written);
         // Trimmed only once the change is saved, so a failed write takes
         // the entry out by cutting the file back and never loses an older
         // entry (ARCH-401). A trim that fails is tried again next save.
         if let Some(entries) = trim {
             let _ = write_atomic(&self.activity_path(id)?, &self.trimmed_log(&entries));
         }
-        Ok(ts_ms)
+        Ok((ts_ms, written))
     }
 }

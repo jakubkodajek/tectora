@@ -798,7 +798,9 @@ success. Tectora never writes a file its own reader would refuse.
 
 A baseline file that could not be written is told as the check file is: by
 the live line `baseline_not_written`, which names the file, and in the answer
-of the editor's save (`review_not_written`). The act itself is done, and the
+of the write (`review_not_written`): of the editor's save, and of an MCP write
+or revert, whose `note` names the file and whose own live line then stays away.
+The act itself is done, and the
 baseline is caught up at the next read (ADR-0007, R1, R4, R10). The summary,
 the library card, is kept in memory and has no file.
 
@@ -809,6 +811,9 @@ the library card, is kept in memory and has no file.
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_the_save`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_is_written_tells_nothing`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_a_plain_save`
+- Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::an_ais_save_answers_that_the_baseline_was_not_written`
+- Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_write_says_that_the_review_state_was_not_written`
 - Oracle: `crates/tectora-core/tests/check_file.rs`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_the_users_save`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_damaged_baseline_never_blocks_accept`

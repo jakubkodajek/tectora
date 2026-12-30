@@ -240,7 +240,7 @@ impl Store {
                     }),
                     pinned: false,
                 });
-                let entry_ts_ms = self.log_and_write(
+                let done = self.log_and_write(
                     id,
                     Some(before),
                     &after,
@@ -257,7 +257,7 @@ impl Store {
                 origin.checked = crate::snapshot::ENGINE_VERSION.to_string();
                 let _ = self.write_result_origin(id, &origin);
                 Ok(Some(RefreshedEntry {
-                    entry_ts_ms,
+                    entry_ts_ms: done.ts_ms,
                     summary,
                 }))
             }
@@ -443,6 +443,19 @@ impl Store {
         actor: &str,
         reason: Option<&str>,
     ) -> Result<Project, StoreError> {
+        self.restore_offer_result_reported(id, entry_ts_ms, actor, reason)
+            .map(|(p, _)| p)
+    }
+
+    /// [`Store::restore_offer_result`] that also says whether the review
+    /// state beside the job could not be written (`DATA-004`).
+    pub fn restore_offer_result_reported(
+        &self,
+        id: &str,
+        entry_ts_ms: u64,
+        actor: &str,
+        reason: Option<&str>,
+    ) -> Result<(Project, bool), StoreError> {
         // A job that is not there makes no lock file for it, as Revert
         // (audit 2026-11-23 ARCH-1102).
         if !self.has_job_or_log(id)? {
@@ -494,7 +507,7 @@ impl Store {
                 id: id.to_string(),
                 detail,
             })?;
-        self.log_and_write(
+        let done = self.log_and_write(
             id,
             Some(current),
             &next,
@@ -505,7 +518,7 @@ impl Store {
             Some(entry_ts_ms),
             pinned,
         )?;
-        Ok(next)
+        Ok((next, done.review_not_written))
     }
 
     pub(super) fn result_origin_path(&self, id: &str) -> Result<PathBuf, StoreError> {

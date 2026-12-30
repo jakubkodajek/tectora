@@ -5,7 +5,7 @@ use tectora_core::snapshot;
 
 use crate::Server;
 use crate::args::{arg_str, opt, req};
-use crate::present::{coded, roof_notes_into};
+use crate::present::{coded, review_not_written_into, roof_notes_into};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -69,13 +69,14 @@ impl Server {
             .revert_last_reported(&id, &self.client, Some(summary), expect)
             .map_err(coded)?;
         let p = &r.project;
-        self.live_follow(
+        self.live_written(
+            r.review_not_written,
             "reverted",
             Some(&p.name),
             format!("Reverted the latest change: {summary}"),
             &id,
         );
-        Ok(self.revert_answer(&id, &before, p, r.repaired))
+        Ok(self.revert_answer(&id, &before, &r))
     }
 
     pub(crate) fn get_history(&self, args: &Value) -> ToolResult {
@@ -205,21 +206,23 @@ impl Server {
         // live line this word.
         let log = self.store.activity(&id).unwrap_or_default();
         if tectora_core::store::only_put_back(&log, r.entry_ts_ms) {
-            self.live_follow(
+            self.live_written(
+                r.review_not_written,
                 "put_back",
                 Some(&p.name),
                 format!("Put back changes: {summary}"),
                 &id,
             );
         } else {
-            self.live_follow(
+            self.live_written(
+                r.review_not_written,
                 "reverted_changes",
                 Some(&p.name),
                 format!("Reverted changes: {summary}"),
                 &id,
             );
         }
-        Ok(self.revert_answer(&id, &before, p, r.repaired))
+        Ok(self.revert_answer(&id, &before, &r))
     }
 
     pub(crate) fn restore_offer_result(&self, args: &Value) -> ToolResult {
@@ -234,17 +237,24 @@ impl Server {
                 .map(|r| r.entry_ts_ms)
                 .ok_or("the job's stored result is not a recalculation by Tectora: there are no offer figures to put back (see get_history)")?,
         };
-        let p = self
+        let (p, review_not_written) = self
             .store
-            .restore_offer_result(&id, ts, &self.client, Some(summary))
+            .restore_offer_result_reported(&id, ts, &self.client, Some(summary))
             .map_err(|e| format!("{}: {e}", e.code()))?;
-        self.live_follow("changed", Some(&p.name), summary.to_string(), &id);
+        self.live_written(
+            review_not_written,
+            "changed",
+            Some(&p.name),
+            summary.to_string(),
+            &id,
+        );
         let mut out = json!({
             "id": id,
             "restored": true,
             "stored_result": p.result_snapshot,
         });
         roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
+        review_not_written_into(&mut out, review_not_written, &id);
         Ok(out)
     }
 }

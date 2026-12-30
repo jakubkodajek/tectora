@@ -11,7 +11,8 @@ use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
 use crate::args::{arg_str, schema_mismatch, unknown_keys};
 use crate::present::{
-    describe_part, lines_off_roof, quantities_of, roof_notes_into, stored_differs_into,
+    describe_part, lines_off_roof, quantities_of, review_not_written_into, roof_notes_into,
+    stored_differs_into,
 };
 use crate::tools::tools;
 use crate::worker;
@@ -518,6 +519,22 @@ impl Server {
         self.publish(kind, name, message, Some(project_id), true);
     }
 
+    /// [`Server::live_follow`] of a logged write. Where the review state
+    /// beside the job could not be written the store's own line says so
+    /// (`baseline_not_written`), and this one would hide it (`DATA-004`).
+    pub(crate) fn live_written(
+        &self,
+        review_not_written: bool,
+        kind: &str,
+        name: Option<&str>,
+        message: String,
+        project_id: &str,
+    ) {
+        if !review_not_written {
+            self.live_follow(kind, name, message, project_id);
+        }
+    }
+
     pub(crate) fn publish(
         &self,
         kind: &str,
@@ -607,18 +624,34 @@ impl Server {
         // Read before the save, which writes the job without what reading
         // it left out (audit 2026-11-23 ARCH-902).
         let dropped = id.map(|id| self.load_warnings(id)).unwrap_or_default();
+        let mut review_not_written = false;
         let (id, before, project) = match (id, before) {
-            (Some(id), Some(before)) => self.save_onto_current(id, before, project, summary)?,
+            (Some(id), Some(before)) => {
+                let (id, base, next, not_written) =
+                    self.save_merged(id, before, project, summary)?;
+                review_not_written = not_written;
+                (id, base, next)
+            }
             _ => {
-                let id =
-                    self.store
-                        .save_as(id.map(str::to_string), project, &self.client, summary)?;
+                let (id, not_written) = self.store.save_as_reported(
+                    id.map(str::to_string),
+                    project,
+                    &self.client,
+                    summary,
+                )?;
+                review_not_written = not_written;
                 (id, before.cloned(), project.clone())
             }
         };
         let project = &project;
         let geos = self.roof_of(project);
-        self.live_follow("changed", None, summary.to_string(), &id);
+        self.live_written(
+            review_not_written,
+            "changed",
+            None,
+            summary.to_string(),
+            &id,
+        );
         let changes = before
             .as_ref()
             .map(|b| diff(b, project))
@@ -690,6 +723,7 @@ impl Server {
             out["note"] = json!(note);
             out["load_warnings"] = Value::Array(dropped);
         }
+        review_not_written_into(&mut out, review_not_written, &id);
         // Findings of the independent check wait on this job (ADR 0011).
         if let Some(c) = self.check_note(&id) {
             out["check"] = c;
@@ -769,12 +803,8 @@ impl Server {
         }
     }
 
-    /// Saves a change made on `before` (the job as the tool loaded it). When
-    /// the app saved the user's edit to the job meanwhile, the change is
-    /// merged onto that version instead of writing over it; where both
-    /// changed the same value nothing is saved and the AI is told to load
-    /// the job again. Returns the id, the version the change was saved onto
-    /// and the saved job.
+    /// [`Server::save_merged`] without its last word.
+    #[cfg(test)]
     pub(crate) fn save_onto_current(
         &self,
         id: &str,
@@ -782,6 +812,24 @@ impl Server {
         project: &Project,
         summary: &str,
     ) -> Result<(String, Option<Project>, Project), String> {
+        let (id, base, next, _) = self.save_merged(id, before, project, summary)?;
+        Ok((id, base, next))
+    }
+
+    /// Saves a change made on `before` (the job as the tool loaded it). When
+    /// the app saved the user's edit to the job meanwhile, the change is
+    /// merged onto that version instead of writing over it; where both
+    /// changed the same value nothing is saved and the AI is told to load
+    /// the job again. Returns the id, the version the change was saved onto
+    /// and the saved job, and whether the review state beside it could not be
+    /// written.
+    fn save_merged(
+        &self,
+        id: &str,
+        before: &Project,
+        project: &Project,
+        summary: &str,
+    ) -> Result<(String, Option<Project>, Project, bool), String> {
         let mut base = before.clone();
         let mut next = project.clone();
         for _ in 0..5 {
@@ -804,7 +852,11 @@ impl Server {
                     e => e.to_string(),
                 })?;
             match saved {
-                CheckedSave::Saved { id, .. } => return Ok((id, Some(base), next)),
+                CheckedSave::Saved {
+                    id,
+                    review_not_written,
+                    ..
+                } => return Ok((id, Some(base), next, review_not_written)),
                 CheckedSave::Conflict { current } => {
                     let value = |p: &Project| serde_json::to_value(p).map_err(|e| e.to_string());
                     let merged = tectora_core::merge::merge3(
