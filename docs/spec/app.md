@@ -1026,8 +1026,8 @@ line only.
 
 So does the record of the offer's own figures (`.activity/<id>.result.json`):
 who asks for it (`result_recalculation`, MCP `get_history`, putting the offer's
-figures back, a recalculation on opening, an export of the job by the user or
-an AI) gets the error, and it is not written over. A save and a revert of the
+figures back, a recalculation on opening, an export of the job by the user, an
+AI or `tectora export-job`) gets the error, and it is not written over. A save and a revert of the
 job go on and leave it alone. MCP `get_project` still answers the job, with
 `offer_record_unreadable`, no `result_recalculation` and a note that names the
 file.
@@ -1043,6 +1043,7 @@ blocks nothing (`DATA-004`).
 - Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
   ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
   than the user)
+- Oracle: `crates/tectora-cli/tests/export_job.rs::an_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_write_while_the_log_cannot_be_read_saves_nothing`
