@@ -5740,7 +5740,7 @@ everything after it is exact.
 - **Its cost.** Every step is metered in the work bound of the calculation
   (`INP-004`): about 3,500 steps for a house of 8 walls turned and rounded
   (less than 7,000, or than 12,000 where a wall drawn at an angle ends on its
-  lines), 2 million for a comb of 2,000 walls, and no more than eight for each pair
+  lines), 2.5 million for a comb of 2,000 walls, and no more than eight for each pair
   of walls where no two run alike (32 million for a ring of 2,000).
   - `m` buildings of `n` walls in all, turned by a general angle one after the
     other and stored, take no more than `7,000 m + 8 · n(n - 1)/2`: 17.4 million
@@ -5753,15 +5753,14 @@ everything after it is exact.
     together, each building alone, and each two buildings once at the most, no
     pair of walls. That is up to 0.7 million a direction for 200 T houses. The
     most directions met are 27 (every wall a multiple of 2.21 m, turned
-    exactly onto the grid), and all of them together took 18.2 million.
-  - No formula bounds an exact drawing with many equal walls, whose lines are
-    put together pair by pair: 200 houses of ten walls take up to 38 million,
-    and ten combs of 196 walls beside each other 146 million. Where several
-    exact outlines lie along a direction that is none of the grid's own the lines
-    are put together twice, for the question whether they were turned by a hair:
-    the same combs turned by exactly 3-4-5 take 293 million. The bound there is
-    the work bound itself, 250 million, and such a job is refused as too complex.
-    Open: before that question was asked (2026-12-29) it had a roof.
+    exactly onto the grid), and all of them together took 18.3 million.
+  - An exact drawing with many equal walls on one line takes about as much: 200
+    houses of ten walls up to 12 million, ten combs of 196 walls beside each
+    other 1.0 million along the axes and 2.6 million turned by exactly 3-4-5.
+    There the lines are put together twice, the second time for the question
+    whether several outlines were turned by a hair. No formula is given for it.
+    The most that was found is 99 million, two fifths of the work bound: one comb
+    of 1,996 walls with a corner a millimetre aside, turned by an exact angle.
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
 moves a corner up to `r = g·√2/2` across a line, so the corners of one line
@@ -5955,6 +5954,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::corners_spread_by_just_what_a_line_reaches_do_not_stop_the_kernel`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_are_straightened_in_eight_steps_a_pair_of_walls`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_have_a_roof`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::combs_turned_by_an_exact_angle_take_no_more_work_than_along_the_axes`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof`
 
