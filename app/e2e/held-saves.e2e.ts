@@ -313,7 +313,7 @@ test("Undo to a step between two saves brings back an object that went along wit
   expect(p.parts[0].edges[0].start.x).toBeCloseTo(7, 6);
 });
 
-test.describe("held edits and an AI's write in between are both saved (INP-007, R2-6)", () => {
+test.describe("held edits and an AI's write in between (INP-007, R2-6)", () => {
   /** The user's corner 2 deleted, then the building moved by 7 m; no save goes through. */
   async function cutAndMove(app: App, page: Page) {
     await selectWall(page, 1);
@@ -360,17 +360,42 @@ test.describe("held edits and an AI's write in between are both saved (INP-007, 
     expect(p.notes).toBe("Od AI");
   });
 
-  test("a corner deleted and the building moved, the AI changed another wall", async ({ app, page, mcp }) => {
+  // Not both: where the number of walls changed on one side the outside list
+  // of walls is taken whole (merge.ts), and the user is told to make the edit
+  // again (decision of 2026-12-30).
+  test("a corner deleted while the AI changed another wall is not made: said, and nothing half-merged", async ({ app, page, mcp }) => {
     const id = await windowByTheCorner("Bez rohu a posun");
+    const opened = await loadProject(id);
     await openEditor(app, "Bez rohu a posun");
     let broken = true;
     await gateSaves(page, () => (broken ? DISK : null));
     await cutAndMove(app, page);
+    await expect(page.locator(".view .wrap > svg g.edge")).toHaveCount(5);
     await mcp.call("update_edges", { id, changes: [{ index: 3, overhang: 0.7 }], summary: "Přesah stěny 4" });
+    const outside = await loadProject(id);
+    const walls = structuredClone(opened.parts[0].edges);
+    walls[3].overhang = 0.7;
+    expect(outside.parts[0].edges, "the stored walls with the AI's change").toEqual(walls);
     broken = false;
-    const p = await bothSaved(app, page, id);
-    expect(p.parts[0].edges, "the user's deleted corner").toHaveLength(5);
-    hasTheAisOverhang(p);
+    await expect(review(page)).toBeVisible();
+    const retry = page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") });
+    if (await retry.count()) await retry.click().catch(() => {});
+    await expect(app.toasts().filter({ hasText: cs("merge.notMade.title") })).toHaveCount(1);
+    await app.saved();
+    expect(await loadProject(id), "the file").toEqual(outside);
+    // The editor shows the file, and its next save starts from there.
+    await expect(page.locator(".view .wrap > svg g.edge")).toHaveCount(6);
+    await expect(page.locator("path.opening.window")).toHaveCount(1);
+    await selectWall(page, 3);
+    const overhang = def(page).getByLabel(cs("edge.overhang"));
+    await expect(overhang).toHaveValue("0,7");
+    await setField(overhang, 0.8);
+    walls[3].overhang = 0.8;
+    const p = await waitForProject(id, (p) => p.parts[0].edges[3].overhang === 0.8);
+    await app.saved();
+    expect(p.parts[0].edges, "no move or deleted corner comes back").toEqual(walls);
+    expect(p.windows).toEqual(opened.windows);
+    onlyErrorsOf(app, DISK.detail);
   });
 
   test("a corner dragged and the building moved, the AI changed another wall", async ({ app, page, mcp }) => {
