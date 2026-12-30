@@ -185,8 +185,9 @@ export function hostIndex(result: CalcResult | null, stats?: HostIndexStats): (p
  * `hostIndex` with the roof of one building on its own too: `top` is the
  * highest roof face over a plan point, `of(part, p)` the highest face of
  * building `part` there (`hostHeightAt` of a result with that part only).
+ * With `dormers` their own faces count too: the roof seen from above.
  */
-export function hostParts(result: CalcResult | null, stats?: HostIndexStats): { top: (p: Point2) => number | null; of: (part: number, p: Point2) => number | null } {
+export function hostParts(result: CalcResult | null, stats?: HostIndexStats, dormers = false): { top: (p: Point2) => number | null; of: (part: number, p: Point2) => number | null } {
   type Face = { poly: [number, number, number][]; x0: number; x1: number; y0: number; y1: number };
   type Part = { faces: Face[]; x0: number; x1: number; y0: number; y1: number };
   const parts: Part[] = [];
@@ -194,7 +195,7 @@ export function hostParts(result: CalcResult | null, stats?: HostIndexStats): { 
     const faces: Face[] = [];
     let [px0, px1, py0, py1] = [Infinity, -Infinity, Infinity, -Infinity];
     for (const f of part.geometry.faces) {
-      if (isDormerFace(f.edge) || f.polygon.length < 3) continue;
+      if ((!dormers && isDormerFace(f.edge)) || f.polygon.length < 3) continue;
       const poly: [number, number, number][] = f.polygon.map((q) => [q[0], q[1], q[2]]);
       let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
       for (const q of poly) {
@@ -288,23 +289,36 @@ export function nearestWallAngle(parts: { edges: EdgeDef[] }[], p: Point2): numb
   return best.a;
 }
 
-/** Uphill direction (unit, plan) and pitch tangent of the roof face at `p`. */
-export function slopeAt(result: CalcResult | null, p: Point2): { up: Point2; tan: number } | null {
+/** The roof seen from above at a plan point, one face's: its height there, uphill direction (unit, plan) and pitch tangent. */
+export interface RoofSlope {
+  z: number;
+  up: Point2;
+  tan: number;
+}
+
+/** Height and slope of the face `poly` over `p` (in its plane, also beside it); null for a vertical face. */
+export function slopeOf(poly: [number, number, number][], p: Point2): RoofSlope | null {
+  const z = planeZ(poly, p);
+  if (z === null) return null;
+  const zx = (planeZ(poly, { x: p.x + 1, y: p.y }) ?? z) - z;
+  const zy = (planeZ(poly, { x: p.x, y: p.y + 1 }) ?? z) - z;
+  const tan = Math.hypot(zx, zy);
+  return { z, up: tan > 1e-9 ? { x: zx / tan, y: zy / tan } : { x: 0, y: 1 }, tan };
+}
+
+/** The highest roof face at `p`, the dormers' own included unless `dormers` is false; null off the roof. */
+export function slopeAt(result: CalcResult | null, p: Point2, dormers = true): RoofSlope | null {
   if (!result) return null;
-  let best: { z: number; up: Point2; tan: number } | null = null;
+  let best: RoofSlope | null = null;
   for (const part of result.parts) {
     for (const f of part.geometry.faces) {
       const poly = f.polygon;
-      if (poly.length < 3 || !inside(poly, p)) continue;
-      const z = planeZ(poly, p);
-      if (z === null || (best && z <= best.z)) continue;
-      const zx = (planeZ(poly, { x: p.x + 1, y: p.y }) ?? z) - z;
-      const zy = (planeZ(poly, { x: p.x, y: p.y + 1 }) ?? z) - z;
-      const tan = Math.hypot(zx, zy);
-      best = { z, up: tan > 1e-9 ? { x: zx / tan, y: zy / tan } : { x: 0, y: 1 }, tan };
+      if ((!dormers && isDormerFace(f.edge)) || poly.length < 3 || !inside(poly, p)) continue;
+      const s = slopeOf(poly, p);
+      if (s && (!best || s.z > best.z)) best = s;
     }
   }
-  return best && { up: best.up, tan: best.tan };
+  return best;
 }
 
 /** The roof a dormer stands on at the middle of its front: height and rise

@@ -1229,6 +1229,18 @@ sessions that use it know where things stand.
 - Open:
   - (superseded 2026-12-30: ERR-004 / OPEN-012 and R2-MATH-001E are fixed and verified) With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
   - (superseded 2026-12-30: a wrong test, fixed in 65b48adb) R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
+## 2026-12-30 - r3-gaps (the last open gaps of issue #120)
+- Done, on `work/r3-gaps` (not pushed), each `fixed` in `memory/hunts/2026-12-29-audit.json`, not `verified`:
+  - GAP-ARCH-010 (DATA-012, e3ef65d): a second start's relative path is read from the folder it ran in.
+  - GAP-UI-001 (PROD-009, c255020): in 3D a window or chimney on a dormer takes height and slope from the dormer's face.
+  - GAP-UI-002 (PROD-010, 0d74650): one line while the WebGL context is lost, the picture again when it is back, everything freed on close.
+  - `scripts/hunt_ledger.py` looks for tests in `app/src-tauri/src` too.
+- `sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev` worked in the cloud container, so `tectora-app` is built and tested there.
+- Not verified: the Windows path test runs only on Windows CI; WebKit and WebView2 with a really lost context.
+- Fix round 1 after the review (main merged in): a window begun under a dormer's overhang stays on the house and a chimney comes out of the house's roof (PROD-009, cfef08a); a file name that is no valid Unicode no longer stops the start (DATA-010).
+- Open:
+  - GAP-UI-003: `windowOutline` turns a window to the dormer's eave, against MODEL-019.
+  - GAP-UI-004: `scene3d.ts` `dormerFaces` finds a dormer's faces by its wall lines, so a dormer with an overhang gets none: its roof cannot be picked in 3D and its cheeks and front are not drawn from it.
 
 ## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
 - Done, on `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not pushed): a building turned by any angle and stored to 1 mm keeps the roof it had as drawn. Straightening gives back the whole centimetres the drawing was made on, not only its lines, where one turn and move puts every corner in the square of half a step round its own (MODEL-026). The same for buildings turned one after the other, for a house turned by a hundredth of a degree, and for a direction a wall without length says. Far from the origin C59 is calculated (MODEL-021).

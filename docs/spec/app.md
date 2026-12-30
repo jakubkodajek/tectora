@@ -1152,6 +1152,26 @@ nor one that went over already.
 - Oracle: `crates/tectora-mcp/src/tests/core_tools.rs::update_settings_refuses_a_bad_folder_while_the_settings_are_held`
 - Oracle: `app/src/lib/settings.carryover.test.ts`
 
+### DATA-012 A file given at a start is read from that start's folder
+
+A relative path given to a start of the app is read from the folder that
+start ran in, also when Tectora already runs and the running app opens the
+file: never from the folder of the running one. An absolute path is taken as
+it is. On Windows a path without a drive is on the drive of that folder, and
+one relative to a drive's folder (`D:job.tectora`) is read only on the drive
+the start ran on; the start tells no other drive's folder, so any other is
+ignored. A path that names no Tectora file there is ignored, and a name that
+is no valid Unicode does not stop the start.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-ARCH-010)
+- Oracle: `app/src-tauri/src/lib.rs::a_second_starts_relative_path_is_read_from_its_own_folder`
+- Oracle: `app/src-tauri/src/lib.rs::a_relative_path_of_an_unknown_folder_is_no_path`
+- Oracle: `app/src-tauri/src/lib.rs::windows_paths_of_a_second_start`
+- Oracle: `app/src-tauri/src/lib.rs::a_start_with_a_name_that_is_no_unicode_still_opens_its_files`
+- Oracle: `app/src-tauri/src/lib.rs::file_args_take_tectora_files_in_any_case_and_nothing_else`
+
 ## PAR: MCP parity
 
 ### PAR-001 Everything the editor can do, an MCP tool can do
@@ -1407,3 +1427,40 @@ sheet metal as tiles.
 - Oracle: `crates/tectora-core/tests/hand_covering.rs`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::set_manual_sets_and_keeps_the_covering`
 - Oracle: `app/e2e/covering.e2e.ts`
+
+### PROD-009 In 3D a window or chimney sits on the face it lies on
+
+The 3D view draws a roof window in the plane of one calculated face, its
+height and its slope both from that face. That is a dormer's only where the
+window's rectangle on the house's face (`MODEL-019`) lies wholly on that
+dormer's roof, its overhang included and a strip up to 5 mm aside
+(`INP-005`), or where the house has no roof under the window's corner; else
+it is the house's, also where the window reaches under a dormer's overhang.
+Until the view takes the window's face from the core, one difference stays: a
+window whose corner is on a dormer, that is not wholly on it and that the
+house's face does not hold whole, is drawn on the house, while the calculation
+books it on the dormer (`MODEL-019`). A chimney stands through every roof: it starts 0.3 m under the lowest point of
+the house's roof at its corners (a dormer's where the house has none), and
+one that does not end above the roof seen from above at its corners, the
+dormers' faces included, is drawn up to 1 m above the highest of those points.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-001)
+- Oracle: `app/src/lib/onface.test.ts`
+- Oracle: `app/e2e/view3d.e2e.ts`
+
+### PROD-010 The 3D view survives a lost graphics context and leaves nothing behind
+
+When the browser takes the WebGL context away, the 3D view stops drawing and
+shows one small technical line in place of the picture, in the user's
+language, without a panel or a toast. When the context is back it builds the
+scene again and draws it from the same side. A bug report made meanwhile
+says that there is no 3D picture. A closed view frees its geometries,
+materials, textures and renderer and removes its listeners.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-002)
+- Oracle: `app/e2e/view3d.e2e.ts`
+- Oracle: `app/src/lib/webgl.test.ts`

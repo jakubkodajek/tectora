@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ui } from "./theme.svelte";
   import { minOf } from "./extent";
-  import { releaseRenderer } from "./webgl";
+  import { disposeTree, releaseRenderer, watchContext } from "./webgl";
   import Icon from "./Icon.svelte";
   import { onMount, untrack } from "svelte";
   import * as THREE from "three";
@@ -16,9 +16,9 @@
   import { t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import { hscroll } from "./hscroll";
-  import { hostParts, isDormerFace, slopeAt } from "./dormers";
-  import { isConvex, outlineCrosses, windowOutline } from "./openings";
-  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, type Extent, type Poly3 } from "./scene3d";
+  import { hostParts, isDormerFace } from "./dormers";
+  import { isConvex, outlineCrosses } from "./openings";
+  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerRoofs, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, windowSeat, type Extent, type Poly3 } from "./scene3d";
   import { presets } from "./settings.svelte";
 
   let {
@@ -59,6 +59,8 @@
   let controls: OrbitControls;
   let content = new THREE.Group();
   let framed = false;
+  /** The WebGL context is lost: nothing is drawn until it is back (PROD-010). */
+  let lost = $state(false);
   /** The extent the camera was last framed for; a scene growing past it reframes (UI-007). */
   let framedFor: Extent | null = null;
   const extentOf = (b: THREE.Box3): Extent => ({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] });
@@ -191,6 +193,8 @@
   const plainProject = $derived($state.snapshot(project) as Project);
   const plainResult = $derived($state.snapshot(result) as CalcResult | null);
   const heights = $derived(hostParts(plainResult));
+  /** The roof seen from above, the dormers' own faces included: what a chimney stands out of. */
+  const seen = $derived(hostParts(plainResult, undefined, true));
   const crossingsOf = $derived(crossingIndex(plainResult?.parts));
   /** Materials of the scene built last, disposed with it (also the selected ones not in use). */
   let builtMats: THREE.Material[] = [];
@@ -243,14 +247,7 @@
     const result = plainResult;
     const hostHeightAt = (_: unknown, p: Point2) => heights.top(p);
     scene.remove(content);
-    content.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
-    });
-    for (const m of builtMats) m.dispose();
+    disposeTree(content, renderer, builtMats);
     content = new THREE.Group();
     lineMats.length = 0;
     pickLines = [];
@@ -472,7 +469,7 @@
     project.chimneys.forEach((c, index) => {
       if (c.corners.length < 3 || outlineCrosses(result, "chimney", index)) return;
       const target: PlanTarget = { type: "item", item: { kind: "chimney", index } };
-      const { bottom, top } = chimneyTop(c, (p) => hostHeightAt(result, p));
+      const { bottom, top } = chimneyTop(c, seen.top, heights.top);
       const key = itemKey(target.item);
       content.add(selectable(prism(c.corners, bottom, top - 0.08, brickMat, target), key, selObjMat));
       const cx = c.corners.reduce((s, p) => s + p.x, 0) / c.corners.length;
@@ -512,19 +509,19 @@
       }
     });
 
-    // Roof windows: a frame box standing 9 cm proud of the roof face under
-    // the anchor, in the frame colour, with glowing glass inset 7 cm, so a
+    // Roof windows: a frame box standing 9 cm proud of the roof face it lies
+    // on (scene3d.windowSeat), in the frame colour, with glowing glass inset 7 cm, so a
     // window stands out from the roof and from roof openings at any angle.
-    (project.windows ?? []).forEach((w, index) => {
+    const windows = project.windows ?? [];
+    const dormers = windows.length ? dormerRoofs((result?.parts ?? []).flatMap((rp) => rp.geometry.faces.filter((f) => isDormerFace(f.edge) && f.polygon.length >= 3).map((f) => f.polygon))) : [];
+    windows.forEach((w, index) => {
       if (!result) return;
-      const anchor = { x: w.x + 1e-3, y: w.y + 1e-3 };
-      const z0 = hostHeightAt(result, anchor);
-      const s = slopeAt(result, anchor);
-      if (z0 === null || !s) return;
+      const seat = windowSeat(result, dormers, w);
+      if (!seat) return;
       const target: PlanTarget = { type: "item", item: { kind: "window", index } };
       const frameOf = <M extends THREE.Mesh>(m: M) => selectable(m, itemKey(target.item), selObjMat);
-      const lift = (p: Point2, up: number): [number, number, number] => [p.x, p.y, z0 + s.tan * ((p.x - w.x) * s.up.x + (p.y - w.y) * s.up.y) + up];
-      const outline = windowOutline(result, w);
+      const lift = (p: Point2, up: number): [number, number, number] => [p.x, p.y, seat.z(p) + up];
+      const outline = seat.outline;
       const base = outline.map((p) => lift(p, -0.02));
       const top = outline.map((p) => lift(p, WINDOW_PROUD));
       content.add(frameOf(quad(top, frameMat, target)));
@@ -545,6 +542,7 @@
     builtMats = [...matByToken.values(), selMat, wallMat, selDormerMat, selWallMat, brickMat, capMat, frameMat, glassMat, holeMat, selObjMat, manualMat, ...manualMats.values()];
     scene.add(content);
     highlight();
+    host.dataset.objects = drawnObjects();
     // How often the scene was built, for the guard of UI-602.
     host.dataset.builds = String(+(host.dataset.builds ?? 0) + 1);
     if (result && (!framed || growsPastFrame())) frame();
@@ -552,15 +550,26 @@
     untrack(drawMarks);
   }
 
+  /**
+   * The plan and height extent each window and chimney is drawn in, taken
+   * from its meshes, for the tests: `window:0=x0,y0,z0,x1,y1,z1 …` (PROD-009).
+   */
+  function drawnObjects(): string {
+    const boxes = new Map<string, THREE.Box3>();
+    for (const o of content.children) {
+      const target = o.userData.target as PlanTarget | undefined;
+      if (target?.type !== "item" || (target.item.kind !== "window" && target.item.kind !== "chimney")) continue;
+      const key = `${target.item.kind}:${target.item.index}`;
+      boxes.set(key, (boxes.get(key) ?? new THREE.Box3()).expandByObject(o));
+    }
+    return [...boxes].map(([key, b]) => `${key}=${[b.min.x, -b.max.z, b.min.y, b.max.x, -b.min.z, b.max.y].map((v) => v.toFixed(2)).join(",")}`).join(" ");
+  }
+
   /** Draws the highlighted lines: amber over a dark edge, on top of the roof. */
   function drawMarks() {
     if (!scene) return;
     scene.remove(marks);
-    marks.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      (m.material as THREE.Material | undefined)?.dispose?.();
-    });
+    disposeTree(marks, renderer);
     marks = new THREE.Group();
     const pos: number[] = [];
     for (const m of lineMarks) {
@@ -661,12 +670,12 @@
   /**
    * The view as a PNG (bug report). Rendered and read in the same task: the
    * canvas keeps no drawing buffer between frames. `no_webgl` without a
-   * renderer, `failed` when the canvas gives no picture.
+   * renderer or while its context is lost, `failed` when the canvas gives no picture.
    */
   export function snapshotPng(): Promise<{ png: Uint8Array } | { reason: string }> {
     return new Promise((resolve) => {
       try {
-        if (!renderer) return resolve({ reason: "no_webgl" });
+        if (!renderer || lost) return resolve({ reason: "no_webgl" });
         renderer.render(scene, camera);
         renderer.domElement.toBlob(async (blob) => {
           try {
@@ -790,8 +799,25 @@
       raf = requestAnimationFrame(loop);
     };
     loop();
+    /** Frees everything of the scene, for good or until the next `build` and frame. */
+    const freeScene = () => disposeTree(scene, renderer, builtMats);
+    const unwatch = watchContext(el, {
+      lost: () => {
+        cancelAnimationFrame(raf);
+        leave();
+        lost = true;
+        freeScene();
+      },
+      restored: () => {
+        lost = false;
+        build();
+        cancelAnimationFrame(raf);
+        loop();
+      },
+    });
     return () => {
       cancelAnimationFrame(raf);
+      unwatch();
       el.removeEventListener("pointerdown", down, true);
       el.removeEventListener("pointerup", up, true);
       el.removeEventListener("contextmenu", noMenu);
@@ -800,6 +826,10 @@
       el.removeEventListener("pointerleave", leave);
       ro.disconnect();
       controls.dispose();
+      freeScene();
+      // What the graphics card still holds of this view, for the tests.
+      const { geometries, textures } = renderer.info.memory;
+      host.dataset.left = `${geometries} ${textures}`;
       releaseRenderer(renderer);
     };
   });
@@ -809,6 +839,7 @@
     void plainProject;
     void plainResult;
     void heights;
+    void seen;
     void crossingsOf;
     void ui.dark;
     untrack(build);
@@ -829,7 +860,8 @@
   });
 </script>
 
-<div class="host" bind:this={host}>
+<div class="host" class:lost bind:this={host}>
+  <div class="lost-line" role="status">{#if lost}{t("view.contextLost")} <code>webgl_context_lost</code>{/if}</div>
   <div class="views" role="radiogroup" use:radiogroup use:hscroll aria-label={t("view.title")}>
     {#each Object.keys(VIEWS) as v}
       <button class:on={view === v} role="radio" aria-checked={view === v} onclick={() => frame(v as View)} title={t(`view.${v}Hint`)}>{t(`view.${v}`)}</button>
@@ -851,6 +883,22 @@
   }
   .host :global(canvas) {
     display: block;
+  }
+  /* A lost WebGL context: one line where the picture was (PROD-010). */
+  .host.lost :global(canvas) {
+    visibility: hidden;
+  }
+  .lost-line {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    transform: translateY(-50%);
+    padding: 0 12px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-2);
+    pointer-events: none;
   }
   .views {
     position: absolute;

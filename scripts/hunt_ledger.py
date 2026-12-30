@@ -53,7 +53,7 @@ STATUS_NEXT = {
 NEEDS_REASON = {"no_change", "owner", "other_thread"}
 ID = re.compile(r"^[A-Z][A-Z0-9]*-[A-Z0-9-]+$")
 # Where tests live: Rust test functions and Playwright / vitest titles.
-TEST_ROOTS = ("crates", "app/src", "app/e2e", "tests", "examples")
+TEST_ROOTS = ("crates", "app/src-tauri/src", "app/src", "app/e2e", "tests", "examples")
 
 
 def show(path: Path) -> str:

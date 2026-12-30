@@ -76,6 +76,8 @@ const LISTENERS: Record<string, Entry> = {
   "Roof3D.svelte:el:contextmenu": { passive: INSIDE },
   "Roof3D.svelte:el:pointermove": { passive: "hover only: marks the roof line under the pointer and shows its details, writes nothing" },
   "Roof3D.svelte:el:pointerleave": { passive: "hover only: clears the marked roof line, writes nothing" },
+  "webgl.ts:canvas:webglcontextlost": { passive: "sent by the browser: the 3D view stops drawing, writes nothing" },
+  "webgl.ts:canvas:webglcontextrestored": { passive: "sent by the browser: the 3D view draws again, writes nothing" },
   "tabs.ts:node:keydown": { passive: "moves between tabs, writes nothing" },
   "dragsession.ts:node:*type": { passive: "the refusal itself (refuseInput)" },
   "api.ts:progress:message": { passive: "the update download's progress, writes nothing" },

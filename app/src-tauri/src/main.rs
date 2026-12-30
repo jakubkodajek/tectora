@@ -4,7 +4,7 @@
 fn main() {
     // `tectora-app mcp` runs the MCP server for AI clients without a window,
     // so the installed app is all the user needs to connect Claude & co.
-    if std::env::args().nth(1).as_deref() == Some("mcp") {
+    if std::env::args_os().nth(1).is_some_and(|a| a == "mcp") {
         // A calculation worker opens the library it is told (ARCH-001).
         if tectora_mcp::run_worker_if_requested() {
             return;
