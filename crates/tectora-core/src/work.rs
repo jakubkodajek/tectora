@@ -304,6 +304,18 @@ pub(crate) fn with_limit<T>(limit: u64, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Runs `f` in one [`one_comparison`], and the steps it used of it: those that
+/// [`compare`] counts apart from the job's.
+#[cfg(test)]
+pub(crate) fn compared<T>(f: impl FnOnce() -> T) -> (T, u64) {
+    let left = || COMPARING.with(|c| c.get()).expect("in a comparison");
+    one_comparison(|| {
+        let had = left();
+        let r = f();
+        (r, had - left())
+    })
+}
+
 /// [`bounded`] with its own limit, and the steps used (tests, calibration).
 pub fn bounded_by<T>(limit: u64, f: impl FnOnce() -> T) -> (Result<T, TooComplex>, u64) {
     if active() {

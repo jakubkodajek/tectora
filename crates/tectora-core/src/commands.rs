@@ -3259,10 +3259,11 @@ mod tests {
     }
 
     /// Review round 2, R2-7: two round chimneys in one place, which the job had
-    /// already, are measured in every step of a save, by narrowing what they
-    /// share some thirty times. Only a small part of that was counted: 32 steps
+    /// already, are measured in every step of a save that moves one of them, by
+    /// narrowing what they share some thirty times. Only a small part of that was counted: 32 steps
     /// over two chimneys of 48 corners took 12 s of a release build, over ten
-    /// chimneys minutes. Here one step, counted as what its narrowings do.
+    /// chimneys minutes. Here one step that moves a chimney a little out of the
+    /// other, counted as what its narrowings do on the steps that comparing has.
     #[test]
     fn the_overlaps_measured_in_the_steps_of_a_save_are_counted() {
         const CORNERS: usize = 48;
@@ -3277,17 +3278,19 @@ mod tests {
                 height: 9.0,
             });
         }
-        let mut after = before.clone();
-        after.windows.push(far_window());
         let mut step = before.clone();
-        step.parts[0].edges[0].overhang = 0.51;
+        shift_chimney(&mut step, 1, 0.01);
+        let mut after = step.clone();
+        after.windows.push(far_window());
         let steps = [step];
         let none = RestoredObjects::default();
         let save = |steps: &[Project]| {
             let got = check_write_stepwise(Some(&before), steps, &after, &none);
-            assert_eq!(got.map_err(|e| e.code), Err("out_of_range"));
+            let refused = got.expect_err("the window is off the roof").detail;
+            assert!(refused.starts_with("object_off_roof"), "{refused}");
         };
-        let counted = steps_of(|| save(&steps)) - steps_of(|| save(&[]));
+        let compared = |steps: &[Project]| crate::work::compared(|| save(steps)).1;
+        let counted = compared(&steps) - compared(&[]);
         // Before and after of the step, some 0.7 m halved 29 times to a
         // nanometre each, with 12 steps due for every two sides that cross.
         let due = 2 * 29 * 12 * CORNERS * (CORNERS - 1) / 2;
@@ -3423,14 +3426,15 @@ mod tests {
         }
     }
 
-    /// Review round 3: a plain save (an overhang changed) of a house with two
-    /// saw-toothed chimneys standing in each other, as such a job was stored.
+    /// Review round 3: a save of a house with two saw-toothed chimneys standing
+    /// in each other, as such a job was stored, one of them moved 5 mm deeper.
     /// How deep they stand in each other before and after is found by halving
     /// some 4 m to a nanometre, more than 25 times each, and each time what is
     /// left of the 200 sides and the 100 corners between the teeth is worked
     /// out (`clip::narrowed`). The save counts at least a step for every two of
-    /// those sides and every such corner with every side, or is stopped as too
-    /// complex on the way; it never goes on for a minute inside the bound.
+    /// those sides and every such corner with every side, so with fewer steps
+    /// for comparing it is stopped as too complex on the way; it never goes on for
+    /// a minute inside the bound.
     #[test]
     fn a_save_of_toothed_chimneys_counts_its_work_or_is_stopped() {
         const TEETH: usize = 100;
@@ -3452,15 +3456,20 @@ mod tests {
             });
         }
         let mut after = before.clone();
-        after.parts[0].edges[0].overhang = 0.51;
+        shift_chimney(&mut after, 1, -0.005);
         let sides = 2 * TEETH;
         let due = (2 * 25 * (sides * (sides - 1) / 2 + TEETH * sides)) as u64;
         assert!(due < crate::work::LIMIT, "{due}");
-        let (saved, counted) = crate::work::bounded_by(due, || check_write(Some(&before), &after));
-        assert_eq!(
-            saved,
-            Err(crate::work::TooComplex),
-            "{counted} steps counted, {due} due at the least"
+        // `due` steps for the comparing, and no bound on the job's own.
+        let save = || crate::work::compared(|| check_write(Some(&before), &after));
+        let limited = || crate::work::with_limit(due, save);
+        let (saved, counted) = crate::work::bounded_by(u64::MAX, limited).0.unwrap();
+        let what = format!("{counted} steps counted, {due} due at the least");
+        assert_eq!(counted, due, "{what}");
+        let refused = saved.expect_err(&what).detail;
+        assert!(
+            refused.starts_with("objects_too_complex"),
+            "{what}: {refused}"
         );
     }
 
@@ -3627,15 +3636,21 @@ mod tests {
             let mut overhang = before.clone();
             overhang.parts[0].edges[0].overhang = 0.6;
             let building = all_moved(&before);
+            // Measured, the pairs of one chimney would need more than this.
+            let bound = 4 * alone;
+            assert!(bound < crate::work::LIMIT / 10, "{bound}");
+            let mut one = before.clone();
+            shift_chimney(&mut one, 0, 0.002);
+            let limited = || crate::work::with_limit(bound, || check_write(Some(&before), &one));
+            let refused = crate::work::bounded_by(u64::MAX, limited).0.unwrap();
+            let refused = refused.expect_err("dear to measure").detail;
+            assert!(refused.starts_with("objects_too_complex"), "{refused}");
             for (what, after) in [("an overhang", overhang), ("the building", building)] {
-                // Measured, one narrowing alone would be a good part of this.
-                let bound = 10 * alone;
-                assert!(bound < crate::work::LIMIT / 10, "{bound}");
-                let (saved, counted) =
-                    crate::work::bounded_by(bound, || check_write(Some(&before), &after));
+                let save = || crate::work::compared(|| check_write(Some(&before), &after));
+                let (saved, counted) = crate::work::bounded_by(bound, save);
                 assert_eq!(
                     saved,
-                    Ok(Ok(())),
+                    Ok((Ok(()), 0)),
                     "{what}, {count} of {corners} corners: {counted} steps, {alone} to calculate"
                 );
             }
