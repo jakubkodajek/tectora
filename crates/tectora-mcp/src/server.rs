@@ -624,14 +624,8 @@ impl Server {
         // Read before the save, which writes the job without what reading
         // it left out (audit 2026-11-23 ARCH-902).
         let dropped = id.map(|id| self.load_warnings(id)).unwrap_or_default();
-        let mut review_not_written = false;
-        let (id, before, project) = match (id, before) {
-            (Some(id), Some(before)) => {
-                let (id, base, next, not_written) =
-                    self.save_merged(id, before, project, summary)?;
-                review_not_written = not_written;
-                (id, base, next)
-            }
+        let (id, before, project, review_not_written) = match (id, before) {
+            (Some(id), Some(before)) => self.save_merged(id, before, project, summary)?,
             _ => {
                 let (id, not_written) = self.store.save_as_reported(
                     id.map(str::to_string),
@@ -639,8 +633,7 @@ impl Server {
                     &self.client,
                     summary,
                 )?;
-                review_not_written = not_written;
-                (id, before.cloned(), project.clone())
+                (id, before.cloned(), project.clone(), not_written)
             }
         };
         let project = &project;
