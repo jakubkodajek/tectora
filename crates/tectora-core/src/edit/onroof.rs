@@ -219,11 +219,7 @@ impl<'a> Side<'a> {
 
     /// Runs `f` on the steps of its side.
     fn measured<T>(&self, f: impl FnOnce() -> T) -> T {
-        if self.was {
-            crate::work::of_before(f)
-        } else {
-            f()
-        }
+        crate::work::of_side(self.was, f)
     }
 
     fn new(p: &'a Project) -> Self {

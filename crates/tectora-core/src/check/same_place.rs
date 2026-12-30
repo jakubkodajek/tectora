@@ -106,11 +106,7 @@ impl<'a> Places<'a> {
 
     /// Runs `f` on the steps of its job.
     fn measured<T>(&self, f: impl FnOnce() -> T) -> T {
-        if self.was {
-            crate::work::of_before(f)
-        } else {
-            f()
-        }
+        crate::work::of_side(self.was, f)
     }
 
     /// Every object with a box it surely lies in; `dormers` too, or not.

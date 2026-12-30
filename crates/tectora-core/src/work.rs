@@ -170,10 +170,18 @@ pub fn apart<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// [`of_before`] where `f` measures the job before a write (`was`), else `f`.
+pub(crate) fn of_side<T>(was: bool, f: impl FnOnce() -> T) -> T {
+    if was { of_before(f) } else { f() }
+}
+
 /// Runs `f`, which measures the job before a write, on the steps
 /// [`apart`] keeps for that; elsewhere, and inside itself, on those
 /// of the running calculation.
 pub(crate) fn of_before<T>(f: impl FnOnce() -> T) -> T {
+    if !active() {
+        return f();
+    }
     let Some(before) = BEFORE.with(|b| b.take()) else {
         return f();
     };
