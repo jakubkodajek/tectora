@@ -289,7 +289,7 @@
       "are carried over once when the file takes them"
     ],
     "status": "fixed",
-    "closed_by": "DATA-011; d51bd5da"
+    "closed_by": "DATA-011; d51bd5da, a466f804"
   },
   {
     "id": "HELD-R1-CODE-006",
