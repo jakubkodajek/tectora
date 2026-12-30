@@ -1155,21 +1155,21 @@ impl Store {
     /// `before` with no baseline: when it puts back an AI change that did
     /// not stand at the last Accept (the sender of a received job had
     /// reverted it, the user had accepted its removal), the job before
-    /// this revert is the baseline. The write's result is told once the
-    /// revert is done.
+    /// this revert is the baseline. It is written before the job is: while
+    /// it cannot be, the change is not put back.
     pub(super) fn baseline_on_put_back(
         &self,
         id: &str,
         log: &[ActivityEntry],
         pos: usize,
         before: &Project,
-    ) -> Result<Result<(), StoreError>, StoreError> {
+    ) -> Result<(), StoreError> {
         if self.review_baseline(id, log, Some(before))?.is_some() {
-            return Ok(Ok(()));
+            return Ok(());
         }
         let (_, back) = revert_effect(log, pos, log.len(), true);
         if back.is_empty() {
-            return Ok(Ok(()));
+            return Ok(());
         }
         let accepted = self.reviewed_at(id);
         let k = log.partition_point(|e| e.ts_ms <= accepted);
@@ -1190,9 +1190,9 @@ impl Store {
                 last_saved: None,
                 outside: false,
             };
-            return Ok(self.write_baseline(id, log.last().map_or(0, |e| e.ts_ms), Some(&b)));
+            self.write_baseline(id, log.last().map_or(0, |e| e.ts_ms), Some(&b))?;
         }
-        Ok(Ok(()))
+        Ok(())
     }
 
     /// Copies `review`, the open review of a job read before it was copied

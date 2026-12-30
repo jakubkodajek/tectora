@@ -493,11 +493,12 @@ impl Store {
             };
             // R8: the user's revert that puts back an AI change which did
             // not stand at the last Accept opens a review (ADR 0007).
-            let mut put_back = Ok(());
+            // Only its baseline says so, which no later read finds in the
+            // log: one that cannot be written is not put back (`DATA-004`).
             if actor == USER_ACTOR
                 && let Some(job) = before.as_ref()
             {
-                put_back = self.baseline_on_put_back(id, log, pos, job)?;
+                self.baseline_on_put_back(id, log, pos, job)?;
             }
             wrote = Some(self.log_and_write(
                 id,
@@ -510,7 +511,6 @@ impl Store {
                 None,
                 None,
             )?);
-            self.baseline_written_or_notice(id, put_back);
         }
         self.pin_restored(id, &log[pos..], &target);
         Ok((target, wrote, wrote.is_some() && damaged))
