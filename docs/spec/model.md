@@ -5487,9 +5487,26 @@ everything after it is exact.
     one of the longest and its square are whole numbers of `g²`, to
     `GRID_EPS` times their length and to no more than `GRID_PART` of `g²`, so
     that a large drawing on no grid is not read as one on 0.1 mm by chance. The
-    price: a drawing stored to 0.1 mm and turned, some 50 m large and 100 km from
-    the origin or hundreds of metres large, has lost the digits that say its
-    grid and is one on none. How that grid is turned follows from
+    price: a drawing stored finer than a millimetre and then turned on without
+    storing it again may have lost the digits that say its grid, and is one on
+    none. Of drawings typed to the millimetre (1,500 of each kind,
+    rectangles, L houses and houses of eight walls):
+
+    | grid lost, by the distance from the origin | 0 | 10 km | 100 km |
+    | --- | --- | --- | --- |
+    | stored to 0.1 mm, sides of 3 to 12 m | 0 | 0 | 29 % |
+    | stored to 0.1 mm, 30 to 60 m | 0 | 11 % | 69 % |
+    | stored to 0.1 mm, 200 to 600 m | 1.3 % | 69 % | 69 % |
+    | stored to 0.5 mm, 200 to 600 m | 0 | 0 | 57 % |
+    | stored to 1 mm, 200 to 600 m | 0 | 0 | 0.4 % |
+
+    What that costs is little: the drawing is read as one to a millimetre, and
+    where most grids are lost 1 to 5 % of the houses, the more the more of them
+    are rectangles, are taken for whole centimetres and have a wall more than
+    0.5 mm other than typed, never more than 1.0 mm. None is read as a drawing
+    to centimetres, and no step of 7 mm is lost. The editor does not reach it: it
+    stores every corner to a millimetre after each turn, and that grid lies
+    along the axes. How that grid is turned follows from
     them: as whole complex numbers of its steps the walls are multiples of
     their greatest common divisor. That is not asked of a wall of more than
     `MOST_STEPS` steps (3.3 km on 0.1 mm), whose squares no longer say it: only
