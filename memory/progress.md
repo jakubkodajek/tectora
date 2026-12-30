@@ -1187,18 +1187,6 @@ sessions that use it know where things stand.
   - Drawings: rendering an extreme dashed line (`view_drawing`) is held only by the worker's limit; the walk is bounded per line, so many long lines and marks can still be slow; `drawing_lines` promises exact ends though lines are cut 30 mm off the sheet.
   - Texts: `dormer.err.bad_pitch` and `edge.pitchRange` still say "below 90°".
 
-## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
-- Done, on `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not pushed): a building turned by any angle and stored to 1 mm keeps the roof it had as drawn. Straightening gives back the whole centimetres the drawing was made on, not only its lines, where one turn and move puts every corner in the square of half a step round its own (MODEL-026). The same for buildings turned one after the other, for a house turned by a hundredth of a degree, and for a direction a wall without length says. Far from the origin C59 is calculated (MODEL-021).
-- What a user can notice:
-  - A house on whole centimetres, drawn along the axes with one corner 1 mm aside, is taken for a turned one and the millimetre goes; 2 mm stay. No wall changes by more than 1.0 mm.
-  - Of rectangles typed to the millimetre and turned, 1.6 % are taken for centimetre ones by chance (L, T and U houses 0.03 % or less); no wall comes out more than 2.0 mm other than typed.
-  - A step of up to 1 mm between two buildings goes once both are turned one by one, one of up to 2.8 mm in some turns.
-- State: `turned_fixtures` with every tenth of a degree, 5,000 property cases and the survey of 2,044 captured roofs pass; no figure of a captured roof differs from c8f9ee0.
-- Open: a drawing turned and stored twice comes back only where every corner lies in the squares by chance (588 of 3,592 turns, MODEL-012 Open); a notch tip 0.5 to 2 mm from the wall behind it is judged by the turn.
-- Review whole-centimetres-r2 (2026-12-30, d9da7ffe..3c66a52e): 200 houses turned one after the other on two lattices were refused as too complex (CODE-001; 316 M steps, 0.7 M now); a stored drawing turned on by exactly 3-4-5 gets its walls back (MATH-002); a large hall on no grid is no longer read as one on 0.1 mm (MATH-003, `GRID_PART`); no panic where corners are spread by just what a line reaches. A house on no grid at all is taken for a centimetre one in 5 % by chance.
-- Ten combs of 196 walls turned by exactly 3-4-5 had a roof at c8f9ee0 and were past the work bound after the hair question (311 M steps); putting equal lines together is cheap now (20.8 M for the whole job, 164.5 M before), with the same lines on 450,000 random drawings.
-- Rows of combs with a corner a millimetre aside (18 of 100 walls, 9 of 200) had a roof at c8f9ee0 and were past the work bound after that fix; the search for the two nearest lines now keeps what it asked between two joins (`drawn/nearest.rs`): 16 and 23 M steps for the whole job, 180 and 192 M before, with the same lines on 850,000 random drawings. Open: rows of combs with wide teeth or deep halls are past the bound by the work on the roof itself, as before.
-- Next: the review of these fixes, then the pull request.
 ## 2026-12-29 - norm-007 and the fuzzer's revert check
 - Done, on `claude/project-thread-l4r13p` (not pushed):
   - Norm totals (DIN, ÖNORM, SIA) count a tower's roof and hand-drawn faces and lines like the plain totals (GEO-013, GAP-MATH-007; e2ac5b1, 3c73dac). Nothing visible changes: no part of the product shows a norm total. The line lengths under a norm are the plain ones, because the core lists no line piece that a small object takes.
@@ -1241,3 +1229,33 @@ sessions that use it know where things stand.
 - Open:
   - With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
   - R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
+
+## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
+- Done, on `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not pushed): a building turned by any angle and stored to 1 mm keeps the roof it had as drawn. Straightening gives back the whole centimetres the drawing was made on, not only its lines, where one turn and move puts every corner in the square of half a step round its own (MODEL-026). The same for buildings turned one after the other, for a house turned by a hundredth of a degree, and for a direction a wall without length says. Far from the origin C59 is calculated (MODEL-021).
+- What a user can notice:
+  - A house on whole centimetres, drawn along the axes with one corner 1 mm aside, is taken for a turned one and the millimetre goes; 2 mm stay. No wall changes by more than 1.0 mm.
+  - Of rectangles typed to the millimetre and turned, 1.6 % are taken for centimetre ones by chance (L, T and U houses 0.03 % or less); no wall comes out more than 2.0 mm other than typed.
+  - A step of up to 1 mm between two buildings goes once both are turned one by one, one of up to 2.8 mm in some turns.
+- State: `turned_fixtures` with every tenth of a degree, 5,000 property cases and the survey of 2,044 captured roofs pass; no figure of a captured roof differs from c8f9ee0.
+- Open: a drawing turned and stored twice comes back only where every corner lies in the squares by chance (588 of 3,592 turns, MODEL-012 Open); a notch tip 0.5 to 2 mm from the wall behind it is judged by the turn.
+- Review whole-centimetres-r2 (2026-12-30, d9da7ffe..3c66a52e): 200 houses turned one after the other on two lattices were refused as too complex (CODE-001; 316 M steps, 0.7 M now); a stored drawing turned on by exactly 3-4-5 gets its walls back (MATH-002); a large hall on no grid is no longer read as one on 0.1 mm (MATH-003, `GRID_PART`); no panic where corners are spread by just what a line reaches. A house on no grid at all is taken for a centimetre one in 5 % by chance.
+- Ten combs of 196 walls turned by exactly 3-4-5 had a roof at c8f9ee0 and were past the work bound after the hair question (311 M steps); putting equal lines together is cheap now (20.8 M for the whole job, 164.5 M before), with the same lines on 450,000 random drawings.
+- Rows of combs with a corner a millimetre aside (18 of 100 walls, 9 of 200) had a roof at c8f9ee0 and were past the work bound after that fix; the search for the two nearest lines now keeps what it asked between two joins (`drawn/nearest.rs`): 16 and 23 M steps for the whole job, 180 and 192 M before, with the same lines on 850,000 random drawings. Open: rows of combs with wide teeth or deep halls are past the bound by the work on the roof itself, as before.
+- Next: the review of these fixes, then the pull request.
+
+## 2026-12-30 - one branch for 1.0.0 (hunt-001-straighten, ban-point-walls, held-store-fixes)
+- Done: the three pieces of work above and origin/main (1cadebd0, PRs 136 and 137) are merged into `claude/project-thread-9yad58` at fd985f21. PR 139 is open as a draft. Its text lists the tests removed and changed, for the owner's label `human-approved:tests`.
+- State: on fd985f21 `scripts/check.sh` exit 0 (Rust 3638 passed, 0 failed, 2 ignored; vitest 1346; check_spec 105 entries, 0 problems) and `make sweeps` exit 0. E2E 566 + 554 passed (two shards) on the held-store branch, before this merge.
+- Not verified: the compile of the Tauri crate (no WebKitGTK here), macOS and Windows, the installers, the E2E suite on the merged tip. The independent check of round 4 of the held saves was still running; the entries of the ledgers `2026-12-29-ban-point-walls` and `2026-12-30-held-store-fixes-r1` are `fixed` (BAN-05 `owner`), none `verified`.
+- Next: read CI on PR 139 (first compile of `app/src-tauri/src/lib.rs`, full E2E) and the result of the round 4 check.
+- Open for the owner:
+  - VER-007: one check of overlapping chimneys with thin spikes is slow, but ends at the work bound. About 25 s in many shapes; the round 3 verifier has 47 to 95 s, and one shape at 117 s in its log. main is slower.
+  - A pointed dormer changed to gable stays pointed without a note (gap in INP-007: the front wall stays 0 m).
+  - The dormer kind list jumps back on quick picks (`setKind` in `DormerBar.svelte`, also on main; cosmetic).
+  - MODEL-012 open lines: drawings typed to the millimetre.
+  - Survey roof 3314_A: 0.378 m of WS (11.6516 for 11.2733 m) not classified as a defect or a spec gap.
+  - BAN-05: `transform_part` on joined buildings one by one leaves a chimney behind or turns it twice; spec gap.
+  - A damaged `result.json` reads as no record, and the job still exports.
+  - The CLI's `import-job` prints no load warnings.
+  - The rows kept by the search for the nearest lines (`drawn/nearest.rs`) are not metered as memory, about 64 MB at the worst.
+  - Left from the ledger `2026-12-29-audit-r2`, where both are still `other_thread`: ERR-004 / OPEN-012 (`fold_outside`) and R2-MATH-001E (second dormer window refused). The merged code seems to cure both (5b473bb8 and a27578ee; tests `an_impossible_stored_result_in_the_log_is_no_edit_of_another_program` and `a_dormer_takes_as_many_windows_as_its_own_roof_has_room_for` pass). A verifier has to confirm it before the ledger and OPEN-012 are closed.

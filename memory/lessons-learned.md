@@ -4,6 +4,10 @@ Short imperative rules learned the hard way. Add one when the same mistake
 happens twice or a review finding would have been prevented by a rule.
 Newest first. Format: `- YYYY-MM-DD: <rule> (why: <one line, with the commit or PR>)`
 
+- 2026-12-30: Give parallel E2E runs a `TECTORA_E2E_SLOT` each when they start from different worktrees (why: slots are claimed per checkout, so each worktree takes slot 0 and its ports 1440 and 7890; `app/e2e/env.ts`).
+- 2026-12-30: Give every worktree a `CARGO_TARGET_DIR` of its own, never a shared one (why: builds of two trees in one directory wait for each other and can run the other tree's binaries; mind the disk, see 2026-12-29 on worktrees).
+- 2026-12-30: Brief agents with absolute paths, the worktree's included (why: an agent's shell starts in the main checkout, so a relative path reads or edits the wrong tree).
+- 2026-12-30: When an E2E test fails now and then, check first whether the test asks for the settled state (why: the dormer kinds test in `objects.e2e.ts` failed in about 11 % of runs, on main too, because it expected "gable" after pointed, which only shows for a moment; 65b48adb).
 - 2026-12-30: Where a limit counts with its edge, ask drawings that lie exactly on it, and read a share that is neither 0 nor 100 % there as a defect to explain (why: 49, 60, 21, 11 and 26 % of the centimetre houses with a corner 1 mm aside in x and in y were taken for turned ones and went into MODEL-026 as measured; all of them are on the edge, and the squares stood 40 nm askew; 6d3c5857).
 - 2026-12-29: Straightening gives back distances, not only lines: after a turn, compare where the corners lie along their lines too (why: MODEL-026 put turned walls on common lines and left joints up to 0.7 mm off along them, and the kernel tells micrometres apart: other codes in 1,503 of 3,596 turns of C43, C63, C66 and C72; f6b7e87c).
 - 2026-12-29: Take a review's diagnosis for a hypothesis until a probe isolates it, one cause switched at a time (why: the record of HUNT-001 asked for whole frame steps from the neighbour; a millimetre lattice left 191 of the 1,503 turns wrong, the whole centimetres none; MODEL-026).

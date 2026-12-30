@@ -40,7 +40,7 @@ Votes: R = REPRODUCE verifier, U = RULES verifier.
 
 | ID | Sev | What | Votes | State |
 | --- | --- | --- | --- | --- |
-| HUNT-001 | S1 | A building with a direction change (wall without length), turned by a general angle and stored to 1 mm, gets other line codes and once another area (C43 at 65 degrees: 10.5 m of ridge become shed top and abutment; C72 at 80 degrees: 335.44 -> 337.75 m2). MODEL-012. | R, U | held, see "Held" |
+| HUNT-001 | S1 | A building with a direction change (wall without length), turned by a general angle and stored to 1 mm, gets other line codes and once another area (C43 at 65 degrees: 10.5 m of ridge become shed top and abutment; C72 at 80 degrees: 335.44 -> 337.75 m2). MODEL-012. | R, U | fixed in PR 139 (MODEL-026), see "Held" |
 | HUNT-003 | S1 (U: S2) | Revert refuses (`material_unknown`) to give back a building of an older job whose walls carry a covering number without a name. INP-007. | R, U | fixed in PR 103 |
 | HUNT-004 | S2 (R: S3) | Undo of a deleted building is not saved when the job holds a stored window larger than its face. INP-007. | R, U | fixed in PR 103 |
 | UI-001 | S2 | "Pitch to all eaves" pressed right after a refused pitch writes the old pitch onto the other eave walls. | reviewer's browser run only | fixed in PR 103 |
@@ -48,7 +48,7 @@ Votes: R = REPRODUCE verifier, U = RULES verifier.
 | ERR-007 | S2 (R: S3) | Edits accepted one by one (corner deleted beside a window, then the building moved) are refused when one save carries them, e.g. after a save outage. INP-007. Same root as HUNT-004: the save is judged against the last file. | R, U | held |
 | RR-001 | S2 | The warning `break_below_half_hip`, the guide and the UI say such a stored break "is not used"; the core uses it (126.18 -> 124.52 m2). GEO-010. Texts only; the roof follows MODEL-006 (GAP-MATH-005 asks which is meant). | R, U | fixed in PR 103 |
 | ARCH-001 | S2 (low) | The settings lock is waited for with no limit (MCP `update_settings`; by reading also four app commands on the main thread). Realistic holder: a slow or dead mapped drive named in a setting. | R | held |
-| HUNT-002 | S3 | A gable split under the ridge with two overhangs: 0.6 m of eave / ridge differ in half of the turns. MODEL-012. | U | held with HUNT-001 |
+| HUNT-002 | S3 | A gable split under the ridge with two overhangs: 0.6 m of eave / ridge differ in half of the turns. MODEL-012. | U | fixed in PR 139 (MODEL-026) |
 | HUNT-005 | S3 | MCP `update_edges` refuses any change of a wall with a stored fault; the app saves the same edit. INP-002. | U | fixed in PR 103 |
 | RR-002 | S3 | `guide.md` tells AI clients a chimney with an inward corner stops the job; it is cut out exactly. | R | fixed in PR 103 |
 
@@ -99,10 +99,18 @@ from `docs/ui-mcp-parity.json` (fixed) and no behaviour defect.
 ## Held for the next version (in order)
 
 1. HUNT-001 / HUNT-002 / HUNT-006 with TEST-001. **Fixed 2026-12-30** on
-   `claude/project-thread-9yad58` (bbe9b045..6d3c5857, not merged): not by
+   `claude/project-thread-9yad58` (bbe9b045..6d3c5857, PR 139, not merged): not by
    whole frame steps as proposed here, but by the whole centimetres the drawing
    was made on (MODEL-026 "Whole centimetres", "Buildings turned one after the
    other", "A direction that is said"). `turned_fixtures.rs` is the test.
+   - HUNT-001: fixed in PR 139 (MODEL-026): a building with a wall without
+     length keeps its lines and area when turned and stored to 1 mm.
+   - HUNT-002: fixed in PR 139 (MODEL-026): a gable split under the ridge keeps
+     its eave and ridge in the turns the test tries.
+   - HUNT-006: fixed in PR 139 (MODEL-026): buildings turned one after the other
+     (C63, C66). Its text was lost with the board; the plan took it for these.
+   - TEST-001: fixed in PR 139 (MODEL-026): `turned_fixtures.rs` turns every
+     fixture and stores it to 1 mm.
    The diagnosis as it was written (math reviewer):
    MODEL-026 leaves two things as rounding left them and the kernel judges
    them at micrometre tolerances: (a) the place of a joint of two in-line
