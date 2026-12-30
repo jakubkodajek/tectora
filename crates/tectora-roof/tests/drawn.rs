@@ -705,17 +705,10 @@ const STORED: f64 = 1e-3 * std::f64::consts::SQRT_2 / 2.0 + 1e-9;
 /// step is one from `DRAWN_EPS` on. The askew wall says nothing about how
 /// coarse the others are. Turned by 37.1 or 52.9 degrees the corners of the
 /// house without one happen to lie on a grid of centimetres turned with it,
-/// which says nothing: they lie on one of millimetres along the axes.
-///
-/// In the turns `CENTIMETRES_TOO`, 2 of the 2,697 of the step of 8 mm, all
-/// eight stored corners lie within half a diagonal of a millimetre of a house
-/// with a step of 1 cm as well, under one turn and move, its askew wall ending
-/// where it may on the back line. Nothing in the drawing tells the two houses
-/// apart, and it is taken for the one on whole centimetres (MODEL-026): the step
-/// is 1 cm there.
+/// which says nothing: they lie on one of millimetres along the axes. No step
+/// of 6.5 or 8 mm is taken for one of 1 cm in any turn (MODEL-026).
 #[test]
 fn one_wall_askew_does_not_flatten_the_steps_of_the_others() {
-    const CENTIMETRES_TOO: [(f64, &[f64]); 2] = [(0.0, &[84.7]), (0.008, &[1.4])];
     let house = |askew: f64, step: f64| {
         let mut house = T_HOUSE;
         house[2].1 += step;
@@ -723,30 +716,16 @@ fn one_wall_askew_does_not_flatten_the_steps_of_the_others() {
         house[4].0 += askew;
         house
     };
-    let mut centimetres = 0;
     for askew in [0.0, 0.003, 0.008] {
         for step in [0.0065, 0.008, 0.01] {
             for deg in tenths() {
-                let drawn = turned(&house(askew, step), deg, 1e-3);
-                let p = on_lines(&drawn);
+                let p = on_lines(&turned(&house(askew, step), deg, 1e-3));
                 let left = beside(p[2], p[3], p[7]);
                 let what = format!("{askew} askew, {step} step, {deg}");
-                let too = |(a, turns): &(f64, &[f64])| *a == askew && turns.contains(&deg);
-                if step == 0.008 && CENTIMETRES_TOO.iter().any(too) {
-                    centimetres += 1;
-                    // Where the askew wall ends on the back line, to 0.05 mm.
-                    let off = (0..=240)
-                        .map(|k| laid_on(&drawn, &house(f64::from(k) * 5e-5, 0.01)))
-                        .fold(f64::INFINITY, f64::min);
-                    assert!(off <= STORED, "{what}: a corner is {off} m off");
-                    assert!((left - 0.01).abs() < 1e-9, "{what}: {left}");
-                } else {
-                    assert!((left - step).abs() < 2e-3, "{what}: {left}");
-                }
+                assert!((left - step).abs() < 1.42e-3, "{what}: {left}");
             }
         }
     }
-    assert_eq!(centimetres, 2, "turns with a step of 1 cm");
 }
 
 /// One end of the 15 m back wall moved 5 mm across it in a drawing to
