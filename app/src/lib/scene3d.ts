@@ -4,7 +4,8 @@
 
 import { ShapeUtils, Vector2 } from "three";
 import { maxOf, minOf } from "./extent";
-import type { Chimney, Dormer, Point2 } from "./types";
+import { slopeAt } from "./dormers";
+import type { CalcResult, Chimney, Dormer, Point2, RoofWindow } from "./types";
 
 export type Poly3 = [number, number, number][];
 
@@ -186,12 +187,26 @@ export function coveredByDormer(poly: Poly3, dormers: { lines: WallLine[]; box: 
 }
 
 /**
+ * Heights over plan points in the plane a roof window lies in: height and
+ * slope are of one face, the one seen from above at the window's corner, a
+ * dormer's where the window is on a dormer (PROD-009). Null off the roof.
+ */
+export function windowPlane(result: CalcResult | null, w: RoofWindow): ((p: Point2) => number) | null {
+  // Just inside the corner, as `windowOutline` looks for the face.
+  const at = { x: w.x + 1e-3, y: w.y + 1e-3 };
+  const face = slopeAt(result, at);
+  return face && ((p) => face.z + face.tan * ((p.x - at.x) * face.up.x + (p.y - at.y) * face.up.y));
+}
+
+/**
  * Height range drawn for a chimney: from just under the lowest roof point
  * at its corners to its top. A top at or below the roof (e.g. not given)
  * is shown 1 m above the highest roof point [no source: display default].
+ * `roof` is the roof seen from above, the dormers' own faces included
+ * (`hostParts` with `dormers`, PROD-009).
  */
-export function chimneyTop(c: Chimney, host: (p: Point2) => number | null): { bottom: number; top: number } {
-  const zs = c.corners.map(host).filter((z): z is number => z !== null);
+export function chimneyTop(c: Chimney, roof: (p: Point2) => number | null): { bottom: number; top: number } {
+  const zs = c.corners.map(roof).filter((z): z is number => z !== null);
   if (!zs.length) return { bottom: 0, top: Math.max(c.height, 1) };
   const [lo, hi] = [minOf(zs), maxOf(zs)];
   return { bottom: Math.max(0, lo - 0.3), top: c.height > hi + 0.05 ? c.height : hi + 1 };

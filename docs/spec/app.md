@@ -1159,3 +1159,17 @@ sheet metal as tiles.
 - Oracle: `crates/tectora-core/tests/hand_covering.rs`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::set_manual_sets_and_keeps_the_covering`
 - Oracle: `app/e2e/covering.e2e.ts`
+
+### PROD-009 In 3D a window or chimney sits on the face it lies on
+
+The 3D view draws a roof window in the plane of one calculated face: its
+height and its slope both come from the highest face at its corner, which is
+the dormer's where the window is on a dormer, else the main roof's. A chimney
+stands on the roof seen from above at its corners, the dormers' faces
+included: it starts 0.3 m under the lowest of those points, and one without a
+height above that roof ends 1 m above the highest.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-001)
+- Oracle: `app/src/lib/onface.test.ts`

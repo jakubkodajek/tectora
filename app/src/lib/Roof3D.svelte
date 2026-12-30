@@ -16,9 +16,9 @@
   import { t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
   import { hscroll } from "./hscroll";
-  import { hostParts, isDormerFace, slopeAt } from "./dormers";
+  import { hostParts, isDormerFace } from "./dormers";
   import { isConvex, outlineCrosses, windowOutline } from "./openings";
-  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, type Extent, type Poly3 } from "./scene3d";
+  import { chimneyTop, coveredByDormer, crossingIndex, dormerFaces, dormerWallLines, manualFacePoly, planBox, onWallLine, outgrows, planArea, planeOf, wallTriangles, wallUnderRoof, gableShownByWall, holeInFace, inwardNormal, windowPlane, type Extent, type Poly3 } from "./scene3d";
   import { presets } from "./settings.svelte";
 
   let {
@@ -191,6 +191,8 @@
   const plainProject = $derived($state.snapshot(project) as Project);
   const plainResult = $derived($state.snapshot(result) as CalcResult | null);
   const heights = $derived(hostParts(plainResult));
+  /** The roof seen from above, the dormers' own faces included: what a chimney stands on. */
+  const seen = $derived(hostParts(plainResult, undefined, true));
   const crossingsOf = $derived(crossingIndex(plainResult?.parts));
   /** Materials of the scene built last, disposed with it (also the selected ones not in use). */
   let builtMats: THREE.Material[] = [];
@@ -472,7 +474,7 @@
     project.chimneys.forEach((c, index) => {
       if (c.corners.length < 3 || outlineCrosses(result, "chimney", index)) return;
       const target: PlanTarget = { type: "item", item: { kind: "chimney", index } };
-      const { bottom, top } = chimneyTop(c, (p) => hostHeightAt(result, p));
+      const { bottom, top } = chimneyTop(c, seen.top);
       const key = itemKey(target.item);
       content.add(selectable(prism(c.corners, bottom, top - 0.08, brickMat, target), key, selObjMat));
       const cx = c.corners.reduce((s, p) => s + p.x, 0) / c.corners.length;
@@ -512,18 +514,16 @@
       }
     });
 
-    // Roof windows: a frame box standing 9 cm proud of the roof face under
-    // the anchor, in the frame colour, with glowing glass inset 7 cm, so a
+    // Roof windows: a frame box standing 9 cm proud of the roof face it lies
+    // on (scene3d.windowPlane), in the frame colour, with glowing glass inset 7 cm, so a
     // window stands out from the roof and from roof openings at any angle.
     (project.windows ?? []).forEach((w, index) => {
       if (!result) return;
-      const anchor = { x: w.x + 1e-3, y: w.y + 1e-3 };
-      const z0 = hostHeightAt(result, anchor);
-      const s = slopeAt(result, anchor);
-      if (z0 === null || !s) return;
+      const plane = windowPlane(result, w);
+      if (!plane) return;
       const target: PlanTarget = { type: "item", item: { kind: "window", index } };
       const frameOf = <M extends THREE.Mesh>(m: M) => selectable(m, itemKey(target.item), selObjMat);
-      const lift = (p: Point2, up: number): [number, number, number] => [p.x, p.y, z0 + s.tan * ((p.x - w.x) * s.up.x + (p.y - w.y) * s.up.y) + up];
+      const lift = (p: Point2, up: number): [number, number, number] => [p.x, p.y, plane(p) + up];
       const outline = windowOutline(result, w);
       const base = outline.map((p) => lift(p, -0.02));
       const top = outline.map((p) => lift(p, WINDOW_PROUD));
@@ -809,6 +809,7 @@
     void plainProject;
     void plainResult;
     void heights;
+    void seen;
     void crossingsOf;
     void ui.dark;
     untrack(build);
