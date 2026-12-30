@@ -1656,10 +1656,10 @@ fn between_the_two(out: &[Vec<V2>], typed: [&[(f64, f64)]; 2]) -> f64 {
 
 /// A house and a wing at its wall, every length typed to the millimetre, turned
 /// one after the other by any angle: they are taken for two on whole centimetres
-/// by chance in about one of a thousand (MODEL-026: 4 of these 20,000), less
-/// often than one house alone. Here no corner goes farther than 0.95 mm from
-/// where it was stored, and no distance between the two is more than 2.0 mm other
-/// than typed.
+/// by chance in about three of ten thousand (MODEL-026: 8 to 13 of 40,000; 4 of
+/// these 20,000), less often than one house alone. No corner goes farther than
+/// 1.7 mm from where it was stored (0.95 mm here), and no distance between the two
+/// is more than 2.0 mm other than typed here.
 #[test]
 fn a_pair_typed_to_the_millimetre_goes_to_centimetres_in_one_of_a_thousand() {
     let mut rng = Rng(0x1229_2026);
@@ -2007,6 +2007,28 @@ fn a_stored_drawing_turned_on_by_a_3_4_5_angle_has_the_same_walls() {
     let first = wrong[..wrong.len().min(3)].join("\n");
     let count = format!("{} of {} differ", wrong.len(), cases.len());
     assert!(wrong.is_empty(), "{count}:\n{first}");
+}
+
+/// Rectangles on whole centimetres, turned about any point and stored to 0.2 mm,
+/// come back whole: the step along the grid is 0.2 mm, though the grid of the list
+/// that holds them is that of 0.1 mm, whose squares are half as large (MODEL-026).
+#[test]
+fn a_centimetre_drawing_stored_to_a_fifth_of_a_millimetre_comes_back_whole() {
+    let mut rng = Rng(0x2_2026);
+    let mut on =
+        |least: f64, span: f64, per: f64| ((least + span * rng.unit()) * per).round() / per;
+    let mut finer = 0;
+    for _ in 0..4_000 {
+        let ring = rect(on(3.0, 12.0, 1e2), on(3.0, 12.0, 1e2));
+        let about = (on(0.0, 10.0, 1e5), on(0.0, 10.0, 1e5));
+        let deg = on(0.0, 360.0, 1e3);
+        let drawn = turned_about(&ring, deg, about, 2e-4);
+        finer += u32::from(stored_off(&drawn, &ring) > 0.5e-4 + 1e-9);
+        let off = otherwise(&on_lines(&drawn), &ring);
+        assert!(off < 1e-9, "{ring:?} at {deg} about {about:?}: {off} m off");
+    }
+    // The squares of half a step of 0.1 mm would hold only the others.
+    assert!(finer > 2_000, "{finer} of 4,000");
 }
 
 /// A drawing with corners on micrometres lies on no grid of the list, however
