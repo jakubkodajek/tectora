@@ -1644,10 +1644,10 @@ fn between_the_two(out: &[Vec<V2>], typed: [&[(f64, f64)]; 2]) -> f64 {
 
 /// A house and a wing at its wall, every length typed to the millimetre, turned
 /// one after the other by any angle: they are taken for two on whole centimetres
-/// by chance in about one of a thousand (MODEL-026: 0.11 % of 20,000), less
-/// often than one house alone. No corner goes farther than 1.9 mm from where it
-/// was stored, and no distance between the two is more than 3.0 mm other than
-/// typed.
+/// by chance in about one of a thousand (MODEL-026: 4 of these 20,000), less
+/// often than one house alone. Here no corner goes farther than 0.95 mm from
+/// where it was stored, and no distance between the two is more than 2.0 mm other
+/// than typed.
 #[test]
 fn a_pair_typed_to_the_millimetre_goes_to_centimetres_in_one_of_a_thousand() {
     let mut rng = Rng(0x1229_2026);
