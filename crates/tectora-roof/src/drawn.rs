@@ -14,8 +14,8 @@ use std::f64::consts::SQRT_2;
 
 use crate::predicates::{
     CM_REACH, CM_SHIFT, CM_SPREAD, DRAWN_EPS, EXACT_EPS, FINE_ALIGNED, FRAME_WALLS, GRID_EPS,
-    MM_ALIGNED, MOST_STEPS, MOVED_LEFT, ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS, SQUARE_ENOUGH,
-    SURFACE_EPS, TRIED_SQUARES, V2, meet,
+    GRID_PART, MM_ALIGNED, MOST_STEPS, MOVED_LEFT, ONE_LINE_STEPS, PARALLEL_EPS, POINT_EPS,
+    SQUARE_ENOUGH, SURFACE_EPS, TRIED_SQUARES, V2, meet,
 };
 use crate::work;
 
@@ -606,7 +606,7 @@ fn turned_grid(
     let along = |s: &Side| s.dir * s.len;
     let whole = |v: f64, len: f64| {
         let steps = v / (g * g);
-        (steps - steps.round()).abs() * g * g <= GRID_EPS * len
+        (steps - steps.round()).abs() <= (GRID_EPS * len / (g * g)).min(GRID_PART)
     };
     let told = near.first().is_some_and(|(_, s)| s.len <= g * MOST_STEPS);
     let on = |k: &usize| {

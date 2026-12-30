@@ -108,6 +108,9 @@ pub(crate) const EXACT_EPS: f64 = 1e-9;
 /// on one grid where their products say so to this times their length
 /// (`MODEL-026`).
 pub(crate) const GRID_EPS: f64 = 1e-10;
+/// But never to more than this part of the square of the step: from there on a
+/// product that is no whole number passes by chance (`MODEL-026`).
+pub(crate) const GRID_PART: f64 = 0.02;
 /// Two lines of a drawing rounded to a grid of centimetres are one line where
 /// the means of their corners are nearer than this many of its steps. One
 /// line is drawn up to `√2` steps apart and a step of two of them down to

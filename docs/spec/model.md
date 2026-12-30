@@ -1121,7 +1121,8 @@ Every geometric decision of the own core's kernel is made in
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
 | `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, or two planes one, up to a tolerance and this in every pose (`MODEL-008`, `MODEL-012`) |
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
-| `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves (`MODEL-026`) |
+| `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves, and never to more than `GRID_PART` of the square of the step (`MODEL-026`) |
+| `GRID_PART` | 0.02 | the most a product of two walls may be off a whole number of `g²`, of `g²`: from 50 m of walls on `GRID_EPS` times their length is half of the square of 0.1 mm, and every product would pass (decided 2026-12-30, math review whole-centimetres-r2, MATH-003; `MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
 | `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within half a step of its grid of them in each direction of that grid (`MODEL-026`) |
@@ -5484,7 +5485,11 @@ everything after it is exact.
     lie on: half the walls of a drawing lie on some coarser
     grid turned against it by chance. There the dot and the cross product of a wall with
     one of the longest and its square are whole numbers of `g²`, to
-    `GRID_EPS` times their length. How that grid is turned follows from
+    `GRID_EPS` times their length and to no more than `GRID_PART` of `g²`, so
+    that a large drawing on no grid is not read as one on 0.1 mm by chance. The
+    price: a drawing stored to 0.1 mm and turned, some 50 m large and 100 km from
+    the origin or hundreds of metres large, has lost the digits that say its
+    grid and is one on none. How that grid is turned follows from
     them: as whole complex numbers of its steps the walls are multiples of
     their greatest common divisor. That is not asked of a wall of more than
     `MOST_STEPS` steps (3.3 km on 0.1 mm), whose squares no longer say it: only
@@ -5582,7 +5587,11 @@ everything after it is exact.
     0.2 mm lies on that, though its grid of the list is 0.1 mm. Where the walls lie on
     grids of several directions one of them is enough. Where they lie on none (a corner
     given finer) the directions are not known, and half a diagonal, `g·√2/2`,
-    along each direction of the frame holds for all of them.
+    along each direction of the frame holds for all of them. That square is up to
+    twice as large, so more is taken for whole centimetres by chance: 5 % of
+    random rectangles typed to the millimetre, turned, stored and then given
+    some hundredths of a millimetre at every corner, of any size between 2 and
+    60 m, where on a grid it is 1.6 %.
   - Where a frame of `FRAME_WALLS` walls or more has corners that lie on no
     whole centimetre along their line (a joint typed 4.375 m, the end of a
     wall drawn at an angle, an arc), the others say it: under one turn and
