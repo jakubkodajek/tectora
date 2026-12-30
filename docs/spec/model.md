@@ -5741,14 +5741,27 @@ everything after it is exact.
   (`INP-004`): about 3,500 steps for a house of 8 walls turned and rounded
   (less than 7,000, or than 12,000 where a wall drawn at an angle ends on its
   lines), 2 million for a comb of 2,000 walls, and no more than eight for each pair
-  of walls where no two run alike (32 million for a ring of 2,000). Of buildings
-  turned one after the other each two are asked for one lattice once at the
-  most. With that `m` buildings of `n` walls in all take no more than
-  `7,000 m + 8 · n(n - 1)/2`, for each of the directions their walls may lie on
-  a grid in: one in nearly every drawing. 200 houses of four walls on two
-  lattices take 0.7 million; the most that was found is 19 million, for 200 T
-  houses with every wall a multiple of 1.105 m, turned so that they lie on
-  grids of many directions.
+  of walls where no two run alike (32 million for a ring of 2,000).
+  - `m` buildings of `n` walls in all, turned by a general angle one after the
+    other and stored, take no more than `7,000 m + 8 · n(n - 1)/2`: 17.4 million
+    for the most a job may have, 200 buildings and 2,000 walls. (The most in
+    6,993 arrangements was 30 % of it; 200 houses of four walls on two lattices
+    take 0.7 million.)
+  - The pairs of walls are those of the lines, which are put together before the
+    whole centimetres are asked for. Those are asked for one direction of the grid
+    after the other until one fits, and each direction takes: all corners
+    together, each building alone, and each two buildings once at the most, no
+    pair of walls. That is up to 0.7 million a direction for 200 T houses. The
+    most directions met are 27 (every wall a multiple of 2.21 m, turned
+    exactly onto the grid), and all of them together took 18.2 million.
+  - No formula bounds an exact drawing with many equal walls, whose lines are
+    put together pair by pair: 200 houses of ten walls take up to 38 million,
+    and ten combs of 196 walls beside each other 146 million. Where several
+    exact outlines lie along a direction that is none of the grid's own the lines
+    are put together twice, for the question whether they were turned by a hair:
+    the same combs turned by exactly 3-4-5 take 293 million. The bound there is
+    the work bound itself, 250 million, and such a job is refused as too complex.
+    Open: before that question was asked (2026-12-29) it had a roof.
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
 moves a corner up to `r = g·√2/2` across a line, so the corners of one line
