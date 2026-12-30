@@ -304,7 +304,12 @@ every step from one state to the next is a write this rule takes, the first
 from the stored job and the last to the job that is saved. So what the user
 could save one edit at a time is never refused because the saves came
 together, and nothing is taken that single saves would not take. The states
-Undo and Redo put back count for every step. Every state is checked against
+Undo and Redo put back count for every step. A restored state is one the store
+held: read from the file, answered by a revert, or written by a save that went
+through. Behind a step that was never saved stands the newest state before it
+that was, so an edit the core refused does not excuse itself when Undo or Redo
+comes back to it. A save brings at most 32 restored states; the editor sends
+the newest. Every state is checked against
 the limits (`INP-001`). When no chain of steps passes, the refusal is the
 one of the save as one write. MCP has no such list: each call is a write of
 its own, and a list of operations is judged by the job it ends in.
@@ -585,6 +590,10 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/save_steps.rs::more_states_than_the_limit_are_refused`
 - Oracle: `crates/tectora-core/tests/save_steps.rs::a_wall_put_back_stays_when_its_building_is_moved_and_cut_since`
 - Oracle: `crates/tectora-core/tests/restored_states.rs`
+- Oracle: `crates/tectora-core/tests/restored_states.rs::more_than_32_states_put_back_are_refused`
+- Oracle: `crates/tectora-core/tests/restored_states.rs::undo_to_a_step_between_two_saves_is_excused_by_the_stored_state_before_it`
+- Oracle: `app/src/lib/savesteps.test.ts`
+- Oracle: `app/e2e/held-saves.e2e.ts`
 - Oracle: `crates/tectora-core/tests/save_steps_command.rs`
 - Oracle: `crates/tectora-mcp/src/tests/save_steps.rs`
 - Oracle: `crates/tectora-core/tests/buildable.rs`

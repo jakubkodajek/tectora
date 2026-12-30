@@ -43,3 +43,23 @@ export function createSaveSteps() {
     },
   };
 }
+
+/**
+ * The states the store held while the editor was open: read from the file,
+ * answered by a revert, or written by a save that went through. What Undo and
+ * Redo put back is excused by the save's rules only for what one of them holds
+ * (`INP-007`), so an edit the core refused stays refused when it comes back.
+ */
+export function createStoredStates() {
+  const held = new Set<string>();
+  return {
+    mark(s: string) {
+      held.add(s);
+    },
+    /** The state that may excuse what step `at` of `history` holds: the newest stored one from there backwards, else null. */
+    excuse(history: string[], at: number): string | null {
+      for (let i = Math.min(at, history.length - 1); i >= 0; i--) if (held.has(history[i])) return history[i];
+      return null;
+    },
+  };
+}
