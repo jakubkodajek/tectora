@@ -1243,7 +1243,9 @@ impl Common {
             Rounding::Centimetre => CM_REACH,
         };
         Some(if most - least <= 2.0 * reach {
-            self.at.clamp(most - reach, least + reach)
+            // Spread by just that, the two ends may pass each other in the last
+            // digit, where `clamp` would panic.
+            self.at.max(most - reach).min(least + reach)
         } else {
             (least + most) / 2.0
         })
