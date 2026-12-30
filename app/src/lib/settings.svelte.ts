@@ -75,7 +75,8 @@ function older(): Carried | null {
     const patch: Record<string, unknown> = {};
     if (localStorage.getItem("tectora.locale")) patch.locale = i18n.locale;
     if (localStorage.getItem("tectora.presets")) patch.roof_defaults = $state.snapshot(presets);
-    if (localStorage.getItem("tectora.prefs")) patch.follow_ai = prefs.followAi;
+    // The view state without that value says nothing about it.
+    if ("followAi" in read<object>("tectora.prefs", {})) patch.follow_ai = prefs.followAi;
     return patch as Carried;
   } catch {
     return null;
