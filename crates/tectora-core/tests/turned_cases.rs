@@ -662,7 +662,9 @@ fn a_wing_in_the_house_plane_turned_and_rounded_keeps_its_roof() {
 /// wing's front, which is `o` off: a front askew by so little is meant along
 /// the house (MODEL-027). It goes there about its middle, `o / 2` off, and
 /// the wing's part of the common face, 6 m wide with its overhangs, is that
-/// much shorter. A piece of the house's wall so askew goes onto the line of
+/// much shorter. A millimetre is what storing a turned drawing makes of a house
+/// on whole centimetres: that front is where its other end says, `o` 0
+/// (MODEL-026). A piece of the house's wall so askew goes onto the line of
 /// the other, and the roof is the exact house's. As drawn, the wing's plane
 /// would run a hair under the house's: two faces over each other.
 #[test]
@@ -678,7 +680,8 @@ fn a_wing_in_the_house_plane_drawn_a_little_askew_is_in_it() {
     {
         for corner in [0, 1] {
             let roof = roof_of(corner, o);
-            let area = (96.0 + 6.0 * (2.5 - o / 2.0)) / cos(40.0);
+            let back = if o.abs() > 0.001 { o / 2.0 } else { 0.0 };
+            let area = (96.0 + 6.0 * (2.5 - back)) / cos(40.0);
             let what = format!("front corner {corner} {o} off: {}", roof.area);
             assert_eq!(roof.geos[0].error, None, "{what}");
             assert!((roof.area - area).abs() < 1e-6, "{what} for {area}");
