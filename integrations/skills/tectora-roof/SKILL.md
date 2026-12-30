@@ -24,8 +24,9 @@ app, restart the AI app, and try again.
    trace its faces with `set_manual`, which calculates no roof and gives no 3D
    model. Hand-drawn faces and lines are only for additions the model cannot
    express. On such a plan let a low roof run a few centimetres into the slope
-   it stands against (else `doubled_line`), keep a stepped eave of one plane in
-   one outline with exactly parallel eaves (`merged_planes` confirms it),
+   it stands against if `doubled_line` is told there, keep a stepped eave of
+   one plane in one outline with exactly parallel eaves (right when no
+   abutment line W appears at the step),
    compare the verges as OL + OR + OS together, and correct the one job
    (`set_outline`, `update_edges`) instead of creating trial jobs.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings

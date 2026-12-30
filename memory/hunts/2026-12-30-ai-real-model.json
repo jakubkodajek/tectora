@@ -12,8 +12,9 @@
       "names the coverings as the job does, by default where it has no name (PROD-012)",
       "names the coverings of lines round another one as the job does (PROD-012)"
     ],
-    "status": "fixed",
-    "closed_by": "PROD-012; 7488950e"
+    "status": "verified",
+    "closed_by": "PROD-012; 7488950e",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-30"
   },
   {
     "id": "AIR-02",
@@ -28,8 +29,9 @@
       "manual_only_says_nothing_false_about_a_job_with_a_tower",
       "claims nothing beyond the hand-drawn faces, as a tower may stand beside them (PROD-011)"
     ],
-    "status": "fixed",
-    "closed_by": "PROD-011; 7488950e, d7893b3e"
+    "status": "verified",
+    "closed_by": "PROD-011; 7488950e, d7893b3e",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-30"
   },
   {
     "id": "AIR-03",
@@ -43,8 +45,9 @@
     "oracle": [
       "the_overlay_of_a_building_without_walls_is_refused_for_what_it_lacks"
     ],
-    "status": "fixed",
-    "closed_by": "PAR-006; d7893b3e"
+    "status": "verified",
+    "closed_by": "PAR-006; d7893b3e",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-30"
   },
   {
     "id": "AIR-04",
@@ -58,7 +61,8 @@
     "oracle": [
       "a_job_too_large_for_the_check_gets_no_part_of_the_lines"
     ],
-    "status": "fixed",
-    "closed_by": "PROD-012; 053163cf"
+    "status": "verified",
+    "closed_by": "PROD-012; 053163cf",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-30"
   }
 ]

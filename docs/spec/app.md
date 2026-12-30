@@ -1516,7 +1516,8 @@ it. `manual_without_building` (`INP-007`) is about a job that has a building.
 
 A line runs along a covering when edges of faces of that covering together cover
 it in plan, up to 5 cm beside it and with no gap over 5 cm: two faces in a row,
-or a side with a corner in it, carry it as one edge does. A counted hand-drawn
+or a side with a corner in it, carry it as one edge does. An edge of 5 cm or
+less carries no line. A counted hand-drawn
 line that runs along another covering than its own by the edges of hand-drawn
 faces, and not along its own, is named by the notice `manual_line_material`. Its
 own covering is looked for in the hand-drawn faces and in the calculated roofs of

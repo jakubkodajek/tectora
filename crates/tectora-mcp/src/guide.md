@@ -1348,14 +1348,15 @@ trace its faces with `set_manual` (`manual_only`).
 - **Parts.** One part per wing or ridge. One outline over several ridges can
   give a total that looks right with wrong lines. An eave that steps while the
   roof stays one plane is one outline: its eaves exactly parallel, at heights
-  that put them in one plane (`merged_planes` confirms it).
+  that put them in one plane (right when no abutment line W appears at the
+  step).
 - **Heights.** None given: take one base eave height (3.0 m) and write it into
   the notes as an assumption. Every other eave follows from the line its face
   shares with the base roof: the height of that ridge, or of a point on that
   valley, minus tan(pitch) × plan distance from the eave to it.
 - **A low sheet-metal roof** against the main roof: a shed dormer, or a part
-  of its own, with `material` 2. Let the part run a few centimetres into the
-  slope; ending exactly on its line gives `doubled_line`.
+  of its own, with `material` 2. If `doubled_line` is told at its top edge,
+  let the part run a few centimetres into the slope.
 - **Only an outlined part is asked for.** Model that part. An edge where the
   real roof goes on is calculated as a verge: tell the user its length to
   subtract.
