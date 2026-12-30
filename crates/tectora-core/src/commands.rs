@@ -3377,7 +3377,8 @@ mod tests {
         held.windows.push(far_window());
         held.chimneys.push(far_chimney(900.0));
         let before = stacked(&held);
-        let edits: [(&str, fn(&mut Project)); 4] = [
+        type Edit = fn(&mut Project);
+        let edits: [(&str, Edit); 4] = [
             ("window moved", |p| p.windows[1].x += 5.0),
             ("window larger", |p| p.windows[1].width = 2.0),
             ("chimney moved", |p| p.chimneys[0] = far_chimney(905.0)),
