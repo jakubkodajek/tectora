@@ -1173,3 +1173,18 @@ height above that roof ends 1 m above the highest.
 - Kind: decision
 - Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-001)
 - Oracle: `app/src/lib/onface.test.ts`
+
+### PROD-010 The 3D view survives a lost graphics context and leaves nothing behind
+
+When the browser takes the WebGL context away, the 3D view stops drawing and
+shows one small technical line in place of the picture, in the user's
+language, without a panel or a toast. When the context is back it builds the
+scene again and draws it from the same side. A bug report made meanwhile
+says that there is no 3D picture. A closed view frees its geometries,
+materials, textures and renderer and removes its listeners.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-002)
+- Oracle: `app/e2e/view3d.e2e.ts`
+- Oracle: `app/src/lib/webgl.test.ts`

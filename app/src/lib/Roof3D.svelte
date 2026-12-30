@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ui } from "./theme.svelte";
   import { minOf } from "./extent";
-  import { releaseRenderer } from "./webgl";
+  import { disposeTree, releaseRenderer, watchContext } from "./webgl";
   import Icon from "./Icon.svelte";
   import { onMount, untrack } from "svelte";
   import * as THREE from "three";
@@ -59,6 +59,8 @@
   let controls: OrbitControls;
   let content = new THREE.Group();
   let framed = false;
+  /** The WebGL context is lost: nothing is drawn until it is back (PROD-010). */
+  let lost = $state(false);
   /** The extent the camera was last framed for; a scene growing past it reframes (UI-007). */
   let framedFor: Extent | null = null;
   const extentOf = (b: THREE.Box3): Extent => ({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] });
@@ -245,14 +247,7 @@
     const result = plainResult;
     const hostHeightAt = (_: unknown, p: Point2) => heights.top(p);
     scene.remove(content);
-    content.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
-    });
-    for (const m of builtMats) m.dispose();
+    disposeTree(content, renderer, builtMats);
     content = new THREE.Group();
     lineMats.length = 0;
     pickLines = [];
@@ -556,11 +551,7 @@
   function drawMarks() {
     if (!scene) return;
     scene.remove(marks);
-    marks.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      (m.material as THREE.Material | undefined)?.dispose?.();
-    });
+    disposeTree(marks, renderer);
     marks = new THREE.Group();
     const pos: number[] = [];
     for (const m of lineMarks) {
@@ -661,12 +652,12 @@
   /**
    * The view as a PNG (bug report). Rendered and read in the same task: the
    * canvas keeps no drawing buffer between frames. `no_webgl` without a
-   * renderer, `failed` when the canvas gives no picture.
+   * renderer or while its context is lost, `failed` when the canvas gives no picture.
    */
   export function snapshotPng(): Promise<{ png: Uint8Array } | { reason: string }> {
     return new Promise((resolve) => {
       try {
-        if (!renderer) return resolve({ reason: "no_webgl" });
+        if (!renderer || lost) return resolve({ reason: "no_webgl" });
         renderer.render(scene, camera);
         renderer.domElement.toBlob(async (blob) => {
           try {
@@ -790,8 +781,25 @@
       raf = requestAnimationFrame(loop);
     };
     loop();
+    /** Frees everything of the scene, for good or until the next `build` and frame. */
+    const freeScene = () => disposeTree(scene, renderer, builtMats);
+    const unwatch = watchContext(el, {
+      lost: () => {
+        cancelAnimationFrame(raf);
+        leave();
+        lost = true;
+        freeScene();
+      },
+      restored: () => {
+        lost = false;
+        build();
+        cancelAnimationFrame(raf);
+        loop();
+      },
+    });
     return () => {
       cancelAnimationFrame(raf);
+      unwatch();
       el.removeEventListener("pointerdown", down, true);
       el.removeEventListener("pointerup", up, true);
       el.removeEventListener("contextmenu", noMenu);
@@ -800,6 +808,10 @@
       el.removeEventListener("pointerleave", leave);
       ro.disconnect();
       controls.dispose();
+      freeScene();
+      // What the graphics card still holds of this view, for the tests.
+      const { geometries, textures } = renderer.info.memory;
+      host.dataset.left = `${geometries} ${textures}`;
       releaseRenderer(renderer);
     };
   });
@@ -830,7 +842,8 @@
   });
 </script>
 
-<div class="host" bind:this={host}>
+<div class="host" class:lost bind:this={host}>
+  <div class="lost-line" role="status">{#if lost}{t("view.contextLost")} <code>webgl_context_lost</code>{/if}</div>
   <div class="views" role="radiogroup" use:radiogroup use:hscroll aria-label={t("view.title")}>
     {#each Object.keys(VIEWS) as v}
       <button class:on={view === v} role="radio" aria-checked={view === v} onclick={() => frame(v as View)} title={t(`view.${v}Hint`)}>{t(`view.${v}`)}</button>
@@ -852,6 +865,22 @@
   }
   .host :global(canvas) {
     display: block;
+  }
+  /* A lost WebGL context: one line where the picture was (PROD-010). */
+  .host.lost :global(canvas) {
+    visibility: hidden;
+  }
+  .lost-line {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    transform: translateY(-50%);
+    padding: 0 12px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-2);
+    pointer-events: none;
   }
   .views {
     position: absolute;

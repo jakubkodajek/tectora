@@ -1143,6 +1143,7 @@ const cs: Dict = {
   "view.leftHint": "Pohled zleva, od západu",
   "view.rightHint": "Pohled zprava, od východu",
   "view.topHint": "Pohled shora",
+  "view.contextLost": "3D pohled přerušen",
   // Errors and warnings.
   "err.title": "Něco se nepovedlo",
   "err.action.load": "Zakázku se nepodařilo otevřít",
@@ -2905,6 +2906,7 @@ const sk: Dict = {
   "view.leftHint": "Pohľad zľava, od západu",
   "view.rightHint": "Pohľad sprava, od východu",
   "view.topHint": "Pohľad zhora",
+  "view.contextLost": "3D pohľad prerušený",
   // Errors and warnings.
   "err.title": "Niečo sa nepodarilo",
   "err.action.load": "Zákazku sa nepodarilo otvoriť",
@@ -4667,6 +4669,7 @@ const en: Dict = {
   "view.leftHint": "Left side view, from the west",
   "view.rightHint": "Right side view, from the east",
   "view.topHint": "Top view",
+  "view.contextLost": "3D view interrupted",
   // Errors and warnings.
   "err.title": "Something went wrong",
   "err.action.load": "Could not open the job",
@@ -6429,6 +6432,7 @@ const de: Dict = {
   "view.leftHint": "Linke Seitenansicht, von Westen",
   "view.rightHint": "Rechte Seitenansicht, von Osten",
   "view.topHint": "Draufsicht",
+  "view.contextLost": "3D-Ansicht unterbrochen",
   // Errors and warnings.
   "err.title": "Etwas ist schiefgegangen",
   "err.action.load": "Der Auftrag konnte nicht geöffnet werden",
