@@ -695,6 +695,40 @@ fn laid_on(drawn: &[V2], outline: &[(f64, f64)]) -> f64 {
     farthest(f64::midpoint(low, high))
 }
 
+/// How far the farthest corner of `drawn` lies off its own in `outline` in x or
+/// in y, laid on it by the turn and the move that make that least: the half side of
+/// the squares round the corners of `outline` that hold `drawn`.
+fn stored_off(drawn: &[V2], outline: &[(f64, f64)]) -> f64 {
+    let meant = points(outline);
+    let (i, j) = longest(outline);
+    let dir = |p: &[V2]| (p[j] - p[i]).unit().unwrap();
+    let (from, to) = (dir(&meant), dir(drawn));
+    let turn = from.cross(to).atan2(from.dot(to));
+    // Moved to the middle of what is left after the turn, in x and in y.
+    let farthest = |turn: f64| {
+        let left = || (drawn.iter().zip(&meant)).map(|(d, m)| *d - swung(*m, turn));
+        let half = |of: fn(V2) -> f64| {
+            let most = left().map(of).fold(f64::NEG_INFINITY, f64::max);
+            (most - left().map(of).fold(f64::INFINITY, f64::min)) / 2.0
+        };
+        half(|p| p.x).max(half(|p| p.y))
+    };
+    let (mut low, mut high) = (turn - 2e-3, turn + 2e-3);
+    for _ in 0..80 {
+        let third = (high - low) / 3.0;
+        if farthest(low + third) <= farthest(high - third) {
+            high -= third;
+        } else {
+            low += third;
+        }
+    }
+    farthest(f64::midpoint(low, high))
+}
+
+/// How far storing to the millimetre moves a corner in x and in y at the most,
+/// metres, and what the arithmetic of a turn adds (MODEL-026).
+const HALF_A_STEP: f64 = 0.5e-3 + 1e-9;
+
 /// How far storing to the millimetre moves a corner at the most, metres, and
 /// what the arithmetic of a turn adds.
 const STORED: f64 = 1e-3 * std::f64::consts::SQRT_2 / 2.0 + 1e-9;
@@ -1300,12 +1334,11 @@ fn an_arc_stays_as_drawn_in_a_house_that_goes_to_its_centimetres() {
 }
 
 /// Of rectangles with both lengths typed to the millimetre, turned by any angle
-/// and stored to the millimetre, about one in twenty lies within half a
-/// diagonal of a millimetre of one on whole centimetres and is taken for that
-/// (MODEL-026: 4.8 % of 20,000). Its walls come out 2.0 mm longer or shorter
-/// at the most: the typed corner and the whole one lie within that half
-/// diagonal of the stored one each. Every other stays as it is stored, and it is
-/// one that lies near no rectangle on whole centimetres.
+/// and stored to the millimetre, about one in 35 has every corner within half a
+/// millimetre in x and in y of one on whole centimetres and is taken for that
+/// (MODEL-026: 2.8 % of these 20,000, 2.9 % of others). Its walls come out no
+/// more than 1.3 mm longer or shorter. Every other stays as it is stored, and it
+/// is one that has a corner outside the square of its whole centimetre.
 #[test]
 fn a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty() {
     let mut rng = Rng(0x26_2026);
@@ -1318,8 +1351,8 @@ fn a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty() {
         let cm = |v: f64| (v * 100.0).round() / 100.0;
         let what = format!("{w} by {d} at {deg}");
         let Some(out) = straightened(std::slice::from_ref(&drawn)) else {
-            let off = laid_on(&drawn, &rect(cm(w), cm(d)));
-            assert!(off > STORED - 2e-9, "{what}: {off} off whole centimetres");
+            let off = stored_off(&drawn, &rect(cm(w), cm(d)));
+            assert!(off > HALF_A_STEP, "{what}: {off} off whole centimetres");
             continue;
         };
         for (k, len) in [w, d, w, d].into_iter().enumerate() {
@@ -1330,8 +1363,8 @@ fn a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty() {
         whole += 1;
     }
     let share = f64::from(whole) / f64::from(turns);
-    assert!((0.045..=0.05).contains(&share), "{share} on centimetres");
-    assert!(most <= 2.0e-3 + 1e-9, "a wall {most} m longer or shorter");
+    assert!((0.025..=0.031).contains(&share), "{share} on centimetres");
+    assert!(most <= 1.3e-3, "a wall {most} m longer or shorter");
 }
 
 /// What is drawn exactly is as it is drawn, on whatever grid: a house typed to
