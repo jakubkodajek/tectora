@@ -893,6 +893,24 @@ comparison.
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_covering_change_of_a_hand_drawn_line_is_in_the_review_figures`
 - Oracle: `app/src/lib/changes.test.ts`
 
+### DATA-010 A file given at a start is read from that start's folder
+
+A relative path given to a start of the app is read from the folder that
+start ran in, also when Tectora already runs and the running app opens the
+file: never from the folder of the running one. An absolute path is taken as
+it is. On Windows a path without a drive is on the drive of that folder, and
+one relative to a drive's folder (`D:job.tectora`) is read only on the drive
+the start ran on; the start tells no other drive's folder, so any other is
+ignored. A path that names no Tectora file there is ignored.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-ARCH-010)
+- Oracle: `app/src-tauri/src/lib.rs::a_second_starts_relative_path_is_read_from_its_own_folder`
+- Oracle: `app/src-tauri/src/lib.rs::a_relative_path_of_an_unknown_folder_is_no_path`
+- Oracle: `app/src-tauri/src/lib.rs::windows_paths_of_a_second_start`
+- Oracle: `app/src-tauri/src/lib.rs::file_args_take_tectora_files_in_any_case_and_nothing_else`
+
 ## PAR: MCP parity
 
 ### PAR-001 Everything the editor can do, an MCP tool can do

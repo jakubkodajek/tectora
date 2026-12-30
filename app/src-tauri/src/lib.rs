@@ -14,7 +14,7 @@ macro_rules! log_err {
 mod error;
 mod updates;
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, RwLock, RwLockReadGuard};
 use std::time::Duration;
 
@@ -1553,10 +1553,39 @@ fn open_files_now(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
     }
 }
 
-/// Command-line arguments that name Tectora files.
+/// The path argument `arg` of a start of the app, for a start that ran in
+/// `folder`: a relative one is read from there, an absolute one as it is
+/// (DATA-010). `None` where that is no full path: the start's folder is not
+/// known, or `arg` is relative to another drive's folder (`D:job.tectora`
+/// on Windows), which a start does not tell.
+fn path_given_in(folder: &Path, arg: &Path) -> Option<PathBuf> {
+    let drive = |p: &Path| match p.components().next() {
+        Some(Component::Prefix(d)) => Some(d.as_os_str().to_ascii_lowercase()),
+        _ => None,
+    };
+    // `C:job.tectora` (Windows): from the folder on that drive. `join` alone
+    // takes it for a whole path.
+    let path = if drive(arg).is_some() && !arg.has_root() {
+        if drive(arg) != drive(folder) {
+            return None;
+        }
+        folder.join(arg.components().skip(1).collect::<PathBuf>())
+    } else {
+        folder.join(arg)
+    };
+    path.is_absolute().then_some(path)
+}
+
+/// Command-line arguments of this start that name Tectora files.
 fn file_args(args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
+    file_args_in(&std::env::current_dir().unwrap_or_default(), args)
+}
+
+/// Command-line arguments that name Tectora files, of a start that ran in
+/// `folder`.
+fn file_args_in(folder: &Path, args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
     args.into_iter()
-        .map(PathBuf::from)
+        .filter_map(|arg| path_given_in(folder, Path::new(&arg)))
         .filter(|p| {
             let ext = p
                 .extension()
@@ -1615,9 +1644,10 @@ pub fn run() {
     tectora_core::applog::install_panic_hook();
     let app = tauri::Builder::default()
         // A second launch (double-click while the app runs) hands its files
-        // to this instance instead of opening another window.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            open_files(app, file_args(argv.into_iter().skip(1)));
+        // to this instance instead of opening another window. Its relative
+        // paths are read from the folder it ran in, not from this one's.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            open_files(app, file_args_in(Path::new(&cwd), argv.into_iter().skip(1)));
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -1795,6 +1825,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     /// Commands that calculate a roof (twice for `review_status`) or read and
     /// copy whole files must not run on the window's main thread (ARCH-003).
     #[test]
@@ -2173,5 +2205,69 @@ mod tests {
             [a, b, c].iter().map(std::path::PathBuf::from).collect();
         assert_eq!(got, want);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// GAP-ARCH-010: a second start hands over its arguments and the folder
+    /// it ran in; the test process stands in for the first instance, whose
+    /// folder is another one.
+    #[test]
+    fn a_second_starts_relative_path_is_read_from_its_own_folder() {
+        let dir = std::env::temp_dir().join(format!(
+            "tectora-second-start-{}-{}",
+            std::process::id(),
+            tectora_core::store::now_ms()
+        ));
+        let here = dir.join("here");
+        std::fs::create_dir_all(&here).unwrap();
+        std::fs::write(here.join("a.tectora"), "{}").unwrap();
+        std::fs::write(dir.join("b.tectora"), "{}").unwrap();
+        let up = Path::new("..").join("b.tectora");
+        let whole = dir.join("b.tectora");
+        let args = ["a.tectora", "missing.tectora", "b.tectora", "--flag", ""]
+            .map(String::from)
+            .into_iter()
+            .chain([up.display().to_string(), whole.display().to_string()]);
+        let got = super::file_args_in(&here, args);
+        assert_eq!(got, [here.join("a.tectora"), here.join(&up), whole]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_relative_path_of_an_unknown_folder_is_no_path() {
+        for folder in ["", "here"] {
+            let got = super::path_given_in(Path::new(folder), Path::new("a.tectora"));
+            assert_eq!(got, None, "{folder:?}");
+        }
+        let whole = std::env::temp_dir().join("a.tectora");
+        assert_eq!(super::path_given_in(Path::new(""), &whole), Some(whole));
+    }
+
+    /// The path forms only Windows has: drives, a rooted path without one,
+    /// a path relative to a drive's folder and network shares.
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths_of_a_second_start() {
+        let at = |folder: &str, arg: &str| {
+            super::path_given_in(Path::new(folder), Path::new(arg)).map(|p| p.display().to_string())
+        };
+        let jobs = r"C:\Jobs";
+        let share = r"\\server\jobs";
+        for (folder, arg, want) in [
+            (jobs, "a.tectora", Some(r"C:\Jobs\a.tectora")),
+            (jobs, r"..\a.tectora", Some(r"C:\Jobs\..\a.tectora")),
+            (jobs, r"D:\x\a.tectora", Some(r"D:\x\a.tectora")),
+            (jobs, r"\x\a.tectora", Some(r"C:\x\a.tectora")),
+            (jobs, r"c:a.tectora", Some(r"C:\Jobs\a.tectora")),
+            (jobs, r"D:a.tectora", None),
+            (
+                jobs,
+                r"\\server\jobs\a.tectora",
+                Some(r"\\server\jobs\a.tectora"),
+            ),
+            (share, "a.tectora", Some(r"\\server\jobs\a.tectora")),
+            (share, r"C:\x\a.tectora", Some(r"C:\x\a.tectora")),
+        ] {
+            assert_eq!(at(folder, arg).as_deref(), want, "{arg} in {folder}");
+        }
     }
 }
