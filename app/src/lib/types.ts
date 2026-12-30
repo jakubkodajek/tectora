@@ -626,8 +626,10 @@ export interface RoofWarning {
     | "unusual_tower_size"
     | "flat_roof_dormer"
     | "manual_without_building"
-    | "tower_without_building";
-  /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), m² of plan without a roof under it (object_partly_off_roof), m² of a window not taken off (window_past_face), m what stands in the way is higher (tower_roof_blocked), m² or with `code` `distance` m (unusual_face_size), degrees (unusual_face_pitch), m of rise, height or length (line_not_level, line_below_ground, line_typed_length, unusual_tower_height), else 0. */
+    | "tower_without_building"
+    | "manual_only"
+    | "manual_line_material";
+  /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), m² of plan without a roof under it (object_partly_off_roof), m² of a window not taken off (window_past_face), m what stands in the way is higher (tower_roof_blocked), m² or with `code` `distance` m (unusual_face_size), degrees (unusual_face_pitch), m of rise, height or length (line_not_level, line_below_ground, line_typed_length, unusual_tower_height), how many (manual_without_building, manual_only the faces, manual_line_material the lines), else 0. */
   value: number;
   /** merged_materials: the edge whose material the plane has, then the edge whose material is not used; plane_over_wall, merged_planes: the outer wall, then the inner wall; cut_exceeds_face: the walls of the faces; break_on_gable: the gable walls with pitch breaks and no half-hip; break_below_half_hip: the gable walls with a pitch break at or below the half-hip; walls_near_line: the two walls, one where the other is on another building; overhang_left_out: the walls calculated without their overhang (none for a dormer's wall); layer_left_out: the walls whose plane is missing over or under another roof (none for a dormer's wall). */
   edges?: number[];
@@ -635,12 +637,16 @@ export interface RoofWarning {
   dormer?: number;
   /** window_off_roof, chimney_off_roof, opening_off_roof, window_past_face: the object's index in its list. */
   item?: number;
-  /** manual_face_crosses, manual_faces_overlap, manual_face_over_roof, unusual_face_size, unusual_face_pitch, manual_without_building (the first one): the hand-drawn face's index in `manual_faces`. */
+  /** manual_face_crosses, manual_faces_overlap, manual_face_over_roof, unusual_face_size, unusual_face_pitch, manual_without_building and manual_only (the first one), manual_line_material: the hand-drawn face's index in `manual_faces`. */
   face?: number;
   /** manual_faces_overlap: the second hand-drawn face of the pair. */
   other_face?: number;
-  /** line_not_level, line_below_ground, line_typed_length, doubled_line about a hand-drawn line, manual_without_building (the first one): its index in `manual_lines`. */
+  /** line_not_level, line_below_ground, line_typed_length, doubled_line about a hand-drawn line, manual_without_building and manual_line_material (the first one): its index in `manual_lines`. */
   line?: number;
+  /** manual_line_material: the hand-drawn lines, their indices in `manual_lines`. */
+  lines?: number[];
+  /** manual_line_material: the material the lines count with, then the face's. */
+  materials?: number[];
   /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are near one height (`value` m apart), else absent; merged_materials: `flat_roof` on a flat roof; unusual_face_size: `distance` where the face lies far from every building; window_past_face: `no_face` where the window lies on no face, its foot on the ridge or the top edge of the roof. */
   code?: string;
   /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof; tower_roof_blocked: the tower, then the one it runs into, if any; unusual_tower_height, unusual_tower_size, tower_tier_on_point, tower_without_building: the tower. */
