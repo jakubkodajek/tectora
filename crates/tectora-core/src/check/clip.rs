@@ -19,10 +19,12 @@ const CORNER: usize = 8;
 /// pieces and links them again (0.2 microseconds of a release build, where
 /// a step is some 0.02).
 const CROSSING: usize = 12;
-/// Steps for two sides that cross once [`narrowed`] has moved them in: it cuts
-/// there as [`CROSSING`] does, but with the arcs it lays round every corner
-/// too (3 to 4 microseconds, 16 to 200 corners).
+/// The same for the segments [`narrowed`] lays: dozens of them cross in one
+/// spot, and each cut there moves the others a little, so that they are cut
+/// again.
 const NARROWED_CROSSING: usize = 180;
+/// The pieces of the arcs the clipper lays round a corner, rad (`geo`'s join).
+const ARC_PIECE: f64 = 0.2;
 /// Up to this many sides the crossings are not looked for: all they can be
 /// (28) are little beside the call.
 const FEW: usize = 8;
@@ -116,9 +118,10 @@ pub(crate) fn union_all(mut parts: Vec<MultiPolygon<f64>>) -> MultiPolygon<f64> 
     parts.pop().unwrap_or(nothing)
 }
 
-/// The sides of the ring moved by `by` towards what it bounds: into it, or out
-/// of a `hole`.
-fn moved_in(ring: &LineString<f64>, hole: bool, by: f64) -> impl Iterator<Item = Line<f64>> {
+/// What the clipper cuts to narrow `ring` (a `hole` widens): every side moved
+/// by `by` towards the plan, and between two of them one segment, or round a
+/// corner that points into the plan an arc.
+fn laid_for(ring: &LineString<f64>, hole: bool, by: f64, out: &mut Vec<Line<f64>>) {
     let twice: f64 = (ring.lines())
         .map(|l| {
             let o = ring.0[0];
@@ -127,27 +130,57 @@ fn moved_in(ring: &LineString<f64>, hole: bool, by: f64) -> impl Iterator<Item =
         .sum();
     // To the left of a side is within a ring that runs anticlockwise.
     let left = if (twice > 0.0) == hole { -by } else { by };
-    ring.lines().filter_map(move |l| {
-        let (dx, dy) = (l.end.x - l.start.x, l.end.y - l.start.y);
-        let len = dx.hypot(dy);
-        let to = |c: Coord<f64>| Coord {
-            x: c.x - dy / len * left,
-            y: c.y + dx / len * left,
+    let sides: Vec<(Line<f64>, Coord<f64>)> = (ring.lines())
+        .filter_map(|l| {
+            let v = l.end - l.start;
+            let len = v.x.hypot(v.y);
+            (len > 0.0).then(|| (l, v / len))
+        })
+        .collect();
+    let off = |d: Coord<f64>| Coord {
+        x: -d.y * left,
+        y: d.x * left,
+    };
+    for (i, &(l, d)) in sides.iter().enumerate() {
+        let (_, next) = sides[(i + 1) % sides.len()];
+        out.push(Line::new(l.start + off(d), l.end + off(d)));
+        let (cross, dot) = (d.x * next.y - d.y * next.x, d.x * next.x + d.y * next.y);
+        let turn = cross.atan2(dot);
+        // Into the plan: away from the side the plan lies on.
+        let pieces = if turn * left < 0.0 {
+            ((turn.abs() / ARC_PIECE) as usize).max(1)
+        } else {
+            1
         };
-        (len > 0.0).then(|| Line::new(to(l.start), to(l.end)))
-    })
+        crate::work::tick(CORNER * (pieces + 1));
+        let mut a = l.end + off(d);
+        for k in 1..=pieces {
+            let (sin, cos) = (turn * k as f64 / pieces as f64).sin_cos();
+            let b = l.end
+                + off(Coord {
+                    x: d.x * cos - d.y * sin,
+                    y: d.x * sin + d.y * cos,
+                });
+            out.push(Line::new(a, b));
+            a = b;
+        }
+    }
 }
 
 /// What is left of `m` when `by` is taken off all round: nothing where no
 /// circle of that radius fits into it.
 pub(super) fn narrowed(m: &MultiPolygon<f64>, by: f64) -> MultiPolygon<f64> {
     count(m, &MultiPolygon::new(Vec::new()));
-    // Taken off by half its width or more, all sides of a round plan cross.
-    let sides = m.iter().flat_map(|p| {
-        let holes = p.interiors().iter().flat_map(|r| moved_in(r, true, by));
-        moved_in(p.exterior(), false, by).chain(holes)
-    });
-    count_crossings(sides.collect(), NARROWED_CROSSING);
+    for p in m {
+        // The clipper narrows ring by ring and joins them after.
+        for (ring, hole) in
+            std::iter::once((p.exterior(), false)).chain(p.interiors().iter().map(|r| (r, true)))
+        {
+            let mut laid = Vec::new();
+            laid_for(ring, hole, by, &mut laid);
+            count_crossings(laid, NARROWED_CROSSING);
+        }
+    }
     m.buffer(-by)
 }
 

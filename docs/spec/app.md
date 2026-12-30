@@ -83,8 +83,9 @@ memory too. A polygon that a cut adds and the calculation holds on to counts
 2 million of them, some 400 MB, at the bound). The checks of the calculated
 roof run inside the same bound: a call of the polygon clipper
 cannot be stopped, so its steps are counted by the corners it is given and by
-how often their sides cross before it starts (where a plan is narrowed, by how
-often they cross once they are moved in), and the faces of a roof are joined two by two, not one by one.
+how often their sides cross before it starts (where a plan is narrowed, by the
+sides moved in and the arcs laid round its inward corners, and by how often
+all of these cross, whatever the shape of the plan), and the faces of a roof are joined two by two, not one by one.
 The object rules of a write measure the job before it too, on a bound of its
 own: a job that calculates inside the bound by itself has its objects judged
 whatever it was before.
@@ -112,6 +113,8 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-core/tests/own_bound.rs::ordinary_jobs_stay_far_below_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_count_changes_no_roof_that_finishes`
 - Oracle: `crates/tectora-core/src/check/clip.rs::narrowing_counts_the_sides_it_moves_past_each_other`
+- Oracle: `crates/tectora-core/src/check/clip.rs::narrowing_counts_the_sides_and_the_inward_corners_it_compares`
+- Oracle: `crates/tectora-core/src/commands.rs::a_save_of_toothed_chimneys_counts_its_work_or_is_stopped`
 - Oracle: `crates/tectora-core/src/commands.rs::the_overlaps_measured_in_the_steps_of_a_save_are_counted`
 - Oracle: `crates/tectora-core/src/commands.rs::a_job_that_calculates_inside_the_bound_has_its_objects_judged`
 - Oracle: `crates/tectora-core/src/commands.rs::what_the_job_had_stays_its_own_near_the_bound`
