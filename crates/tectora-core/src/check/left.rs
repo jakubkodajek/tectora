@@ -1,5 +1,6 @@
 //! What an edit leaves behind (`INP-007`): dormers on a roof made flat, and
-//! towers and hand-drawn items that no building is left for. Asked with the
+//! towers and hand-drawn items that no building is left for; and what a roof
+//! entered by hand lacks (`PROD-011`, `PROD-012`). Asked with the
 //! job as it is stored, so that an item at a building the calculation leaves
 //! out is not told to stand alone.
 
@@ -31,6 +32,8 @@ pub(super) fn left_behind(project: &crate::Project) -> Vec<(Point2, RoofWarning)
     }
     out.extend(towers_alone(project));
     out.extend(manual_alone(project));
+    out.extend(manual_only(project));
+    out.extend(manual_line_material(project));
     out
 }
 
@@ -94,8 +97,8 @@ fn towers_alone(project: &crate::Project) -> Vec<(Point2, RoofWarning)> {
 /// The one warning about the hand-drawn items that count and lie farther from
 /// the eaves of every building than they are large. A face over [`FAR_FACE`]
 /// away has its notice already.
-/// A job without a building may be of hand-drawn faces alone and says nothing
-/// (`calc_cli.rs::the_summary_carries_the_job_level_warnings_of_a_job_of_faces_only`).
+/// A job without a building may be of hand-drawn faces alone and has a notice
+/// of its own ([`manual_only`]).
 fn manual_alone(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
     if project.parts.is_empty() {
         return None;

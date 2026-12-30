@@ -1,7 +1,10 @@
-//! Checks of the hand-drawn faces: overlaps, faces over a calculated roof,
-//! faces crossing a wall.
+//! Checks of the hand-drawn faces and lines: overlaps, faces over a calculated
+//! roof, faces crossing a wall, odd values, faces without a building, lines of
+//! another covering than their face.
 
-use geo::BooleanOps;
+use std::collections::BTreeMap;
+
+use geo::{BooleanOps, Distance, Euclidean};
 
 use super::*;
 
@@ -518,4 +521,84 @@ fn shared_share(l: ([f64; 3], [f64; 3]), run: f64, o: ([f64; 3], [f64; 3])) -> O
         return None;
     }
     Some((from / run, to / run))
+}
+
+/// Whether `f` adds an area to the result.
+fn adds_area(f: &crate::model::ManualFace) -> bool {
+    let area = f.area();
+    area > 0.0 && area.is_finite()
+}
+
+/// [`WarningKind::ManualOnly`] of a job without a building (`PROD-011`).
+pub(super) fn manual_only(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
+    if !project.parts.is_empty() {
+        return None;
+    }
+    let faces = project.manual_faces.iter().enumerate();
+    let mut faces = faces.filter(|(_, f)| adds_area(f));
+    let (first, face) = faces.next()?;
+    let w = RoofWarning {
+        face: Some(first),
+        ..RoofWarning::new(WarningKind::ManualOnly, 1.0 + faces.count() as f64)
+    };
+    Some((*face.points.first()?, w))
+}
+
+/// [`WarningKind::ManualLineMaterial`] (`PROD-012`), each at the first end of
+/// its first line: the counted lines along one edge of a face of another
+/// covering, and along none of a face of their own.
+pub(super) fn manual_line_material(project: &crate::Project) -> Vec<(Point2, RoofWarning)> {
+    use crate::result::counted_material;
+    let coord = |p: Point2| geo::Coord { x: p.x, y: p.y };
+    // Index, covering and edges of each face.
+    let faces: Vec<(usize, u8, Vec<geo::Line<f64>>)> = (project.manual_faces.iter().enumerate())
+        .filter(|(_, f)| adds_area(f))
+        .map(|(i, f)| {
+            let next = f.points.iter().cycle().skip(1);
+            let edges = f.points.iter().zip(next);
+            let edges = edges.map(|(a, b)| geo::Line::new(coord(*a), coord(*b)));
+            (i, counted_material(f.material), edges.collect())
+        })
+        .collect();
+    let edges: usize = faces.iter().map(|(_, _, e)| e.len()).sum();
+    let mut told: BTreeMap<(usize, u8, u8), Vec<usize>> = BTreeMap::new();
+    let mut left = LINE_PAIRS;
+    for (i, l) in project.manual_lines.iter().enumerate() {
+        let ends = [[l.a[0], l.a[1]], [l.b[0], l.b[1]]].map(|[x, y]| geo::Point::new(x, y));
+        // One that stands upright runs along no edge.
+        let run = Euclidean.distance(ends[0], ends[1]);
+        let runs = run.is_finite() && run > DOUBLED_TOL;
+        if !(runs && l.counted() && l.length() > 0.0) {
+            continue;
+        }
+        let Some(rest) = left.checked_sub(edges) else {
+            break;
+        };
+        left = rest;
+        // With both ends near an edge, all between them is.
+        let on = |e: &geo::Line<f64>| ends.iter().all(|q| Euclidean.distance(q, e) <= SAME_LINE);
+        let own = counted_material(l.material);
+        let mut other = None;
+        let mut on_own = false;
+        for (face, material, _) in faces.iter().filter(|(_, _, e)| e.iter().any(on)) {
+            on_own |= *material == own;
+            other = other.or(Some((*face, own, *material)));
+        }
+        if let Some(key) = other.filter(|_| !on_own) {
+            told.entry(key).or_default().push(i);
+        }
+    }
+    (told.into_iter())
+        .filter_map(|((face, own, material), lines)| {
+            let first = *lines.first()?;
+            let a = project.manual_lines.get(first)?.a;
+            let w = RoofWarning {
+                face: Some(face),
+                line: Some(first),
+                materials: vec![own, material],
+                ..RoofWarning::new(WarningKind::ManualLineMaterial, lines.len() as f64)
+            };
+            Some((Point2::new(a[0], a[1]), RoofWarning { lines, ..w }))
+        })
+        .collect()
 }

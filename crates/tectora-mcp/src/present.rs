@@ -279,6 +279,22 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        WarningKind::ManualOnly => format!(
+            "note: this job has {:.0} hand-drawn face(s) and no building. Hand-drawn faces only add their area: no roof is calculated (no ridge, hip, valley or eave of its own, no heights), there is no 3D model, and the line totals are only the lines typed in. To model the roof, build its walls: create_project or add_part with the outline and a roof definition per wall, or face_to_part for a footprint traced as a face (tectora_guide topic `roof-plan` for a plan that shows only roof faces). Keep it so only when the user asked for a flat take-off of areas, and tell the user",
+            w.value
+        ),
+        WarningKind::ManualLineMaterial => {
+            let lines: Vec<String> = w.lines.iter().map(usize::to_string).collect();
+            let material = |i: usize| w.materials.get(i).copied().unwrap_or(1);
+            format!(
+                "note: hand-drawn line(s) {} (0-based) lie on the outline of hand-drawn face {} (material {}) but count with material {}: a line counts with its own `material`, not its face's. If they bound that covering, send them again with `material` {} (set_manual); the figures are kept as counted",
+                lines.join(", "),
+                w.face.unwrap_or(0),
+                material(1),
+                material(0),
+                material(1)
+            )
+        }
         WarningKind::TowerWithoutBuilding => format!(
             "{} stands on no building and at none (the nearest is {:.2} m away), and its roof counts in full. Move it to its building (set_tower) or delete it; a tower that stands free is right as it is",
             towers_named(&w.towers),
@@ -463,6 +479,12 @@ pub fn warning(w: &tectora_core::check::RoofWarning) -> Value {
     }
     if let Some(l) = w.line {
         v["line"] = json!(l);
+    }
+    if !w.lines.is_empty() {
+        v["lines"] = json!(w.lines);
+    }
+    if !w.materials.is_empty() {
+        v["materials"] = json!(w.materials);
     }
     if !w.towers.is_empty() {
         v["towers"] = json!(w.towers);

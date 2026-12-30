@@ -600,7 +600,7 @@ building or its roof; the job says it until it is deleted. Warnings:
 revert: kept, left out of the figures and the counts), `manual_without_building`
 (the hand-drawn faces and lines that count and lie farther from the eaves of
 every building of the job than they are large; one warning for all of them, none
-in a job without a building, which may be of hand-drawn faces alone; a face told as `unusual_face_size` for its distance is not told again),
+in a job without a building, which may be of hand-drawn faces alone (told there by the notice `manual_only`, `PROD-011`); a face told as `unusual_face_size` for its distance is not told again),
 `tower_without_building` (a shaft over 1 m farther from the eaves of every
 building than its own overhang, but within 20 m of one; farther off, or in a job
 without a building, it stands free, `MODEL-019`). A wall made shorter leaves its towers where they are; an outline given
@@ -1242,6 +1242,29 @@ refuses a dimension that is not above zero and two ends on one point,
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::an_outline_no_building_can_have_is_refused`
 
+### PAR-006 The MCP server itself says how a roof is modelled
+
+A client without any skill reads it from the server: in the `instructions` of
+`initialize`, that a roof is modelled as buildings and what hand-drawn items are
+for; in the first sentence of the description of `set_manual`, that it
+calculates no roof and gives no 3D model; in the guide, the topic `roof-plan`
+about a plan that shows only roof faces, named in the index and in the builder's
+steps 2 and 3 and not appended to any step. A drawing overlay asked for a job
+with nothing to draw is refused with the code `no_roof_to_draw` and what to do;
+a building that did not calculate still shows its walls.
+
+- Status: enforced
+- Kind: decision
+- Source: bug report 2026-12-30 (app 1.0.0: an AI client traced a roof plan as
+  hand-drawn faces) and the trials of the same day (a client without a skill
+  found no sentence against it); orchestrator decision 2026-12-30
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_initialize_instructions_say_a_roof_is_modelled_as_buildings`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::set_manual_says_first_that_it_calculates_no_roof`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_roof_plan_topic_is_in_the_index_and_named_in_steps_2_and_3_without_riding_with_them`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_calc_description_the_guide_and_the_skill_name_the_new_codes`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::an_overlay_on_a_job_without_a_calculated_roof_is_refused_with_a_code`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::a_building_without_a_roof_still_shows_its_walls_in_the_overlay`
+
 ## PROD: product rules
 
 ### PROD-001 Every message exists in cs, sk, en and de, and none names DACAD
@@ -1464,3 +1487,42 @@ materials, textures and renderer and removes its listeners.
 - Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-002)
 - Oracle: `app/e2e/view3d.e2e.ts`
 - Oracle: `app/src/lib/webgl.test.ts`
+
+### PROD-011 A job of hand-drawn faces without a building says that no roof is calculated
+
+A job with no building and one or more hand-drawn faces that count gets the
+notice `manual_only` (`value` the faces, `face` the first): they add their
+area, no roof is calculated and there is no 3D model. Every route of the
+calculation tells it: the app's Results, the roof check, the CLI, MCP `calc` and
+the answer of every MCP write (`PAR-004`). It changes no figure, and a flat
+take-off stays possible. A job of hand-drawn lines or towers alone does not get
+it. `manual_without_building` (`INP-007`) is about a job that has a building.
+
+- Status: enforced
+- Kind: decision
+- Source: bug report 2026-12-30 (app 1.0.0: an AI client entered a roof as five
+  hand-drawn faces, so there was no 3D and the line totals were those typed);
+  orchestrator decision 2026-12-30
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_job_of_hand_drawn_faces_without_a_building_is_told_once`
+- Oracle: `crates/tectora-core/tests/roof_check_cases.rs::a_job_of_faces_only_gets_the_manual_only_notice`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::set_manual_on_a_job_without_a_building_says_manual_only_in_its_answer`
+
+### PROD-012 A hand-drawn line round a face of another covering is told
+
+A counted hand-drawn line that runs in plan, within 5 cm, along one edge of a
+hand-drawn face whose covering is not the line's, and along no edge of a face of
+the line's own covering, is named by the notice `manual_line_material`: one for
+each face and covering of its lines, with `lines`, `face`, `materials` (the
+lines', the face's) and `value` how many. A line on faces of several other
+coverings is told with the first. A line that stands upright runs along no edge.
+The line counts with its own covering as before (`PROD-008`); no figure changes.
+
+- Status: enforced
+- Kind: decision
+- Source: bug report 2026-12-30 (the lines round a sheet-metal face counted as
+  tiles and `covering_lines_m.other` had none); orchestrator decision 2026-12-30
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_line_on_the_outline_of_a_face_of_another_covering_is_told`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_line_lies_on_an_outline_within_5_cm_of_one_edge_with_both_ends`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::lines_of_other_coverings_are_told_by_face_and_covering`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::the_reported_roof_of_faces_only_is_told_with_its_metal_lines`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::set_manual_names_the_lines_that_count_with_another_covering_than_their_face`
