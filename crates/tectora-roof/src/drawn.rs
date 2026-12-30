@@ -1207,6 +1207,8 @@ fn fitted(drawing: &Drawing, near: &[(usize, Side)], start: V2) -> V2 {
 struct Common {
     axis: usize,
     walls: Vec<usize>,
+    /// The first of its walls.
+    first: usize,
     /// How far across the line the ends of the walls lie, ascending.
     across: Vec<f64>,
     /// Where it runs ([`Common::settle`]).
@@ -1268,6 +1270,7 @@ impl Common {
 
     fn join(&mut self, other: Common, rounding: Rounding) {
         self.walls.extend(other.walls);
+        self.first = self.first.min(other.first);
         self.across.extend(other.across);
         self.across.sort_by(f64::total_cmp);
         self.runs.extend(other.runs);
@@ -1351,6 +1354,7 @@ fn runs(drawing: &Drawing, walls: Vec<usize>, u: V2) -> Vec<Common> {
         across.sort_by(f64::total_cmp);
         out.push(Common {
             axis,
+            first: run.iter().fold(usize::MAX, |first, &w| first.min(w)),
             walls: run,
             across,
             at: 0.0,
@@ -1391,24 +1395,32 @@ fn common_lines(drawing: &Drawing, frame: &Frame) -> Vec<Common> {
 /// The two nearest of the `lines` (by where they run, ascending) that are
 /// one line; of pairs as near as each other the one with the first wall.
 fn nearest(drawing: &Drawing, frame: &Frame, lines: &[Common]) -> Option<(usize, usize)> {
-    let first = |a: &Common, b: &Common| {
-        work::tick(a.walls.len() + b.walls.len());
-        a.walls
-            .iter()
-            .chain(&b.walls)
-            .fold(usize::MAX, |w, &v| w.min(v))
-    };
+    // The first wall of each line and of those after it that lie on it, each to
+    // the one before.
+    let mut first: Vec<usize> = lines.iter().map(|l| l.first).collect();
+    for x in (1..lines.len()).rev() {
+        if lines[x].at - lines[x - 1].at < 2.0 * POINT_EPS {
+            first[x - 1] = first[x - 1].min(first[x]);
+        }
+    }
     let mut best: Option<(f64, usize, usize, usize)> = None;
     for (x, a) in lines.iter().enumerate() {
+        // Once two that lie on each other are found only others that do and have
+        // a wall before theirs come first, and many equal walls lie on one line.
+        if best.is_some_and(|(least, w, ..)| least <= POINT_EPS && first[x] >= w) {
+            continue;
+        }
         for (y, b) in lines.iter().enumerate().skip(x + 1) {
+            work::tick(1);
             let gap = b.at - a.at;
             let farther = |by: f64| best.is_some_and(|(least, ..)| gap >= least + by);
             if gap >= frame.one_line() || farther(POINT_EPS) {
                 break;
             }
-            let later = farther(-POINT_EPS) && best.is_some_and(|(_, w, ..)| first(a, b) >= w);
+            let wall = a.first.min(b.first);
+            let later = farther(-POINT_EPS) && best.is_some_and(|(_, w, ..)| wall >= w);
             if !later && one_line(drawing, frame, a, b, gap) {
-                best = Some((gap, first(a, b), x, y));
+                best = Some((gap, wall, x, y));
             }
         }
     }
