@@ -130,3 +130,38 @@ describe("states the store held (ARCH-001)", () => {
     expect(stored.excuse(["drawn", "more"], 1)).toBeNull();
   });
 });
+
+// Undo to a step between two saves brings back a job the file never held. The
+// core judges it by the way there from the stored state that excuses it, as the
+// single saves would have been (INP-007, review round 2 R2-5).
+describe("the way from the excusing state to the step Undo went to", () => {
+  it("is that state and every step after it, without the target", () => {
+    const stored = createStoredStates();
+    for (const s of ["opened", "window deleted"]) stored.mark(s);
+    const history = ["opened", "corner deleted", "moved", "window deleted"];
+    expect(stored.path(history, 2)).toEqual(["opened", "corner deleted"]);
+    expect(stored.path(history, 1)).toEqual(["opened"]);
+  });
+
+  it("is empty where the target was stored itself, or nothing before it was", () => {
+    const stored = createStoredStates();
+    stored.mark("saved");
+    expect(stored.path(["drawn", "more", "saved", "later"], 2)).toEqual([]);
+    expect(stored.path(["drawn", "more", "saved"], 1)).toEqual([]);
+  });
+
+  it("starts at the newest stored state before the target", () => {
+    const stored = createStoredStates();
+    for (const s of ["a", "c"]) stored.mark(s);
+    expect(stored.path(["a", "b", "c", "d", "e"], 4)).toEqual(["c", "d"]);
+  });
+
+  it("is no longer than a save may bring, and keeps the excusing state", () => {
+    const stored = createStoredStates();
+    const history = names(1, 50);
+    stored.mark("s1");
+    const way = stored.path(history, 49);
+    expect(way).toHaveLength(MAX_SAVE_STEPS);
+    expect(way).toEqual(["s1", ...names(19, 49)]);
+  });
+});

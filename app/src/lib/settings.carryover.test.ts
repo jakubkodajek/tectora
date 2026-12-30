@@ -69,4 +69,20 @@ describe("values of an older Tectora carried over into the settings file (ERR-00
     expect({ ...next.presets }).toEqual(mine);
     expect(kept.get(FLAG)).toBe("1");
   });
+
+  // The settings took a pitch of 1 degree once; no later start could carry it over.
+  for (const code of ["out_of_range", "invalid_value"]) {
+    it(`end with a refusal of their values (${code}): the file's are used from then on (R2-2)`, async () => {
+      const file = { pitch_deg: 40, eave_height: 3, overhang: 0.5 };
+      kept.set("tectora.presets", JSON.stringify({ ...mine, pitch_deg: 1 }));
+      updateSettings.mockRejectedValue({ code, detail: "pitch_deg 1" });
+      const first = await start();
+      expect(updateSettings).toHaveBeenCalledTimes(1);
+      expect({ ...first.presets }, "in use now").toEqual(file);
+      expect(kept.get(FLAG)).toBe("1");
+      const next = await start();
+      expect(updateSettings, "not tried again").toHaveBeenCalledTimes(1);
+      expect({ ...next.presets }).toEqual(file);
+    });
+  }
 });

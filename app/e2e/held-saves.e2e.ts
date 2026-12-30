@@ -285,6 +285,113 @@ test("Undo to a step between two saves is saved with the object the file held be
   expect(p.parts[0].edges[3].overhang).toBe(0.8);
 });
 
+test("Undo to a step between two saves brings back an object that went along with its building (INP-007, R2-5)", async ({ app, page }) => {
+  const id = await windowByTheCorner("Okno zpět");
+  await openEditor(app, "Okno zpět");
+  let broken = true;
+  await gateSaves(page, () => (broken ? DISK : null));
+  await selectWall(page, 1);
+  await def(page).getByRole("button", { name: cs("edge.deleteVertex"), exact: true }).click();
+  await expect(saveFailed(page)).toBeVisible();
+  await moveBuilding(page, 0, 1, 7);
+  await settled(page);
+  onlyErrorsOf(app, DISK.detail);
+  // The window deleted: the three edits go out in one save.
+  await page.locator("path.opening.window").click();
+  broken = false;
+  await page.keyboard.press("Delete");
+  await waitForProject(id, (p) => !p.windows?.length && p.parts[0].edges.length === 5);
+  await app.saved();
+  await tool(page, "editor.undo").click();
+  await expect(page.locator("path.opening.window")).toHaveCount(1);
+  await settled(page);
+  expect(app.errors, "the save of Undo").toEqual([]);
+  const p = await waitForProject(id, (p) => p.windows?.length === 1);
+  await app.saved();
+  expect(p.windows[0].x).toBeCloseTo(11, 6);
+  expect(p.parts[0].edges).toHaveLength(5);
+  expect(p.parts[0].edges[0].start.x).toBeCloseTo(7, 6);
+});
+
+test.describe("held edits and an AI's write in between are both saved (INP-007, R2-6)", () => {
+  /** The user's corner 2 deleted, then the building moved by 7 m; no save goes through. */
+  async function cutAndMove(app: App, page: Page) {
+    await selectWall(page, 1);
+    await def(page).getByRole("button", { name: cs("edge.deleteVertex"), exact: true }).click();
+    await expect(saveFailed(page)).toBeVisible();
+    await moveBuilding(page, 0, 1, 7);
+    await settled(page);
+    onlyErrorsOf(app, DISK.detail);
+  }
+
+  /** The disk works again after the AI's write: both are in the file, and nobody is told of an edit that was not made. */
+  async function bothSaved(app: App, page: Page, id: string) {
+    await expect(review(page)).toBeVisible();
+    // The outside write may bring the save by itself; else the user asks for it.
+    const retry = page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") });
+    if (await retry.count()) await retry.click().catch(() => {});
+    await app.saved();
+    await expect(app.toasts().filter({ hasText: cs("merge.notMade.title") })).toHaveCount(0);
+    const p = await loadProject(id);
+    expect(p.parts[0].edges[0].start.x, "the user's move").toBeCloseTo(7, 6);
+    expect(p.windows[0].x, "the window went along").toBeCloseTo(11, 6);
+    onlyErrorsOf(app, DISK.detail);
+    return p;
+  }
+
+  /** The AI's overhang of wall 4, which starts at (6, 6), is on that wall. */
+  function hasTheAisOverhang(p: any) {
+    const ai = p.parts[0].edges.filter((e: any) => e.overhang === 0.7);
+    expect(ai, "the AI's overhang").toHaveLength(1);
+    expect(ai[0].start.x).toBeCloseTo(13, 6);
+    expect(ai[0].start.y).toBeCloseTo(6, 6);
+  }
+
+  test("a corner deleted and the building moved, the AI wrote a note", async ({ app, page, mcp }) => {
+    const id = await windowByTheCorner("Poznámka a posun");
+    await openEditor(app, "Poznámka a posun");
+    let broken = true;
+    await gateSaves(page, () => (broken ? DISK : null));
+    await cutAndMove(app, page);
+    await mcp.call("update_job", { id, notes: "Od AI", summary: "Poznámka od AI" });
+    broken = false;
+    const p = await bothSaved(app, page, id);
+    expect(p.parts[0].edges, "the user's deleted corner").toHaveLength(5);
+    expect(p.notes).toBe("Od AI");
+  });
+
+  test("a corner deleted and the building moved, the AI changed another wall", async ({ app, page, mcp }) => {
+    const id = await windowByTheCorner("Bez rohu a posun");
+    await openEditor(app, "Bez rohu a posun");
+    let broken = true;
+    await gateSaves(page, () => (broken ? DISK : null));
+    await cutAndMove(app, page);
+    await mcp.call("update_edges", { id, changes: [{ index: 3, overhang: 0.7 }], summary: "Přesah stěny 4" });
+    broken = false;
+    const p = await bothSaved(app, page, id);
+    expect(p.parts[0].edges, "the user's deleted corner").toHaveLength(5);
+    hasTheAisOverhang(p);
+  });
+
+  test("a corner dragged and the building moved, the AI changed another wall", async ({ app, page, mcp }) => {
+    const id = await windowByTheCorner("Roh a posun");
+    await openEditor(app, "Roh a posun");
+    let broken = true;
+    await gateSaves(page, () => (broken ? DISK : null));
+    await dragCorner(page, { x: 10, y: 0 }, 0, 5);
+    await expect(saveFailed(page)).toBeVisible();
+    await moveBuilding(page, 0, 1, 7);
+    await settled(page);
+    onlyErrorsOf(app, DISK.detail);
+    await mcp.call("update_edges", { id, changes: [{ index: 3, overhang: 0.7 }], summary: "Přesah stěny 4" });
+    broken = false;
+    const p = await bothSaved(app, page, id);
+    expect(p.parts[0].edges).toHaveLength(6);
+    expect(p.parts[0].edges[1].start.y, "the user's corner").toBeCloseTo(5, 1);
+    hasTheAisOverhang(p);
+  });
+});
+
 for (const how of ["Retry", "the next edit"] as const) {
   test(`the notice of a failed save goes when ${how} saved the job`, async ({ app, page }) => {
     const id = await createExample("hip", "Oznámení");
