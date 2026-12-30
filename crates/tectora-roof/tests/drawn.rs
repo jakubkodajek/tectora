@@ -1515,15 +1515,16 @@ fn drifting(rings: &[&[(f64, f64)]], deg: f64, by: V2) -> Vec<Vec<V2>> {
     .collect()
 }
 
-/// Twice as far as storing moves a corner, metres: two buildings turned one
-/// after the other lie on one lattice to this (MODEL-026).
-const STORED_TWICE: f64 = 2.0 * STORED;
+/// Twice as far as storing moves a corner in x and in y, one step of the grid,
+/// metres: two buildings turned one after the other lie on one lattice to this
+/// in each direction (MODEL-026).
+const STORED_TWICE: f64 = 2.0 * HALF_A_STEP;
 
 /// Three buildings, each a millimetre or more on from its place beside the one
-/// before: in 601 of 2,697 drawings the third is no longer within `2 r` of one
-/// lattice with the first, but it is with the second, and so all three go onto
-/// one and lie as they were drawn (MODEL-026). The order they come in says
-/// nothing.
+/// before: in 2,004 of 2,697 drawings the third is no longer within a step in x
+/// and in y of one lattice with the first, but it is with the second, and so all
+/// three go onto one and lie as they were drawn (MODEL-026). The order they come
+/// in says nothing.
 #[test]
 fn three_buildings_in_a_chain_go_onto_one_lattice() {
     let house = rect(10.0, 8.0);
@@ -1540,7 +1541,7 @@ fn three_buildings_in_a_chain_go_onto_one_lattice() {
             let loops = drifting(&drawn, deg, by);
             let apart = |a: usize, b: usize| {
                 let both = [&loops[a][..], &loops[b]].concat();
-                laid_on(&both, &[drawn[a], drawn[b]].concat())
+                stored_off(&both, &[drawn[a], drawn[b]].concat())
             };
             // Two neighbours further apart are no chain.
             if apart(0, 1).max(apart(1, 2)) > STORED_TWICE - 2e-9 {
@@ -1557,7 +1558,7 @@ fn three_buildings_in_a_chain_go_onto_one_lattice() {
         }
     }
     let count = format!("{chained} chains, the ends of {far} apart");
-    assert!(chained > 2_600 && far > 500, "{count}");
+    assert!(chained == 2_697 && far > 1_900, "{count}");
 }
 
 /// The lines of the outlines `out` are where they are put when nothing says
@@ -1602,8 +1603,9 @@ fn a_building_on_no_whole_centimetres_leaves_the_others_as_they_were() {
 
 /// Two buildings, each on whole centimetres, one of them moved from its place
 /// beside the other so far that no turn and move has the corners of both within
-/// `2 r` (3 mm and more: half the way for each of them, and what storing left):
-/// they stay as far apart as they are drawn and go to no centimetre (MODEL-026).
+/// a step in x and in y (3 mm and more in one of them: half the way for each
+/// building, and what storing left): they stay as far apart as they are drawn and
+/// go to no centimetre (MODEL-026).
 #[test]
 fn two_centimetre_buildings_too_far_off_each_other_stay_apart() {
     let [house, wing, _] = APART;
@@ -1617,7 +1619,7 @@ fn two_centimetre_buildings_too_far_off_each_other_stay_apart() {
         for deg in tenths() {
             let loops = drifting(&[&house, &wing], deg, by);
             let what = format!("{deg}, {by:?}");
-            let off = laid_on(&loops.concat(), &both);
+            let off = stored_off(&loops.concat(), &both);
             assert!(off > STORED_TWICE, "{what}: {off}");
             let out = straightened(&loops).unwrap_or_else(|| loops.clone());
             all_at_the_mean(&what, &out, &loops);
