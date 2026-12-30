@@ -445,8 +445,16 @@ fn new_oversize_windows(before: Option<&Project>, after: &Project) -> Vec<Oversi
         let with_building = after.parts.len() > before.parts.len();
         let size = |p: &Project, i: usize| (p.windows[i].width, p.windows[i].height);
         crate::work::tick(2 * had.len() * found.len());
-        // Each stored one stands for one: the window at its place in the list,
-        // else (a deletion shifts the list) one of its size.
+        // Each stored one stands for one: for itself where it stands as it
+        // stood, else for the window at its place in the list, else (a deletion
+        // shifts the list) for one of its size.
+        found.retain(|o| {
+            let as_it_was = |h: &OversizeWindow| before.windows[h.index] == after.windows[o.index];
+            let its = had.iter().position(as_it_was);
+            its.map(|k| had.remove(k)).is_none()
+        });
+        crate::work::tick(had.len() * after.windows.len());
+        had.retain(|h| !after.windows.contains(&before.windows[h.index]));
         found.retain(|o| {
             let its = (had.iter()).position(|h| h.index == o.index && o.area <= h.area);
             its.map(|k| had.remove(k)).is_none()
@@ -592,6 +600,47 @@ pub fn check_object_from(
     })
 }
 
+/// [`check_object_write`] inside the work bound: on steps of their own for the
+/// job before and the job after. A job before that alone is too complex gives
+/// way to [`held_unchanged`].
+pub fn judge_write(
+    before: Option<&Project>,
+    after: &Project,
+) -> Result<Result<(), String>, crate::work::Refusal> {
+    let rules = |b: Option<&Project>| crate::work::calculate(|| check_object_write(b, after));
+    crate::work::apart_or(
+        || rules(before),
+        || rules(before.map(|b| held_unchanged(b, after)).as_ref()),
+    )
+}
+
+/// The job before a write to `after` where `state` is too complex to be
+/// measured (`INP-004`): the buildings of `after` with the objects that stand
+/// in both, one for one and in the order of `after`. So nothing but those is
+/// excused, and to measure it takes no more work than `after`.
+pub fn held_unchanged(state: &Project, after: &Project) -> Project {
+    fn both<T: Clone>(had: &[T], has: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<T> {
+        let mut free: Vec<&T> = had.iter().collect();
+        (has.iter())
+            .filter_map(|x| {
+                let k = free.iter().position(|o| same(o, x))?;
+                Some(free.remove(k).clone())
+            })
+            .collect()
+    }
+    let corners = |a: &crate::model::Chimney, b: &crate::model::Chimney| a.corners == b.corners;
+    Project {
+        windows: both(&state.windows, &after.windows, |a, b| a == b),
+        chimneys: both(&state.chimneys, &after.chimneys, corners),
+        roof_openings: both(&state.roof_openings, &after.roof_openings, corners),
+        dormers: both(&state.dormers, &after.dormers, |a, b| a == b),
+        towers: both(&state.towers, &after.towers, |a, b| {
+            a.footprint() == b.footprint()
+        }),
+        ..after.clone()
+    }
+}
+
 /// Why a write is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditError {
@@ -651,12 +700,7 @@ pub fn check_written(before: Option<&Project>, after: &Project) -> Result<(), Ed
         before,
         ..Written::default()
     };
-    check_written_from(w, after, || {
-        judged(crate::work::apart(|| {
-            crate::work::calculate(|| check_object_write(before, after))
-        }))
-    })
-    .map(|_| ())
+    check_written_from(w, after, || judged(judge_write(before, after))).map(|_| ())
 }
 
 /// [`check_written`] against all of `w`, with `objects` as the object rules

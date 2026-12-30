@@ -170,6 +170,30 @@ pub fn apart<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// [`apart`] for `rules`, and where only what they measured [`of_before`] ran
+/// out of its steps the answer of `held`, the same rules against a job before
+/// that is quick to measure: a job that calculates by itself is judged whatever
+/// it was before. `held` starts with the steps `rules` had, also in a running
+/// [`shared`].
+pub fn apart_or<T>(
+    rules: impl FnOnce() -> Result<T, Refusal>,
+    held: impl FnOnce() -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
+    if active() {
+        return rules();
+    }
+    let had = SHARED.with(|s| s.get());
+    let (answer, ran_out) = apart(|| (rules(), BEFORE.with(|b| b.get()) == Some(0)));
+    if !(ran_out && matches!(answer, Err(Refusal::TooComplex))) {
+        return answer;
+    }
+    if had.is_some() {
+        SHARED.with(|s| s.set(had));
+        SHARED_BEFORE.with(|s| s.set(Some(limit_here())));
+    }
+    apart(held)
+}
+
 /// [`of_before`] where `f` measures the job before a write (`was`), else `f`.
 pub(crate) fn of_side<T>(was: bool, f: impl FnOnce() -> T) -> T {
     if was { of_before(f) } else { f() }

@@ -88,7 +88,9 @@ sides moved in and the arcs laid round its inward corners, and by how often
 all of these cross, whatever the shape of the plan), and the faces of a roof are joined two by two, not one by one.
 The object rules of a write measure the job before it too, on a bound of its
 own: a job that calculates inside the bound by itself has its objects judged
-whatever it was before.
+whatever it was before. Where that job before alone runs out of its steps, the
+job after is judged all the same, and an object is excused only if the job
+before held it unchanged, in the same place and size (`edit::held_unchanged`).
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
@@ -117,6 +119,9 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-core/src/commands.rs::a_save_of_toothed_chimneys_counts_its_work_or_is_stopped`
 - Oracle: `crates/tectora-core/src/commands.rs::the_overlaps_measured_in_the_steps_of_a_save_are_counted`
 - Oracle: `crates/tectora-core/src/commands.rs::a_job_that_calculates_inside_the_bound_has_its_objects_judged`
+- Oracle: `crates/tectora-core/src/commands.rs::an_object_new_over_a_too_complex_job_is_judged`
+- Oracle: `crates/tectora-core/src/commands.rs::an_object_a_too_complex_job_held_is_judged_when_it_changes`
+- Oracle: `crates/tectora-core/src/commands.rs::an_object_a_too_complex_job_held_unchanged_is_no_reason_to_refuse`
 - Oracle: `crates/tectora-core/src/commands.rs::what_the_job_had_stays_its_own_near_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::five_hundred_dormers_on_one_roof_finish_under_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::dormers_and_chimneys_by_the_hundred_finish_under_the_bound`
@@ -457,7 +462,9 @@ or in the editor's bar and dialog, takes that record along with its front
 (`edit::dormers::host_wall_after`), as `transform_items` does: on another slope
 it names no wall any more and the dormer is calculated as one made there.
 
-A rule is skipped only for a job too complex to calculate by itself (`INP-004`): one that
+A rule is skipped only for a job too complex to calculate by itself (`INP-004`),
+not where only the job before it was: then what that one held unchanged is all
+that is excused. One that
 finds another calculation still running waits for it to end. A check that fails
 inside, or a roof it needs whose calculation breaks off, refuses the write on
 every route with `internal`: a save of the editor, an MCP write, one merged onto

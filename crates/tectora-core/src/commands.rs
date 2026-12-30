@@ -1541,20 +1541,32 @@ fn check_write_with(
     };
     // The object rules calculate the roof: inside the work bound, and a job too
     // complex to calculate skips them, as MCP `commit` does (ERR-003).
-    let judged = |states: &[&Project], joined: &[Project]| {
-        crate::edit::judged(crate::work::apart(|| {
-            crate::work::calculate(|| crate::edit::check_object_from(before, states, joined, after))
-        }))
+    let judged = |before: Option<&Project>, states: &[&Project], joined: &[Project]| {
+        crate::work::calculate(|| crate::edit::check_object_from(before, states, joined, after))
     };
-    let was = whole.or(before);
+    // What stands for the two jobs before where they are too complex.
+    let held = std::cell::OnceCell::new();
     let r = crate::edit::check_written_from(w, after, || {
-        let (refused, b) = match (judged(was.as_slice(), &[]), whole) {
+        let first = crate::work::apart_or(
+            || judged(before, whole.or(before).as_slice(), &[]),
+            || {
+                let of = |p| crate::edit::held_unchanged(p, after);
+                let (b, w) = held.get_or_init(|| (before.map(of), whole.map(of)));
+                judged(b.as_ref(), w.as_ref().or(b.as_ref()).as_slice(), &[])
+            },
+        );
+        let (before, whole) = match held.get() {
+            Some((b, w)) => (b.as_ref(), w.as_ref()),
+            None => (before, whole),
+        };
+        let (refused, b) = match (crate::edit::judged(first), whole) {
             (Err(e), Some(b)) => (e, b),
             (r, _) => return r,
         };
         let (restored, joined) = put_back_roofs(b, steps, &put_back, after);
-        let states: Vec<&Project> = was.into_iter().chain(&restored).collect();
-        match judged(&states, &joined) {
+        let states: Vec<&Project> = std::iter::once(b).chain(&restored).collect();
+        let again = crate::work::apart(|| judged(before, &states, &joined));
+        match crate::edit::judged(again) {
             Ok(false) => Err(refused),
             r => r,
         }

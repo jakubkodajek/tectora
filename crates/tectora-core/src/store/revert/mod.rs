@@ -143,9 +143,14 @@ pub(super) fn refuse_broken(
         ..Default::default()
     };
     let refused = crate::edit::check_written_from(w, target, || {
-        crate::edit::judged(crate::work::apart(|| {
+        let rules = |now: &Project, earlier: Option<&Project>| {
             crate::work::calculate(|| crate::edit::check_reverted_objects(now, earlier, target))
-        }))
+        };
+        let held = |p| crate::edit::held_unchanged(p, target);
+        crate::edit::judged(crate::work::apart_or(
+            || rules(now, earlier),
+            || rules(&held(now), earlier.map(held).as_ref()),
+        ))
     });
     let (id, e) = match refused {
         Ok(_) => return Ok(()),
