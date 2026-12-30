@@ -179,17 +179,20 @@ fn one_by_one(corners: &[Corner], stored: Stored) -> Option<Vec<Laid<'_>>> {
     let mut left: Vec<Vec<Laid>> = (corners.chunk_by(|a, b| a.ring == b.ring))
         .map(|outline| laid(outline, stored))
         .collect::<Option<_>>()?;
+    let twice = Stored {
+        half: 2.0 * stored.half,
+        ..stored
+    };
+    // Those on the lattice; from `asked` on none was asked for the ones left, so
+    // each two are asked for once.
     let mut done = vec![left.pop()?];
+    let mut asked = 0;
     while !left.is_empty() {
-        let twice = Stored {
-            half: 2.0 * stored.half,
-            ..stored
-        };
-        let beside = |next: &Vec<Laid>| {
-            (done.iter()).any(|d| Placed::of(&[&d[..], next].concat(), twice).is_some())
-        };
-        let k = left.iter().position(beside)?;
-        done.push(left.swap_remove(k));
+        let last = done.get(asked)?.clone();
+        asked += 1;
+        let beside =
+            |next: &mut Vec<Laid>| Placed::of(&[&last[..], next].concat(), twice).is_some();
+        done.extend(left.extract_if(.., beside));
     }
     Some(done.concat())
 }
@@ -375,7 +378,11 @@ impl Placed {
         let mut held = vec![one, other];
         while held.len() <= HELD_BY {
             let at = |turn: f64| Placed::moved(&held, normal, stored, about, turn);
-            let (placed, size) = least(at, middle - half, middle + half);
+            // A corner goes no faster than it is far from where it turns about;
+            // twice that covers the turn of the square with it.
+            let far = |r: f64, l: &Laid| r.max((l.corner.drawn - about).len());
+            let slope = 2.0 * held.iter().fold(0.0, far) / stored.half;
+            let (placed, size) = least(at, (middle - half, middle + half), slope);
             if size > 1.0 {
                 return None;
             }
@@ -444,11 +451,19 @@ struct Span {
 }
 
 /// The place nearest to the ends of all `spans`, each as a part of its width, and
-/// how near that is. The farthest end is a function of planes, and where it is
-/// least three of them meet.
-fn between(spans: &[Span]) -> (V2, f64) {
+/// how near that is. Where only the first two count, square to each other, it is
+/// the middle of each. Else the farthest end is a function of planes, and where it
+/// is least three of them meet.
+fn between(spans: &[Span; 4]) -> (V2, f64) {
+    let counts = |s: &Span| s.from <= s.to;
+    let [x, y, others @ ..] = spans;
+    if counts(x) && counts(y) && !others.iter().any(counts) {
+        let middle = |s: &Span| s.way * ((s.from + s.to) / 2.0);
+        let size = |s: &Span| (s.to - s.from) / (2.0 * s.width);
+        return (middle(x) + middle(y), size(x).max(size(y)));
+    }
     let planes: Vec<(V2, f64)> = (spans.iter())
-        .filter(|s| s.from <= s.to)
+        .filter(|s| counts(s))
         .flat_map(|s| {
             let way = s.way * (1.0 / s.width);
             [(-way, s.to / s.width), (way, -s.from / s.width)]
@@ -480,13 +495,21 @@ fn between(spans: &[Span]) -> (V2, f64) {
 }
 
 /// The least of `f` between `from` and `to`, where it falls to one place and
-/// rises from there, as the farthest of some distances does.
-fn least<T: Copy>(f: impl Fn(f64) -> (T, f64), mut from: f64, mut to: f64) -> (T, f64) {
+/// rises from there, as the farthest of some distances does. Where it is over 1
+/// everywhere, and changes by no more than `slope`, some value over 1.
+fn least<T: Copy>(
+    f: impl Fn(f64) -> (T, f64),
+    (mut from, mut to): (f64, f64),
+    slope: f64,
+) -> (T, f64) {
     let low = |from: f64, to: f64| to - (to - from) * GOLDEN;
     let high = |from: f64, to: f64| from + (to - from) * GOLDEN;
     let (mut x, mut y) = (low(from, to), high(from, to));
     let (mut a, mut b) = (f(x), f(y));
     for _ in 0..NARROWED {
+        if a.1.min(b.1) - slope * (to - from) > 1.0 {
+            break;
+        }
         if a.1 <= b.1 {
             (to, y, b) = (y, x, a);
             x = low(from, to);

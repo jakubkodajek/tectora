@@ -5705,10 +5705,17 @@ everything after it is exact.
   building was found to be drawn to goes with it, for what still depends on
   it (`MODEL-027`).
 - **Its cost.** Every step is metered in the work bound of the calculation
-  (`INP-004`): about 4,500 steps for a house of 8 walls turned and rounded
-  (7,000 at the most, 12,000 where a wall drawn at an angle ends on its
+  (`INP-004`): about 3,500 steps for a house of 8 walls turned and rounded
+  (less than 7,000, or than 12,000 where a wall drawn at an angle ends on its
   lines), 2 million for a comb of 2,000 walls, and no more than eight for each pair
-  of walls where no two run alike (32 million for a ring of 2,000).
+  of walls where no two run alike (32 million for a ring of 2,000). Of buildings
+  turned one after the other each two are asked for one lattice once at the
+  most. With that `m` buildings of `n` walls in all take no more than
+  `7,000 m + 8 · n(n - 1)/2`, for each of the directions their walls may lie on
+  a grid in: one in nearly every drawing. 200 houses of four walls on two
+  lattices take 0.7 million; the most that was found is 19 million, for 200 T
+  houses with every wall a multiple of 1.105 m, turned so that they lie on
+  grids of many directions.
 
 **What a rounded drawing does not say is said.** Rounding to a grid `g`
 moves a corner up to `r = g·√2/2` across a line, so the corners of one line
