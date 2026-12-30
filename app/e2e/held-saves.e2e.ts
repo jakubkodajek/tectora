@@ -156,6 +156,157 @@ test.describe("several edits in one save (ERR-007)", () => {
   });
 });
 
+/** The save state once no save is on its way: saved or not. */
+const settled = (page: Page) => expect(page.locator(".statusbar .save")).toHaveText(new RegExp(`${cs("editor.saved")}|${cs("editor.saveFailed")}`));
+
+/** What the saves brought back from Undo and Redo, and how many the core refused; every save goes to the core. */
+async function watchSaves(page: Page) {
+  const seen = { restored: [] as any[], refused: 0, answered: 0 };
+  await page.route("**/save_project_checked", async (route) => {
+    seen.restored.push(JSON.parse(route.request().postData() ?? "{}").restored);
+    const answer = await route.fetch();
+    if ((await answer.json()).err) seen.refused++;
+    await route.fulfill({ response: answer });
+    seen.answered++;
+  });
+  return seen;
+}
+
+/** Runs `act` and waits until the save it starts is answered and the editor has settled. */
+async function saves(page: Page, seen: { answered: number }, act: () => Promise<void>) {
+  const before = seen.answered;
+  await act();
+  await expect.poll(() => seen.answered).toBeGreaterThan(before);
+  await settled(page);
+}
+
+test.describe("an edit the core refuses stays refused (INP-007, review 2026-12-30 ARCH-001)", () => {
+  const OFF = "object_off_roof";
+
+  /**
+   * The L with its window made 9 m wide. The checks before the edit do not
+   * answer, so it is made and the save judges it: the core refuses it.
+   */
+  async function refusedEdit(app: App, page: Page, name: string) {
+    const id = await windowByTheCorner(name);
+    await openEditor(app, name);
+    const before = await loadProject(id);
+    await page.route("**/check_windows", (r) => r.fulfill({ json: { err: { code: "too_complex" } } }));
+    await page.route("**/object_off_roof", (r) => r.fulfill({ json: { err: { code: "too_complex" } } }));
+    const seen = await watchSaves(page);
+    await page.locator("path.opening.window").click();
+    const width = bar(page, "opening.window").getByLabel(cs("opening.width"));
+    await saves(page, seen, () => setField(width, 9));
+    await expect(saveFailed(page)).toBeVisible();
+    expect(seen.refused).toBeGreaterThan(0);
+    expect((await loadProject(id)).windows).toEqual(before.windows);
+    onlyErrorsOf(app, OFF);
+    return { id, before, seen };
+  }
+
+  /** The save now is refused as the first one was, and the file is as it was. */
+  async function stillRefused(app: App, page: Page, id: string, before: any) {
+    expect((await loadProject(id)).windows, "the file").toEqual(before.windows);
+    await expect(saveFailed(page)).toBeVisible();
+    onlyErrorsOf(app, OFF);
+  }
+
+  test("after Undo and Redo", async ({ app, page }) => {
+    const { id, before, seen } = await refusedEdit(app, page, "Zpět a znovu");
+    await saves(page, seen, () => page.getByTestId("save-failed-undo").click());
+    await app.saved();
+    await saves(page, seen, () => tool(page, "editor.redo").click());
+    await stillRefused(app, page, id, before);
+    // Undo still frees it.
+    await saves(page, seen, () => page.getByTestId("save-failed-undo").click());
+    await app.saved();
+    expect((await loadProject(id)).windows).toEqual(before.windows);
+  });
+
+  test("after one more edit and Undo of that one", async ({ app, page }) => {
+    const { id, before, seen } = await refusedEdit(app, page, "Ještě jeden zásah");
+    await selectWall(page, 0);
+    await saves(page, seen, () => setField(def(page).getByLabel(cs("edge.overhang")), 0.7));
+    await expect(saveFailed(page)).toBeVisible();
+    await saves(page, seen, () => page.getByTestId("save-failed-undo").click());
+    await stillRefused(app, page, id, before);
+    expect((await loadProject(id)).parts).toEqual(before.parts);
+  });
+});
+
+test("a save after Undo brings along the state that comes back, whole (INP-005, INP-007, #128, #129)", async ({ app, page }) => {
+  const id = await windowByTheCorner("Celý stav");
+  const p0 = await loadProject(id);
+  p0.material_names = ["", "", "", "", "", "Zinek"];
+  writeOldJob(id, p0);
+  const opened = await loadProject(id);
+  await openEditor(app, "Celý stav");
+  const seen = await watchSaves(page);
+  await page.locator("path.opening.window").click();
+  await saves(page, seen, () => page.keyboard.press("Delete"));
+  expect((await loadProject(id)).windows ?? []).toEqual([]);
+  expect(seen.restored).toEqual([null]);
+  await saves(page, seen, () => tool(page, "editor.undo").click());
+  await app.saved();
+  const back = seen.restored.at(-1);
+  expect(back.states).toHaveLength(1);
+  expect(back.states[0]).toMatchObject({ parts: opened.parts, windows: opened.windows, material_names: opened.material_names });
+  expect((await loadProject(id)).windows).toEqual(opened.windows);
+  // Saved: the next save brings nothing.
+  await selectWall(page, 0);
+  await saves(page, seen, () => setField(def(page).getByLabel(cs("edge.overhang")), 0.7));
+  expect(seen.restored.at(-1)).toBeNull();
+});
+
+test("Undo to a step between two saves is saved with the object the file held before (INP-005)", async ({ app, page }) => {
+  const id = await windowByTheCorner("Mezi uloženími");
+  const old = await loadProject(id);
+  // Half off the roof, as a job saved before that rule.
+  old.windows = [{ x: 4, y: -0.9, width: 0.8, height: 0.8 }];
+  writeOldJob(id, old);
+  await openEditor(app, "Mezi uloženími");
+  let broken = true;
+  await gateSaves(page, () => (broken ? DISK : null));
+  await selectWall(page, 3);
+  await setField(def(page).getByLabel(cs("edge.overhang")), 0.8);
+  await expect(saveFailed(page)).toBeVisible();
+  onlyErrorsOf(app, DISK.detail);
+  // The window deleted: both edits go out in one save.
+  broken = false;
+  await page.locator("path.opening.window").click();
+  await page.keyboard.press("Delete");
+  await waitForProject(id, (p) => !p.windows?.length && p.parts[0].edges[3].overhang === 0.8);
+  await app.saved();
+  await tool(page, "editor.undo").click();
+  await waitForProject(id, (p) => p.windows?.length === 1);
+  await app.saved();
+  const p = await loadProject(id);
+  expect(p.windows).toEqual(old.windows);
+  expect(p.parts[0].edges[3].overhang).toBe(0.8);
+});
+
+for (const how of ["Retry", "the next edit"] as const) {
+  test(`the notice of a failed save goes when ${how} saved the job`, async ({ app, page }) => {
+    const id = await createExample("hip", "Oznámení");
+    await openEditor(app, "Oznámení");
+    let broken = true;
+    await gateSaves(page, () => (broken ? DISK : null));
+    await selectWall(page, 0);
+    const overhang = def(page).getByLabel(cs("edge.overhang"));
+    await setField(overhang, 0.8);
+    const said = app.toasts().filter({ hasText: cs("err.action.save") });
+    await expect(said).toHaveCount(1);
+    onlyErrorsOf(app, DISK.detail);
+    broken = false;
+    if (how === "Retry") await page.locator(".statusbar .save").getByRole("button", { name: cs("err.retry") }).click();
+    else await setField(overhang, 0.9);
+    await app.saved();
+    expect((await loadProject(id)).parts[0].edges[0].overhang).toBe(how === "Retry" ? 0.8 : 0.9);
+    // Taken away by the save, long before its own 12 s are over.
+    await expect(said).toHaveCount(0, { timeout: 2000 });
+  });
+}
+
 test("a save whose check failed inside says that the edit is not saved, and offers Undo (GAP-ERR-003)", async ({ app, page }) => {
   const id = await createExample("hip", "Vnitřní chyba");
   await openEditor(app, "Vnitřní chyba");
@@ -267,4 +418,25 @@ test("an imported job whose stored result was left out says so", async ({ app, p
   await expect(app.toasts().filter({ hasText: cs("err.result_dropped") })).toBeVisible();
   // The job itself is in the library and opens.
   await expect(page.locator(".editor .statusbar")).toBeVisible();
+});
+
+// The preview has no files from the operating system: what the app's command
+// `take_open_warnings` answers is made up here, `[{ name, warning }]`.
+test("a file opened from the system whose stored result was left out says so, as an import does (INP-003)", async ({ app, page }) => {
+  const id = await createExample("gable", "Poklepáním");
+  let warnings: unknown[] = [{ name: "Poklepáním", warning: { code: "result_dropped", detail: "e2e: taken_ms" } }];
+  let pending: string | null = id;
+  await page.route("**/take_pending_open", async (r) => {
+    await r.fulfill({ json: { ok: pending } });
+    pending = null;
+  });
+  await page.route("**/take_open_warnings", async (r) => {
+    await r.fulfill({ json: { ok: warnings } });
+    warnings = [];
+  });
+  await app.open();
+  await expect(page.locator(".editor .statusbar")).toBeVisible();
+  const said = app.toasts().filter({ hasText: cs("err.result_dropped") });
+  await expect(said).toHaveCount(1);
+  await expect(said).toContainText(cs("snap.titleOf", { name: "Poklepáním" }));
 });
