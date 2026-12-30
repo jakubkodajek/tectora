@@ -161,7 +161,7 @@ pub(super) fn refuse_broken(
             id,
             detail: e.detail,
         },
-        "out_of_range" if e.detail.starts_with("objects_overlap") => StoreError::ObjectsOverlap {
+        "out_of_range" if e.detail.starts_with("objects_") => StoreError::ObjectsOverlap {
             id,
             detail: e.detail,
         },

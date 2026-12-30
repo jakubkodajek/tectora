@@ -450,7 +450,7 @@
     const err = toAppError(e);
     const text = `${err.code} ${err.detail ?? ""}`;
     // The text of a save that failed inside names Undo (`err.save_internal`).
-    return ["internal", "unknown"].includes(err.code) || /\b(tower_over_object|object_off_roof|objects_overlap|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
+    return ["internal", "unknown"].includes(err.code) || /\b(tower_over_object|object_off_roof|objects_overlap|objects_too_complex|wall_rule|not_buildable)\b/.test(text) || wallRefusalOf(err) !== null || /would stand over/.test(text);
   }
   /** The failed save is over (the job saved, or its edit not made): its notice goes with it. */
   function clearFailedSave() {
@@ -3629,8 +3629,8 @@
   /** Says in the user's language that `off` would lie off the roof, a dormer in a tower's shaft, or a tower over an object (core edit::onroof). */
   function notifyOffRoof(off: OffRoof) {
     // Titled like the dialogs: a dormer beside a tower is on the roof (r23 UX-2204).
-    const title = off.over ? t("opening.overlap.title") : off.by_tower ? t("tower.overObject.title") : off.kind === "dormer" ? t("dormer.refusedTitle") : t("opening.offRoof.title");
-    notify({ kind: "error", code: off.over ? "objects_overlap" : off.by_tower ? "tower_over_object" : "object_off_roof", title, message: offRoofText(off) });
+    const title = off.too_complex ? t("opening.tooComplex.title") : off.over ? t("opening.overlap.title") : off.by_tower ? t("tower.overObject.title") : off.kind === "dormer" ? t("dormer.refusedTitle") : t("opening.offRoof.title");
+    notify({ kind: "error", code: off.too_complex ? "objects_too_complex" : off.over ? "objects_overlap" : off.by_tower ? "tower_over_object" : "object_off_roof", title, message: offRoofText(off) });
   }
   /** Why `off` was refused, in the user's language. */
   function offRoofText(off: OffRoof): string {

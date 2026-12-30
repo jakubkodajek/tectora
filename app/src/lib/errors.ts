@@ -424,7 +424,7 @@ export function transformRefusal(e: unknown): DialogRefusal | null {
   const err = toAppError(e);
   // A mirror on a job too complex to calculate: the windows' faces are not known (core `transform_part`).
   if (err.code === "too_complex") return { text: t("xf.tooComplex"), detail: err.code };
-  const objects = err.code === "not_buildable" || err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap)/.test(err.detail ?? ""));
+  const objects = err.code === "not_buildable" || err.code === "tower_over_object" || err.code === "objects_overlap" || (err.code === "out_of_range" && /^(object_off_roof|tower_over_object|objects_overlap|objects_too_complex)/.test(err.detail ?? ""));
   if (!objects) return null;
   return { text: describeError(err).message, detail: err.code };
 }
@@ -444,7 +444,8 @@ export function towerRefusal(e: unknown): DialogRefusal | null {
   const err = toAppError(e);
   // Over a chimney, window, opening or dormer of the job (r23 UX-2201): named beside OK.
   const over = err.code === "tower_over_object" || err.code === "objects_overlap" ? offRoofFromDetail(err.detail) : null;
-  if (over) return { text: offRoofReason(over), detail: null };
+  const unknown = err.code === "out_of_range" ? offRoofFromDetail(err.detail) : null;
+  if (over ?? unknown?.too_complex) return { text: offRoofReason((over ?? unknown)!), detail: null };
   if ((err.code === "out_of_range" || err.code === "too_many") && /\((tower_[a-z_]+)\)\s*$/.test(err.detail ?? "")) return dialogRefusal({ ...err, code: "refused" });
   if (err.code === "too_many") return { text: describeError(err).message, detail: `${err.code}: ${err.detail ?? ""}` };
   return null;
@@ -598,6 +599,8 @@ export function dormerRefusal(e: unknown): string | null {
   if (two?.over && [two.kind, two.over.kind].includes("dormer")) return takenBy(two.kind === "dormer" ? two.over : two);
   // An object the dormer carries lands on another one or off the roof: both named.
   if (two) return offRoofReason(two);
+  const both = offRoofFromDetail(detail);
+  if (both?.too_complex) return offRoofReason(both);
   if (code !== "object_off_roof" && code !== "tower_over_object") return null;
   const off = offRoofFromDetail(detail) ?? carriedOffRoof(detail);
   return off ? offRoofReason(off) : t("err.object_off_roof");
@@ -618,6 +621,8 @@ export interface OffRoofInfo {
   off_area?: number;
   /** The object already in that place (`edit::overlap`). */
   over?: CoreItem;
+  /** They overlapped before, and whether deeper now is too much work to tell (`INP-005`). */
+  too_complex?: boolean;
   /** The tower whose shaft it concerns. */
   tower?: number;
   /** A tower set over the object, not the object into a shaft. */
@@ -640,6 +645,7 @@ function takenBy(it: CoreItem): string {
 
 /** Why the place under the pointer is refused, in a few words beside it. */
 export function offRoofShort(off: OffRoofInfo): string {
+  if (off.too_complex) return t("opening.tooComplex.title");
   if (off.over) return takenBy(off.over);
   if (off.by_tower) return takenBy(off);
   if (off.beside !== undefined) return t("opening.dormerOffRoof.short");
@@ -651,7 +657,10 @@ export const twoNames = (a: CoreItem, b: CoreItem) => ({ what: overName(a), n: a
 
 /** Why `off` was refused, in the user's language: off the roof, a dormer in a tower's shaft, or a tower over an object. */
 export function offRoofReason(off: OffRoofInfo): string {
-  if (off.over) return t("opening.overlap", twoNames(off, off.over));
+  if (off.over) {
+    const text = t(off.too_complex ? "opening.tooComplex" : "opening.overlap", twoNames(off, off.over));
+    return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+  }
   const n = off.index + 1;
   const tower = (off.tower ?? 0) + 1;
   const area = off.off_area ?? 0;
@@ -673,6 +682,8 @@ export function offRoofFromDetail(detail: string | null | undefined): OffRoofInf
   const what = "(roof window|chimney|roof opening|dormer|tower) (\\d+)";
   const two = d.match(new RegExp(`^objects_overlap: ${what} would lie on ${what} `));
   if (two) return { kind: kind(two[1]), index: +two[2], over: { kind: kind(two[3]), index: +two[4] } };
+  const cannot = d.match(new RegExp(`^objects_too_complex: ${what} and ${what} `));
+  if (cannot) return { kind: kind(cannot[1]), index: +cannot[2], over: { kind: kind(cannot[3]), index: +cannot[4] }, too_complex: true };
   let m = d.match(/^tower_over_object: tower (\d+) would stand over (roof window|chimney|roof opening|dormer) (\d+) \(([\d.]+) m²\)/);
   if (m) return { kind: kind(m[2]), index: +m[3], off_area: +m[4], tower: +m[1], by_tower: true };
   m = d.match(/^object_off_roof: dormer (\d+) would stand ([\d.]+) m beside its building's roof/);

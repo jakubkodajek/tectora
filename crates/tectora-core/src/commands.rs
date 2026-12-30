@@ -1229,6 +1229,7 @@ pub fn set_tower(
     };
     let code = match &bad {
         Some(Misplaced::OffRoof(off)) if off.by_tower => Some("tower_over_object"),
+        Some(Misplaced::SamePlace(s)) if s.too_complex => Some("out_of_range"),
         Some(Misplaced::SamePlace(_)) => Some("objects_overlap"),
         _ => None,
     };
@@ -1546,7 +1547,7 @@ fn check_write_with(
     };
     // What stands for the two jobs before where they are too complex.
     let held = std::cell::OnceCell::new();
-    let r = crate::edit::check_written_from(w, after, || {
+    let objects = || {
         let first = crate::work::apart_or(
             || judged(before, whole.or(before).as_slice(), &[]),
             || {
@@ -1570,7 +1571,8 @@ fn check_write_with(
             Ok(false) => Err(refused),
             r => r,
         }
-    });
+    };
+    let r = crate::work::one_comparison(|| crate::edit::check_written_from(w, after, objects));
     r.map(|_| ()).map_err(|e| CommandError {
         code: e.code,
         detail: e.detail,
@@ -1794,7 +1796,7 @@ fn at_most_steps(n: usize) -> Result<(), CommandError> {
 /// step it refuses is left out, for a later edit may have put it right. Else
 /// the refusal is the one of the save as one write, about the job on screen.
 /// The save as one write has the work bound of any write, the steps have one
-/// together (`INP-004`): one that cannot be judged within what is left of it is
+/// together (`INP-004`), and comparing objects has one of its own for all: one that cannot be judged within what is left of it is
 /// none that passed, nor is any after it.
 pub fn check_write_stepwise(
     before: Option<&Project>,
@@ -1807,8 +1809,17 @@ pub fn check_write_stepwise(
         return check_write(None, after);
     };
     let states = restored.steps()?;
-    let refused = match crate::work::shared(|| check_write_since(before, after, restored, &states))
-    {
+    crate::work::one_comparison(|| stepwise(before, steps, after, restored, &states))
+}
+
+fn stepwise(
+    before: &Project,
+    steps: &[Project],
+    after: &Project,
+    restored: &RestoredObjects,
+    states: &[Project],
+) -> Result<(), CommandError> {
+    let refused = match crate::work::shared(|| check_write_since(before, after, restored, states)) {
         Ok(()) => return Ok(()),
         Err(e) => e,
     };
@@ -1819,7 +1830,7 @@ pub fn check_write_stepwise(
     // One calculation, so that running out ends the chain, not only a rule.
     let chain = crate::work::calculate(|| {
         let taken = |from: &Project, to: &Project| {
-            to == from || check_write_since(from, to, restored, &states).is_ok()
+            to == from || check_write_since(from, to, restored, states).is_ok()
         };
         let mut from = before;
         for to in steps {

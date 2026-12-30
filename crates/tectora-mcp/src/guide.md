@@ -126,7 +126,11 @@ window, opening or tower on another one, or into a dormer (its walls and its
 own roof), is refused with `objects_overlap: <object> N would lie on <object>
 M (… m²)`, whichever was there first; so is a revert that would put an object
 back where another one was placed since. Delete or move one of the two first.
-Objects may touch; up to 5 mm is rounding. A window or chimney wholly
+Two that overlapped in the stored job may stay so and be moved together. Where
+one of them moved and their outlines have too many corners to tell whether they
+are deeper in each other now, the write is refused with `objects_too_complex:
+<object> N and <object> M …`: delete one, move both alike or give them fewer
+corners. Objects may touch; up to 5 mm is rounding. A window or chimney wholly
 on the dormer's own roof is no overlap, and it goes with the dormer: moved, turned,
 copied, placed by its distances or given a new `start`, the dormer takes the
 chimneys, windows and openings on its own roof along (`carried` in the

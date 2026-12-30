@@ -91,6 +91,10 @@ own: a job that calculates inside the bound by itself has its objects judged
 whatever it was before. Where that job before alone runs out of its steps, the
 job after is judged all the same, and an object is excused only if the job
 before held it unchanged, in the same place and size (`edit::held_unchanged`).
+Finding out whether two objects that were in one place lie deeper in each other
+now (`INP-005`) has one work bound of its own for a whole save, with all its
+steps (`work::one_comparison`), and never uses up the steps of the job. A pair
+it does not get done with is refused, not skipped.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
@@ -119,6 +123,9 @@ takes no more steps than there are marks, whatever numbers the file holds.
 - Oracle: `crates/tectora-core/src/commands.rs::a_save_of_toothed_chimneys_counts_its_work_or_is_stopped`
 - Oracle: `crates/tectora-core/src/commands.rs::the_overlaps_measured_in_the_steps_of_a_save_are_counted`
 - Oracle: `crates/tectora-core/src/commands.rs::a_job_that_calculates_inside_the_bound_has_its_objects_judged`
+- Oracle: `crates/tectora-core/src/commands.rs::a_window_put_on_another_is_refused_beside_stored_overlaps`
+- Oracle: `crates/tectora-core/src/commands.rs::a_chimney_too_high_is_refused_beside_stored_overlaps`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::stored_overlaps_excuse_no_new_object_from_its_rules`
 - Oracle: `crates/tectora-core/src/commands.rs::an_object_new_over_a_too_complex_job_is_judged`
 - Oracle: `crates/tectora-core/src/commands.rs::an_object_a_too_complex_job_held_is_judged_when_it_changes`
 - Oracle: `crates/tectora-core/src/commands.rs::an_object_a_too_complex_job_held_unchanged_is_no_reason_to_refuse`
@@ -184,6 +191,14 @@ Deeper is measured by the largest circle that fits into both plans, so many
 small edits do not add up. Only where both objects made one and the same
 motion (a building moved, turned or mirrored, `edit::motion`) may it grow by
 the rounding of their corners to millimetres (2 mm).
+Nothing is measured where nothing can have grown: two objects whose plans stand
+to each other as they stood, all their corners unchanged or gone by one shift,
+exactly (to 1e-7 m, the noise of the arithmetic), and two chimneys, openings or
+towers that made one motion whose corners were then rounded to the
+millimetre grid. A changed pair that has too many corners to compare within the
+bound kept for it (`INP-004`) refuses the write with `out_of_range` and
+`objects_too_complex`, naming both, not as two objects in one place: they
+were that before.
 
 The calculation refuses nothing for it: a stored job with an overlap is
 calculated by either engine as any other, each object deducted by the engine's
@@ -212,6 +227,11 @@ roof after the turn; the turn is then refused, and only then.
 - Kind: decision
 - Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself)
 - Oracle: `crates/tectora-core/tests/same_place.rs`
+- Oracle: `crates/tectora-core/src/commands.rs::stored_overlaps_moved_together_are_saved`
+- Oracle: `crates/tectora-core/src/commands.rs::a_building_with_stored_overlaps_is_moved_in_the_editor`
+- Oracle: `crates/tectora-core/src/commands.rs::a_changed_pair_too_complex_to_compare_is_refused_as_that`
+- Oracle: `crates/tectora-mcp/src/tests/same_place.rs::stored_overlaps_moved_together_are_written_with_their_rules_judged`
+- Oracle: `app/src/lib/sameplace.test.ts`
 - Oracle: `crates/tectora-core/tests/restored_states.rs::objects_of_two_undo_steps_may_not_stand_on_each_other`
 - Oracle: `crates/tectora-core/tests/restored_states.rs::a_pair_one_state_held_comes_back_with_it`
 - Oracle: `crates/tectora-mcp/src/tests/same_place.rs::placing_an_object_on_another_is_refused_and_saves_nothing`
@@ -464,7 +484,8 @@ it names no wall any more and the dormer is calculated as one made there.
 
 A rule is skipped only for a job too complex to calculate by itself (`INP-004`),
 not where only the job before it was: then what that one held unchanged is all
-that is excused. One that
+that is excused. Nor for objects stored in each other that take long to compare
+(`INP-005`): those have steps of their own. One that
 finds another calculation still running waits for it to end. A check that fails
 inside, or a roof it needs whose calculation breaks off, refuses the write on
 every route with `internal`: a save of the editor, an MCP write, one merged onto

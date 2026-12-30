@@ -182,6 +182,14 @@ pub fn apart_or<T>(
     if active() {
         return rules();
     }
+    // What compares objects has its steps once for both.
+    one_comparison(|| apart_or_once(rules, held))
+}
+
+fn apart_or_once<T>(
+    rules: impl FnOnce() -> Result<T, Refusal>,
+    held: impl FnOnce() -> Result<T, Refusal>,
+) -> Result<T, Refusal> {
     let had = SHARED.with(|s| s.get());
     let (answer, ran_out) = apart(|| (rules(), BEFORE.with(|b| b.get()) == Some(0)));
     if !(ran_out && matches!(answer, Err(Refusal::TooComplex))) {
@@ -192,6 +200,58 @@ pub fn apart_or<T>(
         SHARED_BEFORE.with(|s| s.set(Some(limit_here())));
     }
     apart(held)
+}
+
+thread_local! {
+    /// Steps left for [`compare`] in a running [`one_comparison`].
+    static COMPARING: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// Runs `f`, the check of one write: all it does in [`compare`] has one
+/// [`limit`] together, apart from the steps of the job. Inside another one it
+/// shares that one's.
+pub fn one_comparison<T>(f: impl FnOnce() -> T) -> T {
+    if COMPARING.with(|c| c.get()).is_some() {
+        return f();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            COMPARING.with(|c| c.set(None));
+        }
+    }
+    COMPARING.with(|c| c.set(Some(limit_here())));
+    let _reset = Reset;
+    f()
+}
+
+/// Runs `f`, which compares two objects of a job before and after a write, on
+/// the steps of the running [`one_comparison`]; [`TooComplex`] when they are
+/// used up. The calculation it runs in goes on with the steps it had.
+pub(crate) fn compare<T>(f: impl FnOnce() -> T) -> Result<T, TooComplex> {
+    if !active() {
+        return Ok(f());
+    }
+    let Some(left) = COMPARING.with(|c| c.get()) else {
+        return Ok(f());
+    };
+    /// Puts the steps of the calculation back, whatever became of `f`.
+    struct Back(Option<u64>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let left = LEFT.with(|l| l.replace(self.0));
+            COMPARING.with(|c| c.set(left));
+        }
+    }
+    let r = {
+        let _back = Back(LEFT.with(|l| l.replace(Some(left))));
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+    };
+    match r {
+        Ok(v) => Ok(v),
+        Err(p) if is_too_complex(&*p) => Err(TooComplex),
+        Err(p) => std::panic::resume_unwind(p),
+    }
 }
 
 /// [`of_before`] where `f` measures the job before a write (`was`), else `f`.

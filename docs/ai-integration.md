@@ -629,7 +629,8 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   one by one, latest first, the same way, so an edit the user made between
   two AI steps is kept too (or the whole revert is refused). An object that
   would come back onto one placed there since refuses the revert with
-  `objects_overlap` (`INP-005`).
+  `objects_overlap` (`INP-005`); two that overlapped and have too many corners
+  to compare refuse it with `objects_too_complex`.
 - A revert's change-log entry starts with the fixed English sentence the app
   translates (`Reverted: <summary>`, `Reverted <n> changes since: <summary>`);
   a revert of a revert says what it did and quotes the oldest change it

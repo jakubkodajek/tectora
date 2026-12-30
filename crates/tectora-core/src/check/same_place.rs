@@ -36,6 +36,10 @@ pub struct SamePlace {
     pub over: ItemRef,
     /// The plan area both claim, m².
     pub area: f64,
+    /// They were in one place before the write too, and whether they are deeper
+    /// in each other now is too much work to tell (`INP-005`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub too_complex: bool,
 }
 
 /// The plan two objects both claim.
@@ -176,7 +180,12 @@ impl<'a> Places<'a> {
                     && refused(item, over, both)
                 {
                     let area = both.area;
-                    return Some(SamePlace { item, over, area });
+                    return Some(SamePlace {
+                        item,
+                        over,
+                        area,
+                        too_complex: false,
+                    });
                 }
             }
         }
@@ -208,16 +217,17 @@ impl<'a> Places<'a> {
     }
 
     /// How deep `a` and `b` lie in each other, m: the circle that fits into
-    /// the plan both claim. 0 for two that share nothing.
-    pub(crate) fn depth(&self, a: ItemRef, b: ItemRef) -> f64 {
+    /// the plan both claim. 0 for two that share nothing. Found on the steps of
+    /// the comparison, not of the job ([`crate::work::compare`]).
+    pub(crate) fn depth(&self, a: ItemRef, b: ItemRef) -> Result<f64, crate::work::TooComplex> {
         let plan = |it: ItemRef| match it.kind {
             ItemKind::Dormer => Some(self.dormer(it.index).cut.clone()),
             _ => self.plan(it).map(|m| (*m).clone()),
         };
         let (Some(a), Some(b)) = (plan(a), plan(b)) else {
-            return 0.0;
+            return Ok(0.0);
         };
-        self.measured(|| depth(&clip::intersection(&a, &b)))
+        crate::work::compare(|| depth(&clip::intersection(&a, &b)))
     }
 
     /// The part of `item` in the place dormer `k` takes from the host roof,
