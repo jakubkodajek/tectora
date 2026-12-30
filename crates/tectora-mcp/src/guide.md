@@ -239,7 +239,8 @@ The tools cover every operation of the Tectora editor:
 - Lines and faces drawn by hand on the roof: `set_manual`. A hand-drawn
   face only adds its area: it is no building and calculates no roof. When a
   footprint was traced as a face, `face_to_part` turns it into a building
-  in one change. A line or face has a `material` as walls have (default 1
+  in one change (its `pitch_deg` at least 2 and below 89.999, as for any new
+  wall; the face's own pitch is not taken over). A line or face has a `material` as walls have (default 1
   tiles; 2 for sheet metal): its length or area counts with that covering.
   A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
@@ -882,6 +883,9 @@ roof. Move it onto the roof, make it smaller or delete it.
 `window_past_face` (`item`: the window; `value` m²): it runs over a ridge,
 hip or valley, so only a part of it is taken off here while the price-sheet
 list books the whole window. Move it down the slope or make it smaller.
+With `code` `no_face` its foot is on the ridge or the top edge of the roof, so
+it lies on no face: nothing is taken off for it and the list has no row for it
+either. Move it down the slope.
 `tower_roof_blocked` (`towers`: the tower, then the one it runs into, if
 any; `value` m that one or this building is higher there): the tower's roof
 runs through what stands beside it and is counted in full. Narrow its tiers
@@ -1116,7 +1120,8 @@ an image makes dimension text unreadable. Use the drawing tools:
 - `list_drawings` lists the PDFs in the drawings inbox; `drawing_info` tells
   each page's size and kind (`vector_with_text`, `vector_outlined_text`,
   `raster` for scans). A file can hold many pages (plans, sections,
-  elevations); find the roof plan first.
+  elevations); find the roof plan first. A page with an `error` instead of a
+  size has no usable size and cannot be read; the others can.
 - `view_drawing` renders a page or a region with an orange grid labelled in
   sheet mm (`x…`, `y…`). Look at the whole page first, then crop to about
   300 dpi to read numbers, and read every coordinate you need off the grid.

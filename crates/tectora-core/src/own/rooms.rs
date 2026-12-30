@@ -10,7 +10,7 @@ use crate::check::{EAVE_HEIGHT, RoofWarning};
 use crate::geom::{Point2, perimeter, signed_area};
 use crate::model::{Project, RoofPart};
 use crate::planar::inside;
-use crate::result::{RoofGeometry, WindowCut, add_material_area};
+use crate::result::{RoofGeometry, add_material_area};
 
 use super::OwnError;
 use super::gap::Gap;
@@ -223,32 +223,14 @@ impl Rooms {
     /// The roofs of the buildings of `project`, whose rooms have the roofs
     /// `geos`.
     pub(super) fn whole(&self, project: &Project, geos: Vec<RoofGeometry>) -> Vec<RoofGeometry> {
-        let windows: Vec<usize> = (project.windows.iter())
-            .filter_map(|w| crate::planar::window_face(&geos, w).map(|(room, _)| room))
-            .collect();
         let mut out = vec![RoofGeometry::default(); project.parts.len()];
-        let mut cuts: Vec<(usize, Vec<WindowCut>)> = Vec::new();
         for ((k, walls), mut geo) in self.of.iter().zip(geos) {
             self.as_drawn(*k, walls, &mut geo);
-            let mut own = std::mem::take(&mut geo.window_cuts);
-            for w in &mut own {
-                w.face += out[*k].faces.len();
-            }
-            cuts.push((*k, own));
             add(&mut out[*k], geo);
         }
-        // The windows stand in the order of the job, not room by room.
-        let mut cuts: Vec<_> = (cuts.into_iter())
-            .map(|(k, own)| (k, own.into_iter()))
-            .collect();
-        for room in windows {
-            let (k, own) = &mut cuts[room];
-            out[*k].window_cuts.extend(own.next());
-        }
-        for (k, own) in cuts {
-            out[k].window_cuts.extend(own);
-        }
         for (g, part) in out.iter_mut().zip(&project.parts) {
+            // The windows stand in the order of the job, not room by room.
+            g.window_cuts.sort_by_key(|w| w.window);
             g.wall_by_wall(signed_area(&part.outline()) < 0.0);
             g.joined_with.sort_unstable();
             g.joined_with.dedup();
@@ -297,6 +279,14 @@ impl Rooms {
 /// Adds the roof of one more room to the roof of its building.
 fn add(to: &mut RoofGeometry, mut room: RoofGeometry) {
     to.append_minus(&mut room);
+    let before = to.faces.len();
+    for mut w in room.window_cuts {
+        w.face += before;
+        for (face, _) in &mut w.short {
+            *face += before;
+        }
+        to.window_cuts.push(w);
+    }
     to.faces.append(&mut room.faces);
     to.lines.append(&mut room.lines);
     to.gables.append(&mut room.gables);

@@ -38,6 +38,17 @@ const codeKind: Record<string, string> = {
 
 export type ManualSel = { kind: "line" | "face"; index: number } | null;
 
+/**
+ * `item` with the fields typed for it that are still on their way to the job
+ * (`changes`, oldest first): what its bar shows, so that a type chosen or a
+ * label typed while the core answers for an earlier edit is not the old value
+ * again, and one put back differs from it (PROD-002, PROD-006). `item` itself
+ * when nothing is under way.
+ */
+export function withQueued<T extends object>(item: T, changes: Partial<T>[]): T {
+  return changes.length ? Object.assign({}, item, ...changes) : item;
+}
+
 /** How many lines [`linesOffRoofText`] names. */
 const NAMED = 6;
 

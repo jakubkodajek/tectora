@@ -904,3 +904,55 @@ fn two_rooms_are_one_building_to_its_windows_and_neighbours() {
         (&[1][..], &[0][..])
     );
 }
+
+/// INP-007: in a building of two rooms the window past its face is named, not
+/// one of its size in the other room, whichever stands first. One of 0.4 x 0.5 m lies
+/// wholly on the plane of wall 0; the other lies in the other room under its
+/// peak (7.5, 7.5), partly past the hips.
+#[test]
+fn a_window_past_its_face_is_named_in_a_building_of_two_rooms() {
+    let (past, whole) = ((7.3, 7.2), (2.3, 0.2));
+    for (places, named) in [([past, whole], 0), ([whole, past], 1)] {
+        let mut p = job_of(&[bow(Point2::new(5., 5.))]);
+        p.windows = (places.iter())
+            .map(|&(x, y)| crate::model::RoofWindow {
+                x,
+                y,
+                width: 0.4,
+                height: 0.5,
+            })
+            .collect();
+        let geos = crate::calc::generate_project(&p);
+        let told: Vec<_> = (geos[0].warnings.iter())
+            .filter(|w| w.kind == WarningKind::WindowPastFace)
+            .map(|w| w.item)
+            .collect();
+        assert_eq!(told, [Some(named)], "{places:?}");
+    }
+}
+
+/// GEO-005: what a face of the second room is short of for a window is told
+/// of that face. Two windows of 6 x 5 m lie over all of wall 0's plane, a
+/// triangle of `3 · 3 / cos 35` = 10.987 m²: the first takes it, the second
+/// finds nothing, and the windows are larger by 60 m² less the plane.
+#[test]
+fn a_window_too_large_for_the_second_room_is_told_of_its_own_face() {
+    let mut p = job_of(&[bow(Point2::new(5., 5.))]);
+    p.windows = vec![
+        crate::model::RoofWindow {
+            x: -0.5,
+            y: -0.5,
+            width: 6.0,
+            height: 5.0,
+        };
+        2
+    ];
+    let geos = crate::calc::generate_project(&p);
+    let told: Vec<_> = (geos[0].warnings.iter())
+        .filter(|w| w.kind == WarningKind::CutExceedsFace)
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].edges, [0]);
+    let over = 60.0 - 9.0 / 35f64.to_radians().cos();
+    assert!((told[0].value - over).abs() < 1e-6, "{told:?}, not {over}");
+}

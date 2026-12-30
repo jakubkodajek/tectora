@@ -301,3 +301,97 @@ fn a_failure_that_goes_with_a_shaft_names_its_tower() {
     });
     assert!(geos[0].error.as_ref().unwrap().towers.is_empty());
 }
+
+/// GEO-005: every window cut and every warning about a window names the
+/// window by its number in the job, whatever was left out on the way: windows
+/// without a size, a building the core refuses (its own run for the rest), a
+/// building of two rooms, a job far from the origin, a flat roof. Every
+/// window has a size of its own to know it by.
+#[test]
+fn a_window_cut_names_its_window_by_its_number_in_the_job() {
+    let edges = |pts: &[(f64, f64)], pitch: f64| -> crate::model::RoofPart {
+        let edge = |&(x, y): &(f64, f64)| {
+            serde_json::json!({ "start": { "x": x, "y": y }, "pitch_deg": pitch,
+                "eave_height": 3.0, "overhang": 0.0 })
+        };
+        let edges: Vec<_> = pts.iter().map(edge).collect();
+        serde_json::from_value(serde_json::json!({ "name": "B", "edges": edges })).unwrap()
+    };
+    let of = |x: f64, y: f64, width: f64, height: f64| RoofWindow {
+        x,
+        y,
+        width,
+        height,
+    };
+    let mut plain = gable();
+    plain.windows = vec![
+        of(41.0, 1.0, 0.3, 0.3),
+        of(1.0, 1.0, 0.0, 0.5),
+        // Larger than its face of 10 x 5.657 m.
+        of(0.1, 0.1, 9.0, 8.0),
+        of(9.3, 0.5, 0.5, 0.6),
+        // On the rear face, 0.5 m of plan under the ridge at y = 4.
+        of(5.0, 4.5, 0.5, 1.0),
+    ];
+    let mut refused = plain.clone();
+    let four_gables = [(40.0, 0.0), (46.0, 0.0), (46.0, 6.0), (40.0, 6.0)];
+    refused.parts.insert(0, edges(&four_gables, 90.0));
+    let mut flat = plain.clone();
+    flat.flat_roof = true;
+    // On the flat roof the window is larger than 10 x 8 m.
+    flat.windows[2].height = 9.5;
+    let mut rooms = plain.clone();
+    let two_rooms = [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 5.0),
+        (10.0, 5.0),
+        (10.0, 10.0),
+        (5.0, 10.0),
+        (5.0, 5.0),
+        (0.0, 5.0),
+    ];
+    rooms.parts = vec![edges(&two_rooms, 35.0)];
+    rooms.windows = vec![
+        of(41.0, 1.0, 0.3, 0.3),
+        of(1.0, 1.0, 0.0, 0.5),
+        of(2.3, 0.2, 0.4, 0.5),
+        of(7.0, 5.1, 4.0, 4.0),
+        of(2.0, 0.2, 0.25, 0.35),
+        // Under the peak (7.5, 7.5), partly past the hips.
+        of(7.3, 7.2, 0.4, 0.55),
+    ];
+    let mut far = plain.clone();
+    for e in &mut far.parts[0].edges {
+        e.start.x += 40_000.0;
+    }
+    for w in &mut far.windows {
+        w.x += 40_000.0;
+    }
+    // The windows with a cut, the one too large and the one past its face.
+    for (what, p, cuts, too_large, past) in [
+        ("plain", plain, vec![2, 3, 4], 2, Some(4)),
+        ("a building refused", refused, vec![2, 3, 4], 2, Some(4)),
+        ("flat", flat, vec![2, 3, 4], 2, None),
+        ("two rooms", rooms, vec![2, 3, 4, 5], 3, Some(5)),
+        ("far", far, vec![2, 3, 4], 2, Some(4)),
+    ] {
+        let geos = generate_project(&p);
+        let found: Vec<_> = geos.iter().flat_map(|g| &g.window_cuts).collect();
+        let named: Vec<usize> = found.iter().map(|c| c.window).collect();
+        assert_eq!(named, cuts, "{what}");
+        for c in found {
+            let w = &p.windows[c.window];
+            assert_eq!((c.width, c.height), (w.width, w.height), "{what}");
+        }
+        let told = |kind: WarningKind| -> Vec<usize> {
+            (geos.iter().flat_map(|g| &g.warnings))
+                .filter(|w| w.kind == kind)
+                .filter_map(|w| w.item)
+                .collect()
+        };
+        assert_eq!(told(WarningKind::CutExceedsFace), [too_large], "{what}");
+        let past: Vec<usize> = past.into_iter().collect();
+        assert_eq!(told(WarningKind::WindowPastFace), past, "{what}");
+    }
+}

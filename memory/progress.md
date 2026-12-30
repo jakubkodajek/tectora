@@ -1173,16 +1173,16 @@ sessions that use it know where things stand.
 - Not verified: the `tectora-app` build, WebKit and WebView2, Windows, macOS, the full E2E suite (only the touched and related spec files ran), the nightly 20 000 property cases. No finding is `verified` in the ledger yet.
 - Next: independent verifiers judge every `fixed` entry, then the PR. An issue is closed only when its finding is verified; #120 stays open for its rules.
 - For the owner:
-  1. GAP-MATH-007: should the norm totals (DIN, ÖNORM, SIA) count towers and hand-drawn faces and lines?
+  1. ~~GAP-MATH-007: should the norm totals (DIN, ÖNORM, SIA) count towers and hand-drawn faces and lines?~~ Answered 2026-12-29: yes (GEO-013); open is the DACAD run for the hand-drawn part, see the next entry.
   2. A window larger than its strip of a split plane leaves the price list short of the roof by the spill (127.099 against 131.007 m² in the example of GEO-005; a warning tells it). Keep, or book the spill on the neighbour in the list?
   3. DATA-004 wants a failed baseline write reported beside the success; `Store::write_baseline` drops it silently (caught up from the log later). Change the code or the rule?
-  4. The fuzzer can raise a false alarm on `revert_last_change` (it may bring back a stored opening off the roof, INP-007) and turn the nightly run red. The fix loosens a test: `human-approved:tests`.
+  4. ~~The fuzzer can raise a false alarm on `revert_last_change` (it may bring back a stored opening off the roof, INP-007) and turn the nightly run red. The fix loosens a test: `human-approved:tests`.~~ Approved and fixed 2026-12-29 (fcbe550).
   5. A stored pitch 0 -> 1 degree is refused by MCP and the wall bar (both start at 2), though INP-007 allows a value no worse than before. Which holds?
   6. A save refused because its check fails inside shows the general `err.internal` text. Is that enough?
   7. 1.0.0 must raise the engine version (the crate version), or stored results are not refreshed with the new figures.
   8. GAP-ARCH-010 (second start with a relative path) and GAP-UI-001/002 (3D heights on a dormer, lost WebGL context) are undecided; they need the running app.
 - Left, small:
-  - Roof: a flat roof's eave stays whole under a chimney that covers it, a chimney side in an opening keeps its WV (both open in MODEL-019); a chimney over a whole flat roof gives area 0 without `no_roof_area`; the plan sheet labels a flat face with area plus whole windows (102 m² on a 99 m² roof); a split far from the origin loses precision (`material_split.rs`); `own/rooms.rs::whole` offsets `window_cuts.face` per room but not `short`.
+  - Roof: a flat roof's eave stays whole under a chimney that covers it, a chimney side in an opening keeps its WV (both open in MODEL-019); a chimney over a whole flat roof gives area 0 without `no_roof_area`; the plan sheet labels a flat face with area plus whole windows (102 m² on a 99 m² roof); a split far from the origin loses precision (`material_split.rs`); `own/rooms.rs::whole` offsets `window_cuts.face` per room but not `short`. (superseded 2026-12-29: fixed, R2-MATH-001B, c908dc4)
   - Jobs: a revert, a bundle import and the CLI leave out an impossible stored result without saying so; Undo over several versions before one save measures window sizes again.
   - Drawings: rendering an extreme dashed line (`view_drawing`) is held only by the worker's limit; the walk is bounded per line, so many long lines and marks can still be slow; `drawing_lines` promises exact ends though lines are cut 30 mm off the sheet.
   - Texts: `dormer.err.bad_pitch` and `edge.pitchRange` still say "below 90°".
@@ -1199,3 +1199,29 @@ sessions that use it know where things stand.
 - Ten combs of 196 walls turned by exactly 3-4-5 had a roof at c8f9ee0 and were past the work bound after the hair question (311 M steps); putting equal lines together is cheap now (20.8 M for the whole job, 164.5 M before), with the same lines on 450,000 random drawings.
 - Rows of combs with a corner a millimetre aside (18 of 100 walls, 9 of 200) had a roof at c8f9ee0 and were past the work bound after that fix; the search for the two nearest lines now keeps what it asked between two joins (`drawn/nearest.rs`): 16 and 23 M steps for the whole job, 180 and 192 M before, with the same lines on 850,000 random drawings. Open: rows of combs with wide teeth or deep halls are past the bound by the work on the roof itself, as before.
 - Next: the review of these fixes, then the pull request.
+## 2026-12-29 - norm-007 and the fuzzer's revert check
+- Done, on `claude/project-thread-l4r13p` (not pushed):
+  - Norm totals (DIN, ÖNORM, SIA) count a tower's roof and hand-drawn faces and lines like the plain totals (GEO-013, GAP-MATH-007; e2ac5b1, 3c73dac). Nothing visible changes: no part of the product shows a norm total. The line lengths under a norm are the plain ones, because the core lists no line piece that a small object takes.
+  - The edit fuzzer judges `revert_last_change` by the stored job: it must leave exactly the job before the latest standing change (fcbe550). The owner approved it on 2026-12-29; the PR needs his label `human-approved:tests`.
+- State: `scripts/check.sh --changed` OK. GAP-MATH-007 is `fixed`, not `verified`.
+- Next: the pull request with the label.
+- Open: GEO-013 is `partial`. That hand-drawn items count is read from DACAD's program; the run under DIN described in the rule (window, chimney on the ridge, hand-drawn ridge, hip and face) would settle it.
+
+## 2026-12-29 - audit-r2 (second external review, issues #126 to #133)
+- Done, on `claude/project-thread-l4r13p` (42bf297..eb8a0a1, not pushed). Per finding, with rules and tests: `memory/hunts/2026-12-29-audit-r2.json`.
+  - #126: a window on a split plane was taken for an earlier one of its size on a dormer. `WindowCut` now carries the window's number in the job, and the split and the window warnings go by it (GEO-005; c908dc4, cd7f9b2).
+  - #127: a shallow lean-to got the eave of the house above it. `linecover::same_edge` goes by the slope of the face's plane, not by a height within 2 cm (PROD-007; 42bf297, 8b8a864).
+  - #130: edits in the bar of a hand-drawn line or face go through the edit queue; `Editor.svelte` keeps the waiting ones by the item's hold, and `numeric` has the option `showsSent` (PROD-002, PROD-006; 4be71f0, 5b8b65d).
+  - #131: one live region outside the plan's svg reads why a place or a drawn wall is refused (INP-006; 5972ccd).
+  - #132: `undo_onto` leaves impossible stored results out of the logged versions it compares (INP-003; 25f5f9b).
+  - #133: a drawing page without a usable size (over 100 m a side too) is refused by name, the others stay usable; `face_to_part` holds pitch, eave height and overhang to the new-wall checks; the Results legend names every code that is not zero in any covering; a closed tower dialog reports no late failure (a89e7a5, 319c46e, 6d63298, 7dc0d0d, 4882bd2, 27c3ac6).
+- Figures users can see change, only on roofs of several coverings:
+  - Metal house with a shallow tile lean-to: the tiles' eave no longer includes the house's (20 -> 10 m in the test's roof, text list too).
+  - The jobs of #126 give the same areas in every window order (`dormer_first`: tiles 32.82 -> 33.62 m², sheet metal 75.57 -> 74.77).
+  - A window just under the ridge of a split plane is booked on the covering under its corner. Of 6,444 jobs compared before and after that fix, one list changed: 0.84 m² from tiles to sheet metal.
+- State: full `scripts/check.sh` exit 0 on f892a05: Rust 3421 passed, 0 failed, 2 ignored, vitest 1290. From the orchestrator, no log kept: `--changed` OK after the three fix-wave commits on top (319c46e, 4aac070, eb8a0a1), and the final math and architecture reviews approved with minors, fixed in that wave. The oracle helper `materials_at` (`tests/covering_lines.rs`) got finer: height tolerance 0.02 -> 0.003. The ledger's entries are `fixed`, not `verified`.
+- Not verified: the `tectora-app` build (no WebKitGTK), macOS and Windows webviews, a real screen reader for #131, the full E2E suite (left to CI), a native reading of the sk and de text `res.warn.window_no_face`.
+- Next: push, open the PR and read the full E2E run in CI.
+- Open:
+  - With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
+  - R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).

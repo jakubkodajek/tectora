@@ -29,7 +29,7 @@ pub(crate) fn flat_roof(
     }
     // The warning that names the window takes the place of the one that does
     // not.
-    for (i, w) in windows_over_faces(&without, geos) {
+    for (i, w) in windows_over_faces(geos) {
         out.retain(|(k, g)| *k != i || g.kind != w.kind);
         out.push((i, w));
     }

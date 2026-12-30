@@ -329,7 +329,7 @@ fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry
         });
     }
     crate::work::tick(windows.len());
-    for w in windows {
+    for (window, w) in windows.iter().enumerate() {
         let sized = w.width > 0.0 && w.height > 0.0;
         if !sized || !inside(&poly, Point2::new(w.x, w.y)) {
             continue;
@@ -348,10 +348,12 @@ fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry
         // The part's one face: the list and the plan sheet show the window
         // with it at its whole size, as on a pitched roof (`GEO-009`).
         geo.window_cuts.push(WindowCut {
+            window,
             face: 0,
             width: w.width,
             height: w.height,
             taken,
+            lost: taken,
             short: if on_roof > taken {
                 vec![(0, on_roof - taken)]
             } else {

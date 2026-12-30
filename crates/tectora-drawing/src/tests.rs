@@ -663,3 +663,85 @@ fn clip_is_exact_at_the_border_and_keeps_inner_ends() {
     assert_eq!(clip([f64::NAN, 0.0], [5.0, 5.0], lo, hi), None);
     assert_eq!(clip([-1.7e308, 5.0], [1.7e308, 5.0], lo, hi), None);
 }
+
+/// Page boxes of no usable size: over the largest 32-bit float, over 100 m,
+/// and one whose ends are both beyond it.
+fn unusable_boxes() -> Vec<String> {
+    let huge = format!("{}", 1e39);
+    vec![
+        format!("/MediaBox [0 0 {huge} 842]"),
+        format!("/MediaBox [0 0 595 {huge}]"),
+        format!("/MediaBox [0 0 {huge} {huge}]"),
+        format!("/MediaBox [-{huge} 0 {huge} 842]"),
+        format!("/MediaBox [{huge} 0 {huge} 842]"),
+        format!("/MediaBox [0 0 {} 842]", 1e20),
+        "/MediaBox [0 0 283500 842]".to_string(),
+    ]
+}
+
+/// Issue #133, GAP-ARCH-001 (`INP-004`): such a page answered sizes that are
+/// no numbers and an image of one pixel.
+#[test]
+fn a_page_without_a_usable_size_is_refused() {
+    for boxes in unusable_boxes() {
+        for rotate in [0, 90] {
+            let d = Drawing::open(page_pdf("10 10 m 100 10 l S", &boxes, rotate)).unwrap();
+            let size = d.page_size_mm(0).unwrap_err();
+            assert!(matches!(size, DrawingError::PageSize(0)), "{boxes}: {size}");
+            let said = size.to_string();
+            assert!(said.starts_with("page 0 has no usable size"), "{said}");
+            let info = d.page_info(0);
+            assert!(matches!(info, Err(DrawingError::PageSize(0))), "{boxes}");
+            let region = Some(RectMm::new(0.0, 0.0, 100.0, 100.0));
+            for r in [None, region] {
+                let image = d.render(0, r, None, 800, Turn::None, None);
+                assert!(matches!(image, Err(DrawingError::PageSize(0))), "{boxes}");
+            }
+        }
+    }
+    // The lines of a box that is no number are refused; those of one that is
+    // only too large are cut to it in bounded steps, as before.
+    let read = |boxes: &str| {
+        let d = Drawing::open(page_pdf("10 10 m 100 10 l S", boxes, 0)).unwrap();
+        d.content(0).map(|c| c.segments.len())
+    };
+    let boxes = unusable_boxes();
+    assert!(matches!(read(&boxes[0]), Err(DrawingError::PageSize(0))));
+    assert!(matches!(read(&boxes[4]), Err(DrawingError::PageSize(0))));
+    assert!(matches!(read(&boxes[5]), Ok(1)));
+    // Just under 100 m, and an extreme box behind a crop box, are usable.
+    for (boxes, w) in [
+        ("/MediaBox [0 0 283400 842]".to_string(), 283400.0),
+        (
+            format!("{} /CropBox [0 0 595 842]", unusable_boxes()[0]),
+            595.0,
+        ),
+    ] {
+        let d = Drawing::open(page_pdf("10 10 m 100 10 l S", &boxes, 0)).unwrap();
+        let (got, _) = d.page_size_mm(0).unwrap();
+        assert!((got - w * MM_PER_PT).abs() < 1e-6, "{boxes}: {got}");
+        assert_eq!(d.page_info(0).unwrap().segments, 1, "{boxes}");
+    }
+}
+
+/// A box without an area, or with what is no number in it, is displayed as
+/// A4, and one drawn from the other corner is the same box.
+#[test]
+fn a_page_box_without_an_area_is_read_as_a4() {
+    for boxes in [
+        "/MediaBox [0 0 0 0]".to_string(),
+        "/MediaBox [0 0 0 842]".to_string(),
+        format!("/MediaBox [0 0 {} {}]", 1e-30, 1e-30),
+        "/MediaBox [0 0 NaN NaN]".to_string(),
+        "/MediaBox [0 0 inf 842]".to_string(),
+        "/MediaBox [595 842 0 0]".to_string(),
+        "/MediaBox [-595 -842 0 0]".to_string(),
+    ] {
+        let d = Drawing::open(page_pdf("", &boxes, 0)).unwrap();
+        let info = d.page_info(0).unwrap();
+        assert_eq!(info.paper.as_deref(), Some("A4"), "{boxes}: {info:?}");
+        let r = d.render(0, None, None, 800, Turn::None, None).unwrap();
+        assert_eq!(r.height, 800, "{boxes}");
+        assert!(r.pixel_to_sheet.iter().all(|v| v.is_finite()), "{boxes}");
+    }
+}

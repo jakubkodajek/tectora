@@ -6,7 +6,7 @@
   import { m2, num } from "./format";
   import { isUnusual } from "./plausible";
   import { t } from "./i18n.svelte";
-  import { COUNTED, MANUAL_CODES, lineLength, type ManualSel } from "./manual";
+  import { COUNTED, MANUAL_CODES, lineLength, withQueued, type ManualSel } from "./manual";
   import { api } from "./api";
   import { latest } from "./latest";
   import { materialIds, materialName } from "./materials";
@@ -21,6 +21,7 @@
   let {
     project,
     sel = $bindable(),
+    queued,
     online,
     onface,
     ontopart,
@@ -29,8 +30,19 @@
   }: {
     project: Project;
     sel: ManualSel;
-    online: (l: ManualLine) => void;
-    onface: (f: ManualFace) => void;
+    /**
+     * The edits of the selected line or face still in the editor's queue,
+     * oldest first. The bar shows the item with them: the core may take a
+     * while over a line's type, and the list must not show the old type
+     * again meanwhile, nor a value put back count as unchanged (PROD-002,
+     * PROD-006). A refused one leaves the queue, so its field shows the
+     * stored value.
+     */
+    queued: (Partial<ManualLine> | Partial<ManualFace>)[];
+    /** Queues the fields typed for line `at`; resolves to the reason when they were not stored. */
+    online: (patch: Partial<ManualLine>, at: number) => Promise<string | undefined>;
+    /** The same for face `at`. */
+    onface: (patch: Partial<ManualFace>, at: number) => Promise<string | undefined>;
     /** Replaces the selected face with a building part of the same outline. */
     ontopart?: () => void;
     /** "Make it a building" is under way: its button is off (UI-308). */
@@ -42,11 +54,15 @@
   const shownAt = performance.now();
 
   const list = $derived(sel ? (sel.kind === "line" ? (project.manual_lines ?? []) : (project.manual_faces ?? [])) : []);
-  const line = $derived(sel?.kind === "line" ? (project.manual_lines ?? [])[sel.index] ?? null : null);
-  const face = $derived(sel?.kind === "face" ? (project.manual_faces ?? [])[sel.index] ?? null : null);
+  const storedLine = $derived(sel?.kind === "line" ? (project.manual_lines ?? [])[sel.index] ?? null : null);
+  const storedFace = $derived(sel?.kind === "face" ? (project.manual_faces ?? [])[sel.index] ?? null : null);
   /** The line or face the fields edit now: a field reused for the next one forgets the one before (UI-403). */
   const itemKey = $derived(sel ? `${sel.kind}:${sel.index}` : "");
-
+  const line = $derived(storedLine && withQueued(storedLine, queued as Partial<ManualLine>[]));
+  const face = $derived(storedFace && withQueued(storedFace, queued as Partial<ManualFace>[]));
+  /** Only the fields typed are the user's: the rest is the line as the edits before left it. */
+  const setLine = (patch: Partial<ManualLine>) => (sel?.kind === "line" ? online(patch, sel.index) : undefined);
+  const setFace = (patch: Partial<ManualFace>) => (sel?.kind === "face" ? onface(patch, sel.index) : undefined);
 
   // The face's area comes from the core (`ManualFace::area`), asked again
   // after a pause while its corners or pitch change.
@@ -62,7 +78,7 @@
   );
   onDestroy(() => askArea.stop());
   $effect(() => {
-    if (face) askArea.ask($state.snapshot(face) as ManualFace);
+    if (storedFace) askArea.ask($state.snapshot(storedFace) as ManualFace);
     else {
       askArea.stop();
       area = null;
@@ -88,7 +104,7 @@
     {#if line}
       <label>
         <span>{t("manual.type")}</span>
-        <select value={line.code} onchange={(e) => online({ ...$state.snapshot(line), code: e.currentTarget.value })}>
+        <select value={line.code} onchange={(e) => setLine({ code: e.currentTarget.value })}>
           {#each MANUAL_CODES as c}<option value={c}>{t(`manual.code.${c}`)}</option>{/each}
         </select>
       </label>
@@ -97,22 +113,22 @@
       <div class="len">
       <label title={isUnusual("length", lineLength(line)) ? t("edge.unusualHint", { v: num(lineLength(line)) }) : undefined}>
         <span>{t("manual.length")}{#if isUnusual("length", lineLength(line))}<b class="mark" data-testid="unusual-line-length"><i></i>{t("edge.unusual")}</b>{/if}</span>
-        <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: lineLength(line), step: 0.01, min: 0,
-            onchange: (v) => online({ ...$state.snapshot(line), length: v }),
-            onclear: () => online({ ...$state.snapshot(line), length: null }) }} /><em>m</em></div>
+        <div class="unit"><input type="text" use:numeric={{ key: itemKey, showsSent: true, value: lineLength(line), step: 0.01, min: 0,
+            onchange: (v) => setLine({ length: v }),
+            onclear: () => setLine({ length: null }) }} /><em>m</em></div>
       </label>
       {#if line.length != null}
-        <button class="link field-note" onclick={() => online({ ...$state.snapshot(line), length: null })}>{t("manual.measured")}</button>
+        <button class="link field-note" onclick={() => setLine({ length: null })}>{t("manual.measured")}</button>
       {/if}
       </div>
       <label>
         <span>{t("manual.label")}</span>
-        <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: line.label ?? "", onchange: (v) => online({ ...$state.snapshot(line), label: v }) }} />
+        <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: line.label ?? "", onchange: (v) => setLine({ label: v }) }} />
       </label>
       {#if COUNTED.has(line.code)}
       <label title={t("manual.materialHint")}>
         <span>{t("edge.material")}</span>
-        <select data-testid="manual-material" value={line.material ?? 1} onchange={(e) => online({ ...$state.snapshot(line), material: +e.currentTarget.value })}>
+        <select data-testid="manual-material" value={line.material ?? 1} onchange={(e) => setLine({ material: +e.currentTarget.value })}>
           {#each materialIds(project) as m}<option value={m}>{materialName(project, m)}</option>{/each}
         </select>
       </label>
@@ -121,15 +137,15 @@
     {:else if face}
       <label>
         <span>{t("edge.pitch")}</span>
-        <div class="unit"><input type="text" use:numeric={{ key: itemKey, value: face.pitch_deg, step: 0.5, min: 0, max: 89.9, onchange: (v) => onface({ ...$state.snapshot(face), pitch_deg: v }) }} /><em>°</em></div>
+        <div class="unit"><input type="text" use:numeric={{ key: itemKey, showsSent: true, value: face.pitch_deg, step: 0.5, min: 0, max: 89.9, onchange: (v) => setFace({ pitch_deg: v }) }} /><em>°</em></div>
       </label>
       <label>
         <span>{t("manual.label")}</span>
-        <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: face.label ?? "", onchange: (v) => onface({ ...$state.snapshot(face), label: v }) }} />
+        <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: face.label ?? "", onchange: (v) => setFace({ label: v }) }} />
       </label>
       <label title={t("edge.materialHint")}>
         <span>{t("edge.material")}</span>
-        <select data-testid="manual-material" value={face.material ?? 1} onchange={(e) => onface({ ...$state.snapshot(face), material: +e.currentTarget.value })}>
+        <select data-testid="manual-material" value={face.material ?? 1} onchange={(e) => setFace({ material: +e.currentTarget.value })}>
           {#each materialIds(project) as m}<option value={m}>{materialName(project, m)}</option>{/each}
         </select>
       </label>

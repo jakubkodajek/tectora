@@ -585,3 +585,55 @@ describe("an emptied field of a dialog is no value (UI-05)", () => {
     expect(dialogFieldEmpty()).toBe(false);
   });
 });
+
+// The length of a hand-drawn line (issue 130, review of the fix): `value`
+// holds the queued edits, and the answers come only when the queue moves on.
+describe("a field whose value already holds what was sent (showsSent)", () => {
+  function length(measured: number) {
+    const input = new FakeInput();
+    let typed: number | null = null;
+    const sent: (number | null)[] = [];
+    const answers: ((why?: string) => void)[] = [];
+    const set = (v: number | null) => {
+      typed = v;
+      sent.push(v);
+      action.update(opts());
+      return new Promise((r) => answers.push(r));
+    };
+    const opts = (): NumericOptions => ({ key: "line:0", value: typed ?? measured, step: 0.5, spinner: false, showsSent: true, onchange: set, onclear: () => set(null) });
+    const action = numeric(input as unknown as HTMLInputElement, opts());
+    return { input, sent, set, answers, refuse: (stored: number | null) => ((typed = stored), action.update(opts())) };
+  }
+
+  it("shows the measured length when it is emptied while the typed one is out, and takes the same length again", () => {
+    const { input, sent } = length(2);
+    input.type_("5");
+    input.type_("");
+    expect(input.value).toBe(f(2));
+    input.type_("5");
+    expect(input.value).toBe(f(5));
+    expect(sent).toEqual([5, null, 5]);
+  });
+
+  it("does the same when the host clears it, also right after a step", () => {
+    const { input, sent, set } = length(2);
+    input.press("ArrowUp");
+    input.press("ArrowUp");
+    expect(input.value).toBe(f(3));
+    void set(null);
+    expect(input.value).toBe(f(2));
+    input.type_("3");
+    expect(sent).toEqual([2.5, 3, null, 3]);
+  });
+
+  it("still marks a value refused later and shows the stored one", async () => {
+    const { input, answers, refuse } = length(2);
+    input.type_("5");
+    refuse(null);
+    answers[0]("not now");
+    await flush();
+    expect(input.value).toBe(f(2));
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.title).toBe("not now");
+  });
+});

@@ -64,6 +64,14 @@ export interface NumericOptions {
   digits?: number;
   /** Called when the field is emptied and committed; without it, empty restores the value. */
   onclear?: () => unknown;
+  /**
+   * `value` already holds what was sent and is not stored yet (the bar of a
+   * hand-drawn line shows its queued edits): it is the field's last word,
+   * also after the host changed it by another way (its "measured" link).
+   * Without this the field itself remembers a value whose answer is out,
+   * and would show and compare with that one (PROD-006).
+   */
+  showsSent?: boolean;
   /** Also commit every valid keystroke (live calculators). */
   live?: boolean;
   /** Hide the ▲▼ buttons (fields that are not stepped, e.g. coordinates in a dialog). */
@@ -395,16 +403,19 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     note.hide();
   }
 
+  /** The newest step not back yet (`waitingStep`); none where `value` holds what was sent. */
+  const stepOut = (now: number) => (opts.showsSent ? null : waitingStep(stepped, opts.value, now));
+
   function render() {
     if (dirty) return;
     // While a burst of steps is with the core, the field shows the newest
     // step, not each earlier step as it comes back (UX-403); as long as
     // the newest step itself is still out, also past STEP_WAIT_MS.
     const lastOut = stepped !== null && out?.v === stepped.to;
-    const waiting = waitingStep(stepped, opts.value, lastOut ? stepped!.at : performance.now());
+    const waiting = stepOut(lastOut ? stepped!.at : performance.now());
     // A typed value still with the core is the field's last word: an
     // earlier step coming back meanwhile is not shown (TEST-502, N12).
-    const typed = stepped === null && out !== null ? out.v : null;
+    const typed = stepped === null && out !== null && !opts.showsSent ? out.v : null;
     const text = fmt(waiting ?? typed ?? opts.value);
     if (input.value !== text) input.value = text;
   }
@@ -425,7 +436,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
 
   function store(v: number): boolean {
     refusal = null;
-    if (!toSend(v, opts.value, out?.v ?? null)) return true;
+    if (!toSend(v, opts.value, opts.showsSent ? null : (out?.v ?? null))) return true;
     const r = opts.onchange(v);
     if (isThenable(r)) {
       const mine = (out = { v });
@@ -546,7 +557,7 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     const typed = dirty ? parseNumber(input.value) : null;
     // Only for a moment: a step the core refused must not stay the base.
     const now = performance.now();
-    const waiting = waitingStep(stepped, opts.value, now);
+    const waiting = stepOut(now);
     const base = typed ?? waiting ?? opts.value ?? opts.min ?? 0;
     const { min, max } = fieldBounds(opts.min, opts.max);
     const v = stepValue(base, dir, opts.step ?? 1, min, max);

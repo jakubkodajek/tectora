@@ -321,6 +321,25 @@ fn a_window_moved_onto_the_ridge_is_told() {
     assert!(last.to_string().contains("window_past_face"), "{last}");
     let w = told(&mut s, &id, "window_past_face");
     assert_eq!((w.len(), &w[0]["item"]), (1, &json!(0)), "{w:?}");
+    // On the ridge it lies on no face: the list has no row for it and gives
+    // the area calc gives. Half a metre lower it is booked whole.
+    assert_eq!(w[0]["code"], "no_face", "{w:?}");
+    let on_ridge = w[0]["message"].as_str().unwrap().to_string();
+    assert!(
+        on_ridge.contains("export_list has no row for it"),
+        "{on_ridge}"
+    );
+    assert!(!on_ridge.contains("smaller area"), "{on_ridge}");
+    let down =
+        json!({ "items": [{ "kind": "window", "index": 0 }], "op": "move", "dx": 0, "dy": -0.5 });
+    ok(&mut s, &id, "transform_items", down);
+    let w = told(&mut s, &id, "window_past_face");
+    assert_eq!((w.len(), w[0].get("code")), (1, None), "{w:?}");
+    let over = w[0]["message"].as_str().unwrap();
+    assert!(
+        over.contains("export_list gives a smaller area than calc"),
+        "{over}"
+    );
 }
 
 #[test]

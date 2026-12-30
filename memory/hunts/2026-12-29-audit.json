@@ -410,13 +410,20 @@
     "severity": "B",
     "source": "GitHub issue #120",
     "repro": "GitHub issue #120",
-    "decision": "owner",
-    "decision_text": "Including them changes figures users see; the owner decides whether the norm totals count them.",
-    "package": "",
-    "oracle": [],
-    "status": "owner",
+    "decision": "fix",
+    "decision_text": "Owner, 2026-12-29: as DACAD exported it. A norm total is the plain total with the small deductions left in (GEO-013), so hand-drawn faces and lines count in full (read from DACAD's program, no run of it yet) and a tower's roof too (Tectora's own reading: DACAD has no tower). No figure the product shows changes.",
+    "package": "norm-007",
+    "oracle": [
+      "a_job_without_small_deductions_has_the_plain_totals_under_every_norm",
+      "a_towers_roof_counts_under_every_norm",
+      "a_small_shaft_is_not_deducted_where_the_norm_says_so",
+      "hand_drawn_faces_and_lines_count_under_every_norm",
+      "a_norm_total_differs_from_the_plain_one_by_the_small_deductions_only"
+    ],
+    "status": "fixed",
     "issue": 120,
-    "class": "gap"
+    "class": "gap",
+    "closed_by": "e2ac5b1, 3c73dac"
   },
   {
     "id": "GAP-ARCH-010",

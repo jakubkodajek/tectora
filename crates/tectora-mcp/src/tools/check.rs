@@ -494,7 +494,11 @@ impl Server {
                 out.push(json!({ "unavailable": "sheet_unreadable" }));
                 continue;
             };
-            let Ok(content) = drawing.content(page) else {
+            // The size first: a page without a usable one is not read
+            // (`INP-004`).
+            let sized = drawing.page_size_mm(page);
+            let Ok(((w, h), content)) = sized.and_then(|size| Ok((size, drawing.content(page)?)))
+            else {
                 out.push(json!({ "unavailable": "sheet_unreadable" }));
                 continue;
             };
@@ -522,8 +526,7 @@ impl Server {
                     }
                 })
                 .collect();
-            let size = drawing.page_size_mm(page).ok().map(|(w, h)| [w, h]);
-            out.push(json!({ "shares": shares, "page_mm": size }));
+            out.push(json!({ "shares": shares, "page_mm": [w, h] }));
         }
         Ok(json!({ "pages": out }))
     }

@@ -359,11 +359,9 @@ pub(super) fn off_roof_objects(
 /// `width × height` as the price-sheet list books it, are larger than what
 /// the face has left beside its other cuts (GEO-005). The face itself loses
 /// only what lies on it (MODEL-019), so its area says nothing of it. Names
-/// the largest window of those faces (index into `project.windows`).
-pub(crate) fn windows_over_faces(
-    project: &crate::Project,
-    geos: &[RoofGeometry],
-) -> Vec<(usize, RoofWarning)> {
+/// the largest window of those faces, the first in the job of equal ones
+/// (index into the `windows` of the project the roofs are of).
+pub(crate) fn windows_over_faces(geos: &[RoofGeometry]) -> Vec<(usize, RoofWarning)> {
     let mut out = Vec::new();
     for (part, geo) in geos.iter().enumerate() {
         if geo.error.is_some() {
@@ -383,7 +381,8 @@ pub(crate) fn windows_over_faces(
             }
         }
         let over = |k: usize| left.get(k).is_some_and(|a| *a < -OVERCUT_TOL);
-        let Some(largest) = (geo.window_cuts.iter())
+        // The first in the job of equally large ones.
+        let Some(largest) = (geo.window_cuts.iter().rev())
             .filter(|c| over(c.face) || c.short.iter().any(|(k, _)| over(*k)))
             .max_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
         else {
@@ -395,15 +394,6 @@ pub(crate) fn windows_over_faces(
             .collect();
         edges.sort_unstable();
         edges.dedup();
-        // A cut does not say which window it is: the one of its size on that
-        // face, or the first of its size.
-        let same = |w: &crate::RoofWindow| w.width == largest.width && w.height == largest.height;
-        let on_face = |w: &crate::RoofWindow| {
-            crate::planar::window_face(geos, w) == Some((part, largest.face))
-        };
-        let item = (project.windows.iter())
-            .position(|w| same(w) && on_face(w))
-            .or_else(|| project.windows.iter().position(same));
         let missing = (left.iter())
             .filter(|a| **a < -OVERCUT_TOL)
             .map(|a| -a)
@@ -412,7 +402,7 @@ pub(crate) fn windows_over_faces(
             part,
             RoofWarning {
                 edges,
-                item,
+                item: Some(largest.window),
                 ..RoofWarning::new(WarningKind::CutExceedsFace, missing)
             },
         ));

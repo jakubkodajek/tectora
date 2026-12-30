@@ -1125,3 +1125,49 @@ fn a_wall_pushed_through_is_named_itself() {
     let over = shifted(marked(was.clone(), 0), 3, -9.0);
     assert_eq!(edge(&was, &over), Some(3));
 }
+
+/// Issue #133, GAP-ARCH-002 (`INP-007`): from 89.999 degrees every wall is a
+/// gable, so the face became a building without a roof.
+#[test]
+fn a_face_becomes_a_building_only_with_walls_a_new_building_takes() {
+    use tectora_core::edit::face_to_part;
+    let mut p = Project::new("face");
+    p.manual_faces.push(tectora_core::model::ManualFace {
+        points: [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec(),
+        // As an older release allowed; it is not the new walls' pitch.
+        pitch_deg: 89.9995,
+        label: String::new(),
+        material: 1,
+    });
+    let nan = f64::NAN;
+    for (pitch, eave, overhang) in [
+        (89.999, 3.0, 0.5),
+        (90.0, 3.0, 0.5),
+        (1.999, 3.0, 0.5),
+        (nan, 3.0, 0.5),
+        (40.0, -0.1, 0.5),
+        (40.0, nan, 0.5),
+        (40.0, 1000.5, 0.5),
+        (40.0, 3.0, 20.5),
+    ] {
+        let mut q = p.clone();
+        let e = face_to_part(&mut q, 0, "x", pitch, eave, overhang).unwrap_err();
+        assert!(e.contains("must be"), "{pitch} {eave} {overhang}: {e}");
+        assert_eq!(q, p, "{pitch} {eave} {overhang}");
+        // The editor's command, with the code of every refused edit.
+        let e = tectora_core::jobcommands::face_to_part(p.clone(), 0, "x", pitch, eave, overhang);
+        assert_eq!(e.unwrap_err().code, "refused");
+    }
+    for pitch in [2.0, 40.0, 89.9] {
+        let mut q = p.clone();
+        assert_eq!(face_to_part(&mut q, 0, "x", pitch, 3.0, 0.5), Ok(0));
+        assert!(q.manual_faces.is_empty());
+        assert!(q.parts[0].edges.iter().all(|e| e.pitch_deg == pitch));
+    }
+    // The stored face still opens and is deleted.
+    let mut back = Project::from_json(&p.to_json().unwrap()).unwrap();
+    assert_eq!(back.manual_faces, p.manual_faces);
+    assert!(tectora_core::edit::clear_roof(&mut back));
+}

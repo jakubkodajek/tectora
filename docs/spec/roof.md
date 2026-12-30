@@ -115,7 +115,8 @@ other cuts, on a house as on a dormer: no window takes a face below zero. What
 is beyond that is not taken off. The face carries the same warning where its
 windows, each at its whole `width x height` (one on a dormer less what other
 faces than the one it is booked on lose to it), are larger than what the face has beside its other cuts, by the area by which they
-are, and the warning names the largest of those windows; the price-sheet list
+are, and the warning names the largest of those windows, the first in the job of equal
+ones; the price-sheet list
 books it whole (`GEO-009`). Such a window is a typing error, or lies on a dormer
 much flatter than its house, where its size is more than the dormer's roof under
 it: on a house of 55 degrees a shed dormer of 10 degrees, 1.2 m wide from (4, 1), its
@@ -136,6 +137,21 @@ a window of 1 x 2 m from (2, 3) over the ridge takes `√2` = 1.414 m² off the
 tiles (33.588 m²) and nothing off the sheet metal (35.002 m²); one of 1 x 1 m
 from (4.5, 1), half over each, takes its 1 m² off the tiles: 104.005 m² of
 tiles on the roof and 35.002 m² of sheet metal, in the results and in the list.
+
+With its foot on the ridge or the top edge of the roof (a shed's or a
+lean-to's), within the kernel's point tolerance (`MODEL-013`), a window lies on no face: it has no cut and no row in the price-sheet list, and
+the warning `window_past_face` tells it.
+
+The result does not depend on the order of the job's windows (where two of them
+want more than a part has, the first in the job is taken first): every window is
+followed by its number in the job, never found again by its size or where it
+lies, and one on a dormer's own roof over the split plane stays booked on the
+dormer. On a gable house of 12 x 8 m at 40 degrees with overhangs of 0.5 m, the
+front tiles up to x = 6 and sheet metal beyond, a shed dormer from (2, 0.8) to
+(4, 0.8) with a window of 0.8 x 1 m, and one of the same size from (8.5, 0.5)
+on the sheet metal: the front sheet metal is 37.383 m² and the tiles, which
+only the dormer cuts, 33.616 m², whichever of the two windows stands first
+(issue #126). A warning about a window names that window for the same reason.
 
 Where the part a window is booked on has less area than the window, the window
 takes that part down to nothing and the rest off the neighbouring part of the
@@ -163,6 +179,15 @@ strip of 5.091 m²: the tiles are 70.004 m², the sheet metal 61.004 m², the ro
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_larger_than_its_strip_leaves_the_list_short_of_the_roof`
 - Oracle: `crates/tectora-core/tests/material_split.rs::a_window_across_the_cut_is_taken_off_the_strip_it_is_booked_on`
 - Oracle: `crates/tectora-core/src/material_split.rs::a_window_booked_beside_the_split_plane_keeps_what_the_plane_is_short_of`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_on_a_split_plane_is_not_taken_for_one_of_its_size_on_a_dormer`
+- Oracle: `crates/tectora-core/tests/material_split.rs::the_order_of_the_windows_changes_no_figure`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_a_hair_under_the_ridge_is_booked_on_the_part_under_its_corner`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_with_its_foot_on_the_ridge_leaves_the_plane_split_and_is_told`
+- Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_on_the_top_edge_of_a_lean_to_lies_on_no_face`
+- Oracle: `crates/tectora-core/tests/material_split.rs::a_window_without_a_size_before_the_others_changes_no_figure`
+- Oracle: `crates/tectora-core/tests/own_list.rs::the_window_too_large_for_a_dormer_is_named_whatever_stands_before_it`
+- Oracle: `crates/tectora-core/src/calc/tests.rs::a_window_cut_names_its_window_by_its_number_in_the_job`
+- Oracle: `crates/tectora-core/src/own/tests.rs::a_window_too_large_for_the_second_room_is_told_of_its_own_face`
 
 ### GEO-006 Objects only remove area
 
@@ -616,3 +641,50 @@ roof, and calculates the roof without it. It is marked by the job's problem
 - Kind: decision
 - Source: orchestrator decision 2026-12-22 (review own-core-76)
 - Oracle: `crates/tectora-core/tests/roof_cases.rs::a_chimney_whose_outline_crosses_itself_is_named_and_cut_out_of_nothing`
+
+### GEO-013 A norm total is the plain total with the small deductions left in
+
+`quantities::norm_totals` measures a job to DIN 18338, ÖNORM B 2219 or SIA. Its
+roof area is the plain total (`GEO-009`) plus the deductions the norm does not
+take off: a roof window or chimney at or below the norm's area limit (2.5, 4.0,
+1.0 m²), and under DIN also the roof under a dormer of that size. A roof opening
+is deducted in full under every norm. Its line lengths by code are the plain
+ones: the core lists no line piece that a small object takes, so none is counted
+back. In three of the fixtures DACAD does count one back (`CUT_LINE_KEPT` in the
+first oracle); Tectora's figure there is DACAD's without the norm.
+
+Everything else counts as in the plain totals:
+
+- a hand-drawn face and a counted hand-drawn line in full,
+- a tower's roof and its lines in full. This is Tectora's own reading and no
+  evidence from DACAD, which has no towers,
+- a tower's shaft as the chimney it is to the roof: at or below the limit the
+  roof under it is not deducted, though the tower's own roof counts too.
+
+On a job without a small deduction the norm totals equal the plain ones, the
+area to 1e-9 m² and the lines to the centimetre. The figure is the whole roof's,
+not split by covering. The product shows no norm total, and the text list has no
+"-Norm" row, as DACAD's has none with its default setting.
+
+The hand-drawn part rests on a reading of DACAD's program, not on a run of it.
+There the total under a norm starts from the sum of all items of its group
+except the deductions the norm forgives, and every later item that is no such
+deduction is added to both totals; where an added item came from is not asked.
+One flag that makes an item skipped could not be identified. A run under DIN
+would settle it: a gable roof of 10 x 8 m, 40 degrees, eave 3 m, overhang 0.5 m,
+with a roof window of 0.78 x 1.18 m, a chimney of 0.6 m on the ridge, a ridge and
+a hip of 4 m each drawn by hand, and a new roof face of 4 x 3 m at 60 degrees in
+tiles. The reading holds when the norm's tiles exceed the plain ones by the
+window only and its ridge by the 0.6 m only; it is wrong when they are lower than
+that by 24 m² or by 4 m.
+
+- Status: partial (that hand-drawn faces and lines count is read from DACAD's program, no DACAD run shows it)
+- Kind: dacad-fixture
+- Source: DACAD runs under the norms DIN, ÖNORM and SIA (`tests/fixtures/dacad_norms`, cases C04, C24-C31, C37, C38); reading of DACAD's program 2026-12-29 for the hand-drawn part; owner decision 2026-12-29 (Jakub: as DACAD exported it; issue 120, GAP-MATH-007), the tower and its shaft decided by the orchestrator under it; closed forms for the tower and the hand-drawn face
+- Oracle: `crates/tectora-core/tests/dacad_cases.rs::norm_groups_match_dacad`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_job_without_small_deductions_has_the_plain_totals_under_every_norm`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_towers_roof_counts_under_every_norm`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_small_shaft_is_not_deducted_where_the_norm_says_so`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::hand_drawn_faces_and_lines_count_under_every_norm`
+- Oracle: `crates/tectora-core/tests/norm_totals.rs::a_norm_total_differs_from_the_plain_one_by_the_small_deductions_only`
+- Oracle: `crates/tectora-core/src/export/mod.rs::a_roof_window_is_listed_and_deducted_as_dacad_lists_it`

@@ -1626,7 +1626,7 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
     };
     let any = !s.project.windows.is_empty() && !s.project.dormers.is_empty();
     let above = any.then(|| j.with_dormers.from_above());
-    for w in &s.project.windows {
+    for (window, w) in s.project.windows.iter().enumerate() {
         let laid = |roof: &Joined| roof.window_plan(w.x, w.y, w.width, w.height);
         let (plan, on_house) = match laid(j.bare) {
             Some((plan, cut)) => (plan, Some(cut)),
@@ -1688,10 +1688,12 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
             plan_area,
         });
         geo.window_cuts.push(WindowCut {
+            window,
             face: first,
             width: w.width,
             height: w.height,
             taken: counted,
+            lost: area,
             short,
         });
     }

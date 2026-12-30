@@ -1,7 +1,7 @@
-import { sheetNames } from "./linecodes";
+import { legend, sheetNames } from "./linecodes";
 import { defaultMaterialName } from "./materials";
 import { describe, expect, it } from "vitest";
-import { coveringNames, coveringRowValue, coveringSharesText, otherCoverings } from "./results";
+import { coveringNames, coveringRowValue, coveringSharesText, legendLengths, otherCoverings } from "./results";
 import type { CalcResult } from "./types";
 import tabSource from "./Breakdown.svelte?raw";
 
@@ -99,4 +99,35 @@ it("names every material a job can hold on the plan sheet", () => {
   const names = sheetNames();
   expect(names["material.6"]).toBe(defaultMaterialName(6));
   expect(names["material.255"]).toBe(defaultMaterialName(255));
+});
+
+// PROD-007 (issue 133, GAP-UI-003): 0,00 m under the tiles hid the metal's length.
+describe("the codes the Results legend names (PROD-007)", () => {
+  const metal = (codes: { [code: string]: number }) => ({ codes });
+
+  it("names a code that is 0 under the tiles and has a length under another covering", () => {
+    const of = legendLengths({ O: 0, OS: 0 }, [metal({ OS: 5 })]);
+    expect(of.OS).toBe(5);
+    expect(legend(["O"], of)).toContain("(OS ");
+    // The other way round, and of two other coverings, too.
+    expect(legendLengths({ OS: 5 }, [metal({ OS: 0 })]).OS).toBe(5);
+    expect(legendLengths({}, [metal({ OS: 5 }), metal({ OS: 0 })]).OS).toBe(5);
+  });
+
+  it("does not name a code that is 0 under every covering", () => {
+    expect(legend(["O"], legendLengths({ OS: 0 }, [metal({ OS: 0 }), metal({ OS: 0.001 })]))).not.toContain("OS");
+  });
+
+  it("keeps the legend of a roof of one covering and of a roof of two, in its order", () => {
+    const codes = { WS: 4.72, OR: 13, OL: 13, T: 40 };
+    expect(legendLengths(codes, [])).toEqual(codes);
+    const { tiles, other } = result.covering_lines!;
+    const rows = ["T", "F", "K", "O", "P"];
+    const before = Object.assign({}, ...other.map((o) => o.codes), tiles.codes);
+    expect(legend(rows, legendLengths(tiles.codes, other))).toBe(legend(rows, before));
+  });
+
+  it("reads no inherited member as a code", () => {
+    expect(legendLengths({ constructor: 2 } as unknown as { [code: string]: number }, [])).toEqual({ constructor: 2 });
+  });
 });
