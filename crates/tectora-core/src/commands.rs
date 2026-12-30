@@ -3501,6 +3501,17 @@ mod tests {
         }
     }
 
+    /// The house with all that lies on it, 1 m to the right.
+    fn all_moved(p: &Project) -> Project {
+        let mut p = p.clone();
+        (0..p.chimneys.len()).for_each(|k| shift_chimney(&mut p, k, 1.0));
+        p.windows[0].x += 1.0;
+        for e in &mut p.parts[0].edges {
+            e.start.x += 1.0;
+        }
+        p
+    }
+
     /// The answers of a save of `after` over `before`: as one write, and as the
     /// editor's with a step between.
     fn saves(before: &Project, after: &Project) -> [Result<(), CommandError>; 2] {
@@ -3511,6 +3522,113 @@ mod tests {
             check_write(Some(before), after),
             check_write_stepwise(Some(before), &[step], after, &none),
         ]
+    }
+
+    /// The jobs of R4-1: each calculates by itself in a hundredth of the bound.
+    fn crowded_jobs() -> impl Iterator<Item = (String, Project)> {
+        [(48, 6), (48, 8), (100, 4), (200, 2)]
+            .into_iter()
+            .map(|(corners, count)| {
+                let p = crowded(corners, count, 1.0);
+                let alone = steps_of(|| calc(&p).map(|_| ()).unwrap());
+                assert!(alone < crate::work::LIMIT / 20, "{alone} steps");
+                (format!("{count} chimneys of {corners} corners"), p)
+            })
+    }
+
+    /// R4-1: to measure how deep the stored chimneys stand in each other used up
+    /// the steps of the job itself, and then no object was judged any more.
+    #[test]
+    fn a_window_put_on_another_is_refused_beside_stored_overlaps() {
+        for (what, before) in crowded_jobs() {
+            let mut after = before.clone();
+            after.parts[0].edges[0].overhang = 0.6;
+            after.windows.push(window_at(22.2, 3.1));
+            for got in saves(&before, &after) {
+                let e = got.expect_err(&what);
+                assert_eq!(e.code, "out_of_range", "{what}: {e:?}");
+                let said = "objects_overlap: roof window 1 would lie on roof window 0";
+                assert!(e.detail.starts_with(said), "{what}: {e:?}");
+            }
+        }
+    }
+
+    /// The same with a chimney 900 m high, which its own rule refuses.
+    #[test]
+    fn a_chimney_too_high_is_refused_beside_stored_overlaps() {
+        for (what, before) in crowded_jobs() {
+            let mut after = before.clone();
+            after.parts[0].edges[0].overhang = 0.6;
+            after.chimneys.push(crate::model::Chimney {
+                corners: [(25.0, 5.0), (25.5, 5.0), (25.5, 5.5), (25.0, 5.5)]
+                    .map(|(x, y)| Point2::new(x, y))
+                    .to_vec(),
+                height: 900.0,
+            });
+            for got in saves(&before, &after) {
+                let e = got.expect_err(&what);
+                assert!(e.detail.contains("chimney_height"), "{what}: {e:?}");
+            }
+        }
+    }
+
+    /// R4-2: two objects that stand to each other as they stood cannot lie deeper
+    /// in each other. So all the chimneys moved by one shift are saved, alone or
+    /// with their building, as before the measuring was counted.
+    #[test]
+    fn stored_overlaps_moved_together_are_saved() {
+        let jobs = [
+            (48, 6, 1.0),
+            (36, 10, 1.0),
+            (100, 4, 1.0),
+            (200, 2, 1.0),
+            (150, 3, 0.95),
+        ];
+        for (corners, count, inner) in jobs {
+            let before = crowded(corners, count, inner);
+            let mut chimneys = before.clone();
+            (0..count).for_each(|k| shift_chimney(&mut chimneys, k, 0.25));
+            let building = all_moved(&before);
+            for (what, after) in [("the chimneys", chimneys), ("the building", building)] {
+                for got in saves(&before, &after) {
+                    assert_eq!(got, Ok(()), "{what}, {count} of {corners} corners");
+                }
+            }
+        }
+    }
+
+    /// The same through the editor's own move of the building.
+    #[test]
+    fn a_building_with_stored_overlaps_is_moved_in_the_editor() {
+        let before = crowded(48, 6, 1.0);
+        let map = crate::edit::transform::PlanMap::Move { dx: 1.0, dy: 0.0 };
+        let moved = transform_part(&before, 0, map, 0).map(|_| ());
+        assert_eq!(moved, Ok(()));
+    }
+
+    /// Nothing is measured where nothing can have grown: such a save counts some
+    /// calculations of the job, not the thousands of narrowings of its pairs.
+    #[test]
+    fn a_save_that_leaves_stored_overlaps_as_they_were_measures_none() {
+        for (corners, count) in [(48, 6), (200, 2)] {
+            let before = crowded(corners, count, 1.0);
+            let alone = steps_of(|| calc(&before).map(|_| ()).unwrap());
+            let mut overhang = before.clone();
+            overhang.parts[0].edges[0].overhang = 0.6;
+            let building = all_moved(&before);
+            for (what, after) in [("an overhang", overhang), ("the building", building)] {
+                // Measured, one narrowing alone would be a good part of this.
+                let bound = 10 * alone;
+                assert!(bound < crate::work::LIMIT / 10, "{bound}");
+                let (saved, counted) =
+                    crate::work::bounded_by(bound, || check_write(Some(&before), &after));
+                assert_eq!(
+                    saved,
+                    Ok(Ok(())),
+                    "{what}, {count} of {corners} corners: {counted} steps, {alone} to calculate"
+                );
+            }
+        }
     }
 
     /// One chimney moved deeper into the others is not
@@ -3528,6 +3646,31 @@ mod tests {
                 let e = got.expect_err("deeper by 5 mm");
                 assert!(e.detail.starts_with("objects_overlap: "), "{e:?}");
             }
+        }
+    }
+
+    /// R4-3: where a pair that did change cannot be compared within the steps the
+    /// measuring has, the save is refused, and says that and not that two objects
+    /// are in one place, which they were before. Held to a bound that the job
+    /// needs a tenth of: with the real one every save here would measure for many
+    /// seconds of a debug build.
+    #[test]
+    fn a_changed_pair_too_complex_to_compare_is_refused_as_that() {
+        let before = crowded(200, 2, 0.95);
+        let alone = steps_of(|| calc(&before).map(|_| ()).unwrap());
+        // Deeper into the other one, and out of it.
+        for dx in [0.002, -0.002] {
+            let mut after = before.clone();
+            shift_chimney(&mut after, 0, dx);
+            crate::work::with_limit(10 * alone, || {
+                calc(&after).expect("the job calculates inside the bound");
+                for got in saves(&before, &after) {
+                    let e = got.expect_err("nobody can say that it did not grow");
+                    let said = format!("{}: {}", e.code, e.detail);
+                    assert!(!said.contains("objects_overlap"), "{said}");
+                    assert!(said.contains("complex"), "{said}");
+                }
+            });
         }
     }
 }

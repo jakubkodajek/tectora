@@ -37,6 +37,21 @@ describe("a refusal for two objects in one place", () => {
     expect(towerRefusal({ code: "objects_overlap", detail })?.text).toBe(text);
   });
 
+  // Two objects that overlapped before, one of them moved: nobody can say that
+  // the overlap did not grow (review round 4, R4-3).
+  it("that could not be compared is told as that, not as two objects in one place, in every language", () => {
+    const text = "objects_too_complex: chimney 0 and chimney 1 have too many corners to compare; delete or move one of them first";
+    for (const { id: l } of LOCALES) {
+      i18n.locale = l;
+      const { message } = describeError({ code: "out_of_range", detail: text }, "save");
+      const pair = { kind: "chimney", index: 0, over: { kind: "chimney", index: 1 } } as const;
+      expect(message, l).not.toBe(offRoofReason(pair));
+      expect(message, `${l}: no general text`).not.toBe(describeError({ code: "out_of_range", detail: "" }, "save").message);
+      expect(message, `${l}: names both`).toMatch(/1.*2/s);
+      expect(message).not.toMatch(/[{}]|objects_/);
+    }
+  });
+
   it("tells a dormer's field which object is in its place", () => {
     const e = { code: "objects_overlap", detail: "objects_overlap: dormer 0 would lie on chimney 2 (0.250 m²); delete or move one of them first" };
     expect(dormerRefusal(e)).toBe("Tady už je komín 3");

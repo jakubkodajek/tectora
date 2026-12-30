@@ -2,6 +2,9 @@
 
 use serde_json::{Value, json};
 
+use tectora_core::geom::Point2;
+use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
+
 use super::session::server;
 use crate::Server;
 
@@ -392,4 +395,77 @@ fn a_write_whose_check_fails_is_refused_and_saves_nothing() {
         });
         assert_eq!(s.store.load(&id).unwrap(), noted, "{fault:?}");
     }
+}
+
+/// A house of 30 x 20 m with `count` round chimneys of `corners` corners, all in
+/// each other as an older version saved them, and a window well away.
+fn crowded(corners: usize, count: usize) -> Project {
+    let wall = |(x, y)| tectora_core::edit::plain_edge(Point2::new(x, y), 35.0, 3.0, 0.5);
+    let plan = [(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)];
+    let mut p = Project::new("Crowded");
+    p.parts
+        .push(RoofPart::new("House", plan.map(wall).to_vec()));
+    for i in 0..count {
+        let (k, a) = (0.01 * i as f64, 2.4 * i as f64);
+        let (x, y) = (8.0 + k * a.cos().abs().max(0.3), 6.0 + 0.3 * k * a.sin());
+        let at = |j: usize| {
+            let a = j as f64 / corners as f64 * std::f64::consts::TAU;
+            Point2::new(x + 0.35 * a.cos(), y + 0.35 * a.sin())
+        };
+        p.chimneys.push(Chimney {
+            corners: (0..corners).map(at).collect(),
+            height: 14.0,
+        });
+    }
+    p.windows.push(window(22.0, 3.0));
+    p
+}
+
+fn window(x: f64, y: f64) -> RoofWindow {
+    RoofWindow {
+        x,
+        y,
+        width: 1.0,
+        height: 1.0,
+    }
+}
+
+/// Review round 4 (R4-1): the stored chimneys used up the steps of the job
+/// itself, and a write was then judged by no object rule.
+#[test]
+fn stored_overlaps_excuse_no_new_object_from_its_rules() {
+    let s = server();
+    for (corners, count) in [(48, 6), (48, 8), (100, 4), (200, 2)] {
+        let what = format!("{count} chimneys of {corners} corners");
+        let before = crowded(corners, count);
+        let mut after = before.clone();
+        after.parts[0].edges[0].overhang = 0.6;
+
+        let mut on_window = after.clone();
+        on_window.windows.push(window(22.2, 3.1));
+        let e = s.check_written(Some(&before), &on_window).expect_err(&what);
+        let said = "objects_overlap: roof window 1 would lie on roof window 0";
+        assert!(e.starts_with(said), "{what}: {e}");
+
+        after.chimneys.push(Chimney {
+            corners: [(25.0, 5.0), (25.5, 5.0), (25.5, 5.5), (25.0, 5.5)]
+                .map(|(x, y)| Point2::new(x, y))
+                .to_vec(),
+            height: 900.0,
+        });
+        let e = s.check_written(Some(&before), &after).expect_err(&what);
+        assert!(e.contains("chimney_height"), "{what}: {e}");
+    }
+}
+
+/// R4-2: all of them moved by one shift stand to each other as they stood.
+#[test]
+fn stored_overlaps_moved_together_are_written_with_their_rules_judged() {
+    let s = server();
+    let before = crowded(48, 6);
+    let mut after = before.clone();
+    for q in after.chimneys.iter_mut().flat_map(|c| &mut c.corners) {
+        q.x += 0.25;
+    }
+    assert_eq!(s.check_written(Some(&before), &after), Ok(false));
 }
