@@ -1227,7 +1227,7 @@ sessions that use it know where things stand.
 - Not verified: the `tectora-app` build (no WebKitGTK), macOS and Windows webviews, a real screen reader for #131, the full E2E suite (left to CI), a native reading of the sk and de text `res.warn.window_no_face`.
 - Next: push, open the PR and read the full E2E run in CI.
 - Open:
-  - With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
+  - (superseded 2026-12-30: ERR-004 / OPEN-012 and R2-MATH-001E are fixed and verified) With the thread "Verify everything and release 1.0.0": #128, #129; ERR-004 / OPEN-012 (Revert all still stops at an impossible stored result where `fold_outside` took over another program's save); R2-MATH-001E (`edit::check_windows` refuses a second window on a dormer that calculates without a warning).
   - (superseded 2026-12-30: a wrong test, fixed in 65b48adb) R2-SUSP-UI-01, not investigated: the dormer's type list read "pointed" after "gable" was chosen, in 1 of 12 runs on the base code (5baff68).
 
 ## 2026-12-30 - hunt-001-straighten, Part B (HUNT-001, HUNT-002, HUNT-006)
@@ -1249,7 +1249,7 @@ sessions that use it know where things stand.
 - Not verified: the compile of the Tauri crate (no WebKitGTK here), macOS and Windows, the installers, the E2E suite on the merged tip. (superseded 2026-12-30: CI and the round 4 check are in, see below) The independent check of round 4 of the held saves was still running; the entries of the ledgers `2026-12-29-ban-point-walls` and `2026-12-30-held-store-fixes-r1` are `fixed` (BAN-05 `owner`), none `verified`.
 - CI on PR 139 is green at fd985f21: check, guard, workflows, windows-tests, E2E 4 of 4 shards. The jobs for macOS, the installers and the signing rehearsal do not run on a pull request and were skipped. This settles the E2E suite on the merged tip and the compile of the Tauri crate (CI builds and tests the whole workspace on Linux and Windows). Still open: macOS, the installers, the app run by hand on either system.
 - Round 4 check done (independent verifier, on 18d86284, `target/work/verify-r4/`): `HELD-R1-NEW-1` and `HELD-R1-NEW-2` are fixed for their original inputs and `verified`. 1,751 random writes: none refused that main accepts. 836 fixture lines with 6 checks each differ from main only in 364 intended `direction_change` refusals. New, for the owner: TURN-1, TURN-2, NEAR-1, SLACK-1 below; the fix loop stops here (orchestrator).
-- Next: the check of ERR-004 / OPEN-012 and R2-MATH-001E, then the owner's review of PR 139.
+- Next (superseded 2026-12-30: done, see the last entry): the check of ERR-004 / OPEN-012 and R2-MATH-001E, then the owner's review of PR 139.
 - Open for the owner (the first five: hostile input only, no wrong roof figure is saved; ledger `2026-12-30-held-store-fixes-r1`):
   - VER-007: one check of overlapping chimneys with thin spikes is slow, but ends at the work bound and is refused as too complex: 39.3 s at the worst (main 32.6 s), other shapes 9.6 to 27.7 s (round 4; the 47 to 95 s of round 3 are superseded 2026-12-30).
   - TURN-1 (S3, on main too): a save that turns a building with hundreds of stored overlapping chimneys and adds a bad object saves that object unjudged.
@@ -1264,4 +1264,11 @@ sessions that use it know where things stand.
   - A damaged `result.json` reads as no record, and the job still exports.
   - The CLI's `import-job` prints no load warnings.
   - The rows kept by the search for the nearest lines (`drawn/nearest.rs`) are not metered as memory, about 64 MB at the worst.
-  - Left from the ledger `2026-12-29-audit-r2`, where both are still `other_thread`: ERR-004 / OPEN-012 (`fold_outside`) and R2-MATH-001E (second dormer window refused). The merged code seems to cure both (5b473bb8 and a27578ee; tests `an_impossible_stored_result_in_the_log_is_no_edit_of_another_program` and `a_dormer_takes_as_many_windows_as_its_own_roof_has_room_for` pass). A verifier has to confirm it before the ledger and OPEN-012 are closed.
+  - (superseded 2026-12-30: both fixed and verified, OPEN-012 is gone, see the last entry) Left from the ledger `2026-12-29-audit-r2`, where both are still `other_thread`: ERR-004 / OPEN-012 (`fold_outside`) and R2-MATH-001E (second dormer window refused). The merged code seems to cure both (5b473bb8 and a27578ee; tests `an_impossible_stored_result_in_the_log_is_no_edit_of_another_program` and `a_dormer_takes_as_many_windows_as_its_own_roof_has_room_for` pass). A verifier has to confirm it before the ledger and OPEN-012 are closed.
+
+## 2026-12-30 - version 1.0.0 (branch `claude/project-thread-9yad58`)
+- Done: PR 139 is merged (main e2ffdd58). The version is raised to 1.0.0 (7478fb59). `ENGINE_VERSION` is the package version, so stored results are refreshed.
+- ERR-004 / OPEN-012 (5b473bb8) and R2-MATH-001E (a27578ee, 3aed76eb) are verified on 7478fb59 and closed in the ledger `2026-12-29-audit-r2`; OPEN-012 is out of `docs/spec/deviations.md`, and INP-003 says what holds now.
+- State: `scripts/check.sh` exit 0 at 1.0.0: Rust 3638 passed, 0 failed, 2 ignored, vitest 1346.
+- Windows: `settings_lock.rs::an_allowed_folder_request_makes_its_folder_before_the_lock` failed on main e2ffdd58 (run 52770757150). The test removed the folder between the check's `create_dir_all` and its probe write (`prepare_dir` in `settings.rs`); the app is not at fault. The test now waits for the check to end (helper `checked`), as does `a_folder_is_checked_before_the_lock_is_taken`. That change goes in a commit of its own; no Windows run of it yet.
+- Next: a green Windows run with that change, then the owner's release. The owner's list is in the entry before this one.

@@ -95,12 +95,16 @@
     "severity": "B",
     "source": "target/work/review2/report-inputs.md",
     "repro": "A review with a baseline file is open and the baseline has a valid stored result; the last logged job, whose digest the baseline keeps, has roof_area 1e10; another program saves that job with a customer added. revert_review answers RevertConflict result_snapshot.",
-    "decision": "other_thread",
-    "decision_text": "fold_outside rebases the baseline on versions it did not read as a job file is read (OPEN-012). The thread that owns the rest of store/baseline.rs has it.",
+    "decision": "fix",
+    "decision_text": "Fixed by the held-store work: fold_outside reads the versions of the log without an impossible stored result, as a job file is read. Before that: fold_outside rebases the baseline on versions it did not read as a job file is read (OPEN-012). The thread that owns the rest of store/baseline.rs has it.",
     "package": "inputs",
-    "oracle": [],
-    "status": "other_thread",
-    "issue": 132
+    "oracle": [
+      "an_impossible_stored_result_in_the_log_is_no_edit_of_another_program"
+    ],
+    "status": "verified",
+    "issue": 132,
+    "closed_by": "INP-003; 5b473bb8",
+    "verified_by": "independent verifier (FIXED lens) on 7478fb59: the test fails on 5b473bb8^ (RevertConflict result_snapshot) and passes; 60 of 60 variations with an impossible value pass"
   },
   {
     "id": "R2-MATH-001",
@@ -192,12 +196,16 @@
     "severity": "B",
     "source": "math review of c908dc4 (issue #126)",
     "repro": "One building, corners (0, 0), (3, 0), (3, 4), (0, 4) m, eave height 3 m, no overhang; the walls from (0, 0) and (3, 4) are eaves of 40 degrees, the other two gables. One shed dormer without overhang: front from (0.3, 0.3) to (2.7, 0.3), pitch 15 degrees, eave height 4.108 m, its sides gables (90 degrees) with direction_rad 4.71238898038469 at the start and 1.5707963267948966 at the end. Add window 1 at (0.4, 0.4), 1.0 x 1.6 m, which is taken, then window 2 at (1.5, 0.4), 1.0 x 1.6 m: the edit refuses it; a job file with both windows calculates without a warning.",
-    "decision": "other_thread",
-    "decision_text": "edit::check_windows / oversize_windows (edit/mod.rs) judge a window by the first face under it in plan, the house's. On a gable of 3 x 4 m at 40 degrees with a shed dormer the second window of 1.0 x 1.6 m is refused (1.54 m2 left). crates/tectora-core/src/edit is another thread's area.",
+    "decision": "fix",
+    "decision_text": "Fixed by the held-store work: a window on a dormer is judged against the dormer's own roof, one beside it against the house's. Before that: edit::check_windows / oversize_windows (edit/mod.rs) judge a window by the first face under it in plan, the house's. On a gable of 3 x 4 m at 40 degrees with a shed dormer the second window of 1.0 x 1.6 m is refused (1.54 m2 left). crates/tectora-core/src/edit is another thread's area.",
     "package": "split",
-    "oracle": [],
-    "status": "other_thread",
-    "issue": 126
+    "oracle": [
+      "a_dormer_takes_as_many_windows_as_its_own_roof_has_room_for"
+    ],
+    "status": "verified",
+    "issue": 126,
+    "closed_by": "INP-007, MODEL-019; a27578ee, 3aed76eb",
+    "verified_by": "independent verifier (FIXED lens) on 7478fb59: the test fails on a27578ee^ (OversizeWindow index 1) and passes; MCP add_object, set_openings and update_opening behave alike"
   },
   {
     "id": "R2-UI-001",
