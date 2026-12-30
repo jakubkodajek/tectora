@@ -5662,11 +5662,14 @@ everything after it is exact.
   corners rounded to a millimetre is up to 0.98 mm off (61,132 turns of the
   fixtures), and half a step would be 0.5 mm; tried, it left 191 of the 1,503.
   Nor is one told that lies in the squares of a centimetre outline by chance: of
-  20,000 random houses of each shape with every length typed to the
-  millimetre, turned by any angle and stored to the millimetre, 2.9 % of the
-  rectangles, 2.7 % of the four sides in five walls, 0.02 % of the L houses,
-  1 of the T houses and 2 of the U houses, and no wall came out more than
-  1.3 mm longer or shorter than typed.
+  40,000 random houses of each shape with every length typed to the
+  millimetre and not all on whole centimetres, turned by any angle about any
+  point and stored to the millimetre, 1.6 % of the rectangles, 1.3 % of the
+  four sides in five walls, 10 of the L houses, none of the T houses and 1 of
+  the U houses. Such a wall comes out 2.0 mm longer or shorter than typed at
+  the most: each of its ends as typed and on its whole centimetre lie in one
+  square, so up to a step from each other in x and in y, the two together
+  `2√2` steps along the wall, 2.8 mm, and both lengths are whole millimetres.
 - **Buildings turned one after the other.** Two buildings turned each about
   its own centre, and one of them moved back to the other, are stored each on
   its own: each lies in the squares of its whole centimetres, and one lattice
@@ -5693,10 +5696,10 @@ everything after it is exact.
   stays.
 
   Two buildings typed to the millimetre are taken for ones on whole
-  centimetres in about 0.03 % of the turns (20,000 random pairs of a house and
-  a wing at its wall, turned one by one: 6; turned together: 4; two apart,
-  turned together: 2), less than one house alone, since each has to lie there
-  by chance. No corner moved by more than 1.6 mm from where it was stored, and no
+  centimetres in about 0.03 % of the turns (40,000 random pairs of a house and
+  a wing at its wall, turned one by one: 8; turned together: 13; two apart,
+  turned together: 13), less than one house alone, since each has to lie there
+  by chance. No corner moved by more than 1.7 mm from where it was stored, and no
   distance between the two came out more than 2.3 mm other than typed.
 - **A direction that is said.** A wall without length stored in a building
   says its direction (`MODEL-021`), and the editor turns it exactly, while
@@ -5904,7 +5907,7 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::few_walls_and_a_wall_at_an_angle_come_back_whole`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_free_triangle_on_whole_centimetres_stays_as_drawn`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::an_arc_stays_as_drawn_in_a_house_that_goes_to_its_centimetres`
-- Oracle: `crates/tectora-roof/tests/drawn.rs::a_rectangle_typed_to_the_millimetre_stays_but_for_one_in_twenty`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_rectangle_typed_to_the_millimetre_goes_to_centimetres_in_one_or_two_of_a_hundred`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::an_exact_house_on_tenths_of_a_millimetre_does_not_move`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_turned_and_stored_twice_goes_onto_its_lines_and_no_further`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_house_and_its_wing_turned_one_after_the_other_keep_their_roof`
@@ -5916,6 +5919,12 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_wall_of_nine_metres_turned_by_a_hair_is_nine_metres_long`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_drawing_turned_by_a_hair_comes_back_whole`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_square_stored_exactly_square_stays_within_a_micrometre`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_typed_wall_comes_out_two_millimetres_longer_at_the_most`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_stored_drawing_turned_on_by_a_3_4_5_angle_has_the_same_walls`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::a_rectangle_on_no_grid_goes_to_its_centimetres_whatever_its_size`
+- Oracle: `crates/tectora-roof/tests/drawn.rs::corners_spread_by_just_what_a_line_reaches_do_not_stop_the_kernel`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_are_straightened_in_eight_steps_a_pair_of_walls`
+- Oracle: `crates/tectora-core/tests/work_bound.rs::two_hundred_houses_on_two_lattices_have_a_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_of_several_buildings_turned_one_by_one_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::a_box_turned_by_a_few_thousandths_of_a_degree_keeps_its_roof`
 
