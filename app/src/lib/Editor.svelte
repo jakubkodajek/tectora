@@ -3778,19 +3778,29 @@
    * dormer returns its number before and after, and what lies on the
    * dormer's own roof goes with it (`carryAlong`). Resolves to whether it was
    * stored. Undo and Redo wait for it (`calm`), as for an edit at the core.
+   * `hold`: the object the edit is for, held at the press (jobedits.ts rule
+   * 1); `change` gets its number at the edit's turn, and once the object is
+   * gone the edit is not made, never on the one that has its number now
+   * (SEQ-02).
    */
-  function onRoofEdit(change: (job: Project) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof | BadValueInfo) => boolean): Promise<boolean> {
+  function onRoofEdit(change: (job: Project, index: number) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof | BadValueInfo) => boolean, hold: Hold | null = null): Promise<boolean> {
     const attempt = async (tries = 0): Promise<boolean> => {
       if (!project) return false;
+      if (hold?.gone) {
+        // The user's own delete of it needs no word (UX-402).
+        if (!hold.removed) notMadeNote("gone", hold);
+        return false;
+      }
       const was = snapshot();
       const next = JSON.parse(was) as Project;
-      const made = change(next);
+      const made = change(next, hold?.index ?? -1);
       if (made === false) return false;
       const before = JSON.parse(was) as Project;
       if (typeof made === "object" && carriesAny(before)) await carryAlong(before, next, made.from, made.to);
       if (objectPlan(next) !== objectPlan(before)) {
         const off = await offRoof(before, next);
-        if (off) {
+        // The place was judged on a job that is no more: asked again below.
+        if (off && (snapshot() === was || tries >= 3)) {
           // `quiet` takes the reason (the object dialog's field says it, r23 UI-2201).
           if (!quiet?.(off)) notifyOffRoof(off);
           return false;
@@ -3804,7 +3814,7 @@
       // Nor with a value no roof has (`INP-007`): copied over the ridge, 500 m high.
       if (objectValues(next) !== objectValues(before)) {
         const bad = await badValue(before, next);
-        if (bad) {
+        if (bad && (snapshot() === was || tries >= 3)) {
           if (!quiet?.(bad)) notifyBadValue(bad);
           return false;
         }
@@ -3936,15 +3946,17 @@
       else why = objDlg ? offRoofText(off) : offRoofNote(off);
       return objDlg;
     };
+    const hold = jobEdits.hold(SEL_LIST[at.kind], at.index);
     return onRoofEdit(
-      (job) => {
+      (job, i) => {
         const list = at.kind === "chimney" ? job.chimneys : job.roof_openings;
-        if (!list?.[at.index]) return false;
-        list[at.index] = c;
+        if (!list?.[i]) return false;
+        list[i] = c;
       },
       undefined,
       inDialog,
-    ).then((ok) => ok || (why ?? false));
+      hold,
+    ).then((ok) => ok || (why ?? (hold.gone ? (notMade(hold.removed ? "removed" : "gone") ?? false) : false)));
   }
 
   /** A field of roof window `at` typed (`patch`); resolves to the reason when it was not stored. */
@@ -4626,7 +4638,7 @@
 
   function turnItem(it: ItemRef, deg: number) {
     if (!project) return;
-    return onRoofEdit((job) => itemExists(job, it) && rotateItem(job, it, deg).length > 0);
+    return onRoofEdit((job, index) => rotateItem(job, { kind: it.kind, index }, deg).length > 0, undefined, undefined, jobEdits.hold(ITEM_LIST[it.kind], it.index));
   }
 
   /** Turns a chimney or opening so its first side runs along the nearest wall. */
@@ -4858,13 +4870,19 @@
     if (!v) return false;
     e.preventDefault();
     const before = result;
-    void onRoofEdit((job) => {
-      if (!itemExists(job, it)) return false;
-      const from = itemCentre(job, it);
-      moveItem(job, it, v[0], v[1]);
-      if (from) followRoof(job, it, from, { x: from.x + v[0], y: from.y + v[1] }, before);
-      return dormerMove(it);
-    });
+    // The object the key was pressed for, wherever it is at the step's turn (SEQ-02).
+    void onRoofEdit(
+      (job, index) => {
+        const now: ItemRef = { kind: it.kind, index };
+        const from = itemCentre(job, now);
+        moveItem(job, now, v[0], v[1]);
+        if (from) followRoof(job, now, from, { x: from.x + v[0], y: from.y + v[1] }, before);
+        return dormerMove(now);
+      },
+      undefined,
+      undefined,
+      jobEdits.hold(ITEM_LIST[it.kind], it.index),
+    );
     return true;
   }
 
