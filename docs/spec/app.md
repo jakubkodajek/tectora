@@ -1651,7 +1651,10 @@ overhangs or right-angled steps nothing stays counted. The error is to the count
 side. The change list compares walls by their number where an edit keeps the
 count of walls (mirrored in place, one corner deleted and another added), so it
 can name `roof_continues` on walls that only moved up, as every other value of a
-wall.
+wall. An outline that `set_outline` moves and gives another count of corners in
+the same call can hand a wall's whole definition, the flag included, to another
+wall, sometimes without telling it (older than the flag; to be fixed in the
+matching of `set_outline`).
 
 - Status: enforced
 - Kind: decision
