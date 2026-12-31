@@ -157,3 +157,14 @@ fn a_chimney_past_the_verge_comes_nearer_and_goes_no_further() {
     );
     taken(&mut s, "transform_items", &by(-0.2));
 }
+
+/// PAIR-04: a chimney stored beside the roof excuses no second one there.
+#[test]
+fn a_copy_of_a_chimney_stored_off_the_roof_is_refused_and_not_saved() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[16.0]);
+    let two = json!({ "id": id, "chimneys": [chimney(16.0), chimney(16.0)], "summary": "x" });
+    refused(&mut s, "set_openings", &two, "object_off_roof: chimney 1");
+    let and_one = json!({ "id": id, "chimneys": [chimney(16.0), chimney(3.0)], "summary": "x" });
+    taken(&mut s, "set_openings", &and_one);
+}

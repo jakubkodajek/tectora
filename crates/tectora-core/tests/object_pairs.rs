@@ -352,3 +352,62 @@ fn an_object_wholly_beside_the_roof_is_put_on_it_whole() {
         assert_eq!(why.is_none(), ok, "{x}: {why:?}");
     }
 }
+
+/// PAIR-04: a stored object off the roof excuses itself, one for one.
+#[test]
+fn a_stored_object_off_the_roof_excuses_no_copy() {
+    let mut one = house();
+    one.windows.push(window(16.0, 2.0));
+    let mut more = one.clone();
+    more.windows.push(window(3.0, 2.0));
+    assert_eq!(refusal(&one, &more), None);
+    for n in [2, 5] {
+        let mut p = one.clone();
+        p.windows = vec![window(16.0, 2.0); n];
+        refused_as(&one, &p, "object_off_roof: roof window 1");
+        // They were stored: they stay, and one of them can go.
+        let mut fewer = p.clone();
+        fewer.windows.pop();
+        assert_eq!(refusal(&p, &fewer), None);
+    }
+    let mut one = house();
+    one.dormers.push(dormer(12.6));
+    let mut two = one.clone();
+    two.dormers.push(dormer(12.6));
+    refused_as(&one, &two, "object_off_roof: dormer 1");
+    for off in [16.0, 13.6] {
+        let one = with_chimneys(&[sq(off)]);
+        let two = with_chimneys(&[sq(off), sq(off)]);
+        refused_as(&one, &two, "object_off_roof: chimney 1");
+        let mut one = house();
+        one.roof_openings = vec![sq(off)];
+        let mut two = house();
+        two.roof_openings = vec![sq(off), sq(off)];
+        refused_as(&one, &two, "object_off_roof: roof opening 1");
+    }
+}
+
+/// Two equal windows stored beside the roof, both deleted and put back with
+/// Undo, which names each thing once and the state as it was.
+#[test]
+fn undo_brings_back_two_equal_objects_beside_the_roof() {
+    let mut stored = house();
+    stored.windows = vec![window(16.0, 2.0); 2];
+    let mut file = stored.clone();
+    file.windows.clear();
+    let back = commands::RestoredObjects {
+        parts: stored.parts.clone(),
+        windows: stored.windows[..1].to_vec(),
+        states: vec![commands::RestoredState {
+            parts: stored.parts.clone(),
+            windows: stored.windows.clone(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let saved = commands::check_write_restoring(Some(&file), &stored, &back);
+    assert_eq!(saved, Ok(()));
+    let mut three = stored.clone();
+    three.windows.push(window(16.0, 2.0));
+    commands::check_write_restoring(Some(&file), &three, &back).expect_err("one more");
+}

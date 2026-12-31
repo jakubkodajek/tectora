@@ -113,39 +113,63 @@ fn solid_area(m: &MultiPolygon<f64>) -> f64 {
         .sum()
 }
 
-/// The objects of `after` that `before` did not have where they are: new
+/// The objects of `after` that the job did not have where they are: new
 /// ones and moved or reshaped ones (compared by their plan, so a deletion
 /// that shifts the list does not count as a change of the ones after it,
-/// and a chimney's new top height is no move).
-fn introduced(before: Option<&Project>, after: &Project) -> Vec<ItemRef> {
+/// and a chimney's new top height is no move). One for one: a copy of an
+/// object of the job is new. The job is `before` and, where Undo or Redo went
+/// back to them, `states`: `before` holds what those held once each, however
+/// many alike there were.
+fn introduced(before: Option<&Project>, states: &[&Project], after: &Project) -> Vec<ItemRef> {
+    fn of<T>(
+        kind: ItemKind,
+        known: &[&Project],
+        after: &Project,
+        list: impl Fn(&Project) -> &[T],
+        same: impl Fn(&T, &T) -> bool,
+        out: &mut Vec<ItemRef>,
+    ) {
+        let has = list(after);
+        for (index, it) in has.iter().enumerate() {
+            let alike = |all: &[T]| all.iter().filter(|o| same(o, it)).count();
+            let nth = alike(&has[..=index]);
+            if !known.iter().any(|p| alike(list(p)) >= nth) {
+                out.push(ItemRef { kind, index });
+            }
+        }
+    }
+    let known: Vec<&Project> = before.into_iter().chain(states.iter().copied()).collect();
+    let corners = |a: &crate::model::Chimney, b: &crate::model::Chimney| a.corners == b.corners;
     let mut out = Vec::new();
-    let mut add = |kind: ItemKind, n: usize, had: &dyn Fn(usize) -> bool| {
-        out.extend(
-            (0..n)
-                .filter(|&i| !had(i))
-                .map(|index| ItemRef { kind, index }),
-        );
-    };
-    add(ItemKind::Window, after.windows.len(), &|i| {
-        before.is_some_and(|b| b.windows.contains(&after.windows[i]))
-    });
-    add(ItemKind::Chimney, after.chimneys.len(), &|i| {
-        before.is_some_and(|b| {
-            b.chimneys
-                .iter()
-                .any(|c| c.corners == after.chimneys[i].corners)
-        })
-    });
-    add(ItemKind::Dormer, after.dormers.len(), &|i| {
-        before.is_some_and(|b| b.dormers.contains(&after.dormers[i]))
-    });
-    add(ItemKind::RoofOpening, after.roof_openings.len(), &|i| {
-        before.is_some_and(|b| {
-            b.roof_openings
-                .iter()
-                .any(|c| c.corners == after.roof_openings[i].corners)
-        })
-    });
+    let window = ItemKind::Window;
+    of(
+        window,
+        &known,
+        after,
+        |p| &p.windows,
+        |a, b| a == b,
+        &mut out,
+    );
+    let chimney = ItemKind::Chimney;
+    of(chimney, &known, after, |p| &p.chimneys, corners, &mut out);
+    let dormer = ItemKind::Dormer;
+    of(
+        dormer,
+        &known,
+        after,
+        |p| &p.dormers,
+        |a, b| a == b,
+        &mut out,
+    );
+    let opening = ItemKind::RoofOpening;
+    of(
+        opening,
+        &known,
+        after,
+        |p| &p.roof_openings,
+        corners,
+        &mut out,
+    );
     out
 }
 
@@ -535,7 +559,7 @@ fn object_off_roof_from(
     states: &[&Project],
     after: &Project,
 ) -> Option<OffRoof> {
-    let judged = introduced(before, after);
+    let judged = introduced(before, states, after);
     let towers = if after.towers.is_empty() {
         Vec::new()
     } else {
