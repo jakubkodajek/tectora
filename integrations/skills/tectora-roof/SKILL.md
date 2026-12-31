@@ -29,7 +29,8 @@ app, restart the AI app, and try again.
    abutment line W appears at the step),
    make an edge where the real roof goes on (only a part of it is asked for) a
    gable with `roof_continues: true` (split the wall first where only a stretch
-   goes on): its verge (or shed top edge) is in no total, `uncounted_lines_m` of `calc` lists it;
+   goes on): its verge (or shed top edge), and the step between two
+   such walls, is in no total, `uncounted_lines_m` of `calc` lists it;
    compare the verges as OL + OR + OS together, and correct the one job
    (`set_outline`, `update_edges`) instead of creating trial jobs.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings
