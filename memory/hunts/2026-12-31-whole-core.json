@@ -29,11 +29,11 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-core/from-objects/objects-cut.md",
     "repro": "target/work/2026-12-31-whole-core/from-objects/objects-for-other-sections.md",
-    "decision": "",
-    "decision_text": "",
+    "decision": "other_thread",
+    "decision_text": "The on_roof counts of calc in a job without a building are results code (section export / objects); returned to the main thread.",
     "package": "",
     "oracle": [],
-    "status": "open"
+    "status": "other_thread"
   },
   {
     "id": "WALLS-01",
@@ -89,11 +89,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/roof.md",
     "repro": "target/work/2026-12-31-whole-core/roof/repro/setback_0.5.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "Reading B (MODEL-017, level eaves: the roof a gable upright on its eave line gives), which the core already builds once the jog wall has 0.2 mm of overhang: one roof inside and outside the walls, no mix of two sweeps.",
+    "package": "layers",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "ROOF-R1-02",
@@ -149,11 +149,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/from-objects/objects-for-other-sections.md",
     "repro": "target/work/2026-12-31-whole-core/from-objects/objects-verify-math.md",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "A chimney or tower shaft flush with an eave, ridge or verge (within DRAWN_EPS) leaves no strip: MODEL-018's 5 mm rule is applied after the blocks are cut out; closes the Open sentences of MODEL-018 and MODEL-019; no figure depends on the pose.",
+    "package": "abut",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "MATH-03",
@@ -161,11 +161,11 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-core/from-objects/objects-for-other-sections.md",
     "repro": "target/work/2026-12-31-whole-core/from-objects/objects-verify-math.md",
-    "decision": "",
-    "decision_text": "",
+    "decision": "owner",
+    "decision_text": "MODEL-020 refuses by name a dormer on a host wall whose roof runs on beyond its stretch; a dormer that names no wall (every editor and add_dormer dormer) follows the raised-end sentence and is calculated with the warning dormer_end_above_roof. Refusing it would take away 19 of 20 positions on a mansard's steep part: the owner decides which holds.",
     "package": "",
     "oracle": [],
-    "status": "open"
+    "status": "owner"
   },
   {
     "id": "WALL-R1-01",
@@ -368,11 +368,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/joined.md",
     "repro": "target/work/2026-12-31-whole-core/joined/repro/01_wing_depth5.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "MODEL-018 bullet 2 is read for the eaves as a whole: two level buildings of one pitch that overlap give the roof of the one building with their common outline (191.89 m2 on the repro, at any wing depth); no loose strip under a verge.",
+    "package": "cross",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "JOIN-R1-02",
@@ -380,11 +380,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/joined.md",
     "repro": "target/work/2026-12-31-whole-core/joined/repro/02_leanto_at_wall.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "The top edge of a roof that lies on a higher building's wall (within DRAWN_EPS, as the rule has it for eaves) is a wall abutment WV, not a shed top P.",
+    "package": "abut",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "JOIN-R1-03",
@@ -392,11 +392,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/joined.md",
     "repro": "target/work/2026-12-31-whole-core/joined/repro/03_wall_on_ridge.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "A ridge on which a higher building's wall stands (within DRAWN_EPS) is an abutment WV along the wall and a ridge beside it; MODEL-010's 'named first stays' does not turn an abutment into a ridge.",
+    "package": "abut",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "JOIN-R1-04",
@@ -404,11 +404,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/joined.md",
     "repro": "target/work/2026-12-31-whole-core/joined/repro/04_shed_flush.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "Two roofs meeting above a common wall have one gutter and no break line c, in either order of the buildings (MODEL-018: any order).",
+    "package": "abut",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "JOIN-R1-05",
@@ -416,11 +416,11 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-core/joined.md",
     "repro": "target/work/2026-12-31-whole-core/joined/repro/05_z_wing_start4.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "geom/poly.rs::triangles takes no ear without area (two walls on one line), so the wall keeps its tag and WS does not depend on the outline's start corner.",
+    "package": "poly",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   },
   {
     "id": "GAP-JOIN-R1-01",
@@ -428,10 +428,10 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-core/joined.md",
     "repro": "target/work/2026-12-31-whole-core/joined/repro/gap_edge_without_line.tectora",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "Decided with JOIN-R1-01 (the same question from the other side): MODEL-018 says where a level overhang ends under the neighbour's higher overhang and which code that edge carries.",
+    "package": "cross",
     "oracle": [],
-    "status": "open"
+    "status": "decided"
   }
 ]
