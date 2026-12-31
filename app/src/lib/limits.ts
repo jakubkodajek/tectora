@@ -43,6 +43,9 @@ export function tierWidthMax(tower: { shape?: string | null; width: number; dept
   return Number.isFinite(widest) ? Math.min(TIER_WIDTH, Math.floor(widest * 100 + 1e-6) / 100) : TIER_WIDTH;
 }
 
+/** Longest label of a hand-drawn line or face, characters: the core cuts what is longer (`edit::clean_line`), MCP refuses it. */
+export const LABEL_MAX = 200;
+
 /** Copies one transform adds, as the core takes them (`edit::transform::MAX_COPIES`). */
 export const COPIES: Bounds = { min: 0, max: 50 };
 /** A mirror adds at most one copy (a second mirror image is the part itself). */
