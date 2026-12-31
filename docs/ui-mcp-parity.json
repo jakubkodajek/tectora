@@ -228,6 +228,7 @@
     "lib/startup.ts": { "no_data": "start-up" },
     "lib/tabs.ts": { "no_data": "tab widgets" },
     "lib/textfield.ts": { "no_data": "text fields" },
+    "lib/ticked.ts": { "no_data": "tick boxes" },
     "lib/toall.ts": { "no_data": "press timing of the \"to all\" buttons" },
     "lib/theme.svelte.ts": { "mcp": ["get_settings", "update_settings"] },
     "lib/thumbbox.ts": { "no_data": "thumbnail view box" },
