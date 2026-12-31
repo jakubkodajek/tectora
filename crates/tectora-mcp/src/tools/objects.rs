@@ -13,12 +13,16 @@ use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
 };
 use tectora_core::geom::Point2;
-use tectora_core::model::{ManualFace, ManualLine};
+use tectora_core::model::{MAX_COORD, MAX_OBJECTS, ManualFace, ManualLine};
 use tectora_core::settings::Settings;
+use tectora_core::tower::{Tower, TowerShape, TowerTier};
 use tectora_core::{Chimney, Project, RoofWindow};
 
 use crate::Server;
-use crate::args::{arg, arg_f64, arg_str, opt, parse_points, point, req};
+use crate::args::{
+    MAX_INDEX, arg_f64, arg_str, at_item, footprint, given, index_arg, index_req, not_used,
+    not_used_into, opt, point, req, req_f64, require, shown, text_arg, whole_arg,
+};
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{id_prop, schema, summary_prop};
@@ -29,6 +33,149 @@ fn default_top(geos: &[tectora_core::roof::RoofGeometry], corners: &[Point2]) ->
     let top = tectora_core::edit::facts::default_top(geos, corners)
         .unwrap_or_else(|| Settings::load().roof_defaults.eave_height + 1.0);
     round(top, 2)
+}
+
+/// `args` without the arguments `unused`, which are neither read nor judged:
+/// the answer names them (PAR-010).
+fn without(args: &Value, unused: &[String]) -> Value {
+    let mut used = args.clone();
+    if let Some(o) = used.as_object_mut() {
+        o.retain(|k, _| !unused.contains(k));
+    }
+    used
+}
+
+/// Adds the sentence `said` to the answer's `note`.
+fn add_note(out: &mut Value, said: &str) {
+    out["note"] = match out["note"].as_str() {
+        Some(n) => json!(format!("{n} {said}")),
+        None => json!(said),
+    };
+}
+
+/// The name of an enum value as the arguments write it (`roof_opening`).
+fn word(v: impl serde::Serialize) -> String {
+    json!(v).as_str().unwrap_or_default().to_string()
+}
+
+/// The dormer arguments a dormer of `kind` does not use (PAR-010). The
+/// pitches are those `edit::dormers` judges for the kind, which a test
+/// compares; `back_width` and `ridge_length` are refused by name instead.
+pub(crate) fn dormer_args_not_used(kind: DormerKind) -> &'static [&'static str] {
+    match kind {
+        DormerKind::Gable | DormerKind::Pointed | DormerKind::Hip => &[
+            "front_pitch_deg",
+            "half_hip_height",
+            "half_hip_pitch_deg",
+            "segments",
+        ],
+        DormerKind::HalfHip => &["front_pitch_deg", "segments"],
+        DormerKind::Shed => &[
+            "pitch_deg",
+            "half_hip_height",
+            "half_hip_pitch_deg",
+            "segments",
+        ],
+        DormerKind::Trapezoid => &["half_hip_height", "half_hip_pitch_deg", "segments"],
+        DormerKind::Round => &[
+            "pitch_deg",
+            "front_pitch_deg",
+            "half_hip_height",
+            "half_hip_pitch_deg",
+        ],
+        DormerKind::General => &[],
+    }
+}
+
+/// The arguments of `set_tower` a tower of `shape` does not use: the fields
+/// the tower dialog hides for it (PAR-010).
+fn tower_args_not_used(shape: TowerShape) -> &'static [&'static str] {
+    match shape {
+        TowerShape::Rectangle => &["sides"],
+        TowerShape::Polygon => &["depth"],
+        TowerShape::Circle => &["depth", "sides", "corner_radius"],
+    }
+}
+
+/// The count limit of the lists of objects, asked before any roof is
+/// calculated for them (INP-001), in the words of the job's own limit.
+fn check_count(what: &str, n: usize) -> Result<(), String> {
+    if n > MAX_OBJECTS {
+        return Err(format!("too many {what}: {n} (at most {MAX_OBJECTS})"));
+    }
+    Ok(())
+}
+
+/// Refuses a corner or side of a rectangle beyond the plan's range by its
+/// name, before corners are made of it.
+fn check_rect_range(values: [(&str, f64); 4]) -> Result<(), String> {
+    match values.iter().find(|(_, v)| v.abs() > MAX_COORD) {
+        Some((k, v)) => Err(format!(
+            "`{k}` is out of range: {v} (at most {MAX_COORD} m either way)"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Refuses a roof window over the largest side before it is measured
+/// against its face; one of a size the job already holds is not asked
+/// (INP-002). The smallest side is asked by the write.
+fn check_window_side(before: &Project, w: &RoofWindow) -> Result<(), String> {
+    let (min, max) = (
+        tectora_core::edit::MIN_WINDOW_SIDE,
+        tectora_core::edit::MAX_WINDOW_SIDE,
+    );
+    let held = |o: &RoofWindow| (o.width, o.height) == (w.width, w.height);
+    if (w.width > max || w.height > max) && !before.windows.iter().any(held) {
+        return Err(format!(
+            "width and height of a roof window must be between {min} and {max} m, not {} × {}; check m against cm or mm",
+            w.width, w.height
+        ));
+    }
+    Ok(())
+}
+
+/// A refusal of `towers::set_tower` with the tier named as the call names
+/// it: "`tiers[2]`: …" (from 0), where the core counts tiers from 1 or names
+/// none.
+fn tier_refusal(p: &Project, index: Option<usize>, t: &Tower, e: String) -> String {
+    let ends = |e: &str, code: &str| e.ends_with(&format!("({code})"));
+    let of_a_tier = [
+        "tower_nan",
+        "tower_tier_size",
+        "tower_flat_bulge",
+        "tower_bulge",
+    ];
+    let Some(code) = of_a_tier.into_iter().find(|c| ends(&e, c)) else {
+        return e;
+    };
+    let mut job = Project::new("");
+    job.towers = p.towers.clone();
+    let refused = |tiers: Vec<TowerTier>| {
+        let with = Tower { tiers, ..t.clone() };
+        tectora_core::edit::towers::set_tower(&mut job.clone(), index, with)
+            .is_err_and(|e| ends(&e, code))
+    };
+    // Refused with a plain tier too, the fault is the shaft's.
+    let plain = Tower::pyramid(t.center, 1.0, 0.0, 1.0).tiers;
+    if refused(plain) {
+        return e;
+    }
+    match (0..t.tiers.len()).find(|&k| refused(t.tiers[..=k].to_vec())) {
+        Some(k) => {
+            let e = e.replace(&format!("tier {} takes", k + 1), "it takes");
+            at_item("tiers", k, e)
+        }
+        None => e,
+    }
+}
+
+/// One object of the `items` of a call.
+fn item_ref(v: &Value) -> Result<ItemRef, String> {
+    Ok(ItemRef {
+        kind: req(v, "kind")?,
+        index: index_req(v, "index", "an object index")?,
+    })
 }
 
 /// A dormer as the parameters of the dormer dialog, with its side section
@@ -108,7 +255,7 @@ pub(crate) fn describe_section(
 
 pub(crate) fn dormer_props() -> Value {
     json!({
-        "kind": { "type": "string", "enum": ["gable", "pointed", "hip", "half_hip", "shed", "trapezoid", "round"], "description": "Dormer type: gable (Satteldach), pointed (Spitzgaube), hip (Walm), half_hip (Krüppelwalm), shed (Schleppgaube), trapezoid, round (Rundgaube)." },
+        "kind": { "type": "string", "enum": ["gable", "pointed", "hip", "half_hip", "shed", "trapezoid", "round"], "description": "Dormer type: gable (Satteldach), pointed (Spitzgaube), hip (Walm), half_hip (Krüppelwalm), shed (Schleppgaube), trapezoid, round (Rundgaube). A pointed dormer is a gable dormer with a front wall of 0: it is stored and listed as `gable`. An argument the kind does not use is named in the answer's `not_used`." },
         "start": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "Plan point [x, y] of the front's left corner seen from outside, on the roof." },
         "width": { "type": "number", "description": "Front width, m, at least 0.1 (default 2)." },
         "angle_deg": { "type": "number", "description": "Direction of the front wall, degrees; the dormer roof rises to its left. Default: straight down the slope of the roof face under `start`, along its eave. A front turned more than 45 degrees off the fall line of the roof under it is refused (`dormer_direction`)." },
@@ -116,7 +263,7 @@ pub(crate) fn dormer_props() -> Value {
         "wall_height": { "type": "number", "description": "Front wall height above the roof at the middle of the front, m (as the dormer dialog); sets eave_height." },
         "depth": { "type": "number", "description": "Horizontal distance from the front to where the dormer's ridge (shed: its roof) runs into the roof, m; sets eave_height." },
         "ridge_length": { "type": "number", "description": "Ridge length from its front end to the roof, m (not for shed); sets eave_height." },
-        "pitch_deg": { "type": "number", "description": "Pitch of the cheek planes (gable, pointed, hip, half_hip, trapezoid), default 45." },
+        "pitch_deg": { "type": "number", "description": "Pitch of the cheek planes (gable, pointed, hip, half_hip, trapezoid; not used by shed and round), default 45." },
         "front_pitch_deg": { "type": "number", "description": "Pitch of the front plane (shed, trapezoid). Default 15; where a shed dormer would then not be flatter than the roof, or a dormer too high (`dormer_too_high`), half the roof's pitch or less. A trapezoid made a shed dormer (or the other way) keeps its own where that is accepted." },
         "overhang": { "type": "number", "description": "Overhang of the front and the cheeks together, m, 0 to 3 (default 0); front_overhang and side_overhang set them apart." },
         "front_overhang": { "type": "number", "description": "Overhang of the front only, m (the dialog's front overhang)." },
@@ -171,13 +318,12 @@ pub(crate) fn apply_dormer_fields(p: &mut DormerParams, args: &Value) -> Result<
             return Err(format!("{name} must be 0 or more"));
         }
     }
-    if let Some(s) = opt::<u32>(args, "segments")? {
-        if s > MAX_ROUND_SEGMENTS {
-            return Err(format!("`segments` must be 0 to {MAX_ROUND_SEGMENTS}"));
-        }
+    if let Some(s) = whole_arg::<u32>(args, "segments", 0, MAX_ROUND_SEGMENTS.into())
+        .map_err(|e| format!("{e} (`segments` is 0 to {MAX_ROUND_SEGMENTS})"))?
+    {
         p.segments = s;
     }
-    if let Some(m) = args.get("material").filter(|m| !m.is_null()) {
+    if let Some(m) = given(args, "material") {
         p.material = crate::args::material_arg(m)?;
     }
     if p.width.is_nan() || p.width <= 0.0 {
@@ -197,10 +343,9 @@ pub(crate) fn apply_dormer_fields(p: &mut DormerParams, args: &Value) -> Result<
 
 /// The `material` of a hand-drawn line or face, `None` when it is not given.
 fn manual_material(v: &Value) -> Result<Option<u8>, String> {
-    match v.get("material") {
-        None | Some(Value::Null) => Ok(None),
-        Some(m) => crate::args::material_arg(m).map(Some),
-    }
+    given(v, "material")
+        .map(crate::args::material_arg)
+        .transpose()
 }
 
 /// Gives each hand-drawn item sent without a covering the one it is stored
@@ -261,11 +406,7 @@ pub(crate) fn manual_line(
             _ => Err(format!("`{key}` must be [x, y] or [x, y, z]")),
         }
     };
-    let code = v
-        .get("code")
-        .and_then(Value::as_str)
-        .unwrap_or("M")
-        .to_string();
+    let code = text_arg(v, "code")?.unwrap_or_else(|| "M".into());
     const CODES: [&str; 15] = tectora_core::model::MANUAL_LINE_CODES;
     if !CODES.contains(&code.as_str()) {
         return Err(format!("code `{code}` is not one of {}", CODES.join(", ")));
@@ -291,13 +432,93 @@ pub(crate) fn manual_line(
         b,
         code,
         length,
-        label: v
-            .get("label")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
+        label: text_arg(v, "label")?.unwrap_or_default(),
         material: manual_material(v)?.unwrap_or(tectora_core::model::DEFAULT_MATERIAL),
     })
+}
+
+/// The label of a hand-drawn line or face, by the rule of every label; one
+/// among `stored` is not asked (TEST-206).
+fn check_new_label<'a>(
+    field: &str,
+    label: &str,
+    mut stored: impl Iterator<Item = &'a String>,
+) -> Result<(), String> {
+    if stored.any(|s| s == label) {
+        return Ok(());
+    }
+    tectora_core::edit::check_label(field, label)
+}
+
+/// A face of `set_manual` as it is sent, not yet laid on the roof.
+fn manual_face(before: &Project, v: &Value) -> Result<ManualFace, String> {
+    let points = footprint(v, "points", "a face")?;
+    let pitch_deg = arg_f64(v, "pitch_deg")?.unwrap_or(30.0);
+    tectora_core::edit::check_manual_face_pitch(pitch_deg)?;
+    let face = ManualFace {
+        points,
+        pitch_deg,
+        label: text_arg(v, "label")?.unwrap_or_default(),
+        material: manual_material(v)?.unwrap_or(tectora_core::model::DEFAULT_MATERIAL),
+    };
+    check_new_label(
+        "face label",
+        &face.label,
+        before.manual_faces.iter().map(|o| &o.label),
+    )?;
+    // Corners out of order (a bow tie) are refused (HUNT-1801).
+    tectora_core::edit::check_manual_face(&face).map_err(|(_, m)| m)?;
+    Ok(face)
+}
+
+/// A roof window of `set_openings`, a new one no larger than a window may be.
+fn window_of(before: &Project, v: &Value) -> Result<RoofWindow, String> {
+    let w = RoofWindow {
+        x: req_f64(v, "x")?,
+        y: req_f64(v, "y")?,
+        width: req_f64(v, "width")?,
+        height: req_f64(v, "height")?,
+    };
+    check_window_side(before, &w)?;
+    Ok(w)
+}
+
+/// A chimney of `set_openings`, and whether its height was given (else 0).
+fn chimney_of(c: &Value) -> Result<(Chimney, bool), String> {
+    let height = arg_f64(c, "height")?;
+    let top = height.unwrap_or(0.0);
+    // Corners and a rectangle together: one was dropped without a word
+    // (HUNT-004, 2026-12-13 r1).
+    let rect = ["x", "y", "width", "depth", "rotation_deg"]
+        .into_iter()
+        .find(|k| given(c, k).is_some());
+    if given(c, "corners").is_some() {
+        if let Some(k) = rect {
+            return Err(format!(
+                "give `corners` or the rectangle `x`, `y`, `width`, `depth`, not both (`{k}` given beside `corners`)"
+            ));
+        }
+        let corners = footprint(c, "corners", "a chimney")?;
+        return Ok((
+            Chimney {
+                corners,
+                height: top,
+            },
+            height.is_some(),
+        ));
+    }
+    let field = |k: &str| {
+        arg_f64(c, k)?.ok_or_else(|| {
+            format!("a chimney needs `corners` or `x`, `y`, `width` and `depth` (`{k}` is missing)")
+        })
+    };
+    let (width, depth) = (field("width")?, field("depth")?);
+    let rotation = arg_f64(c, "rotation_deg")?.unwrap_or(0.0);
+    check_rect(width, depth, rotation)?;
+    let (x, y) = (field("x")?, field("y")?);
+    check_rect_range([("x", x), ("y", y), ("width", width), ("depth", depth)])?;
+    let made = tectora_core::edit::probe::chimney_from_rect(x, y, width, depth, rotation, top);
+    Ok((made, height.is_some()))
 }
 
 pub(crate) fn set_openings_tool() -> Value {
@@ -317,7 +538,7 @@ pub(crate) fn set_openings_tool() -> Value {
             },
             "chimneys": {
                 "type": "array",
-                "description": "Chimneys as plan polygons (`corners`, in order round the outline, which may turn inward but not cross itself), or as a rectangle: corner `x`, `y`, `width`, `depth` (all four required) and `rotation_deg`.",
+                "description": "Chimneys as plan polygons (`corners`, in order round the outline, which may turn inward but not cross itself), or as a rectangle: `x`, `y`, `width`, `depth` (all four required) and `rotation_deg` (default 0). `x`, `y` is a corner, not the centre: `width` runs from it in the direction `rotation_deg`, `depth` from it 90 degrees to the left of that.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -347,13 +568,13 @@ pub(crate) fn set_openings_tool() -> Value {
 pub(crate) fn add_object_tool() -> Value {
     json!({
         "name": "add_object",
-        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. Returns `added` {kind, index}; get_project then gives its placement and facts.",
+        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "kind": { "type": "string", "enum": ["chimney", "roof_opening", "window"] },
-            "x": { "type": "number" }, "y": { "type": "number" },
+            "x": { "type": "number", "description": "chimney and roof_opening: the corner where the width starts, not the centre; window: its lower left corner." }, "y": { "type": "number" },
             "width": { "type": "number" },
-            "depth": { "type": "number", "description": "chimney and roof_opening: size across the width." },
+            "depth": { "type": "number", "description": "chimney and roof_opening: size across the width. A window has none: given for one, it is named in the answer's `not_used`." },
             "height": { "type": "number", "description": "chimney: top height above ground, m (default roof + 1 m); window: length up the slope." },
             "rotation_deg": { "type": "number", "description": "chimney and roof_opening: direction of the width side (default along the nearest eave wall)." },
             "summary": summary_prop(),
@@ -365,7 +586,7 @@ pub(crate) fn transform_items_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "transform_items",
-        "description": "Move, rotate or copy single objects on the roof (not their part): dormers, chimneys, roof windows, roof openings, hand-drawn lines and faces, towers, as the user drags them in the plan or picks Duplicate / Rotate in their context menu. `rotate` turns each item about its own centre unless `centre` is given (a window keeps its anchor and only moves). With `copies` > 0 the items stay and that many copies of each are added, each one the transform applied once more; the reply lists the new indices. On a move, `follow_roof` (default true) keeps chimney tops, dormer eaves and line ends at the same height above the roof. A moved, turned or copied dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply), so they need not be listed.",
+        "description": "Move, rotate or copy single objects on the roof (not their part): dormers, chimneys, roof windows, roof openings, hand-drawn lines and faces, towers, as the user drags them in the plan or picks Duplicate / Rotate in their context menu. `rotate` turns each item about its own centre unless `centre` is given (a window keeps its anchor and only moves). With `copies` > 0 the items stay and that many copies of each are added, each one the transform applied once more; the reply lists the new indices. An argument the `op` does not use (`deg` and `centre` of a move; `dx`, `dy` and `follow_roof` of a rotate; all of them and `copies` of an align) is named in the answer's `not_used`. On a move, `follow_roof` (default true) keeps chimney tops, dormer eaves and line ends at the same height above the roof. A moved, turned or copied dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply), so they need not be listed.",
         "inputSchema": schema(json!({
             "id": id,
             "items": { "type": "array", "minItems": 1, "items": { "type": "object", "properties": {
@@ -374,7 +595,7 @@ pub(crate) fn transform_items_tool() -> Value {
             }, "required": ["kind", "index"] } },
             "op": { "type": "string", "enum": ["move", "rotate", "align"], "description": "align: turn each chimney or roof opening by the smallest angle that lines its first side up with the nearest eave wall (the context menu's Align to wall)." },
             "dx": { "type": "number" }, "dy": { "type": "number" },
-            "deg": { "type": "number", "description": "rotate: angle, counter-clockwise." },
+            "deg": { "type": "number", "description": "rotate: angle in degrees, counter-clockwise." },
             "centre": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "rotate: one pivot [x, y] for all items." },
             "copies": { "type": "integer", "minimum": 0, "maximum": 50 },
             "follow_roof": { "type": "boolean" },
@@ -467,7 +688,7 @@ pub(crate) fn set_tower_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_tower",
-        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` (m, at most half the tier's chord) curves the tier's profile: positive outward (onion), negative inward (bell). A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; each refusal ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …). A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
+        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` curves the tier's profile: positive outward (onion), negative inward (bell); see there for the most it takes. A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). On a tower that exists a preset makes it anew, as the app's tower dialog does: `shape`, `sides`, `depth` (gone: a square again), `corner_radius` and all `tiers` are replaced; `center`, `width`, `base_height`, `label`, `rotation_deg` and `overhang` stay. Other arguments of the same call are applied after the preset. An argument the shape does not use (`sides` but for a polygon, `depth` but for a rectangle, `corner_radius` for a circle) is not stored and is named in the answer's `not_used`. A refusal names a tier as `tiers[N]`, from 0 at the bottom. Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; each refusal ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …). A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
         "inputSchema": schema(json!({
             "id": id,
             "index": { "type": "integer", "minimum": 0, "description": "Tower to change; omit to add one." },
@@ -475,15 +696,16 @@ pub(crate) fn set_tower_tool() -> Value {
             "label": { "type": "string" },
             "center": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
             "shape": { "type": "string", "enum": ["rectangle", "polygon", "circle"] },
-            "width": { "type": "number" }, "depth": { "type": "number" },
-            "sides": { "type": "integer", "minimum": 3, "maximum": 64 },
-            "corner_radius": { "type": "number" }, "rotation_deg": { "type": "number" },
+            "width": { "type": "number" },
+            "depth": { "type": "number", "description": "rectangle: size across `width`, m; a new tower without it is square." },
+            "sides": { "type": "integer", "minimum": 3, "maximum": 64, "description": "polygon: number of sides (default 8)." },
+            "corner_radius": { "type": "number", "description": "rectangle and polygon: radius of the rounded corners, m (default 0)." }, "rotation_deg": { "type": "number" },
             "base_height": { "type": "number" },
             "overhang": { "type": "number", "minimum": 0, "maximum": tectora_core::tower::MAX_OVERHANG, "description": "Eave overhang of the tower's roof beyond the shaft, m (default 0): the first tier runs on at its pitch to the overhang line, where the eave is, overhang · tan(pitch) below base_height. For a cone on a round building with an overhang." },
             "tiers": { "type": "array", "items": { "type": "object", "properties": {
                 "rise": { "type": "number" }, "top_width": { "type": "number" },
                 "pitch_deg": { "type": "number", "description": "In place of `rise`: the tier's pitch along its chord (0-90° narrowing, 90-180° a tier leaning outward), the rise worked out from the width below it and `top_width`; refused with `tower_tier_pitch` when no rise of 0-100 m gives it." },
-                "bulge": { "type": "number" }, "material": { "type": "integer", "minimum": 1, "description": "Roof material as on walls: 1 tiles, 2 sheet metal (default), 3 stone, 4 slate, 5 solar panels." }
+                "bulge": { "type": "number", "description": "How far the middle of the tier's arc stands off its chord, m (default 0, straight; + outward, - inward). The arc may be at most a semicircle, must stay between the heights of the tier's two ends and must not cross the tower's axis. With c the chord and p the tier's pitch, the most is therefore about c / 2 · tan(p / 2) (180° - p for p over 90°; c / 2 for a vertical tier), and inward on a tier that ends in a point the less of that and c / 2 · tan((90° - p) / 2). A greater one is refused with `tower_bulge` and the most the tier takes." }, "material": { "type": "integer", "minimum": 1, "description": "Roof material as on walls: 1 tiles, 2 sheet metal (default), 3 stone, 4 slate, 5 solar panels." }
             }, "required": ["top_width"] } },
             "summary": summary_prop(),
         }), &["id", "summary"]),
@@ -523,13 +745,13 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Add lines and faces drawn by hand to a roof that is modelled as buildings: this tool calculates no roof and gives no 3D model, and it is not the way to enter a roof from a drawing (build the walls with create_project or add_part; tectora_guide topic `roof-plan` for a plan that shows only roof faces). A hand-drawn face only adds its area and a hand-drawn line only its length; a job of hand-drawn faces without a building gets the notice `manual_only`. A line counts with its own `material`, tiles by default: give the lines around a face of another covering that face's `material`, or they are told as `manual_line_material`. The call replaces the lines and/or faces of the design (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; a line whose two ends are given so along one calculated line (within 5 cm), a tower's too or one under a higher roof, lies on that line, of several in one place on the one of its `code` (an abutment on a tower's foot, an eave on its eave); [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not. A face is a plan polygon with its pitch (default 30°) and adds its sloped area to its `material`; a line or face sent back unmoved without `material` keeps the one it has; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie), touches itself at a corner or folds back along an edge is refused. A line whose ends lie on one point is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
+        "description": "Add lines and faces drawn by hand to a roof that is modelled as buildings: this tool calculates no roof and gives no 3D model, and it is not the way to enter a roof from a drawing (build the walls with create_project or add_part; tectora_guide topic `roof-plan` for a plan that shows only roof faces). A hand-drawn face only adds its area and a hand-drawn line only its length; a job of hand-drawn faces without a building gets the notice `manual_only`. A line counts with its own `material`, tiles by default: give the lines around a face of another covering that face's `material`, or they are told as `manual_line_material`. The call replaces the lines and/or faces of the design (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; a line whose two ends are given so along one calculated line (within 5 cm), a tower's too or one under a higher roof, lies on that line, of several in one place on the one of its `code` (an abutment on a tower's foot, an eave on its eave); [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not, and a line sent without `code` is an M line (`lines_without_code` lists them). A face is a plan polygon with its pitch (default 30°) and adds its sloped area to its `material`; a line or face sent back unmoved without `material` keeps the one it has; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie, also with the crossing point given as a corner), folds back along an edge or lies on one line is refused; one that only meets itself in a point, its parts all running the same way round (two squares corner to corner), is taken, and its area is the sum of the parts. A line whose ends lie on one point, also only once both snapped to one roof point, is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {
                 "a": { "type": "array", "items": { "type": "number" } },
                 "b": { "type": "array", "items": { "type": "number" } },
-                "code": { "type": "string", "enum": ["M", "T", "F", "G", "K", "P", "OL", "OR", "OS", "c", "S", "WV", "WH", "WS", "X"] },
+                "code": { "type": "string", "enum": ["M", "T", "F", "G", "K", "P", "OL", "OR", "OS", "c", "S", "WV", "WH", "WS", "X"], "description": "What the line is. Counted: T eave, F ridge, G hip, K valley, P top edge of a shed roof against its wall, OL / OR / OS verge left / right / oblique, c pitch break, S horizontal valley between two buildings, WV / WH / WS wall abutment downhill / uphill / side. In no total: M dimension line and X division. Default M: a line that shall count needs its code." },
                 "length": { "type": "number", "minimum": 0, "description": "Length to count instead of the measured one (0 or more)." },
                 "label": { "type": "string" },
                 "material": { "type": "integer", "minimum": 1, "description": "Covering the line counts with, as on walls: 1 tiles (default), 2 sheet metal, 3 stone, 4 slate, 5 solar panels." }
@@ -548,9 +770,11 @@ impl Server {
     pub(crate) fn set_openings(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        if let Some(w) = args.get("windows") {
-            p.windows = serde_json::from_value::<Vec<RoofWindow>>(w.clone())
-                .map_err(|e| format!("windows: {e}"))?;
+        if let Some(windows) = opt::<Vec<Value>>(args, "windows")? {
+            check_count("roof windows", windows.len())?;
+            p.windows = (windows.iter().enumerate())
+                .map(|(i, w)| window_of(&before, w).map_err(|e| at_item("windows", i, e)))
+                .collect::<Result<_, _>>()?;
             // A window larger than its face makes the face area
             // negative: refused, as in the editor.
             self.check_windows_bounded(&before, &p)?;
@@ -559,56 +783,17 @@ impl Server {
         // `add_object`'s) default, 1 m above the roof at their middle, and
         // the answer says so (audit r25 ERR-2401: they were 0 m).
         let mut defaulted: Vec<Value> = Vec::new();
-        if let Some(c) = args.get("chimneys") {
-            let raw: Vec<Value> = serde_json::from_value(c.clone())
-                .map_err(|_| "chimneys must be a list".to_string())?;
+        if let Some(chimneys) = opt::<Vec<Value>>(args, "chimneys")? {
+            check_count("chimneys", chimneys.len())?;
             let mut missing = Vec::new();
-            p.chimneys = raw
-                .iter()
-                .enumerate()
-                .map(|(i, c)| {
-                    let height = match arg_f64(c, "height")? {
-                        Some(h) => h,
-                        None => {
-                            missing.push(i);
-                            0.0
-                        }
-                    };
-                    // Corners and a rectangle together: one was dropped
-                    // without a word (HUNT-004, 2026-12-13 r1).
-                    let rect = ["x", "y", "width", "depth", "rotation_deg"]
-                        .into_iter()
-                        .find(|k| c.get(*k).is_some());
-                    if let (Some(_), Some(k)) = (c.get("corners"), rect) {
-                        return Err(format!(
-                            "chimney index {i}: give `corners` or the rectangle `x`, `y`, `width`, `depth`, not both (`{k}` given beside `corners`)"
-                        ));
-                    }
-                    if c.get("corners").is_none() {
-                        let field = |k: &str| {
-                            arg_f64(c, k)?.ok_or_else(|| {
-                                format!(
-                                    "chimney index {i}: a chimney needs `corners` or `x`, `y`, `width` and `depth` (`{k}` is missing)"
-                                )
-                            })
-                        };
-                        let (width, depth) = (field("width")?, field("depth")?);
-                        let rotation = arg_f64(c, "rotation_deg")?.unwrap_or(0.0);
-                        check_rect(width, depth, rotation)
-                            .map_err(|m| format!("chimney index {i}: {m}"))?;
-                        return Ok(tectora_core::edit::probe::chimney_from_rect(
-                            field("x")?,
-                            field("y")?,
-                            width,
-                            depth,
-                            rotation,
-                            height,
-                        ));
-                    }
-                    let corners = parse_points(arg(c, "corners")?)?;
-                    Ok(Chimney { corners, height })
-                })
-                .collect::<Result<_, String>>()?;
+            p.chimneys = Vec::with_capacity(chimneys.len());
+            for (i, c) in chimneys.iter().enumerate() {
+                let (chimney, height) = chimney_of(c).map_err(|e| at_item("chimneys", i, e))?;
+                if !height {
+                    missing.push(i);
+                }
+                p.chimneys.push(chimney);
+            }
             if !missing.is_empty() {
                 let geos = self.roof_of(&p).ok_or(ROOF_TOO_LONG)?;
                 for i in missing {
@@ -620,13 +805,12 @@ impl Server {
                 }
             }
         }
-        if let Some(o) = args.get("roof_openings") {
-            let raw: Vec<Value> = serde_json::from_value(o.clone())
-                .map_err(|_| "roof_openings must be a list".to_string())?;
-            p.roof_openings = raw
-                .iter()
-                .map(|o| {
-                    let corners = parse_points(arg(o, "corners")?)?;
+        if let Some(openings) = opt::<Vec<Value>>(args, "roof_openings")? {
+            check_count("roof openings", openings.len())?;
+            p.roof_openings = (openings.iter().enumerate())
+                .map(|(i, o)| {
+                    let corners = footprint(o, "corners", "a roof opening")
+                        .map_err(|e| at_item("roof_openings", i, e))?;
                     Ok(Chimney {
                         corners,
                         height: 0.0,
@@ -651,11 +835,10 @@ impl Server {
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         if !defaulted.is_empty() {
             out["chimney_heights_defaulted"] = json!(defaulted);
-            let said = "chimneys given without `height` were set 1 m above the roof at their middle (chimney_heights_defaulted); tell the user, or set their heights";
-            out["note"] = match out["note"].as_str() {
-                Some(n) => json!(format!("{n} {said}")),
-                None => json!(said),
-            };
+            add_note(
+                &mut out,
+                "chimneys given without `height` were set 1 m above the roof at their middle (chimney_heights_defaulted); tell the user, or set their heights",
+            );
         }
         Ok(out)
     }
@@ -667,10 +850,14 @@ impl Server {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
         let kind = arg_str(args, "kind")?;
-        let x = arg_f64(args, "x")?.ok_or("missing `x`")?;
-        let y = arg_f64(args, "y")?.ok_or("missing `y`")?;
-        let lim = tectora_core::model::MAX_COORD;
-        if !(x.is_finite() && y.is_finite() && x.abs() <= lim && y.abs() <= lim) {
+        // A window has no depth: its height runs up the slope (PAR-010).
+        let unused = match kind {
+            "window" => not_used(args, "", &["depth"]),
+            _ => Vec::new(),
+        };
+        let x = req_f64(args, "x")?;
+        let y = req_f64(args, "y")?;
+        if x.abs() > MAX_COORD || y.abs() > MAX_COORD {
             return Err("`x` or `y` is out of range".into());
         }
         let rotation = match arg_f64(args, "rotation_deg")? {
@@ -685,9 +872,11 @@ impl Server {
         };
         let index = match kind {
             "chimney" => {
+                check_count("chimneys", p.chimneys.len() + 1)?;
                 let w = arg_f64(args, "width")?.unwrap_or(0.6);
                 let d = arg_f64(args, "depth")?.unwrap_or(0.6);
                 check_rect(w, d, rotation)?;
+                check_rect_range([("x", x), ("y", y), ("width", w), ("depth", d)])?;
                 let mut c = tectora_core::edit::probe::chimney_from_rect(x, y, w, d, rotation, 0.0);
                 c.height = match arg_f64(args, "height")? {
                     Some(h) => h,
@@ -701,12 +890,14 @@ impl Server {
                 p.chimneys.len() - 1
             }
             "roof_opening" => {
-                if args.get("height").is_some_and(|h| !h.is_null()) {
+                check_count("roof openings", p.roof_openings.len() + 1)?;
+                if given(args, "height").is_some() {
                     return Err("a roof opening has no height".into());
                 }
                 let w = arg_f64(args, "width")?.unwrap_or(1.0);
                 let d = arg_f64(args, "depth")?.unwrap_or(1.0);
                 check_rect(w, d, rotation)?;
+                check_rect_range([("x", x), ("y", y), ("width", w), ("depth", d)])?;
                 p.roof_openings
                     .push(tectora_core::edit::probe::chimney_from_rect(
                         x, y, w, d, rotation, 0.0,
@@ -714,15 +905,18 @@ impl Server {
                 p.roof_openings.len() - 1
             }
             "window" => {
-                if args.get("rotation_deg").is_some_and(|h| !h.is_null()) {
+                check_count("roof windows", p.windows.len() + 1)?;
+                if given(args, "rotation_deg").is_some() {
                     return Err("a roof window follows its face; it has no rotation".into());
                 }
-                p.windows.push(RoofWindow {
+                let w = RoofWindow {
                     x,
                     y,
                     width: arg_f64(args, "width")?.unwrap_or(0.78),
                     height: arg_f64(args, "height")?.unwrap_or(1.18),
-                });
+                };
+                check_window_side(&before, &w)?;
+                p.windows.push(w);
                 self.check_windows_bounded(&before, &p)?;
                 p.windows.len() - 1
             }
@@ -746,18 +940,14 @@ impl Server {
         tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         out["added"] = json!({ "kind": kind, "index": index });
+        not_used_into(&mut out, &unused, "a roof window");
         Ok(out)
     }
 
     pub(crate) fn place_item(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let kind: tectora_core::edit::transform::ItemKind = serde_json::from_value(
-            args.get("kind").cloned().unwrap_or(Value::Null),
-        )
-        .map_err(|_| "`kind` must be dormer, chimney, window or roof_opening".to_string())?;
-        let index: usize = req(args, "index")?;
-        let it = tectora_core::edit::transform::ItemRef { kind, index };
+        let it = item_ref(args)?;
         let (fe, fl, fr) = (
             arg_f64(args, "from_eave")?,
             arg_f64(args, "from_left")?,
@@ -802,20 +992,16 @@ impl Server {
     pub(crate) fn face_to_part(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let index: usize = req(args, "index")?;
+        let index = index_req(args, "index", "a hand-drawn face's index")?;
         let preset = tectora_core::settings::Settings::load().roof_defaults;
         let n = p.parts.len();
-        let name = args
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| {
-                if n == 0 {
-                    "Main".into()
-                } else {
-                    format!("Part {}", n + 1)
-                }
-            });
+        let name = text_arg(args, "name")?.unwrap_or_else(|| {
+            if n == 0 {
+                "Main".into()
+            } else {
+                format!("Part {}", n + 1)
+            }
+        });
         tectora_core::edit::face_to_part(
             &mut p,
             index,
@@ -840,19 +1026,43 @@ impl Server {
     pub(crate) fn transform_items(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let items: Vec<ItemRef> = serde_json::from_value(arg(args, "items")?.clone())
-            .map_err(|e| format!("items: {e}"))?;
-        if items.is_empty() {
+        let op = arg_str(args, "op")?;
+        let list: Vec<Value> = req(args, "items")?;
+        if list.is_empty() {
             return Err("`items` is empty".into());
         }
-        if items.len() > 500 {
+        if list.len() > 500 {
             return Err("at most 500 items".into());
         }
         let mut seen = std::collections::HashSet::new();
-        if let Some(d) = items.iter().find(|it| !seen.insert(**it)) {
-            return Err(format!("{:?} {} is listed twice", d.kind, d.index));
+        let mut items: Vec<ItemRef> = Vec::with_capacity(list.len());
+        for (i, v) in list.iter().enumerate() {
+            let at = |e: String| at_item("items", i, e);
+            let it = item_ref(v).map_err(at)?;
+            if op == "align" && !matches!(it.kind, ItemKind::Chimney | ItemKind::RoofOpening) {
+                return Err(at("align turns only chimneys and roof openings".into()));
+            }
+            let name = format!("{} {}", word(it.kind), it.index);
+            if item_centre(&p, it).is_none() {
+                return Err(at(format!("{name} does not exist")));
+            }
+            if !seen.insert(it) {
+                return Err(at(format!("{name} is listed twice")));
+            }
+            items.push(it);
         }
-        let copies: u32 = opt(args, "copies")?.unwrap_or(0);
+        let unused = not_used(
+            args,
+            "",
+            match op {
+                "move" => &["deg", "centre"],
+                "rotate" => &["dx", "dy", "follow_roof"],
+                "align" => &["dx", "dy", "deg", "centre", "copies", "follow_roof"],
+                _ => &[],
+            },
+        );
+        let args = &without(args, &unused);
+        let copies: u32 = whole_arg(args, "copies", 0, MAX_INDEX)?.unwrap_or(0);
         if copies > MAX_COPIES {
             return Err(format!("at most {MAX_COPIES} copies"));
         }
@@ -860,7 +1070,7 @@ impl Server {
         // else each round holds all items.
         let mut one_by_one = false;
         let mut unfollowed = false;
-        let moved = match arg_str(args, "op")? {
+        let moved = match op {
             "move" => {
                 let (dx, dy) = (
                     arg_f64(args, "dx")?.unwrap_or(0.0),
@@ -894,10 +1104,7 @@ impl Server {
                 out
             }
             "rotate" => {
-                let deg = arg_f64(args, "deg")?.ok_or("missing `deg`")?;
-                if !deg.is_finite() {
-                    return Err("`deg` must be finite".into());
-                }
+                let deg = req_f64(args, "deg")?;
                 match point(args, "centre")? {
                     Some(c) => transform_items_on(
                         &mut p,
@@ -911,7 +1118,7 @@ impl Server {
                         let mut out = Vec::new();
                         for &it in &items {
                             let c = item_centre(&p, it).ok_or_else(|| {
-                                format!("{:?} {} does not exist", it.kind, it.index)
+                                format!("{} {} does not exist", word(it.kind), it.index)
                             })?;
                             out.extend(transform_items_on(
                                 &mut p,
@@ -933,11 +1140,11 @@ impl Server {
                         ItemKind::RoofOpening => p.roof_openings.get(it.index),
                         _ => return Err("align turns only chimneys and roof openings".into()),
                     }
-                    .ok_or_else(|| format!("{:?} {} does not exist", it.kind, it.index))?
+                    .ok_or_else(|| format!("{} {} does not exist", word(it.kind), it.index))?
                     .corners
                     .clone();
                     let c = item_centre(&p, it)
-                        .ok_or_else(|| format!("{:?} {} does not exist", it.kind, it.index))?;
+                        .ok_or_else(|| format!("{} {} does not exist", word(it.kind), it.index))?;
                     if corners.len() < 2 {
                         continue;
                     }
@@ -982,7 +1189,9 @@ impl Server {
         let carried = self.carry(&before, &mut p, dormers, &items);
         unfollowed |= carried.is_none();
         let carried = carried.unwrap_or_default();
-        self.items_reply(&id, &before, &p, args, (moved, carried), unfollowed)
+        let mut out = self.items_reply(&id, &before, &p, args, (moved, carried), unfollowed)?;
+        not_used_into(&mut out, &unused, &format!("the operation `{op}`"));
+        Ok(out)
     }
 
     /// The commit of [`Server::transform_items`] with the items it made and
@@ -1020,7 +1229,7 @@ impl Server {
     pub(crate) fn update_opening(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let index: usize = req(args, "index")?;
+        let index = index_req(args, "index", "an object index")?;
         let kind = arg_str(args, "kind")?;
         let num = |k: &str| -> Result<Option<f64>, String> {
             match arg_f64(args, k)? {
@@ -1100,28 +1309,20 @@ impl Server {
     /// fields given override the preset or the tower's own.
     pub(crate) fn set_tower(&self, args: &Value) -> ToolResult {
         use tectora_core::edit::towers::{TowerPreset, preset, set_tower};
-        use tectora_core::tower::{TowerShape, TowerTier};
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
         // A negative or broken index is said as such, as for `edit_walls`
         // (audit r23, rest of r22 HUNT-2105), not with serde's words.
-        let index: Option<usize> = match args.get("index") {
-            None | Some(Value::Null) => None,
-            Some(v) => Some(
-                v.as_u64()
-                    .filter(|&i| i < 1 << 32)
-                    .ok_or_else(|| format!("`index` must be a tower index from 0, not {v}"))?
-                    as usize,
-            ),
-        };
+        let index = index_arg(args, "index", "a tower index")?;
         let mut t = match index {
             Some(i) => p.towers.get(i).cloned().ok_or_else(|| {
                 format!("tower {i} does not exist (the job has {})", p.towers.len())
             })?,
             None => {
-                let center = point(args, "center")?.ok_or("missing `center` [x, y]")?;
-                let width = arg_f64(args, "width")?.ok_or("missing `width`")?;
-                let base = arg_f64(args, "base_height")?.ok_or("missing `base_height`")?;
+                require(args, &["center", "width", "base_height"])?;
+                let center = point(args, "center")?.ok_or("missing argument `center`")?;
+                let width = req_f64(args, "width")?;
+                let base = req_f64(args, "base_height")?;
                 let kind: TowerPreset = opt(args, "preset")?.unwrap_or(TowerPreset::Pyramid);
                 preset(kind, center, width, base)
             }
@@ -1137,24 +1338,43 @@ impl Server {
                 t.base_height = b;
             }
             if let Some(kind) = opt::<TowerPreset>(args, "preset")? {
-                // A preset on an existing tower replaces its profile, sized
-                // to its width, the new one when given in the same call
-                // (audit ARCH-003; `tiers` below still wins).
-                let fresh = preset(kind, t.center, t.width, t.base_height);
-                t.shape = fresh.shape;
-                t.sides = fresh.sides;
-                t.corner_radius = fresh.corner_radius;
-                t.tiers = fresh.tiers;
+                // A preset on an existing tower makes it anew, sized to its
+                // width, the new one when given in the same call (audit
+                // ARCH-003), as the tower dialog's: only its place, width,
+                // base height, label, turn and overhang stay. The fields
+                // below, typed after the preset there, still win.
+                t = Tower {
+                    label: t.label,
+                    rotation_deg: t.rotation_deg,
+                    overhang: t.overhang,
+                    ..preset(kind, t.center, t.width, t.base_height)
+                };
             }
         }
         if let Some(shape) = opt::<TowerShape>(args, "shape")? {
             t.shape = shape;
         }
-        if args.get("depth").is_some() {
-            t.depth = arg_f64(args, "depth")?;
+        let unused = not_used(args, "", tower_args_not_used(t.shape));
+        let args = &without(args, &unused);
+        if let Some(d) = arg_f64(args, "depth")? {
+            t.depth = Some(d);
         }
-        if let Some(n) = opt::<u32>(args, "sides")? {
-            t.sides = n;
+        if let Some(v) = given(args, "sides") {
+            // Every count no polygon has, also one below 0 or of no whole
+            // number, is refused by the rule of the sides.
+            let (min, max) = (
+                tectora_core::tower::MIN_SIDES,
+                tectora_core::tower::MAX_SIDES,
+            );
+            t.sides = whole_arg(args, "sides", min.into(), max.into())
+                .ok()
+                .flatten()
+                .ok_or_else(|| {
+                    format!(
+                        "a polygon needs {min} to {max} sides, not {} (tower_sides)",
+                        shown(v)
+                    )
+                })?;
         }
         if let Some(r) = arg_f64(args, "corner_radius")? {
             t.corner_radius = r;
@@ -1172,64 +1392,67 @@ impl Server {
             // A tier's `pitch_deg` in place of `rise`, as the tower dialog's
             // pitch column (audit r2 UX-010): from the width below it.
             let mut below = t.width;
-            t.tiers = tiers
-                .iter()
-                .enumerate()
-                .map(|(k, v)| {
-                    let at = |m: String| format!("tier {k}: {m}");
-                    let top_width =
-                        arg_f64(v, "top_width")?.ok_or_else(|| at("missing `top_width`".into()))?;
-                    let rise = match (arg_f64(v, "rise")?, arg_f64(v, "pitch_deg")?) {
-                        (Some(_), Some(_)) => {
-                            return Err(at("give `rise` or `pitch_deg`, not both".into()));
-                        }
-                        (Some(r), None) => r,
-                        (None, Some(p)) => {
-                            tectora_core::edit::towers::rise_for_pitch(below, top_width, p)
-                                .map_err(at)?
-                        }
-                        (None, None) => return Err(at("missing `rise` or `pitch_deg`".into())),
-                    };
-                    below = top_width;
-                    Ok(TowerTier {
-                        rise,
-                        top_width,
-                        bulge: arg_f64(v, "bulge")?.unwrap_or(0.0),
-                        // As on walls (audit: 0 counted as tiles).
-                        material: match v.get("material") {
-                            None | Some(Value::Null) => tectora_core::tower::DEFAULT_TOWER_MATERIAL,
-                            Some(m) => crate::args::material_arg(m).map_err(at)?,
-                        },
-                    })
+            let mut read = |v: &Value| {
+                let top_width = req_f64(v, "top_width")?;
+                let rise = match (arg_f64(v, "rise")?, arg_f64(v, "pitch_deg")?) {
+                    (Some(_), Some(_)) => {
+                        return Err("give `rise` or `pitch_deg`, not both".to_string());
+                    }
+                    (Some(r), None) => r,
+                    (None, Some(p)) => {
+                        tectora_core::edit::towers::rise_for_pitch(below, top_width, p)?
+                    }
+                    (None, None) => return Err("missing `rise` or `pitch_deg`".into()),
+                };
+                below = top_width;
+                Ok(TowerTier {
+                    rise,
+                    top_width,
+                    bulge: arg_f64(v, "bulge")?.unwrap_or(0.0),
+                    // As on walls (audit: 0 counted as tiles).
+                    material: match given(v, "material") {
+                        None => tectora_core::tower::DEFAULT_TOWER_MATERIAL,
+                        Some(m) => crate::args::material_arg(m)?,
+                    },
                 })
+            };
+            t.tiers = (tiers.iter().enumerate())
+                .map(|(k, v)| read(v).map_err(|e| at_item("tiers", k, e)))
                 .collect::<Result<_, String>>()?;
         }
-        let i = set_tower(&mut p, index, t)?;
-        let r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        let shape = match t.shape {
+            TowerShape::Rectangle => "a square or rectangular tower",
+            TowerShape::Polygon => "a polygon tower",
+            TowerShape::Circle => "a round tower",
+        };
+        let i = set_tower(&mut p, index, t.clone()).map_err(|e| tier_refusal(&p, index, &t, e))?;
+        let mut r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        not_used_into(&mut r, &unused, shape);
         let calc = p.towers[i].calculate();
-        Ok(json!({
+        let mut out = json!({
             "saved": r,
             "index": i,
             "roof_area_m2": calc.as_ref().map(|c| round(c.roof_area(), 2)),
             "wall_area_m2": calc.as_ref().map(|c| round(c.wall_area(), 2)),
             "top_height_m": calc.as_ref().map(|c| round(c.top_height, 3)),
-        }))
+        });
+        if !unused.is_empty() {
+            out["not_used"] = json!(unused);
+        }
+        Ok(out)
     }
 
     pub(crate) fn delete_items(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
         let items: Vec<Value> = req(args, "items")?;
-        let mut list: Vec<(String, usize)> = items
-            .iter()
-            .map(|v| Ok((arg_str(v, "kind")?.to_string(), req::<usize>(v, "index")?)))
-            .collect::<Result<_, String>>()?;
-        list.sort();
-        list.dedup();
         let mut gone: std::collections::BTreeMap<&str, std::collections::BTreeSet<usize>> =
             Default::default();
-        for (kind, i) in &list {
-            let len = match kind.as_str() {
+        for (n, v) in items.iter().enumerate() {
+            let at = |e: String| at_item("items", n, e);
+            let kind = arg_str(v, "kind").map_err(at)?;
+            let i = index_req(v, "index", "an object index").map_err(at)?;
+            let len = match kind {
                 "part" => p.parts.len(),
                 "dormer" => p.dormers.len(),
                 "chimney" => p.chimneys.len(),
@@ -1238,12 +1461,12 @@ impl Server {
                 "manual_line" => p.manual_lines.len(),
                 "manual_face" => p.manual_faces.len(),
                 "tower" => p.towers.len(),
-                other => return Err(format!("unknown kind `{other}`")),
+                other => return Err(at(format!("unknown kind `{other}`"))),
             };
-            if *i >= len {
-                return Err(format!("{kind} {i} does not exist"));
+            if i >= len {
+                return Err(at(format!("{kind} {i} does not exist")));
             }
-            gone.entry(kind.as_str()).or_default().insert(*i);
+            gone.entry(kind).or_default().insert(i);
         }
         // Every argument is checked; now the buildings' towers and the
         // objects on their roofs (the rule of the editor's Delete building,
@@ -1376,7 +1599,7 @@ impl Server {
             ));
         }
         let (index, mut params) = if add {
-            let start = point(args, "start")?.ok_or("missing `start`")?;
+            let start = point(args, "start")?.ok_or("missing argument `start`")?;
             let kind: DormerKind = req(args, "kind")?;
             // The direction and the eave height are filled in from the roof
             // once the arguments are checked (HUNT-1802).
@@ -1385,13 +1608,13 @@ impl Server {
                 dormers::default_params(kind, start, 0.0, f64::NAN),
             )
         } else {
-            let i: usize = req(args, "index")?;
+            let i = index_req(args, "index", "a dormer index")?;
             let d = p
                 .dormers
                 .get(i)
                 .ok_or_else(|| format!("dormer {i} does not exist"))?;
             let mut params = dormers::parse_dormer(d);
-            if params.kind == DormerKind::General && args.get("kind").is_none() {
+            if params.kind == DormerKind::General && given(args, "kind").is_none() {
                 return Err(format!(
                     "dormer {i} is not one of the standard kinds; give `kind` to rebuild it"
                 ));
@@ -1402,6 +1625,19 @@ impl Server {
             (i, params)
         };
         let was_kind = params.kind;
+        // What the kind does not use is neither read nor judged, and named in
+        // the answer (PAR-010).
+        let kind = opt::<DormerKind>(args, "kind")?.unwrap_or(was_kind);
+        let mut unused = not_used(args, "", dormer_args_not_used(kind));
+        let mut whose = format!("a {} dormer", word(kind).replace('_', "-"));
+        if ["overhang", "front_overhang", "side_overhang"]
+            .iter()
+            .all(|k| given(args, k).is_some())
+        {
+            unused.push("overhang".into());
+            whose += " given its `front_overhang` and `side_overhang`";
+        }
+        let args = &without(args, &unused);
         apply_dormer_fields(&mut params, args)?;
         // A shed or trapezoid dormer added, or made one, without a front pitch
         // gets one its roof can carry, as in the editor, not the 45 degrees it
@@ -1411,7 +1647,7 @@ impl Server {
             (!add && dormers::has_front_pitch(was_kind)).then_some(params.front_pitch_deg);
         let front_of_its_own = dormers::has_front_pitch(params.kind)
             && (add || params.kind != was_kind)
-            && args.get("front_pitch_deg").is_none_or(Value::is_null);
+            && given(args, "front_pitch_deg").is_none();
         let targets: Vec<SectionTarget> = [
             (
                 "wall_height",
@@ -1426,7 +1662,7 @@ impl Server {
         let target = match targets.as_slice() {
             [] => None,
             [t] => {
-                if args.get("eave_height").is_some() {
+                if given(args, "eave_height").is_some() {
                     return Err(
                         "give eave_height or one of wall_height, depth, ridge_length, not both"
                             .into(),
@@ -1441,7 +1677,7 @@ impl Server {
             if params.kind != DormerKind::Trapezoid {
                 return Err("back_width is only for a trapezoid dormer".into());
             }
-            if args.get("pitch_deg").is_some() {
+            if given(args, "pitch_deg").is_some() {
                 return Err(
                     "give back_width or pitch_deg, not both: the back width sets the cheek pitch"
                         .into(),
@@ -1457,15 +1693,15 @@ impl Server {
         // write (HUNT-1802). The roof without the dormers: a dormer already
         // standing at this start is no roof to place on (MATH-004 r1).
         let host_roof = self.host_roof_of(&p).ok_or(crate::server::ROOF_TOO_LONG)?;
-        if add && args.get("angle_deg").is_none_or(Value::is_null) {
+        if add && given(args, "angle_deg").is_none() {
             params.angle = dormers::default_angle((&p.parts, &host_roof), &params);
         }
         // A kind whose eave has its own place (a pointed dormer's lies on
         // the roof) is solved for it when nothing else sets the eave and
         // the kind is given (MATH-004, 2026-12-13 r1).
         let target = match target {
-            None if args.get("eave_height").is_none()
-                && args.get("kind").is_some()
+            None if given(args, "eave_height").is_none()
+                && given(args, "kind").is_some()
                 && dormers::host_slope_in(&host_roof, &params).is_some() =>
             {
                 dormers::default_target(params.kind)
@@ -1478,13 +1714,12 @@ impl Server {
         }
         // A new kind or pitch keeps the front wall, and the eave follows, as
         // in the editor (R3-OBJ-03, R3-OBJ-04); a back width sets the pitch.
-        let given = |key: &str| args.get(key).is_some_and(|v| !v.is_null());
         let shaped = !add
             && target.is_none()
-            && !given("eave_height")
+            && given(args, "eave_height").is_none()
             && ["kind", "pitch_deg", "front_pitch_deg", "back_width"]
                 .into_iter()
-                .any(given);
+                .any(|k| given(args, k).is_some());
         let target = match (&was, back_width) {
             (Some(w), Some(_)) if shaped && w.kind != DormerKind::General => {
                 dormers::host_slope_in(&host_roof, w)
@@ -1494,7 +1729,7 @@ impl Server {
             }
             _ => target,
         };
-        if made_half_hip && args.get("half_hip_height").is_none_or(Value::is_null) {
+        if made_half_hip && given(args, "half_hip_height").is_none() {
             dormers::fit_half_hip(&mut params);
         }
         if let Some(w) = was.clone().filter(|_| shaped && back_width.is_none()) {
@@ -1581,41 +1816,19 @@ impl Server {
         if !carried.is_empty() {
             out["carried"] = json!(carried);
         }
+        not_used_into(&mut out, &unused, &whose);
         Ok(out)
     }
 
     pub(crate) fn set_manual(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let given = |v: &Value| manual_material(v).map(|m| m.is_some());
+        let covered = |v: &Value| manual_material(v).map(|m| m.is_some());
         let faces = opt::<Vec<Value>>(args, "faces")?;
         if let Some(faces) = &faces {
-            p.manual_faces = faces
-                .iter()
-                .enumerate()
-                .map(|(i, v)| {
-                    let points =
-                        parse_points(arg(v, "points")?).map_err(|m| format!("face {i}: {m}"))?;
-                    let pitch_deg = arg_f64(v, "pitch_deg")?.unwrap_or(30.0);
-                    tectora_core::edit::check_manual_face_pitch(pitch_deg)
-                        .map_err(|m| format!("face {i}: {m}"))?;
-                    let face = ManualFace {
-                        points,
-                        pitch_deg,
-                        label: v
-                            .get("label")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string(),
-                        material: manual_material(v)
-                            .map_err(|m| format!("face {i}: {m}"))?
-                            .unwrap_or(tectora_core::model::DEFAULT_MATERIAL),
-                    };
-                    // Corners out of order (a bow tie) are refused (HUNT-1801).
-                    tectora_core::edit::check_manual_face(&face)
-                        .map_err(|(_, m)| format!("face {i}: {m}"))?;
-                    Ok(face)
-                })
+            check_count("hand-drawn faces", faces.len())?;
+            p.manual_faces = (faces.iter().enumerate())
+                .map(|(i, v)| manual_face(&before, v).map_err(|m| format!("face {i}: {m}")))
                 .collect::<Result<_, String>>()?;
         }
         // Faces and lines are checked before they are laid on the roof, so a
@@ -1626,7 +1839,16 @@ impl Server {
                 .map(|(i, v)| manual_line(v, geos, on).map_err(|m| format!("line {i}: {m}")))
                 .collect::<Result<Vec<_>, _>>()
         };
-        parse(&[], &[])?;
+        check_count("hand-drawn lines", lines.as_ref().map_or(0, Vec::len))?;
+        let as_sent = parse(&[], &[])?;
+        for (i, l) in as_sent.iter().enumerate() {
+            check_new_label(
+                "line label",
+                &l.label,
+                before.manual_lines.iter().map(|o| &o.label),
+            )
+            .map_err(|m| format!("line {i}: {m}"))?;
+        }
         let new_face = |f: &ManualFace| !before.manual_faces.iter().any(|o| o.points == f.points);
         let laid =
             lines.as_ref().is_some_and(|l| !l.is_empty()) || p.manual_faces.iter().any(new_face);
@@ -1651,7 +1873,7 @@ impl Server {
         }
         // Once the faces lie where they are stored.
         if let Some(faces) = &faces {
-            let given = faces.iter().map(given).collect::<Result<Vec<_>, _>>()?;
+            let given = faces.iter().map(covered).collect::<Result<Vec<_>, _>>()?;
             keep_coverings(
                 &before.manual_faces,
                 &mut p.manual_faces,
@@ -1669,7 +1891,7 @@ impl Server {
                 calculated_lines(&p, &geos)
             };
             p.manual_lines = parse(&geos, &on)?;
-            let given = sent.iter().map(given).collect::<Result<Vec<_>, _>>()?;
+            let given = sent.iter().map(covered).collect::<Result<Vec<_>, _>>()?;
             keep_coverings(
                 &before.manual_lines,
                 &mut p.manual_lines,
@@ -1686,6 +1908,19 @@ impl Server {
                 if let Err(m) = tectora_core::edit::check_manual_line_ends(l.a, l.b)
                     && !before.manual_lines.iter().any(|o| o.a == l.a && o.b == l.b)
                 {
+                    // Apart as sent, both laid on one point of the roof.
+                    let m = match as_sent.get(i) {
+                        Some(s) if tectora_core::edit::check_manual_line_ends(s.a, s.b).is_ok() => {
+                            format!(
+                                "both its ends fall onto the same roof point [{}, {}, {}], as an end given as [x, y] goes to a roof point within {} m: give the ends as [x, y, z], which are taken as they are, or a longer line",
+                                round(l.a[0], 3),
+                                round(l.a[1], 3),
+                                round(l.a[2], 3),
+                                tectora_core::edit::probe::ROOF_SNAP
+                            )
+                        }
+                        _ => m,
+                    };
                     return Err(format!("line {i}: {m}"));
                 }
             }
@@ -1693,6 +1928,23 @@ impl Server {
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         if !on_roof.is_empty() {
             out["faces_on_roof"] = json!(on_roof);
+        }
+        // A line sent without a code counts nothing: said, not refused.
+        let uncoded: Vec<usize> = (lines.iter().flatten().enumerate())
+            .filter(|(_, v)| given(v, "code").is_none())
+            .map(|(i, _)| i)
+            .collect();
+        if !uncoded.is_empty() && out["saved"] == json!(true) {
+            add_note(
+                &mut out,
+                &format!(
+                    "{} of the {} lines sent came without `code` (lines_without_code) and {} stored as M, a dimension line, which is in no total: give the `code` of a line that shall count (T eave, F ridge, …).",
+                    uncoded.len(),
+                    lines.as_ref().map_or(0, Vec::len),
+                    if uncoded.len() == 1 { "is" } else { "are" },
+                ),
+            );
+            out["lines_without_code"] = json!(uncoded);
         }
         if unsnapped {
             out["snap_note"] = json!(
