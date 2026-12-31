@@ -18,6 +18,7 @@ use tectora_core::edit::plain_edge;
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
 use tectora_core::result::LineKind;
+use tectora_core::work::{LIMIT, bounded_by};
 
 /// A corner, and the overhang of the wall that starts there.
 type Corner = (f64, f64, f64);
@@ -260,4 +261,52 @@ fn a_flat_roof_without_a_joint_keeps_its_figures() {
     p.chimneys.push(block(2.0, 2.0, 1.0, 1.0));
     p.roof_openings.push(block(5.0, 2.0, 1.0, 2.0));
     has(&p, 62.34, 33.0, "with objects");
+}
+
+/// Walls that touch are no outline to the kernel, but a flat roof has always
+/// had its figures for them: 10 x 8 m less a notch whose tip is on the front
+/// (8 m2), with 0.3 m of overhang over the last 2 m of the front alone.
+#[test]
+fn a_flat_roof_of_walls_that_touch_steps_at_a_joint_too() {
+    let corners = [
+        (0.0, 0.0, 0.0),
+        (8.0, 0.0, 0.3),
+        (10.0, 0.0, 0.0),
+        (10.0, 8.0, 0.0),
+        (6.0, 8.0, 0.0),
+        (5.0, 0.0, 0.0),
+        (4.0, 8.0, 0.0),
+        (0.0, 8.0, 0.0),
+    ];
+    // Round it: 10 + 8 + 4 + 2 sqrt 65 + 4 + 8 m, and the step twice.
+    let eave = 34.6 + 2.0 * 65.0_f64.sqrt();
+    has(&house(&corners), 72.6, eave, "walls that touch");
+}
+
+/// `INP-004`: the outline is found once for a building, not for each object on
+/// it: 200 walls with 500 windows, the most a job may have, stay far within
+/// the work bound.
+#[test]
+fn a_flat_roof_of_many_walls_and_windows_is_not_too_complex() {
+    let corners: Vec<Corner> = (0..200)
+        .map(|i| {
+            let (sin, cos) = (f64::from(i) * 1.8).to_radians().sin_cos();
+            (20.0 * cos, 20.0 * sin, 0.5)
+        })
+        .collect();
+    let mut p = house(&corners);
+    p.windows = (0..500)
+        .map(|i| RoofWindow {
+            x: -10.0 + f64::from(i % 25) * 0.8,
+            y: -10.0 + f64::from(i / 25),
+            width: 0.5,
+            height: 0.5,
+        })
+        .collect();
+    let (got, _) = bounded_by(LIMIT / 10, || figures(&p));
+    // 200 triangles with an apothem of 20 cos 0.9 + 0.5 m, less 500 x 0.25 m2.
+    let apothem = 20.0 * 0.9_f64.to_radians().cos() + 0.5;
+    let area = 200.0 * apothem * apothem * 0.9_f64.to_radians().tan() - 125.0;
+    let area_is = got.expect("within the bound").0;
+    assert!((area_is - area).abs() < 1e-3, "{area_is} for {area}");
 }
