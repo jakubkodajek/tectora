@@ -249,6 +249,16 @@ several coverings (`PROD-007`) are sums of the exact lengths too, not of the
 price list's, which are printed to five decimals first (hunt 2026-12-31,
 MATH-01: the tiles' ridge was 3.49 m beside 3.50 m of sheet metal).
 
+An area shown with two decimals is settled the same way: one on half a
+hundredth of a square metre but for the noise of the calculation (1e-9 of it)
+is on it and is rounded away from zero, in the roof area, the areas by
+covering and by pitch, the areas of the breakdown and the stored result, each
+once, as a whole (hunt 2026-12-31, MATH-03: a flat roof of 3.5 x 4.33 m was
+15.16 m² and, moved by 3.3 and 7.1 m, 15.15; an offer's stored result was told
+as changed by the move). An area over 100,000 m² is left as calculated: there
+the noise bound would reach areas on no half. The text list prints areas to
+three decimals and is not touched by this.
+
 One exception, decided: the price-sheet list export books a roof window at
 its whole size, width x height, on the face it lies on, also where the
 window lies partly off that face. The roof
@@ -333,6 +343,11 @@ list is the one it was before a window was cut to the roof there (decided
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::the_tiles_line_rows_are_rounded_as_every_other_row`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::the_tiles_rows_of_houses_on_a_5_mm_grid_are_the_closed_forms`
 - Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_rounds_the_tiles_line_rows_as_the_others`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_area_on_half_a_hundredth_is_rounded_up_in_every_position`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_moved_pyramid_keeps_its_stored_areas`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_face_with_a_chimney_adds_up_to_its_half_hundredth`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_area_beside_a_half_is_not_moved`
+- Oracle: `crates/tectora-core/src/quantities.rs::an_area_past_the_noise_bounds_reach_is_left_alone`
 
 ### GEO-010 A suspicious roof is flagged, never silently shown as sound
 

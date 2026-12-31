@@ -430,8 +430,8 @@ impl RoofQuantities {
         }
     }
 
-    /// The same quantities with every length as it is rounded for display,
-    /// which is how the totals by line code round it (`GEO-009`).
+    /// The same quantities with every length and area as it is rounded for
+    /// display, which is how the totals by line code round it (`GEO-009`).
     pub(crate) fn settled(mut self) -> Self {
         for length in [
             &mut self.ridge_length,
@@ -445,6 +445,11 @@ impl RoofQuantities {
             &mut self.abutment_length,
         ] {
             *length = crate::quantities::settled(*length);
+        }
+        for area in std::iter::once(&mut self.roof_area)
+            .chain(self.area_by_material.iter_mut().map(|(_, a)| a))
+        {
+            *area = crate::quantities::settled_area(*area);
         }
         self
     }

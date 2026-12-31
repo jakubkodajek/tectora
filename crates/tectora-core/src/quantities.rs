@@ -172,7 +172,10 @@ pub(crate) fn totals_with(
         total.add(&net_quantities(geo));
     }
     total.add(&manual_quantities(project));
-    total.add(towers);
+    let mut towers = towers.clone();
+    // A tier of no size is no roof of its covering: no row of 0 m².
+    towers.area_by_material.retain(|(_, a)| *a > NO_TIER_AREA);
+    total.add(&towers);
     total.settled()
 }
 
@@ -197,7 +200,7 @@ pub fn area_by_pitch_of(geos: &[crate::result::RoofGeometry]) -> Vec<(f64, f64)>
         }
     }
     by.into_iter()
-        .map(|(p, a)| (p as f64 / 100.0, (a * 100.0).round() / 100.0))
+        .map(|(p, a)| (p as f64 / 100.0, round_area(a)))
         .collect()
 }
 
@@ -226,7 +229,7 @@ pub fn area_by_pitch_in(
         *by.entry(key(pitch)).or_default() += a;
     }
     by.into_iter()
-        .map(|(p, a)| (p as f64 / 100.0, (a * 100.0).round() / 100.0))
+        .map(|(p, a)| (p as f64 / 100.0, round_area(a)))
         .collect()
 }
 
@@ -343,6 +346,26 @@ pub(crate) fn settled(length: f64) -> f64 {
         return length;
     }
     (half * (1.0 + PAST_HALF) / 100.0).copysign(length)
+}
+
+/// The largest area, m², that is settled: there [`FIGURE_NOISE`] is a
+/// hundredth of a hundredth of a square metre. Of a larger one it would reach
+/// areas that are on no half (from 5,000,000 m² on every area).
+const LARGEST_SETTLED_AREA: f64 = 1e5;
+
+/// An area as it is rounded to two decimals (`GEO-009`): one on half a
+/// hundredth of a square metre but for [`FIGURE_NOISE`] is on it, as a length
+/// on half a centimetre is ([`settled`]).
+pub(crate) fn settled_area(area: f64) -> f64 {
+    if area.abs() > LARGEST_SETTLED_AREA {
+        return area;
+    }
+    settled(area)
+}
+
+/// `area` to the hundredth of a square metre.
+fn round_area(area: f64) -> f64 {
+    (settled_area(area) * 100.0).round() / 100.0
 }
 
 /// Line lengths keyed by DACAD's line codes (see `LineKind::dacad_code`),
@@ -507,17 +530,26 @@ pub(crate) fn lines_by_covering_with(
     lines_by_material_with(geos, stretches, extra)
 }
 
-/// A tier with less roof than this, m² (a square millimetre), is none: the
-/// tier of no rise and the width of the one below that a stored job may have.
-const NO_TIER_AREA: f64 = 1e-6;
+/// The nearest tier below tier `tier` of the tower `t` that has a size, by the
+/// measure `Tower::calculate` passes a tier over with; `None` when only the
+/// shaft is below. A stored job may have a tier of no rise and the width of the
+/// one below it.
+// fold into tower::tier_below after the merge
+fn tier_below(t: &crate::tower::Tower, tier: usize) -> Option<usize> {
+    const EPS: f64 = 1e-9;
+    let has_size = |i: usize| {
+        let from = i.checked_sub(1).map_or(t.width, |k| t.tiers[k].top_width);
+        t.tiers[i].rise > EPS || (t.tiers[i].top_width - from).abs() / 2.0 > EPS
+    };
+    (0..tier.min(t.tiers.len())).rev().find(|&i| has_size(i))
+}
 
 /// The coverings (material 0 counted as the tiles) the line `l` of the tower
 /// `t` counts for, each once: its tier's and, for a pitch break at the bottom
-/// of the tier, that of the nearest tier below that has area (`PROD-007`). A
-/// tier of no size between two coverings has no roof the break lies along.
+/// of the tier, that of the nearest tier below that has a size (`PROD-007`,
+/// [`tier_below`]): one of no size has no roof the break lies along.
 pub(crate) fn tower_line_coverings(
     t: &crate::tower::Tower,
-    r: &crate::tower::TowerResult,
     l: &crate::tower::TowerLine,
 ) -> Vec<u8> {
     let material = |i: usize| {
@@ -528,10 +560,47 @@ pub(crate) fn tower_line_coverings(
     };
     let mut out = vec![material(l.tier)];
     if l.code == "c" && l.at_bottom {
-        let below = (r.tiers.iter().take(l.tier)).rposition(|x| x.area > NO_TIER_AREA);
-        out.extend(below.map(material).filter(|m| *m != out[0]));
+        out.extend(tier_below(t, l.tier).map(material).filter(|m| *m != out[0]));
     }
     out
+}
+
+/// Roof of a tower's tier or covering with no more area than this, m² (a
+/// square millimetre), is none: a tier of no size.
+pub(crate) const NO_TIER_AREA: f64 = 1e-6;
+
+/// Whether the roof has tiles and another covering, so that its lines are told
+/// apart (`PROD-007`): by its faces, as the text list asks it, but for a tier
+/// of no size, and by a hand-drawn line of another covering.
+pub(crate) fn tiles_and_another_covering(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+) -> bool {
+    let of_roofs = (geos.iter()).flat_map(|g| {
+        (g.faces.iter().map(|f| f.material)).chain(g.clad_faces.iter().map(|c| c.material))
+    });
+    let by_hand = (project.manual_faces.iter())
+        .filter(|f| f.pitch_counts())
+        .map(|f| f.material);
+    let towers = crate::tower::results(project);
+    let of_towers = (towers.iter().flatten()).flat_map(|r| {
+        (r.tiers.iter())
+            .filter(|t| t.kind == crate::tower::TierKind::Roof && t.area > NO_TIER_AREA)
+            .map(|t| t.material)
+            .chain(r.cap.iter().map(|c| c.material))
+    });
+    let (mut tiles, mut other) = (false, false);
+    for m in of_roofs.chain(by_hand).chain(of_towers) {
+        match crate::result::counted_material(m) {
+            1 => tiles = true,
+            _ => other = true,
+        }
+    }
+    tiles
+        && (other
+            || (project.manual_lines.iter()).any(|l| {
+                l.counted() && l.length() > 0.0 && crate::result::counted_material(l.material) != 1
+            }))
 }
 
 /// The towers' line lengths per covering ([`tower_line_coverings`]).
@@ -540,7 +609,7 @@ pub(crate) fn tower_lines_by_covering(project: &Project) -> Vec<(u8, &'static st
     for (t, r) in project.towers.iter().zip(crate::tower::results(project)) {
         let Some(r) = r else { continue };
         for l in &r.lines {
-            let of = tower_line_coverings(t, &r, l);
+            let of = tower_line_coverings(t, l);
             out.extend(of.into_iter().map(|m| (m, l.code, l.length)));
         }
     }
@@ -1051,6 +1120,19 @@ mod audit_tests {
         near(q.gorge_length, 8.0);
         near(q.abutment_length, 9.0);
         near(q.roof_area, 0.0);
+    }
+
+    /// `GEO-009`: 1e-9 of 6,000,000 m² is more than half a hundredth, so the
+    /// noise bound would put every such area on a half.
+    #[test]
+    fn an_area_past_the_noise_bounds_reach_is_left_alone() {
+        for area in [6_000_000.002, -6_000_000.002, 100_000.012] {
+            assert_eq!(settled_area(area), area);
+        }
+        // 99,999.995 m² less the noise of a sum, and a figure below zero.
+        assert_eq!(round_area(99_999.995 - 1e-9), 100_000.0);
+        assert_eq!(round_area(-15.155 + 4e-15), -15.16);
+        assert_eq!(settled_area(15.1549), 15.1549);
     }
 
     /// TEST-010: pitches that differ by 0.01 degrees are listed apart

@@ -473,7 +473,7 @@ impl LineSums {
 /// covering, whose totals are its lines (bug report 2026-12-29: the Results
 /// panel counted the metal lean-to's eave and verges with the tiles').
 pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<CoveringLines> {
-    if !collect(project, geos).mixed {
+    if !crate::quantities::tiles_and_another_covering(geos, project) {
         return None;
     }
     let stretches = crate::linecover::of_project(project, geos);

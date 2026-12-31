@@ -13,7 +13,7 @@ use tectora_core::Project;
 use tectora_core::calc::generate_project;
 use tectora_core::commands;
 use tectora_core::export::covering_lines_of;
-use tectora_core::quantities::{dacad_line_totals, lines_by_material};
+use tectora_core::quantities::{area_by_pitch, dacad_line_totals, lines_by_material, roof_totals};
 use tectora_core::snapshot;
 
 fn project(v: Value) -> Project {
@@ -131,6 +131,174 @@ fn the_tiles_rows_of_houses_on_a_5_mm_grid_are_the_closed_forms() {
     }
 }
 
+/// A flat roof and a hand-drawn face of `a` x `b` m at `(x, y)`.
+fn flat_and_face(a: f64, b: f64, x: f64, y: f64) -> [Project; 2] {
+    let w = walls(
+        "flat",
+        0.0,
+        &[
+            (x, y, 40.0, 1),
+            (x + a, y, 90.0, 1),
+            (x + a, y + b, 40.0, 1),
+            (x, y + b, 90.0, 1),
+        ],
+    );
+    let corners: Vec<Value> = [(x, y), (x + a, y), (x + a, y + b), (x, y + b)]
+        .iter()
+        .map(|(x, y)| json!({ "x": x, "y": y }))
+        .collect();
+    [
+        project(json!({ "name": "flat", "flat_roof": true, "parts": [w] })),
+        project(json!({ "name": "face", "parts": [],
+            "manual_faces": [{ "points": corners, "pitch_deg": 0 }] })),
+    ]
+}
+
+/// Whether `v` is shown as `want` by who rounds it to hundredths.
+fn shows(v: &Value, want: f64) -> bool {
+    v.as_f64()
+        .is_some_and(|v| (v * 100.0).round() / 100.0 == want)
+}
+
+/// The step of a figure on half a hundredth needs no more than its three
+/// decimals (two where the third would round it down again).
+fn few_digits(face: &Value) -> bool {
+    face["digits"] == 3 || face["digits"] == 2
+}
+
+/// MATH-03: 3.5 x 4.33 m are 15.155 m², shown as 15.16 wherever the
+/// building stands; 22 of these 48 poses were a hundredth under it.
+#[test]
+fn an_area_on_half_a_hundredth_is_rounded_up_in_every_position() {
+    let sizes = [
+        (3500, 4330),
+        (2500, 2010),
+        (4500, 6110),
+        (7500, 8230),
+        (2500, 850),
+        (12500, 4010),
+        (1100, 1050),
+        (700, 1450),
+        // 19.205: the binary number lies under the half.
+        (5000, 3841),
+    ];
+    let places = [
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (3.3, 7.1),
+        (10.0, 20.0),
+        (-5.5, 2.25),
+        (100.1, 33.3),
+    ];
+    for (a, b) in sizes {
+        // In mm²: a hundredth of a square metre is 10,000 of them.
+        let mm2: u64 = a * b;
+        assert_eq!(mm2 % 10_000, 5_000, "on a half");
+        let want = (mm2 / 10_000 + 1) as f64 / 100.0;
+        for (x, y) in places {
+            for p in flat_and_face(a as f64 / 1000.0, b as f64 / 1000.0, x, y) {
+                let what = format!("{} {a} x {b} at ({x}, {y})", p.name);
+                let calc = commands::calc(&p).expect("calc");
+                let t = &calc["totals"];
+                assert!(shows(&t["roof_area"], want), "{what}: {t}");
+                assert!(shows(&t["area_by_material"][0][1], want), "{what}: {t}");
+                if let Some(q) = calc["parts"].get(0) {
+                    assert!(shows(&q["quantities"]["roof_area"], want), "{what}");
+                } else {
+                    assert!(shows(&calc["manual_faces"][0]["area"], want), "{what}");
+                }
+                assert_eq!(area_by_pitch(&p), [(0.0, want)], "{what}");
+                let s = snapshot::take(&p);
+                assert_eq!(s.roof_area, want, "{what}");
+                assert_eq!(s.area_by_material[0].area, want, "{what}");
+                let b = commands::calc_breakdown(&p).expect("breakdown");
+                let face = match b["parts"].get(0) {
+                    Some(part) => &part["faces"][0],
+                    None => &b["manual_faces"][0],
+                };
+                for v in [
+                    &b["roof_area"],
+                    &b["materials"][0]["area"],
+                    &b["materials"][0]["items"][0]["area"],
+                    &face["area"],
+                ] {
+                    assert!(shows(v, want), "{what}: {v}");
+                }
+                assert!(few_digits(face), "{what}: 15.155 is all there is");
+                assert!(face.get("engine_gross").is_none_or(Value::is_null));
+            }
+        }
+    }
+}
+
+/// A pyramid of 12.5 m at 60 degrees in four coverings: 78.125 m² a face.
+fn pyramid(x: f64, y: f64) -> Project {
+    let s = 12.5;
+    let w = [
+        (x, y, 60.0, 1),
+        (x + s, y, 60.0, 2),
+        (x + s, y + s, 60.0, 3),
+        (x, y + s, 60.0, 4),
+    ];
+    project(json!({ "name": "pyramid", "parts": [walls("p", 0.0, &w)] }))
+}
+
+/// MATH-03: an offer's stored result is not told as changed because the
+/// building moved, and the Calculation tab does not mark the formula of a
+/// plain pyramid as one that gives another area.
+#[test]
+fn a_moved_pyramid_keeps_its_stored_areas() {
+    let stored = snapshot::take(&pyramid(0.0, 0.0));
+    let areas: Vec<f64> = stored.area_by_material.iter().map(|m| m.area).collect();
+    assert_eq!(areas, [78.13; 4]);
+    assert_eq!(stored.roof_area, 312.5);
+    for (x, y) in [(0.0, 0.0), (3.3, 7.1), (1.0, 1.0), (100.1, -33.3)] {
+        let p = pyramid(x, y);
+        let now = snapshot::take(&p);
+        assert_eq!(snapshot::compare(&stored, &now), [], "at ({x}, {y})");
+        let b = commands::calc_breakdown(&p).unwrap();
+        for f in b["parts"][0]["faces"].as_array().unwrap() {
+            assert!(f.get("engine_gross").is_none_or(Value::is_null), "{f}");
+            assert!(few_digits(f), "{f}");
+            assert!(shows(&f["area"], 78.13), "{f}");
+        }
+    }
+}
+
+/// What a chimney takes leaves the formula's steps adding up: 15.155 m² less
+/// 1 m² are 14.155, shown as 14.16, wherever the building stands.
+#[test]
+fn a_face_with_a_chimney_adds_up_to_its_half_hundredth() {
+    for (x, y) in [(0.0, 0.0), (3.3, 7.1), (-5.5, 2.25), (100.1, 33.3)] {
+        let [mut p, _] = flat_and_face(3.5, 4.33, x, y);
+        let corners = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]
+            .map(|(a, b)| tectora_core::geom::Point2::new(x + a, y + b));
+        p.chimneys.push(tectora_core::Chimney {
+            corners: corners.to_vec(),
+            height: 9.0,
+        });
+        let b = commands::calc_breakdown(&p).unwrap();
+        let f = &b["parts"][0]["faces"][0];
+        assert!(shows(&f["area"], 14.16), "{f}");
+        assert!(f.get("engine_gross").is_none_or(Value::is_null), "{f}");
+        assert!(few_digits(f), "{f}");
+        assert_eq!(snapshot::take(&p).roof_area, 14.16);
+    }
+}
+
+/// An area that is not on a half stays as it is: 15.1549 m² (3.5 x 4.32997 m)
+/// are 15.15.
+#[test]
+fn an_area_beside_a_half_is_not_moved() {
+    for (depth, want) in [(4.3299714, 15.15), (4.33002, 15.16)] {
+        for p in flat_and_face(3.5, depth, 3.3, 7.1) {
+            let t = roof_totals(&p);
+            assert_eq!(snapshot::take(&p).roof_area, want);
+            assert!((t.roof_area - 3.5 * depth).abs() < 1e-11, "{t:?}");
+        }
+    }
+}
+
 /// A square tower 4 m wide of `(rise, top width, material)` tiers.
 fn tower(tiers: &[(f64, f64, u8)]) -> Project {
     let tiers: Vec<Value> = (tiers.iter())
@@ -203,17 +371,50 @@ fn a_towers_break_within_one_covering_counts_once() {
     );
 }
 
-/// An empty tier in a tower of tiles changes none of its figures, nor gives
-/// an empty tier of a third covering a line.
+/// The coverings with an area, on every surface.
+fn covering_areas(p: &Project) -> Vec<(u64, f64)> {
+    let calc = commands::calc(p).unwrap();
+    let results: Vec<(u64, f64)> =
+        serde_json::from_value(calc["totals"]["area_by_material"].clone()).unwrap();
+    let b = commands::calc_breakdown(p).unwrap();
+    let of = |m: &Value| (m["material"].as_u64().unwrap(), m["area"].as_f64().unwrap());
+    let materials = b["materials"].as_array().unwrap();
+    assert_eq!(materials.iter().map(of).collect::<Vec<_>>(), results);
+    let stored = snapshot::take(p).area_by_material;
+    let stored: Vec<u64> = stored.iter().map(|m| u64::from(m.material)).collect();
+    assert_eq!(stored, results.iter().map(|m| m.0).collect::<Vec<_>>());
+    results
+}
+
+/// An empty tier in a tower of one covering changes none of its figures: no
+/// line and no row of 0 m² for a covering only that tier has.
 #[test]
-fn a_tier_of_no_size_gives_no_covering_a_line() {
-    let plain = tower(&[(1.0, 3.0, 1), (1.5, 0.0, 1)]);
-    let codes: BTreeMap<String, f64> = dacad_line_totals(&plain);
-    for m in [1, 3] {
-        let p = tower(&[(1.0, 3.0, 1), (0.0, 3.0, m), (1.5, 0.0, 1)]);
-        assert_eq!(dacad_line_totals(&p), codes);
-        let figures = snapshot::take(&p).figures;
-        assert_eq!(figures, snapshot::take(&plain).figures, "{m}");
+fn a_tier_of_no_size_gives_no_covering_a_line_or_an_area() {
+    for own in [1, 2] {
+        let plain = tower(&[(1.0, 3.0, own), (1.5, 0.0, own)]);
+        let codes: BTreeMap<String, f64> = dacad_line_totals(&plain);
+        for m in [1, 2, 3] {
+            let p = tower(&[(1.0, 3.0, own), (0.0, 3.0, m), (1.5, 0.0, own)]);
+            let what = format!("{m} between {own}");
+            assert_eq!(dacad_line_totals(&p), codes, "{what}");
+            assert_eq!(covering_areas(&p), covering_areas(&plain), "{what}");
+            let split = covering_lines_of(&p, &generate_project(&p));
+            assert_eq!(split, None, "{what}");
+            let (now, before) = (snapshot::take(&p), snapshot::take(&plain));
+            assert_eq!(now.figures, before.figures, "{what}");
+            assert_eq!(snapshot::compare(&before, &now), [], "{what}");
+        }
+        assert_eq!(lines_by_material(&plain), [(own, codes)]);
     }
-    assert_eq!(lines_by_material(&plain), [(1, codes)]);
+}
+
+/// A covering with a real tier keeps its area, whatever empty tier it has too,
+/// and so does the flat top on an empty tier: 4 x 4 m less nothing.
+#[test]
+fn an_empty_tier_beside_a_real_one_leaves_the_coverings_area() {
+    let p = tower(&[(1.0, 3.0, 1), (0.0, 3.0, 2), (1.5, 0.0, 2)]);
+    let plain = tower(&[(1.0, 3.0, 1), (1.5, 0.0, 2)]);
+    assert_eq!(covering_areas(&p), covering_areas(&plain));
+    let flat = covering_areas(&tower(&[(0.0, 4.0, 3)]));
+    assert_eq!(flat, [(3, 16.0)]);
 }
