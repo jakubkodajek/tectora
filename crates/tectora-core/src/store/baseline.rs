@@ -37,6 +37,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
+use crate::model::SCHEMA_VERSION;
 use crate::snapshot::drop_impossible;
 
 /// The format of the baseline file.
@@ -142,6 +143,20 @@ fn digest_of(project: &Project) -> Option<String> {
     project.to_json().ok().map(|j| job_digest(j.as_bytes()))
 }
 
+/// `p`, a version kept beside the job (in the baseline file or the change log),
+/// as the job file is read, so that the two are compared alike: brought to this
+/// Tectora's format by the same migration (`DATA-001`), without a stored result
+/// no roof has (`INP-003`).
+fn as_file(p: &mut Project) {
+    if p.schema_version < SCHEMA_VERSION
+        && let Ok(text) = serde_json::to_string(p)
+        && let Ok(new) = Project::from_json(&text)
+    {
+        *p = new;
+    }
+    drop_impossible(p);
+}
+
 fn is_ai(e: &ActivityEntry) -> bool {
     !RESERVED_ACTORS.contains(&e.actor.as_str())
 }
@@ -162,7 +177,7 @@ fn before_entry(e: &ActivityEntry) -> Option<Baseline> {
         (None, Some(a)) => (a.clone(), true),
         (None, None) => return None,
     };
-    drop_impossible(&mut project);
+    as_file(&mut project);
     Some(Baseline {
         since_ts_ms: e.ts_ms,
         project,
@@ -427,13 +442,19 @@ fn fold_outside(
     if want == file {
         return;
     }
-    let ours = |p: &Project| digest_of(p).as_deref() == Some(want.as_str());
+    // The file of an older Tectora has its own format's number.
+    let as_was = |p: &Project| serde_json::to_string_pretty(p).ok();
+    let ours = |p: &Project| {
+        digest_of(p).as_deref() == Some(want.as_str())
+            || (p.schema_version < SCHEMA_VERSION
+                && as_was(p).is_some_and(|j| job_digest(j.as_bytes()) == want))
+    };
     // As the job file `now` was read (INP-003): a logged version is told by
     // its digest as it was written, then compared without a stored result no
     // roof has, which would else stand as the other program's edit.
     let clean = |p: &Project| {
         let mut p = p.clone();
-        drop_impossible(&mut p);
+        as_file(&mut p);
         p
     };
     let saved = b.last_saved.as_deref().filter(|p| ours(p)).cloned();
@@ -446,7 +467,7 @@ fn fold_outside(
             .cloned()
     });
     if let Some(k) = known.as_mut() {
-        drop_impossible(k);
+        as_file(k);
     }
     let mut told_apart = true;
     for e in log.iter().filter(|e| e.ts_ms > log_ts_ms) {
@@ -558,8 +579,12 @@ impl Store {
             },
             Some(mut b) if b.plausible() => {
                 // As the job file it is compared with is read (INP-003): a
-                // review whose baseline kept such a result never ended.
-                drop_impossible(&mut b.project);
+                // review whose baseline kept such a result, or an older format's
+                // number, never ended.
+                as_file(&mut b.project);
+                if let Some(r) = b.replaced.as_mut() {
+                    as_file(&mut r.project);
+                }
                 Stored::Open {
                     log_ts_ms: f.log_ts_ms,
                     baseline: Box::new(b),
@@ -1343,11 +1368,10 @@ pub(super) fn is_open(b: &Baseline, now: Option<&Project>) -> bool {
     b.created || now != Some(&b.project)
 }
 
-/// A version of the change log as a job file is read: without a stored
-/// result no roof has (`INP-003`).
+/// A version of the change log as a job file is read ([`as_file`]).
 fn as_read(version: Option<&Project>) -> Option<Project> {
     let mut p = version?.clone();
-    drop_impossible(&mut p);
+    as_file(&mut p);
     Some(p)
 }
 

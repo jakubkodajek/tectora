@@ -848,9 +848,17 @@ current format. A job file stamped above the format a Tectora reads is
 neither read nor overwritten by it (`newer_format`); it is listed as saved by
 a newer Tectora. There is no read-only opening.
 
+The versions kept beside the job, in its change log and in the review's
+baseline file, are read through the same migration before they are compared
+with the job or written back into it: a raised format is no difference, so a
+review that waited when Tectora was updated ends once the job is as before.
+
 - Status: enforced
 - Kind: invariant
-- Source: ADR-0004, ADR-0016
+- Source: ADR-0004, ADR-0016; ADR-0007 (a review is open only while the job
+  differs from its baseline; hunt 2026-12-31, WR-03)
+- Oracle: `crates/tectora-core/src/store/tests/review_formats.rs::a_review_an_older_tectora_began_closes_when_the_job_is_as_before_again`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_of_an_older_format_closes_with_the_revert_over_mcp`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_in_the_current_format`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_1_0_0_opens_and_is_saved_as_format_7`
 - Oracle: `crates/tectora-core/tests/schema.rs::every_model_change_has_a_format_version`
