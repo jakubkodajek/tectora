@@ -1,0 +1,95 @@
+//! Hunt 2026-12-31-whole-mcp, package P9, through the MCP tools: a refusal
+//! of the core's edit helpers saves nothing, and its answers are true.
+
+use serde_json::{Value, json};
+
+use super::session::server;
+use crate::Server;
+
+/// 12 x 10 m, 40 degrees, eave 3 m, overhang 0.5 m.
+fn house(s: &mut Server, kind: &str) -> String {
+    let r = s
+        .call_tool(
+            "create_standard_roof",
+            &json!({ "name": "House", "type": kind, "length": 12, "width": 10, "pitch_deg": 40, "eave_height": 3, "overhang": 0.5, "summary": "start" }),
+        )
+        .unwrap();
+    r["id"].as_str().unwrap().to_string()
+}
+
+fn call(s: &mut Server, id: &str, tool: &str, mut args: Value) -> Result<Value, String> {
+    args["id"] = json!(id);
+    if !matches!(tool, "check_roof" | "get_check") {
+        args["summary"] = json!("x");
+    }
+    s.call_tool(tool, &args)
+}
+
+/// The refusal of a call, which leaves the job and its history as they were.
+fn refused(s: &mut Server, id: &str, tool: &str, args: Value) -> String {
+    let before = s.store.load(id).unwrap();
+    let log = s.store.activity(id).unwrap().len();
+    let e = call(s, id, tool, args.clone()).unwrap_err();
+    assert_eq!(s.store.load(id).unwrap(), before, "{tool} {args} saved");
+    assert_eq!(s.store.activity(id).unwrap().len(), log, "{tool} {args}");
+    e
+}
+
+#[test]
+fn roof_helper_merges_only_the_walls_its_context_offers() {
+    let mut s = server();
+    let id = house(&mut s, "hip");
+    let c = call(
+        &mut s,
+        &id,
+        "roof_helper",
+        json!({ "edge": 0, "tool": "context" }),
+    )
+    .unwrap();
+    assert_eq!(c["mates"], json!([]));
+    for target in ["position", "eave", "overhang"] {
+        for wall in [1, 2] {
+            let e = refused(
+                &mut s,
+                &id,
+                "roof_helper",
+                json!({ "edge": 0, "tool": "merge", "target": target, "walls": [wall], "apply": true }),
+            );
+            assert!(e.contains(&format!("wall {wall}")), "{e}");
+        }
+    }
+}
+
+#[test]
+fn roof_helper_gives_a_gable_no_meeting() {
+    let mut s = server();
+    let id = house(&mut s, "gable");
+    let c = call(
+        &mut s,
+        &id,
+        "roof_helper",
+        json!({ "edge": 1, "tool": "context" }),
+    )
+    .unwrap();
+    assert_eq!(c["current"], Value::Null);
+    let e = refused(
+        &mut s,
+        &id,
+        "roof_helper",
+        json!({ "edge": 1, "tool": "parallel", "target": "pitch", "steps": [] }),
+    );
+    assert!(e.contains("gable") && e.contains("no roof plane"), "{e}");
+}
+
+#[test]
+fn round_roof_says_the_least_radius() {
+    let mut s = server();
+    let id = house(&mut s, "gable");
+    let e = refused(
+        &mut s,
+        &id,
+        "roof_helper",
+        json!({ "edge": 0, "tool": "round_roof", "mode": "radius", "value": 5, "apply": true }),
+    );
+    assert!(e.contains("5.5 m") && e.contains("`value`"), "{e}");
+}

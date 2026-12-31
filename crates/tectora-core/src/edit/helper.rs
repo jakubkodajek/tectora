@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use super::calc::{self as hc, BuildUpEave, ParallelField, ParallelState, Target, Triangle};
 use super::probe::roof_corner_points_kinded;
-use super::round::{Arc, ArcInput, ArcMode, arc_for, opposite_wall, span_between};
+use super::round::{
+    Arc, ArcInput, ArcMode, MAX_ROUND_SEGMENTS, arc_for, min_radius, opposite_wall, span_between,
+};
 use super::{EdgePatch, Patches, apply_patches, combine};
 use crate::geom::Point2;
 use crate::model::{EdgeDef, Project};
@@ -70,7 +72,8 @@ pub enum HelperRequest {
     },
     /// The plane must reach a point in space.
     Point { target: Target, point: [f64; 3] },
-    /// Parallel walls take this wall's plane; `walls` default to all of them.
+    /// Parallel walls take this wall's plane; `walls` default to all of
+    /// them, and only the `mates` of [`context`] may be named.
     Merge {
         target: Target,
         #[serde(default)]
@@ -151,7 +154,8 @@ pub struct HelperContext {
     pub opposite: Option<usize>,
     /// Distance to it, m (0 without one).
     pub span: f64,
-    /// Where the two planes meet: plan width from this wall, and height.
+    /// Where the two planes meet: plan width from this wall, and height
+    /// (none where one of the two is a gable).
     pub current: Option<Meeting>,
     /// One of the two walls has pitch breaks (2 Parallele is not available).
     pub breaks: bool,
@@ -187,7 +191,7 @@ pub fn context(
     let opposite = opposite_wall(es, edge);
     let span = opposite.map_or(0.0, |o| span_between(es, edge, o));
     let current =
-        opposite.and_then(|o| hc::meeting(&es[edge], &es[o], span).map(|(w, h)| Meeting { w, h }));
+        opposite.and_then(|o| meeting(&es[edge], &es[o], span).map(|(w, h)| Meeting { w, h }));
     let breaks = opposite.is_some_and(|o| !es[edge].breaks.is_empty() || !es[o].breaks.is_empty());
     let roof_points = with_points.then(|| {
         let geos = crate::calc::generate_project(project);
@@ -201,12 +205,116 @@ pub fn context(
         span,
         current,
         breaks,
-        mates: hc::same_way(es, edge)
-            .into_iter()
-            .filter(|&k| k != edge)
-            .collect(),
+        mates: mates(es, edge),
         roof_points,
     })
+}
+
+/// Whether wall `e` is a gable without a sloped plane of its own.
+fn no_plane(e: &EdgeDef) -> bool {
+    e.is_gable() && e.breaks.is_empty()
+}
+
+/// [`hc::meeting`] of two walls whose planes meet in one line: none for a
+/// gable, where the tangent of its 90 degrees gave a height of 1e17 m, for an
+/// upright pitch break and for two level planes (OBJ-07).
+fn meeting(a: &EdgeDef, b: &EdgeDef, span: f64) -> Option<(f64, f64)> {
+    let level = |e: &EdgeDef| (hc::roof_height(e, span) - hc::roof_height(e, 0.0)).abs() <= 1e-9;
+    if no_plane(a) || no_plane(b) || level(a) && level(b) {
+        return None;
+    }
+    hc::meeting(a, b, span).filter(|(_, h)| h.abs() <= crate::model::MAX_COORD)
+}
+
+/// The walls that may take the plane of wall `edge`: parallel to it, facing
+/// the same way and no gables; none for a gable, which has no plane.
+fn mates(es: &[EdgeDef], edge: usize) -> Vec<usize> {
+    if no_plane(&es[edge]) {
+        return Vec::new();
+    }
+    let mut out = hc::same_way(es, edge);
+    out.retain(|&k| k != edge);
+    out
+}
+
+/// Why wall `k` cannot take the plane of wall `edge`, with the walls that can
+/// (`mates`).
+fn no_mate(es: &[EdgeDef], edge: usize, k: usize, mates: &[usize]) -> String {
+    let (_, u, _) = hc::wall_frame(es, edge);
+    let (_, v, _) = hc::wall_frame(es, k);
+    let why = if es[k].is_gable() {
+        "it is a gable"
+    } else if u.x * v.x + u.y * v.y < -1.0 + 1e-6 {
+        "it faces the other way"
+    } else {
+        "it is not parallel to it"
+    };
+    let can = if mates.is_empty() {
+        format!("no other wall can be merged with wall {edge}")
+    } else {
+        let list: Vec<String> = mates.iter().map(usize::to_string).collect();
+        format!(
+            "walls that can be merged with it, only: {}",
+            list.join(", ")
+        )
+    };
+    format!("wall {k} cannot take the plane of wall {edge}: {why}; {can}")
+}
+
+/// The refusal of a helper that needs the roof plane of wall `k`.
+fn gable_has_no_plane(k: usize) -> String {
+    format!(
+        "wall {k} is a gable, and a gable has no roof plane; use this tool on eave walls, or give the wall a pitch below 90 degrees first"
+    )
+}
+
+/// Why [`arc_for`] gives no arc for `a`: the value that is wrong and what it
+/// may be for this span.
+fn arc_refusal(a: &ArcInput) -> String {
+    if a.segments > MAX_ROUND_SEGMENTS {
+        return format!(
+            "`segments` must be 0 to {MAX_ROUND_SEGMENTS} on each side of the ridge (0 chooses them), not {}",
+            a.segments
+        );
+    }
+    let c = min_radius(a.span, a.overhang);
+    let max = crate::model::MAX_COORD;
+    if !(c > 0.0 && c <= max) {
+        return format!(
+            "`overhang` {} is out of range: half the distance of the two walls ({:.3} m) plus the overhang must be above 0 m",
+            a.overhang,
+            a.span / 2.0
+        );
+    }
+    if !(a.eave_height.is_finite() && a.eave_height.abs() <= max) {
+        return format!("`eave_height` must be a finite number within ±{max} m");
+    }
+    // Rounded so that the limits named are themselves taken.
+    let least = |v: f64| (v * 1000.0 - 1e-7).ceil() / 1000.0;
+    let most = |v: f64| (v * 1000.0 + 1e-7).floor() / 1000.0;
+    let given = if a.value == 0.0 {
+        "it is missing or 0".to_string()
+    } else {
+        format!("not {}", a.value)
+    };
+    let range = match a.mode {
+        ArcMode::Default => return "no arc fits these two walls".into(),
+        ArcMode::Radius => format!(
+            "the radius of the arc, at least {} m (half the distance of the two walls plus the overhang)",
+            least(c)
+        ),
+        ArcMode::Ridge => format!(
+            "the height of the ridge above ground, above {} m (the eave) and at most {} m",
+            a.eave_height,
+            most(a.eave_height + c)
+        ),
+        ArcMode::Length => format!(
+            "the length of the whole arc from eave to eave, more than {} m and at most {} m",
+            super::round_to(2.0 * c, 3),
+            most(std::f64::consts::PI * c)
+        ),
+    };
+    format!("`value` must be {range} for this span; {given}")
 }
 
 fn wall_list(project: &Project, part: usize, edge: usize) -> Result<&[EdgeDef], String> {
@@ -277,8 +385,11 @@ pub fn preview(
             if !e.breaks.is_empty() || !es[opp].breaks.is_empty() {
                 return Err("not available on walls with pitch breaks".into());
             }
+            if let Some(&k) = [edge, opp].iter().find(|&&k| no_plane(&es[k])) {
+                return Err(gable_has_no_plane(k));
+            }
             let span = span_between(es, edge, opp);
-            let (w, h) = hc::meeting(e, &es[opp], span).ok_or("the two planes do not meet")?;
+            let (w, h) = meeting(e, &es[opp], span).ok_or("the two planes do not meet")?;
             let mut st = hc::parallel_start(e, &es[opp], span, w, h);
             for (k, s) in steps.iter().enumerate() {
                 st = hc::parallel_edit(&st, s.field, s.value, *target, *width_includes_overhang)
@@ -325,14 +436,27 @@ pub fn preview(
             }
         }
         HelperRequest::Merge { target, walls } => {
-            let walls: Vec<usize> = walls.clone().unwrap_or_else(|| hc::same_way(es, edge));
+            let can = mates(es, edge);
+            let walls: Vec<usize> = walls.clone().unwrap_or_else(|| can.clone());
             if let Some(k) = walls.iter().find(|&&k| k >= es.len()) {
                 return Err(format!("wall {k} does not exist"));
+            }
+            if no_plane(e) {
+                return Err(gable_has_no_plane(edge));
+            }
+            // Any other wall would be turned to this pitch and moved, or its
+            // eave lifted, without lying in the plane (OBJ-04).
+            if let Some(&k) = walls.iter().find(|&&k| k != edge && !can.contains(&k)) {
+                return Err(no_mate(es, edge, k, &can));
             }
             match target {
                 Target::Pitch => return Err("merge solves for eave, overhang or position".into()),
                 Target::Position => {
                     hc::merge_by_moving(es, edge, &walls).ok_or("this wall has no slope")?
+                }
+                // The overhang is a height divided by the slope.
+                Target::Overhang if e.pitch_deg.to_radians().tan().abs() < 1e-9 => {
+                    return Err("this wall has no slope".into());
                 }
                 t => hc::merge_onto(es, edge, &walls, *t),
             }
@@ -371,15 +495,15 @@ pub fn preview(
             let opp = opposite_wall(es, edge).ok_or("this wall has no facing wall")?;
             let eave = eave_height.unwrap_or(e.eave_height);
             let over = overhang.unwrap_or(e.overhang);
-            let arc = arc_for(&ArcInput {
+            let input = ArcInput {
                 span: span_between(es, edge, opp),
                 overhang: over,
                 eave_height: eave,
                 segments: *segments,
                 mode: *mode,
                 value: *value,
-            })
-            .ok_or("the value is out of range for this span")?;
+            };
+            let arc = arc_for(&input).ok_or_else(|| arc_refusal(&input))?;
             let patch = round_patch(&arc, eave, over);
             out.opposite_edge = Some(opp);
             let patches = Patches::from([(edge, patch.clone()), (opp, patch)]);

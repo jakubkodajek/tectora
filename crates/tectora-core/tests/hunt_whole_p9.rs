@@ -1,0 +1,278 @@
+//! Hunt 2026-12-31-whole-mcp, package P9: refusals and answers of the edit
+//! helpers, `place`, the least side, the check session and the roof check.
+
+use tectora_core::checksession::{
+    AnswerResult, CHECKLIST, CheckFile, ChecklistAnswer, ChecklistItem, Counted, FindingTarget,
+    FinishInput, MAX_DETAIL_CHARS, MAX_NOTE_CHARS, NewFinding, OpenCheck, Severity,
+};
+use tectora_core::edit::calc::{ParallelField, Target};
+use tectora_core::edit::helper::{HelperRequest, ParallelStep, apply, context, preview};
+use tectora_core::edit::position::{place, placement};
+use tectora_core::edit::probe::chimney_from_rect;
+use tectora_core::edit::round::ArcMode;
+use tectora_core::edit::transform::{ItemKind, ItemRef};
+use tectora_core::edit::{check_written, plain_edge};
+use tectora_core::geom::Point2;
+use tectora_core::model::{Evidence, PitchBreak, Project, RoofPart, RoofWindow};
+
+/// 12 x 10 m, eave 3 m, overhang 0.5 m, with the pitch of each wall, turned
+/// by `deg` about the origin.
+fn house(pitches: [f64; 4], deg: f64) -> Project {
+    let (sin, cos) = deg.to_radians().sin_cos();
+    let corners = [(0.0, 0.0), (12.0, 0.0), (12.0, 10.0), (0.0, 10.0)];
+    let edges = (corners.iter().zip(pitches))
+        .map(|(&(x, y), pitch)| {
+            let at = Point2::new(x * cos - y * sin, x * sin + y * cos);
+            plain_edge(at, pitch, 3.0, 0.5)
+        })
+        .collect();
+    let mut p = Project::new("p9");
+    p.parts.push(RoofPart::new("House", edges));
+    p
+}
+
+fn hip() -> Project {
+    house([40.0; 4], 0.0)
+}
+
+fn gable() -> Project {
+    house([40.0, 90.0, 40.0, 90.0], 0.0)
+}
+
+fn merge(target: Target, walls: &[usize]) -> HelperRequest {
+    HelperRequest::Merge {
+        target,
+        walls: Some(walls.to_vec()),
+    }
+}
+
+#[test]
+fn a_merge_names_only_walls_the_context_offers() {
+    for target in [Target::Eave, Target::Overhang, Target::Position] {
+        for (walls, named) in [
+            (vec![2], "wall 2"),
+            (vec![1], "wall 1"),
+            (vec![0, 3], "wall 3"),
+        ] {
+            let mut p = hip();
+            assert!(context(&p, 0, 0, false).unwrap().mates.is_empty());
+            let e = apply(&mut p, 0, 0, &merge(target, &walls)).unwrap_err();
+            assert!(e.contains(named) && e.contains("no other wall"), "{e}");
+            assert_eq!(p, hip(), "nothing changes");
+        }
+    }
+    // A step in the south side: wall 2 joins, the facing wall 4 does not.
+    let mut p = hip();
+    p.parts[0].edges = [
+        (0.0, 0.0, 40.0),
+        (5.0, 0.0, 90.0),
+        (5.0, 1.0, 30.0),
+        (12.0, 1.0, 90.0),
+        (12.0, 10.0, 40.0),
+        (0.0, 10.0, 90.0),
+    ]
+    .map(|(x, y, a)| plain_edge(Point2::new(x, y), a, 3.0, 0.5))
+    .to_vec();
+    assert_eq!(context(&p, 0, 0, false).unwrap().mates, [2]);
+    let e = preview(&p, 0, 0, &merge(Target::Eave, &[2, 4])).unwrap_err();
+    assert!(
+        e.contains("wall 4") && e.contains("faces the other way") && e.contains("only: 2"),
+        "{e}"
+    );
+    let out = preview(&p, 0, 0, &merge(Target::Eave, &[0, 2])).unwrap();
+    assert_eq!(out.patches.keys().copied().collect::<Vec<_>>(), [2]);
+    assert_eq!(out.patches[&2].pitch_deg, Some(40.0));
+}
+
+#[test]
+fn a_gable_has_no_plane_to_meet_or_to_merge_into() {
+    let p = gable();
+    let c = context(&p, 0, 1, false).unwrap();
+    assert_eq!(c.opposite, Some(3));
+    assert_eq!(c.current, None);
+    assert!(context(&p, 0, 0, false).unwrap().current.is_some());
+    for target in [
+        Target::Pitch,
+        Target::Eave,
+        Target::Overhang,
+        Target::Position,
+    ] {
+        for steps in [
+            vec![],
+            vec![ParallelStep {
+                field: ParallelField::Ridge,
+                value: 7.0,
+            }],
+        ] {
+            let req = HelperRequest::Parallel {
+                target,
+                steps,
+                width_includes_overhang: true,
+            };
+            let e = preview(&p, 0, 1, &req).unwrap_err();
+            assert!(
+                e.contains("wall 1 is a gable") && e.contains("no roof plane"),
+                "{e}"
+            );
+        }
+    }
+    let all = HelperRequest::Merge {
+        target: Target::Eave,
+        walls: None,
+    };
+    let e = preview(&p, 0, 1, &all).unwrap_err();
+    assert!(e.contains("wall 1 is a gable"), "{e}");
+    // One gable among the two is enough, with and without an overhang.
+    for overhang in [0.0, 0.5] {
+        let mut one = house([40.0, 90.0, 90.0, 90.0], 0.0);
+        one.parts[0]
+            .edges
+            .iter_mut()
+            .for_each(|e| e.overhang = overhang);
+        assert_eq!(context(&one, 0, 0, false).unwrap().current, None);
+        assert_eq!(context(&one, 0, 2, false).unwrap().current, None);
+    }
+}
+
+#[test]
+fn no_meeting_is_given_for_level_planes_and_a_steep_one_stays_finite() {
+    let current = |pitch| {
+        let p = house([pitch; 4], 0.0);
+        context(&p, 0, 0, false).unwrap().current
+    };
+    assert_eq!(current(0.0), None);
+    let m = current(89.9).unwrap();
+    assert!((m.w - 5.0).abs() < 1e-6 && m.h < 1e4, "{m:?}");
+    // A wall whose pitch break stands upright has no height at a point.
+    let mut p = hip();
+    p.parts[0].edges[0].breaks = vec![PitchBreak {
+        height: 4.0,
+        pitch_deg: 90.0,
+    }];
+    let c = context(&p, 0, 0, false).unwrap().current;
+    assert!(c.is_none_or(|m| m.h < 100.0), "{c:?}");
+    let mut level = hip();
+    level.parts[0].edges[0].pitch_deg = 0.0;
+    let e = preview(&level, 0, 0, &merge(Target::Overhang, &[0])).unwrap_err();
+    assert!(e.contains("no slope"), "{e}");
+}
+
+#[test]
+fn a_round_roof_that_is_refused_says_which_value_and_its_range() {
+    // Span 10 m, overhang 0.5 m: half chord 5.5 m.
+    let p = hip();
+    let ask = |mode, value, segments| {
+        let req = HelperRequest::RoundRoof {
+            eave_height: None,
+            overhang: None,
+            segments,
+            mode,
+            value,
+        };
+        preview(&p, 0, 0, &req)
+    };
+    for (mode, value, segments, says) in [
+        (
+            ArcMode::Default,
+            0.0,
+            31,
+            vec!["`segments`", "0 to 30", "31"],
+        ),
+        (
+            ArcMode::Radius,
+            5.0,
+            0,
+            vec!["`value`", "radius", "5.5 m", "not 5"],
+        ),
+        (
+            ArcMode::Radius,
+            0.0,
+            0,
+            vec!["`value`", "missing or 0", "5.5 m"],
+        ),
+        (
+            ArcMode::Ridge,
+            9.0,
+            0,
+            vec!["`value`", "ridge", "above 3 m", "8.5 m", "not 9"],
+        ),
+        (
+            ArcMode::Length,
+            0.0,
+            0,
+            vec!["`value`", "length", "missing or 0", "11 m", "17.278 m"],
+        ),
+        (ArcMode::Length, f64::NAN, 0, vec!["`value`", "11 m"]),
+    ] {
+        let e = ask(mode, value, segments).unwrap_err();
+        for s in says {
+            assert!(e.contains(s), "{mode:?} {value} {segments}: {e} lacks {s}");
+        }
+    }
+    // The limits it names are taken.
+    for (mode, value) in [
+        (ArcMode::Radius, 5.5),
+        (ArcMode::Ridge, 8.5),
+        (ArcMode::Length, 17.278),
+        (ArcMode::Length, 11.001),
+    ] {
+        assert!(ask(mode, value, 30).is_ok(), "{mode:?} {value}");
+    }
+}
+
+/// A house with one object of `kind` in the middle of the south face.
+fn with_object(pitches: [f64; 4], deg: f64, kind: ItemKind, w: f64, d: f64) -> (Project, ItemRef) {
+    let mut p = house(pitches, deg);
+    let (sin, cos) = deg.to_radians().sin_cos();
+    let (x, y) = (5.5 * cos - 1.0 * sin, 5.5 * sin + 1.0 * cos);
+    match kind {
+        ItemKind::Window => p.windows.push(RoofWindow {
+            x,
+            y,
+            width: w,
+            height: d,
+        }),
+        ItemKind::Chimney => p.chimneys.push(chimney_from_rect(x, y, w, d, deg, 8.0)),
+        _ => p
+            .roof_openings
+            .push(chimney_from_rect(x, y, w, d, deg, 0.0)),
+    }
+    (p, ItemRef { kind, index: 0 })
+}
+
+fn open_check(f: &mut CheckFile) -> OpenCheck {
+    f.start(
+        "job",
+        1_000,
+        "Claude (check)",
+        "check",
+        String::new(),
+        String::new(),
+    )
+    .unwrap()
+}
+
+/// Every item answered; the job has no evidence and no objects.
+fn answers() -> FinishInput {
+    let checklist = CHECKLIST
+        .into_iter()
+        .map(|item| ChecklistAnswer {
+            item,
+            result: AnswerResult::Ok,
+            note: "sheet 1".into(),
+            sheet: None,
+            dimensions: Vec::new(),
+            counted: (item == ChecklistItem::Counts).then_some(Counted {
+                dormers: 0,
+                windows: 0,
+                chimneys: 0,
+            }),
+        })
+        .collect();
+    FinishInput {
+        summary: "done".into(),
+        checklist,
+        readings: Vec::new(),
+        rechecked: Vec::new(),
+    }
+}
