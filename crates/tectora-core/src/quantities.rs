@@ -368,7 +368,7 @@ pub fn dacad_line_totals_of(
     with_own_lines(totals, project)
 }
 
-/// The lengths of the verges past which the roof goes on (`PROD-013`), which
+/// The lengths of the edges past which the roof goes on (`PROD-013`), which
 /// are in no total.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct UncountedLines {

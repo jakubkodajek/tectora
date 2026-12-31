@@ -516,7 +516,7 @@ The differences that follow from the model itself are in `MODEL-016`.
 | building or dormer left out | Tectora's core refuses it; the others keep their roofs (`DEP-006`) | the building's error `not_covered`; `DormerNotCalculated` |
 | material split | walls in line roofed as one plane keep their own materials | none: areas and lines unchanged |
 | straightening | centimetre-rounded turns of a building (`MODEL-026`) | none: the unturned roof; `WallsNearLine` where the drawing leaves a doubt |
-| roof continues | a gable past which the roof goes on (`PROD-013`); DACAD has no such wall | the wall's `roof_continues`; its verge or shed top edge in `uncounted_lines` |
+| roof continues | a gable past which the roof goes on (`PROD-013`); DACAD has no such wall | the wall's `roof_continues`; its verge or shed top edge, and the step between two such walls, in `uncounted_lines` |
 | object left out | a chimney's or opening's outline crosses itself (`DEP-007`) | the problem `outline_crosses` |
 
 A new departure needs a rule here and Jakub's or Fable's dated decision. The

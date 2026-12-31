@@ -84,7 +84,7 @@ pub struct Breakdown {
     pub materials: Vec<MaterialStep>,
     /// Line lengths by line code, with every line they sum.
     pub lines: Vec<LineGroup>,
-    /// The verges past which the roof goes on, which `lines` does not have
+    /// The edges past which the roof goes on, which `lines` does not have
     /// (`PROD-013`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uncounted: Option<crate::quantities::UncountedLines>,

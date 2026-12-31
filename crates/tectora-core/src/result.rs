@@ -99,8 +99,8 @@ pub struct RoofGeometry {
     pub faces: Vec<RoofFace>,
     pub lines: Vec<RoofLine>,
     /// The edges (verges, top edges of sheds) along walls past which the roof
-    /// goes on (`PROD-013`), taken
-    /// out of `lines`: they are drawn, and in no total. Whoever sums reads
+    /// goes on (`PROD-013`) and the steps between two such walls (also an eave),
+    /// taken out of `lines`: they are drawn, and in no total. Whoever sums reads
     /// `lines`; whoever draws the roof or needs its whole edge reads
     /// [`RoofGeometry::all_lines`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
