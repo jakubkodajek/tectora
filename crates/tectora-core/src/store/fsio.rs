@@ -95,6 +95,16 @@ pub(super) fn too_large_file(path: &Path, max: u64) -> FileError {
 /// a link to `/dev/zero`, from filling the memory (ARCH-204).
 pub const MAX_JOB_FILE: u64 = 64 * 1024 * 1024;
 
+/// [`MAX_JOB_FILE`], the one limit of reading and of writing a job file
+/// (smaller in a test of it).
+pub(super) fn job_file_limit() -> u64 {
+    #[cfg(test)]
+    if let Some(max) = JOB_FILE_LIMIT.with(std::cell::Cell::get) {
+        return max;
+    }
+    MAX_JOB_FILE
+}
+
 /// The text of the job file at `path`, through [`open_regular`] with
 /// [`MAX_JOB_FILE`]: a named pipe, a device or a folder is `not_a_file`
 /// instead of hanging or reading for ever, a larger file `too_large`
@@ -107,7 +117,7 @@ pub fn read_job_text(path: &Path) -> Result<String, FileError> {
         return Err(FileError::io(path, kind.into()));
     }
     job_text(
-        read_regular(path, MAX_JOB_FILE)?,
+        read_regular(path, job_file_limit())?,
         &path.display().to_string(),
     )
 }
@@ -325,9 +335,9 @@ pub(crate) fn take_lock_file(path: &Path) -> std::io::Result<Option<fs::File>> {
 }
 
 /// Takes the lock file at `path` (created when missing), held until the
-/// returned file is dropped. `Ok(None)` when no lock can be had where the
-/// folder or file system holds none (read-only, no locks; best effort, see
-/// [`Store::lock`]). A link, pipe, device or empty folder found in its
+/// returned file is dropped. One that cannot be opened for writing is locked
+/// open for reading. `Ok(None)` only where it can be neither made nor opened,
+/// or the file system has no locks (best effort, see [`Store::lock`]). A link, pipe, device or empty folder found in its
 /// place is never opened (it would hang the open or create a file outside
 /// the library, HUNT-402, HUNT-403) but replaced by a plain lock file
 /// ([`replace_odd_lock`]); a folder with files in it is refused, a
@@ -366,7 +376,11 @@ pub(crate) fn take_lock_file_within(
             }
         }
     };
-    let open = || {
+    let open_for_write = || {
+        #[cfg(test)]
+        if FAIL_LOCK_WRITE.with(std::cell::Cell::get) && fs::symlink_metadata(path).is_ok() {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
         open_regular_for_write(
             path,
             fs::OpenOptions::new()
@@ -374,6 +388,14 @@ pub(crate) fn take_lock_file_within(
                 .truncate(false)
                 .write(true),
         )
+    };
+    // A lock file that may only be read (another user of the computer made
+    // it) locks as well: `flock` (macOS, Linux) and `LockFileEx` (Windows)
+    // take a file open for reading (`DATA-002`). A network folder that wants
+    // it open for writing has no locks here, as before.
+    let open = || {
+        open_for_write()
+            .or_else(|_| open_regular_for_write(path, fs::OpenOptions::new().read(true)))
     };
     let mut moved = false;
     for _ in 0..LOCK_TRIES {
@@ -388,8 +410,9 @@ pub(crate) fn take_lock_file_within(
                 moved = true;
             }
             // Gone again or a regular file by now (replaced by another
-            // process): opened again. A regular file that never opens
-            // (read-only) leaves the save unlocked, as before.
+            // process): opened again. Only a lock file that can be neither
+            // made nor opened, not even for reading, leaves the save
+            // unlocked: in a read-only folder the write reports its own error.
             Err(_) => match fs::symlink_metadata(path) {
                 Ok(m) if !m.file_type().is_file() => replace_odd_lock(path)?,
                 _ => {}
