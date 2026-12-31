@@ -81,3 +81,38 @@ fn an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing() {
         refused(&mut s, tool, &args, &want);
     }
 }
+
+/// A chimney 0.8 m square from `(x, 1)`.
+fn chimney(x: f64) -> Value {
+    json!({ "x": x, "y": 1, "width": 0.8, "depth": 0.8, "height": 9 })
+}
+
+/// The job stored with `chimneys` as no tool would.
+fn stored_with(s: &mut Server, chimneys: &[f64]) -> String {
+    let id = house(s);
+    let mut p = s.store.load(&id).unwrap();
+    let at = |x: f64, y: f64| tectora_core::geom::Point2::new(x, y);
+    p.chimneys = (chimneys.iter())
+        .map(|&x| tectora_core::model::Chimney {
+            corners: vec![at(x, 1.0), at(x + 0.8, 1.0), at(x + 0.8, 1.8), at(x, 1.8)],
+            height: 9.0,
+        })
+        .collect();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    id
+}
+
+/// PAIR-03: chimney 0 goes and the pair 1 and 2 comes apart in one call.
+#[test]
+fn a_deletion_lets_a_stored_pair_come_apart_and_go_no_deeper() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[11.0, 3.0, 3.3]);
+    let with = |z: f64| json!({ "id": id, "chimneys": [chimney(3.0), chimney(z)], "summary": "x" });
+    refused(
+        &mut s,
+        "set_openings",
+        &with(3.2),
+        "objects_overlap: chimney",
+    );
+    taken(&mut s, "set_openings", &with(3.5));
+}

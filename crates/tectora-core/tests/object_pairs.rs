@@ -180,3 +180,53 @@ fn a_dormer_that_names_its_wall_is_looked_for_on_that_building() {
     p.chimneys.push(block(8.4, 1.2, 0.5, 2.5));
     refused_as(&before, &p, "objects_overlap: chimney 0");
 }
+
+fn with_chimneys(c: &[Chimney]) -> Project {
+    let mut p = house();
+    p.chimneys = c.to_vec();
+    p
+}
+
+fn sq(x: f64) -> Chimney {
+    block(x, 1.0, 0.8, 0.8)
+}
+
+/// PAIR-03: chimneys Y and Z stand 0.5 m deep in each other, X alone.
+#[test]
+fn a_stored_pair_comes_apart_while_another_object_is_deleted() {
+    let (x, y, z) = (sq(11.0), sq(3.0), sq(3.3));
+    let out = sq(3.5);
+    for before in [
+        [x.clone(), y.clone(), z.clone()],
+        [y.clone(), x.clone(), z.clone()],
+        [y.clone(), z.clone(), x.clone()],
+    ] {
+        let before = with_chimneys(&before);
+        for after in [
+            // Z drawn out by 0.2 m, both unchanged, both moved as one.
+            [y.clone(), out.clone()],
+            [y.clone(), z.clone()],
+            [sq(4.0), sq(4.3)],
+            [sq(8.0), sq(8.3)],
+        ] {
+            assert_eq!(refusal(&before, &with_chimneys(&after)), None, "{after:?}");
+        }
+    }
+}
+
+/// The reverse stays refused: a deeper pair, one more pair, and a pair made
+/// with an object that stood alone.
+#[test]
+fn a_deletion_excuses_no_deeper_and_no_other_pair() {
+    let (x, y, z) = (sq(11.0), sq(3.0), sq(3.3));
+    let w = sq(6.0);
+    let before = with_chimneys(&[x.clone(), y.clone(), z.clone(), w.clone()]);
+    for after in [
+        vec![y.clone(), sq(3.2), w.clone()],
+        vec![y.clone(), z.clone(), sq(3.6)],
+        vec![x.clone(), y.clone(), sq(11.1)],
+        vec![y.clone(), sq(3.5), sq(3.9)],
+    ] {
+        refused_as(&before, &with_chimneys(&after), "objects_overlap: chimney");
+    }
+}

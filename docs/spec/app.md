@@ -215,7 +215,10 @@ the Undo it was; objects of two states that never stood together do not
 (each state Undo or Redo went back to counts by itself). A job that has
 an overlap already opens as it is and stays editable: an object can be
 deleted, moved away or moved with its building, and Undo back to it is not
-refused. A copy of the building would make a second overlap and is refused.
+refused. Which object is which is told by the objects, not by their number
+where the list got shorter (`edit::overlap`): one of them deleted, a pair comes
+apart in the same write wherever the deleted one stood in the list. Such a
+write excuses no deeper pair and no other one. A copy of the building would make a second overlap and is refused.
 Deeper is measured by the largest circle that fits into both plans, so many
 small edits do not add up. Only where both objects made one and the same
 motion (a building moved, turned or mirrored, `edit::motion`) may it grow by
@@ -259,10 +262,13 @@ roof after the turn; the turn is then refused, and only then.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself); orchestrator decision 2026-12-31, hunt whole-objects PAIR-01
+- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself); orchestrator decision 2026-12-31, hunt whole-objects PAIR-01, PAIR-03
 - Oracle: `crates/tectora-core/tests/same_place.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_pair_comes_apart_while_another_object_is_deleted`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_deletion_excuses_no_deeper_and_no_other_pair`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_deletion_lets_a_stored_pair_come_apart_and_go_no_deeper`
 - Oracle: `crates/tectora-core/src/edit/onroof.rs::the_box_a_dormer_is_looked_for_in_holds_its_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-core/src/commands.rs::stored_overlaps_moved_together_are_saved`
