@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use tectora_core::roof::LineKind;
 use tectora_core::settings::Settings;
 use tectora_drawing::{
-    Drawing, MAX_SHEET_MM, Overlay, OverlayFill, OverlayLine, RectMm, Turn, round,
+    Drawing, MAX_SHEET_MM, Overlay, OverlayFill, OverlayLine, RectMm, Trace, Turn, round,
 };
 
 use crate::Server;
-use crate::args::arg_f64;
+use crate::args::{MAX_INDEX, arg, arg_f64, given, shown, whole_arg};
 use crate::server::ToolResult;
 use crate::tools::schema;
 
@@ -27,15 +27,25 @@ pub(crate) const DEFAULT_MAX_PX: u32 = 1568;
 pub(crate) const DIMENSION_TOLERANCE: f64 = 0.01;
 /// Default snap radius on the sheet, mm.
 pub(crate) const DEFAULT_SNAP_MM: f64 = 1.5;
-/// Files listed from the drawings inbox at most.
+/// Largest snap radius on the sheet, mm: over it a corner would jump to
+/// another part of the drawing.
+const MAX_SNAP_MM: f64 = 20.0;
+/// Files listed from the drawings inbox at most, the newest ones.
 pub(crate) const MAX_INBOX_FILES: usize = 500;
+/// Folders below the inbox that are looked into.
+const INBOX_DEPTH: usize = 3;
+/// Files and folders looked at in the inbox at most: a whole drive chosen by
+/// mistake must not hold the server.
+const MAX_INBOX_ENTRIES: usize = 100_000;
+/// What a drawing tool says about a file that ends too early.
+const CUT_OFF: &str = "The PDF file is cut off before its end, so lines, texts or pages can be missing and texts can be garbage; ask the user for the whole file.";
 
 /// Marks a tool result that carries its own MCP `content` (an image).
 pub(crate) const CONTENT_KEY: &str = "$mcp_content";
 
 pub(crate) fn source_props() -> Value {
     json!({
-        "path": { "type": "string", "description": "Absolute path of the PDF (e.g. from list_drawings). A file outside the jobs folder and the drawings inbox is refused until the user allows it in the app." },
+        "path": { "type": "string", "description": "Absolute path of the PDF (e.g. from list_drawings). Give either `path`, or `id` with `file`, not both. A file outside the jobs folder and the drawings inbox is refused until the user allows it in the app." },
         "id": { "type": "string", "description": "Job id, with `file`: read an attached drawing instead of `path`." },
         "file": { "type": "string", "description": "Name of the job's attached file (see list_files)." },
         "page": { "type": "integer", "description": "Page index from 0 (default 0)." },
@@ -60,12 +70,12 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "list_drawings",
-            "description": "PDF drawings in the user's drawings inbox (settings `drawings_dir`), newest first, with their paths.",
+            "description": format!("PDF drawings in the user's drawings inbox (settings `drawings_dir`) and up to {INBOX_DEPTH} folders below it, newest first, with their paths; at most the {MAX_INBOX_FILES} newest. `truncated: true` (with `limit` and `total`): there are more than are listed. `skipped_deeper`: how many folders lie deeper and were not looked into. `inbox` is `missing`, `unreadable` or `empty` when there is nothing to list; `note` says why and what to ask the user."),
             "inputSchema": schema(json!({}), &[]),
         }),
         json!({
             "name": "drawing_info",
-            "description": "Pages of a PDF drawing: sheet size in mm, paper size, rotation and kind. `vector_with_text`: text can be read with drawing_lines; `vector_outlined_text`: read numbers from view_drawing crops, measure with measure_drawing; `raster` (scan): only view_drawing, measurements are estimates. A page whose size in the file is no real sheet (over 100 m a side, or no number) has an `error` in place of its size and cannot be read; the other pages can.",
+            "description": "Pages of a PDF drawing: sheet size in mm, paper size, rotation and kind. `vector_with_text`: text can be read with drawing_lines; `vector_outlined_text`: read numbers from view_drawing crops, measure with measure_drawing; `raster` (scan): only view_drawing, measurements are estimates; `empty`: no picture and fewer than 50 line segments, which can still be a small drawing: `segments`, `text_items` and `images` beside it say what the page has, and drawing_lines, measure_drawing and trace_outline read its lines all the same. `file_truncated: true`: the file was cut off before its end; ask the user for the whole file. A page whose size in the file is no real sheet (over 100 m a side, or no number) has an `error` in place of its size and cannot be read; the other pages can.",
             "inputSchema": schema(source_props(), &[]),
         }),
         json!({
@@ -73,8 +83,8 @@ pub(crate) fn tools() -> Vec<Value> {
             "description": "Render a page or a region of it as an image. First look at the whole page, then request crops of the parts you need: a crop is sharp enough to read dimension text when it is about 300 dpi (whole sheets are not). An orange grid labelled with sheet mm is drawn over the image (turn it off with `grid: false` to read small text under it); read sheet coordinates for region, measure_drawing and trace_outline off that grid. Use `rotate` to straighten sheets plotted sideways (the grid labels stay sheet coordinates).",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
-                "dpi": { "type": "number", "description": "Resolution; default: as sharp as fits `max_px`." },
-                "max_px": { "type": "integer", "description": "Longest image edge, px (default 1568, at most 4096)." },
+                "dpi": { "type": "number", "description": "Resolution in dots per inch, at most 1200 (a higher one counts as 1200; 0 or less counts as left out). Default: as sharp as fits `max_px`. It is lowered where the image would be longer than `max_px`, and raised where its shorter edge would be under 200 px; the answer's `dpi` is the one used." },
+                "max_px": { "type": "integer", "description": "Longest image edge, px (default 1568); below 200 it counts as 200, above 4096 as 4096. The shorter edge is kept at 200 px or more, so a small `max_px` or a long narrow crop gives a longer image than `max_px` (never over 4096); `image_px` in the answer is the size." },
                 "rotate": { "type": "integer", "enum": [0, 90, 180, 270], "description": "Turn the image clockwise, degrees." },
                 "grid": { "description": "true (default): sheet-mm grid with a step that fits the crop; a number: grid step in mm; false: no grid.", "type": ["boolean", "number"] },
                 "overlay": {
@@ -91,7 +101,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_dimensions",
-            "description": "Every dimension chain in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length. With `scale` the real length in mm, which is exact when the sheet is plotted to scale: read the text at `mid`, and if it disagrees, the sheet is scaled (see `implied_scale` per dimension when you pass `read` values) or the dimension is not to scale. Prefer this to measuring dimensions one by one.",
+            "description": "Every dimension chain in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
@@ -100,10 +110,10 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "trace_outline",
-            "description": "Snap a polygon to the drawing: give its corners roughly (sheet mm, read off the view_drawing grid), in order around the outline; each is snapped to the nearest drawn corner or line crossing. Returns the exact corners, the edge lengths, and with `scale` the polygon in metres ready for create_project (x right, y up, first corner at the origin, counter-clockwise), the real edge lengths and each edge's direction in degrees (the `angle_deg` for a dormer on that eave). Use it for the wall line or the eave line of a roof plan; check the edges against the dimensions. Corners that barely turn are reported: leave them out, the roof calculation fails on nearly straight neighbouring eaves. `edges_drawn` gives the share of each edge that lies on a drawn line; edges well under 1 mean a corner snapped to the wrong line. `origin_sheet_mm` is the sheet point of the model's (0, 0): pass it with the scale to view_drawing's `overlay` to draw the calculated roof over the plan.",
+            "description": "Snap a polygon to the drawing: give its corners roughly (sheet mm, read off the view_drawing grid), in order around the outline; each is snapped to the nearest drawn corner or line crossing. Returns the exact corners, the edge lengths, and with `scale` the polygon in metres ready for create_project (x right, y up, first corner at the origin, counter-clockwise), the real edge lengths and each edge's direction in degrees (the `angle_deg` for a dormer on that eave). Every list of the answer and its warning use one order, that of the returned `points`: edge i runs from point i to the next. It is counter-clockwise as the model needs; corners given clockwise are turned round (the first one stays first) and `order_turned: true` says so. Use it for the wall line or the eave line of a roof plan; check the edges against the dimensions. Corners that barely turn are reported: leave them out, the roof calculation fails on nearly straight neighbouring eaves. `edges_drawn` gives the share of each edge that lies on a drawn line; edges well under 1 mean a corner snapped to the wrong line. `origin_sheet_mm` is the sheet point of the model's (0, 0): pass it with the scale to view_drawing's `overlay` to draw the calculated roof over the plan.",
             "inputSchema": schema(with(source_props(), json!({
                 "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, "minItems": 3, "maxItems": 500, "description": "Corners [x, y] in sheet mm, in order around the outline; one that crosses itself (walls_cross), runs back over itself (walls_overlap) or is narrower than 5 cm somewhere, as with all corners on one line (outline_too_thin), is refused." },
-                "snap_mm": { "type": "number", "description": "Snap radius, mm (default 1.5)." },
+                "snap_mm": { "type": "number", "description": "Snap radius, mm: 0 (no snapping) to 20, default 1.5." },
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
                 "offset_m": { "type": "number", "description": "Move every edge outward by this many metres (negative: inward), e.g. -0.6 to get the wall line from an eave line with a 0.6 m overhang. Needs `scale`." },
             })), &["points"]),
@@ -114,8 +124,8 @@ pub(crate) fn tools() -> Vec<Value> {
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "min_length_mm": { "type": "number", "description": "Shortest line returned (default 2 mm)." },
-                "limit": { "type": "integer", "description": "Most lines returned (default 200, at most 2000; 0 = texts only)." },
-                "text_limit": { "type": "integer", "description": "Most texts returned (default 1000, at most 5000). `texts_total` says how many the region has." },
+                "limit": { "type": "integer", "description": "Most lines returned, 0 or more (default 200; above 2000 counts as 2000; 0 = no lines, texts only)." },
+                "text_limit": { "type": "integer", "description": "Most texts returned, 0 or more (default 1000; above 5000 counts as 5000; 0 = no texts, lines only). `texts_total` says how many the region has." },
                 "text_contains": { "type": "array", "items": { "type": "string" }, "description": "Keep only texts that contain one of these strings (at most 8), e.g. [\"+\", \"°\"]." },
                 "directions_deg": { "type": "array", "items": { "type": "number" }, "description": "Keep only lines within 1° of these sheet directions, e.g. [0, 90] for the walls and roof edges of a plan drawn square to the sheet. Use it on hatched or tiled roof plans, where the pattern otherwise fills the limit." },
             })), &["region"]),
@@ -126,7 +136,7 @@ pub(crate) fn tools() -> Vec<Value> {
             "inputSchema": schema(with(source_props(), json!({
                 "from": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, y] sheet mm." },
                 "to": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[x, y] sheet mm." },
-                "snap_mm": { "type": "number", "description": "Snap radius, mm (default 1.5; 0 = no snapping)." },
+                "snap_mm": { "type": "number", "description": "Snap radius, mm: 0 (no snapping) to 20, default 1.5." },
                 "scale": { "type": "number", "description": "Scale denominator of the drawing, e.g. 50 for 1:50." },
                 "expected_mm": { "type": "number", "description": "The dimension as written on the drawing, mm (real size), above 0." },
             })), &["from", "to"]),
@@ -149,6 +159,11 @@ impl Server {
     }
 
     pub(crate) fn drawing_path(&self, args: &Value) -> Result<PathBuf, String> {
+        if given(args, "path").is_some()
+            && (given(args, "id").is_some() || given(args, "file").is_some())
+        {
+            return Err("give either `path`, or `id` with `file`, not both".into());
+        }
         match (
             args.get("path").and_then(Value::as_str),
             args.get("id").and_then(Value::as_str),
@@ -202,10 +217,7 @@ impl Server {
             ));
         }
         let d = Drawing::open(bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        let page = match args.get("page") {
-            None | Some(Value::Null) => 0,
-            Some(v) => v.as_u64().ok_or("`page` must be a whole number from 0")? as usize,
-        };
+        let page: usize = whole_arg(args, "page", 0, MAX_INDEX)?.unwrap_or(0);
         if page >= d.page_count() {
             return Err(tectora_drawing::DrawingError::NoPage(page, d.page_count()).to_string());
         }
@@ -246,7 +258,7 @@ impl Server {
             None | Some(Value::Null) => None,
             Some(o) => Some(self.roof_overlay(o)?),
         };
-        let region = match (region_arg(args)?, &overlay) {
+        let region = match (region_on_page(&d, page, args)?, &overlay) {
             (Some(r), _) => Some(r),
             // The roof's extent with a margin.
             (None, Some((_, b, _))) => {
@@ -260,19 +272,10 @@ impl Server {
             }
             (None, None) => None,
         };
-        let max_px = match args.get("max_px") {
-            None | Some(Value::Null) => DEFAULT_MAX_PX,
-            Some(v) => v
-                .as_u64()
-                .ok_or("`max_px` must be a whole number")?
-                .min(u32::MAX as u64) as u32,
-        };
-        let turn = match args.get("rotate") {
-            None | Some(Value::Null) => Turn::None,
-            Some(v) => v
-                .as_i64()
-                .and_then(Turn::from_degrees)
-                .ok_or("`rotate` must be 0, 90, 180 or 270")?,
+        let max_px = whole_arg(args, "max_px", 0, u32::MAX.into())?.unwrap_or(DEFAULT_MAX_PX);
+        let turn = match whole_arg(args, "rotate", 0, 270)? {
+            None => Turn::None,
+            Some(v) => Turn::from_degrees(v).ok_or("`rotate` must be 0, 90, 180 or 270")?,
         };
         let grid = match args.get("grid") {
             None | Some(Value::Null) | Some(Value::Bool(true)) => Some(0.0),
@@ -325,6 +328,7 @@ impl Server {
         if let Some((_, _, summary)) = overlay {
             info["overlay"] = summary;
         }
+        cut_off_into(&mut info, &d);
         Ok(json!({
             CONTENT_KEY: [
                 { "type": "image", "data": base64(&r.png), "mimeType": "image/png" },
@@ -471,18 +475,15 @@ impl Server {
 
     pub(crate) fn drawing_lines(&self, args: &Value) -> ToolResult {
         let (d, page) = self.open_page(args)?;
-        let region = region_arg(args)?.ok_or("missing argument `region`")?;
+        let region = region_on_page(&d, page, args)?.ok_or("missing argument `region`")?;
         let min_len = arg_f64(args, "min_length_mm")?.unwrap_or(2.0).max(0.0);
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(200)
-            .min(2000) as usize;
-        let text_limit = args
-            .get("text_limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(1000)
-            .min(5000) as usize;
+        let most = |key: &str, default: usize, max: usize| {
+            whole_arg(args, key, 0, u64::MAX).map(|n: Option<u64>| {
+                n.map_or(default, |n| usize::try_from(n).unwrap_or(max).min(max))
+            })
+        };
+        let limit = most("limit", 200, 2000)?;
+        let text_limit = most("text_limit", 1000, 5000)?;
         let contains: Vec<String> = match args.get("text_contains") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(a)) if a.len() <= 8 => a
@@ -534,6 +535,7 @@ impl Server {
         if total > text_limit {
             out["texts_truncated"] = json!(true);
         }
+        cut_off_into(&mut out, &d);
         Ok(out)
     }
 
@@ -541,9 +543,7 @@ impl Server {
         let (d, page) = self.open_page(args)?;
         let from = point_arg(args, "from")?;
         let to = point_arg(args, "to")?;
-        let snap = arg_f64(args, "snap_mm")?
-            .unwrap_or(DEFAULT_SNAP_MM)
-            .clamp(0.0, 20.0);
+        let snap = snap_arg(args)?;
         let scale = scale_arg(args)?;
         let expected = arg_f64(args, "expected_mm")?;
         if expected.is_some_and(|e| !(e.is_finite() && e > 0.0)) {
@@ -559,6 +559,7 @@ impl Server {
         let mut out = json!(m);
         out["page"] = json!(page);
         if let Some(s) = scale {
+            real_enough(args, m.sheet_mm, s)?;
             out["real_m"] = json!(round(m.sheet_mm * s / 1000.0, 3));
         }
         if let Some(e) = expected {
@@ -575,6 +576,7 @@ impl Server {
                 "an end was not snapped to a drawn line; the length is only as exact as the points given"
             );
         }
+        cut_off_into(&mut out, &d);
         Ok(out)
     }
 }
@@ -582,15 +584,22 @@ impl Server {
 impl Server {
     pub(crate) fn drawing_dimensions(&self, args: &Value) -> ToolResult {
         let (d, page) = self.open_page(args)?;
-        let region = region_arg(args)?;
+        let region = region_on_page(&d, page, args)?;
         let scale = scale_arg(args)?;
         let min_len = arg_f64(args, "min_length_mm")?.unwrap_or(2.0).max(0.0);
         let content = d.content(page).map_err(|e| e.to_string())?;
-        let mut chains = content.dimensions(region);
+        let search = content.find_dimensions(region);
+        let found = search.chains.len();
+        let mut chains = search.chains;
         for c in &mut chains {
             c.dimensions.retain(|x| x.sheet_mm >= min_len);
         }
         chains.retain(|c| !c.dimensions.is_empty());
+        if let Some(s) = scale {
+            for c in &chains {
+                real_enough(args, c.sheet_mm, s)?;
+            }
+        }
         let out: Vec<Value> = chains
             .iter()
             .map(|c| {
@@ -615,19 +624,38 @@ impl Server {
                 v
             })
             .collect();
-        Ok(json!({
+        let mut answer = json!({
             "page": page,
             "chains": out,
-            "truncated": chains.len() >= tectora_drawing::MAX_CHAINS,
+            "truncated": search.truncated,
             "note": "real_mm = sheet_mm x scale; it equals the written value only on a sheet plotted to scale. Compare with the text you read at `mid`; written / sheet_mm is the plot scale.",
-        }))
+        });
+        if chains.is_empty() {
+            answer["searched"] = json!({
+                "candidate_lines": search.candidate_lines,
+                "lines_without_marks": search.lines_without_marks,
+                "pattern_lines": search.pattern_lines,
+                "box_sides": search.box_sides,
+            });
+            answer["note"] = json!(if found > 0 {
+                format!(
+                    "Every dimension found is shorter than `min_length_mm` {min_len} on the sheet; call again with a smaller one."
+                )
+            } else {
+                format!(
+                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it). Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
+                    search.candidate_lines, search.lines_without_marks
+                )
+            });
+        }
+        cut_off_into(&mut answer, &d);
+        Ok(answer)
     }
 
     pub(crate) fn trace_outline(&self, args: &Value) -> ToolResult {
         let (d, page) = self.open_page(args)?;
-        let pts: Vec<[f64; 2]> = args
-            .get("points")
-            .and_then(Value::as_array)
+        let pts: Vec<[f64; 2]> = arg(args, "points")?
+            .as_array()
             .filter(|a| (3..=500).contains(&a.len()))
             .ok_or("`points` must be 3 to 500 corners [x, y] in sheet mm")?
             .iter()
@@ -639,9 +667,7 @@ impl Server {
                     .ok_or_else(|| "each point must be [x, y] in sheet mm".to_string())
             })
             .collect::<Result<_, _>>()?;
-        let snap = arg_f64(args, "snap_mm")?
-            .unwrap_or(DEFAULT_SNAP_MM)
-            .clamp(0.0, 20.0);
+        let snap = snap_arg(args)?;
         let scale = scale_arg(args)?;
         let offset = arg_f64(args, "offset_m")?;
         if offset.is_some() && scale.is_none() {
@@ -651,11 +677,22 @@ impl Server {
             return Err("`offset_m` must be within ±5 m".into());
         }
         let content = d.content(page).map_err(|e| e.to_string())?;
-        let t = content.trace(&pts, snap);
+        let mut t = content.trace(&pts, snap);
         if t.edges_sheet_mm.iter().any(|e| *e < 1e-6) {
             return Err(
                 "two neighbouring corners snapped to the same point; give the corners more exactly or use a smaller snap_mm".into(),
             );
+        }
+        if let Some(s) = scale {
+            let longest = t.edges_sheet_mm.iter().copied().fold(0.0, f64::max);
+            real_enough(args, longest, s)?;
+        }
+        // Sheet y is down, the model's y is up, and its walls run
+        // counter-clockwise. The whole answer has that order, so a number in
+        // the warning names the same edge as in `edges_m`.
+        let turned = signed_area(&t.points) > 0.0;
+        if turned {
+            turn_round(&mut t);
         }
         // A building drawn from it is refused or left out, so it is no
         // answer; without a scale judged as a plan 1:100.
@@ -668,18 +705,11 @@ impl Server {
         let mut out = json!(t);
         out["page"] = json!(page);
         if let Some(s) = scale {
-            // Sheet y is down; the model's y is up. Mirroring flips the turning
-            // direction, so the order is reversed when needed to keep the
-            // polygon counter-clockwise.
             let mut m: Vec<[f64; 2]> = t
                 .points
                 .iter()
                 .map(|p| [p[0] * s / 1000.0, -p[1] * s / 1000.0])
                 .collect();
-            if signed_area(&m) < 0.0 {
-                m.reverse();
-                m.rotate_right(1);
-            }
             if let Some(o) = offset {
                 m = offset_polygon(&m, o).ok_or("the outline is too small for this offset")?;
                 check_traced(&m)
@@ -718,6 +748,13 @@ impl Server {
             out["edge_directions_deg"] = json!(dirs);
             out["area_m2"] = json!(round(signed_area(&m), 3));
         }
+        if turned {
+            out["order_turned"] = json!(true);
+            out["note"] = json!(format!(
+                "You gave the corners clockwise; the answer has them counter-clockwise, as the model needs. Your first corner is still points[0], and points[i] is your corner {n} - i. Every list of this answer and the corner and edge numbers in `warning` use the order of `points`.",
+                n = t.points.len()
+            ));
+        }
         let mut warnings = Vec::new();
         if t.snapped.iter().any(|s| !s) {
             let missed: Vec<usize> = t
@@ -752,8 +789,30 @@ impl Server {
         if !warnings.is_empty() {
             out["warning"] = json!(warnings.join("; "));
         }
+        cut_off_into(&mut out, &d);
         Ok(out)
     }
+}
+
+/// Says in an answer that the drawing's file ends too early.
+fn cut_off_into(out: &mut Value, d: &Drawing) {
+    if d.is_truncated() {
+        out["file_truncated"] = json!(true);
+        out["file_note"] = json!(CUT_OFF);
+    }
+}
+
+/// The corners of `t` in the other direction round the outline, the first
+/// one still first.
+fn turn_round(t: &mut Trace) {
+    t.points.reverse();
+    t.points.rotate_right(1);
+    t.snapped.reverse();
+    t.snapped.rotate_right(1);
+    // Edge i leaves corner i, so the last edge is now the first.
+    t.edges_sheet_mm.reverse();
+    t.edges_angle_deg.reverse();
+    t.edges_drawn.reverse();
 }
 
 /// Refuses a traced outline (corners in m) no building can have, with the
@@ -884,9 +943,37 @@ pub(crate) fn shallow_corners(p: &[[f64; 2]], limit_deg: f64) -> Vec<usize> {
 pub(crate) fn scale_arg(args: &Value) -> Result<Option<f64>, String> {
     let scale = arg_f64(args, "scale")?;
     if scale.is_some_and(|s| s.is_nan() || s <= 0.0 || s > 10_000.0) {
-        return Err("`scale` must be the denominator, e.g. 50 for 1:50".into());
+        return Err(format!(
+            "`scale` must be the denominator, e.g. 50 for 1:50: above 0 and at most 10000, not {}",
+            shown(&args["scale"])
+        ));
     }
     Ok(scale)
+}
+
+/// Refuses a `scale` at which `sheet_mm` of the sheet is under half a
+/// millimetre, which the answer would give as a length of 0.
+fn real_enough(args: &Value, sheet_mm: f64, scale: f64) -> Result<(), String> {
+    if sheet_mm * scale >= 0.5 {
+        return Ok(());
+    }
+    Err(format!(
+        "`scale` {} is too small: {} mm on the sheet would be 0 m; give the denominator, e.g. 50 for 1:50",
+        shown(&args["scale"]),
+        round(sheet_mm, 2)
+    ))
+}
+
+/// The snap radius `snap_mm`, from 0 (no snapping) to [`MAX_SNAP_MM`].
+fn snap_arg(args: &Value) -> Result<f64, String> {
+    let snap = arg_f64(args, "snap_mm")?.unwrap_or(DEFAULT_SNAP_MM);
+    if (0.0..=MAX_SNAP_MM).contains(&snap) {
+        return Ok(snap);
+    }
+    Err(format!(
+        "`snap_mm` must be from 0 (no snapping) to {MAX_SNAP_MM} mm on the sheet, not {}; give the points more exactly instead (read them off a view_drawing crop)",
+        shown(&args["snap_mm"])
+    ))
 }
 
 pub(crate) fn signed_area(p: &[[f64; 2]]) -> f64 {
@@ -937,45 +1024,172 @@ pub(crate) fn offset_polygon(p: &[[f64; 2]], d: f64) -> Option<Vec<[f64; 2]>> {
 
 pub(crate) fn list_drawings() -> ToolResult {
     let dir = Settings::load().drawings_dir();
-    let mut files = Vec::new();
-    collect_pdfs(&dir, 0, &mut files);
-    files.sort_by_key(|f| std::cmp::Reverse(f.1));
+    let mut out = json!({ "drawings_dir": dir.display().to_string(), "files": [] });
+    let mut found = Inbox::new(MAX_INBOX_ENTRIES);
+    if let Err(e) = found.collect(&dir, 0) {
+        use std::io::ErrorKind;
+        let (inbox, note) = match e.kind() {
+            ErrorKind::NotFound => (
+                "missing",
+                format!(
+                    "The drawings inbox {} does not exist (never made, moved, renamed, or its drive is not connected). Ask the user to bring the folder back or to make it and put the PDF drawings there, or to choose another drawings folder in the app's Settings; then call list_drawings again.",
+                    dir.display()
+                ),
+            ),
+            kind => {
+                let why = match kind {
+                    _ if dir.is_file() => "it is a file, not a folder".to_string(),
+                    ErrorKind::PermissionDenied => "Tectora is not allowed to read it".to_string(),
+                    _ => e.to_string(),
+                };
+                (
+                    "unreadable",
+                    format!(
+                        "The drawings inbox {} cannot be read: {why}. Tell the user; they can choose another drawings folder in the app's Settings.",
+                        dir.display()
+                    ),
+                )
+            }
+        };
+        out["inbox"] = json!(inbox);
+        out["note"] = json!(note);
+        return Ok(out);
+    }
+    let Inbox {
+        mut files,
+        deeper,
+        unreadable,
+        full,
+        ..
+    } = found;
+    let total = files.len();
+    files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     files.truncate(MAX_INBOX_FILES);
-    Ok(json!({
-        "drawings_dir": dir.display().to_string(),
-        "files": files.iter().map(|(p, modified, size)| json!({
-            "path": p.display().to_string(),
-            "folder": p.parent().and_then(|f| f.strip_prefix(&dir).ok()).map(|f| f.display().to_string()).unwrap_or_default(),
-            "name": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-            "modified_ms": modified, "size": size,
-        })).collect::<Vec<_>>(),
-    }))
+    out["files"] = files.iter().map(|(p, modified, size)| json!({
+        "path": p.display().to_string(),
+        "folder": p.parent().and_then(|f| f.strip_prefix(&dir).ok()).map(|f| f.display().to_string()).unwrap_or_default(),
+        "name": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        "modified_ms": modified, "size": size,
+    })).collect();
+    let mut notes = Vec::new();
+    if full {
+        notes.push(format!(
+            "The inbox holds more than {MAX_INBOX_ENTRIES} files and folders, so not all were looked at and a new drawing can be missing here: ask the user for a smaller drawings folder."
+        ));
+    }
+    if total > MAX_INBOX_FILES {
+        notes.push(format!(
+            "Only the {MAX_INBOX_FILES} newest of {total} PDF files are listed; ask the user for the path of an older one."
+        ));
+    }
+    if full || total > MAX_INBOX_FILES {
+        out["truncated"] = json!(true);
+        out["limit"] = json!(MAX_INBOX_FILES);
+        out["total"] = json!(total);
+    }
+    if deeper > 0 {
+        out["skipped_deeper"] = json!(deeper);
+        notes.push(format!(
+            "Folders more than {INBOX_DEPTH} levels below the inbox are not looked into ({deeper} here), so a PDF in them is not listed; ask the user to move it up."
+        ));
+    }
+    if unreadable > 0 {
+        out["skipped_unreadable"] = json!(unreadable);
+        notes.push(format!(
+            "Folders in the inbox that could not be read: {unreadable}; their PDFs are not listed. Tell the user."
+        ));
+    }
+    if total == 0 && notes.is_empty() {
+        out["inbox"] = json!("empty");
+        notes.push(format!(
+            "No PDF is in the drawings inbox: ask the user to put the PDF drawings into {} and call list_drawings again.",
+            dir.display()
+        ));
+    }
+    if !notes.is_empty() {
+        out["note"] = json!(notes.join(" "));
+    }
+    Ok(out)
 }
 
-pub(crate) fn collect_pdfs(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u128, u64)>) {
-    if depth > 3 || out.len() >= MAX_INBOX_FILES * 4 {
-        return;
-    }
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        let Ok(t) = e.file_type() else { continue };
-        let hidden = e.file_name().to_string_lossy().starts_with('.');
-        if hidden {
-            continue;
+/// What a walk through the drawings inbox finds.
+pub(crate) struct Inbox {
+    /// Path, modified time (ms) and size of each PDF.
+    pub(crate) files: Vec<(PathBuf, u128, u64)>,
+    /// Folders too deep to look into.
+    pub(crate) deeper: usize,
+    /// Folders below the inbox that could not be read.
+    unreadable: usize,
+    /// Files and folders that may still be looked at.
+    left: usize,
+    /// Whether the walk ended before everything was looked at.
+    pub(crate) full: bool,
+}
+
+impl Inbox {
+    pub(crate) fn new(entries: usize) -> Self {
+        Self {
+            files: Vec::new(),
+            deeper: 0,
+            unreadable: 0,
+            left: entries,
+            full: false,
         }
-        if t.is_dir() {
-            collect_pdfs(&p, depth + 1, out);
-        } else if t.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("pdf")) {
-            let meta = e.metadata().ok();
-            let modified = meta
-                .as_ref()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_millis());
-            out.push((p, modified, meta.map_or(0, |m| m.len())));
+    }
+
+    /// Takes the PDFs of `dir`, `depth` folders below the inbox, and of the
+    /// folders in it. An error when `dir` itself cannot be read.
+    pub(crate) fn collect(&mut self, dir: &Path, depth: usize) -> std::io::Result<()> {
+        for e in fs::read_dir(dir)?.flatten() {
+            if self.left == 0 {
+                self.full = true;
+                break;
+            }
+            self.left -= 1;
+            let p = e.path();
+            let Ok(t) = e.file_type() else { continue };
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if t.is_dir() {
+                if depth == INBOX_DEPTH {
+                    self.deeper += 1;
+                } else if self.collect(&p, depth + 1).is_err() {
+                    self.unreadable += 1;
+                }
+            } else if t.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("pdf")) {
+                let meta = e.metadata().ok();
+                let modified = meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_millis());
+                self.files.push((p, modified, meta.map_or(0, |m| m.len())));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// [`region_arg`] of a tool that reads `page`: a region that does not touch
+/// the page is refused, never answered with nothing.
+fn region_on_page(d: &Drawing, page: usize, args: &Value) -> Result<Option<RectMm>, String> {
+    let region = region_arg(args)?;
+    if let Some(r) = region {
+        let (w, h) = d.page_size_mm(page).map_err(|e| e.to_string())?;
+        if r.x >= w || r.y >= h || r.x + r.width <= 0.0 || r.y + r.height <= 0.0 {
+            return Err(format!(
+                "the region lies outside the page: [{}, {}, {}, {}] does not touch the sheet, which is {} x {} mm",
+                r.x,
+                r.y,
+                r.width,
+                r.height,
+                round(w, 1),
+                round(h, 1)
+            ));
         }
     }
+    Ok(region)
 }
 
 pub(crate) fn region_arg(args: &Value) -> Result<Option<RectMm>, String> {
@@ -995,8 +1209,8 @@ pub(crate) fn region_arg(args: &Value) -> Result<Option<RectMm>, String> {
 }
 
 pub(crate) fn point_arg(args: &Value, key: &str) -> Result<[f64; 2], String> {
-    args.get(key)
-        .and_then(Value::as_array)
+    arg(args, key)?
+        .as_array()
         .filter(|a| a.len() == 2)
         .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
         .filter(|p| p.iter().all(|x| x.is_finite() && x.abs() <= MAX_SHEET_MM))
