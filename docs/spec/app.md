@@ -817,7 +817,10 @@ included, up to 1 cm² for rounding and up to slivers narrower than 2 cm (the
 gaps between the facets of a curved roof). A tower's shaft is no roof. A
 dormer stands on its building's roof: no part of its front wider than 2 cm
 lies beside the building, where the dormer has no roof (`DormerBesideBuilding`),
-and it does not stand wholly off the roof (`DormerOffRoof`).
+and it does not stand wholly off the roof (`DormerOffRoof`). The 2 cm are
+measured from the building, not from where the dormer stood: a stored one that
+stands further out may stay, move along its building or come back, and no write
+gives it another 2 cm.
 
 An edit that puts an object off the roof, or a dormer further beside its
 building than the job had it, is refused with `object_off_roof`
@@ -845,10 +848,13 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
 - Oracle: `app/e2e/no-overlap.e2e.ts`
 
 ### DATA-001 Every model change raises the format version and migrates

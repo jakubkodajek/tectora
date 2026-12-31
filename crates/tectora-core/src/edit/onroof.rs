@@ -39,6 +39,7 @@ use geo::{Area, BooleanOps, MultiPolygon};
 use serde::Serialize;
 
 use super::motion::{moved_with_building, window_with_building};
+use super::overlap::Was;
 use super::position::{bare_roof, outline};
 use super::transform::{ItemKind, ItemRef, window_alongs_on};
 use super::values::buildings_at;
@@ -55,6 +56,11 @@ pub const SLACK: f64 = 1e-4;
 /// its corners rounded to the millimetre, which moves a dormer's roof
 /// against its tower's shaft by a few cm² (audit r23 design 1).
 pub const GROWTH_SLACK: f64 = 0.01;
+
+/// By how much two equal measurements of what lies off the roof differ, m and
+/// m²: the noise of the arithmetic. A stored fault may not grow by more, or
+/// small edits would add up.
+const NOISE: f64 = 1e-6;
 
 /// Width below which a piece of an object off the roof is a gap between
 /// faces, m (`INP-006`). An object past the eave or
@@ -527,6 +533,12 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
     }
     let a = Side::new(after);
     let b = before.map(Side::of_before);
+    // Which object of the job before each one was.
+    let was = std::cell::OnceCell::new();
+    let was_of = |item: ItemRef| {
+        let b = b.as_ref()?;
+        Some((b, was.get_or_init(|| Was::new(b.p, after)).of(item)?))
+    };
     // Dormers against the shafts only, before the roof is calculated for
     // the others (each a calculation of its own, only in a job with towers).
     if !after.towers.is_empty() {
@@ -558,16 +570,11 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
         if now <= MIN_WIDTH {
             continue;
         }
-        let had = b.as_ref().map_or(0.0, |b| {
-            if b.count(ItemKind::Dormer) == a.count(ItemKind::Dormer) {
-                b.dormer_beside(item.index)
-            } else {
-                0.0
-            }
-        });
+        // Measured from the building, so that small edits do not add up.
+        let had = was_of(item).map_or(0.0, |(b, was)| b.dormer_beside(was.index));
         // Taken along by its building it stands as far beside it as it did.
         let taken = || b.as_ref().is_some_and(|b| went_along(b, &a, item));
-        if now > had + MIN_WIDTH && !taken() {
+        if now > had + NOISE && !taken() {
             return Some(OffRoof {
                 item,
                 off_area: 0.0,

@@ -116,3 +116,21 @@ fn a_deletion_lets_a_stored_pair_come_apart_and_go_no_deeper() {
     );
     taken(&mut s, "set_openings", &with(3.5));
 }
+
+/// PAIR-02: nudged on by 1.9 cm a dormer stops at the verge, x = 14.
+#[test]
+fn a_dormer_nudged_past_the_verge_is_stopped_and_not_saved() {
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer =
+        json!({ "id": id, "kind": "gable", "start": [11.99, 1.6], "width": 2, "summary": "x" });
+    taken(&mut s, "add_dormer", &dormer);
+    let nudge = json!({ "id": id, "op": "move", "dx": 0.019, "dy": 0, "items": [{ "kind": "dormer", "index": 0 }], "summary": "x" });
+    taken(&mut s, "transform_items", &nudge);
+    refused(
+        &mut s,
+        "transform_items",
+        &nudge,
+        "object_off_roof: dormer 0",
+    );
+}

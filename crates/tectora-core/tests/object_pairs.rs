@@ -230,3 +230,58 @@ fn a_deletion_excuses_no_deeper_and_no_other_pair() {
         refused_as(&before, &with_chimneys(&after), "objects_overlap: chimney");
     }
 }
+
+fn move_dormer(p: &Project, dx: f64) -> Project {
+    let mut q = p.clone();
+    let d = &mut q.dormers[0];
+    d.edges.iter_mut().for_each(|e| e.start.x += dx);
+    d.end.x += dx;
+    q
+}
+
+/// PAIR-02: the 2 cm are measured from the building, not from the last write.
+#[test]
+fn a_dormer_does_not_creep_off_its_building() {
+    for step in [0.005, 0.015, 0.019] {
+        let mut p = house();
+        p.dormers.push(dormer(11.95));
+        let mut taken = 0;
+        for _ in 0..40 {
+            let next = move_dormer(&p, step);
+            match refusal(&p, &next) {
+                None => p = next,
+                Some(why) => {
+                    assert!(why.starts_with("object_off_roof: dormer 0"), "{why}");
+                    break;
+                }
+            }
+            taken += 1;
+        }
+        let end = p.dormers[0].end.x;
+        assert!((14.0..=14.0201).contains(&end), "{step}: {taken}, {end}");
+    }
+}
+
+/// `INP-006`: a dormer stored further out stays, moves along the verge and
+/// back, never out.
+#[test]
+fn a_stored_dormer_beside_its_building_may_come_back_and_not_go_out() {
+    let mut stored = house();
+    stored.dormers.push(dormer(12.5));
+    for (dx, ok) in [(-0.3, true), (-0.001, true), (0.001, false), (0.019, false)] {
+        let why = refusal(&stored, &move_dormer(&stored, dx));
+        assert_eq!(why.is_none(), ok, "{dx}: {why:?}");
+    }
+    let mut along = stored.clone();
+    let d = &mut along.dormers[0];
+    d.edges.iter_mut().for_each(|e| e.start.y += 0.1);
+    d.end.y += 0.1;
+    assert_eq!(refusal(&stored, &along), None);
+    // Another object deleted in the same write changes nothing.
+    let mut two = stored.clone();
+    two.dormers.insert(0, dormer(3.0));
+    for (dx, ok) in [(-0.3, true), (0.019, false)] {
+        let after = move_dormer(&stored, dx);
+        assert_eq!(refusal(&two, &after).is_none(), ok, "{dx}");
+    }
+}
