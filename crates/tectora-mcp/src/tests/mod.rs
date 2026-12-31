@@ -12,6 +12,7 @@ mod edit_fuzz;
 mod editor_tools;
 mod export_lock;
 mod guide;
+mod hunt_whole_p1_readers;
 mod input;
 mod job_answers;
 mod material_names;
