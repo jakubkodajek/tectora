@@ -679,10 +679,14 @@ impl EdgeDef {
     }
 
     /// The roof goes on past this wall of a building: `roof_continues` on a
-    /// gable without a half-hip and without cladding, the one kind of wall
-    /// it belongs to (`PROD-013`).
+    /// gable without a half-hip, pitch breaks (they make it one) and cladding,
+    /// the one kind of wall it belongs to (`PROD-013`).
     pub fn continues_roof(&self) -> bool {
-        self.roof_continues && self.is_gable() && self.half_hip.is_none() && !self.clad
+        self.roof_continues
+            && self.is_gable()
+            && self.half_hip.is_none()
+            && self.breaks.is_empty()
+            && !self.clad
     }
 
     /// The sloped planes of this wall from bottom to top, as

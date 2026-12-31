@@ -199,6 +199,7 @@ fn diff_part(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
     // Different vertex count: pair edges by their start point; the rest
     // were inserted or deleted.
     let mut used = vec![false; a.edges.len()];
+    let mut now: Vec<Option<usize>> = vec![None; a.edges.len()];
     for (j, eb) in b.edges.iter().enumerate() {
         match a
             .edges
@@ -208,6 +209,7 @@ fn diff_part(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
         {
             Some(i) => {
                 used[i] = true;
+                now[i] = Some(j);
                 edge_fields(pi, j, &a.edges[i], eb, out);
             }
             None => out.push(change(
@@ -229,6 +231,44 @@ fn diff_part(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
                 Some(i),
                 json!([ea.start.x, ea.start.y]),
                 Value::Null,
+            ));
+        }
+    }
+    no_longer_continues(pi, a, b, &now, out);
+}
+
+/// The walls of `b` that took over one past which the roof went on and do not
+/// continue themselves (`PROD-013`): its verge is counted again, and the wall that
+/// had the flag is gone, so its own change cannot say so. `now` has of each wall
+/// of `a` the wall of `b` it is; a removed one is part of the wall before it.
+fn no_longer_continues(
+    pi: usize,
+    a: &RoofPart,
+    b: &RoofPart,
+    now: &[Option<usize>],
+    out: &mut Vec<Change>,
+) {
+    let n = a.edges.len();
+    let mut told = vec![false; b.edges.len()];
+    // The wall before the first one is the last that is still there.
+    let mut kept = (0..n).rev().find(|&i| now[i].is_some());
+    for (i, ea) in a.edges.iter().enumerate() {
+        if now[i].is_some() {
+            kept = Some(i);
+            continue;
+        }
+        let Some((k, j)) = kept.and_then(|k| Some((k, now[k]?))) else {
+            return;
+        };
+        let silent = !a.edges[k].roof_continues && !b.edges[j].roof_continues;
+        if ea.continues_roof() && silent && !std::mem::replace(&mut told[j], true) {
+            out.push(change(
+                ChangeKind::Modified,
+                "roof_continues",
+                Some(pi),
+                Some(j),
+                json!(true),
+                json!(false),
             ));
         }
     }

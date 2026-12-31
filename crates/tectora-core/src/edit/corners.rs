@@ -94,13 +94,23 @@ pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
 
 /// Deletes corner `v` with the direction changes on it, so none of them gets
 /// a length (`INP-007`); a direction change alone, its corner stays. Nothing
-/// for a corner that does not exist. O(n).
+/// for a corner that does not exist. The wall that is left keeps the definition
+/// of the one before the corner, and `roof_continues` only where both walls had
+/// it (`PROD-013`). O(n).
 pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
     if es.get(v).is_some_and(is_marker) {
         es.remove(v);
         return;
     }
-    for j in corner_group(es, v).into_iter().rev() {
+    let group = corner_group(es, v);
+    let n = es.len();
+    let before = (1..n)
+        .map(|k| (v + n - k) % n)
+        .find(|j| !group.contains(j) && !is_marker(&es[*j]));
+    if let Some(j) = before {
+        es[j].roof_continues &= es[v].roof_continues;
+    }
+    for j in group.into_iter().rev() {
         es.remove(j);
     }
 }

@@ -1359,7 +1359,7 @@ trace its faces with `set_manual` (`manual_only`).
   of its own, with `material` 2. If `doubled_line` is told at its top edge,
   let the part run a few centimetres into the slope.
 - **Only an outlined part is asked for.** Model that part. Make an edge where
-  the real roof goes on a gable with `roof_continues: true`: its verge is in no
+  the real roof goes on a gable with `roof_continues: true`: its verge (or shed top edge) is in no
   total (`uncounted_lines_m` has it), so there is nothing to subtract. Where
   only a stretch goes on, first split the wall there (`edit_walls`
   `insert_point`), e.g. at the ridge foot.

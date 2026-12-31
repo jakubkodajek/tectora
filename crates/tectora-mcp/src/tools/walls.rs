@@ -361,6 +361,8 @@ impl Server {
                     e.half_hip = None;
                     e.direction_rad = None;
                     e.source = None;
+                    let continued = part.edges[i].continues_roof();
+                    tectora_core::edit::wallrules::no_flag_comes_alive(&mut e, continued);
                     part.edges.insert(i + 1, e);
                 }
                 "delete_point" => {

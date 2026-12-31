@@ -19,8 +19,8 @@
 //!   would start the roof at the break, so a new one is refused and a
 //!   stored one gets the warning `break_below_half_hip`.
 //! - `roof_continues_not_plain_gable`: `roof_continues` on a wall that is no
-//!   gable of a building without a half-hip and cladding, where it means
-//!   nothing (`PROD-013`).
+//!   gable of a building without a half-hip, pitch breaks and cladding, where
+//!   it means nothing (`PROD-013`).
 
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};
 
@@ -46,7 +46,7 @@ pub const WALL_RULES: [(&str, &str); 6] = [
     ),
     (
         ROOF_CONTINUES,
-        "the roof can continue only past a gable wall of a building that has no half-hip and is not clad; make the wall such a gable, or set roof_continues to false",
+        "the roof can continue only past a gable wall of a building that has no half-hip and no pitch break and is not clad; make the wall such a gable, or set roof_continues to false",
     ),
 ];
 
@@ -235,10 +235,22 @@ pub fn check_walls_write(before: Option<&Project>, after: &Project) -> Result<()
 /// wall is a gable already (audit r25 ARCH-2403); `keeps_half_hip`: the
 /// same change gives the wall a half-hip, and the breaks stay above it.
 pub fn to_gable(e: &mut EdgeDef, keeps_half_hip: bool) {
+    let continued = e.continues_roof();
     if !keeps_half_hip && e.half_hip.is_none() {
         e.breaks.clear();
     }
     e.pitch_deg = GABLE_PITCH_DEG.ceil();
+    no_flag_comes_alive(e, continued);
+}
+
+/// Clears a `roof_continues` that means something on `e` now and did not before
+/// the edit (`continued`): a stored flag takes no verge out of the totals because
+/// another edit took away what stood in its way (`PROD-013`; the app's
+/// `changeWall` does the same).
+pub fn no_flag_comes_alive(e: &mut EdgeDef, continued: bool) {
+    if !continued && e.continues_roof() {
+        e.roof_continues = false;
+    }
 }
 
 /// Makes `e` an eave of `pitch` (MCP `gable: false` or a `pitch_deg` on a gable;
@@ -256,10 +268,12 @@ pub fn to_eave(e: &mut EdgeDef, pitch: f64) {
 /// r24), also when it had no half-hip left (ARCH-2403); an eave keeps
 /// them.
 pub fn half_hip_off(e: &mut EdgeDef) {
+    let continued = e.continues_roof();
     if e.is_gable() {
         e.breaks.clear();
     }
     e.half_hip = None;
+    no_flag_comes_alive(e, continued);
 }
 
 #[cfg(test)]

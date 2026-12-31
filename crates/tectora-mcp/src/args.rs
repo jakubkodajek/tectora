@@ -68,9 +68,10 @@ pub(crate) fn apply_edge_fields_with(
     eave_fallback: Option<f64>,
 ) -> Result<(), String> {
     let was_gable = edge.is_gable();
-    // A flag stored where it does not belong stays (`INP-002`).
+    // A flag stored where it does not belong stays (`INP-002`), and goes when
+    // another edit would bring it to life (`PROD-013`).
     let misplaced = |e: &EdgeDef| e.roof_continues && !e.continues_roof();
-    let was_misplaced = misplaced(edge);
+    let (was_misplaced, continued) = (misplaced(edge), edge.continues_roof());
     let had: Vec<&str> = edge.problems().map(|(code, _)| code).collect();
     if let Some(p) = arg_f64(v, "pitch_deg")? {
         // The editor's wall bar refuses the same values (UX-010).
@@ -154,13 +155,6 @@ pub(crate) fn apply_edge_fields_with(
     if let Some(c) = v.get("roof_continues") {
         edge.roof_continues = c.as_bool().ok_or("roof_continues must be true or false")?;
     }
-    if misplaced(edge) && !was_misplaced {
-        use tectora_core::edit::wallrules::{ROOF_CONTINUES, wall_rule_text};
-        return Err(format!(
-            "{ROOF_CONTINUES}: {}",
-            wall_rule_text(ROOF_CONTINUES)
-        ));
-    }
     match v.get("breaks") {
         Some(Value::Null) => edge.breaks.clear(),
         Some(b) => {
@@ -189,6 +183,16 @@ pub(crate) fn apply_edge_fields_with(
             }
         }
         None => {}
+    }
+    if v.get("roof_continues").is_none() {
+        tectora_core::edit::wallrules::no_flag_comes_alive(edge, continued);
+    }
+    if misplaced(edge) && !was_misplaced {
+        use tectora_core::edit::wallrules::{ROOF_CONTINUES, wall_rule_text};
+        return Err(format!(
+            "{ROOF_CONTINUES}: {}",
+            wall_rule_text(ROOF_CONTINUES)
+        ));
     }
     // The same input limits the editor and the engine use (DACAD's). A fault
     // the wall was stored with stays as in the editor (`INP-002`, `INP-007`):
