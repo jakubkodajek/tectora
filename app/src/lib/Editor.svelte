@@ -69,6 +69,7 @@
   import { wallNotes } from "./wallnotes";
   import { merge3, sameJob } from "./merge";
   import { rebaseSteps } from "./outsidesteps";
+  import { copyChain, type Copying } from "./copychain";
   import { wallRefusalOf, wallRuleReason, wallRuleText, type WallRefusal } from "./wallrules";
   import { keepMissedNotice, takeMissedNotice } from "./missed";
   import { JobEdits, TRIES, afterOutside, heldName, notMade, type Hold, type ListName, type Outcome } from "./jobedits";
@@ -4604,23 +4605,40 @@
     return { x: +(Math.max(w, 0.2) + 0.3).toFixed(3), y: 0 };
   }
 
+  /** Ctrl+D pressed again while a copy is still with the core copies that copy (EDUI-06). */
+  const copying = copyChain();
+
   function duplicateItem(it: ItemRef) {
     if (!project || !itemExists(project, it)) return;
-    if (it.kind === "tower") return void pendingEdits.track(duplicateTower(it.index));
-    const off = copyOffset(it);
-    const before = result;
+    const turn = copying(jobEdits.hold(ITEM_LIST[it.kind], it.index));
+    if (it.kind === "tower") return void pendingEdits.track(duplicateTower(turn));
     let copy: ItemRef | undefined;
+    let made: Hold | null = null;
     return onRoofEdit(
       (job) => {
-        if (!itemExists(job, it)) return false;
-        const from = itemCentre(job, it);
-        [copy] = transformItem(job, it, translation(off.x, off.y), 1);
+        const from = turn.source();
+        // The copy it waited for was not made, which was said.
+        if (!from) return false;
+        if (from.gone) {
+          if (!from.removed) notMadeNote("gone", from);
+          return false;
+        }
+        const src: ItemRef = { kind: it.kind, index: from.index };
+        const centre = itemCentre(job, src);
+        const off = copyOffset(src);
+        [copy] = transformItem(job, src, translation(off.x, off.y), 1);
         if (!copy) return false;
-        if (from) followRoof(job, copy, from, { x: from.x + off.x, y: from.y + off.y }, before);
-        return dormerMove(it, copy);
+        if (centre) followRoof(job, copy, centre, { x: centre.x + off.x, y: centre.y + off.y }, result);
+        return dormerMove(src, copy);
       },
-      () => copy && selectItem(copy),
-    );
+      () => {
+        if (copy) selectItem(copy);
+      },
+    )
+      .then((ok) => {
+        if (ok && copy) made = jobEdits.hold(ITEM_LIST[copy.kind], copy.index);
+      })
+      .finally(() => turn.done(made));
   }
 
   /**
@@ -4629,27 +4647,41 @@
    * limit, so the job never holds more towers than it can calculate and the
    * roof stays (audit r3 ERR-003).
    */
-  async function duplicateTower(index: number) {
-    if (!project?.towers?.[index]) return;
-    const it: ItemRef = { kind: "tower", index };
-    const off = copyOffset(it);
-    const from = itemCentre(project, it);
-    // The copy is worked out on a scratch job: the editor's job changes only by the core's answer.
-    const scratch = JSON.parse(JSON.stringify($state.snapshot(project))) as Project;
-    const [copy] = transformItem(scratch, it, translation(off.x, off.y), 1);
-    if (!copy || copy.kind !== "tower") return;
-    if (from) followRoof(scratch, copy, from, { x: from.x + off.x, y: from.y + off.y }, result);
-    const tower = scratch.towers?.[copy.index];
-    if (!tower) return;
+  async function duplicateTower(turn: Copying) {
+    let made: Hold | null = null;
     try {
-      await jobEdits.run(null, (job) => api.setTower(plain(job), null, tower), (r) => {
-        if (!project) return;
-        project.towers = r.project.towers ?? [];
-        selectItem({ kind: "tower", index: r.index });
-        commit();
-      });
+      await jobEdits.run(
+        null,
+        async (job) => {
+          const src = turn.source();
+          if (!src) return null;
+          if (src.gone) {
+            if (!src.removed) notMadeNote("gone", src);
+            return null;
+          }
+          const it: ItemRef = { kind: "tower", index: src.index };
+          const off = copyOffset(it);
+          const from = itemCentre(job, it);
+          // The copy is worked out on a scratch job: the editor's job changes only by the core's answer.
+          const scratch = JSON.parse(JSON.stringify(plain(job))) as Project;
+          const [copy] = transformItem(scratch, it, translation(off.x, off.y), 1);
+          if (!copy) return null;
+          if (from) followRoof(scratch, copy, from, { x: from.x + off.x, y: from.y + off.y }, result);
+          const tower = scratch.towers?.[copy.index];
+          return tower ? api.setTower(plain(job), null, tower) : null;
+        },
+        (r) => {
+          if (!project || !r) return;
+          project.towers = r.project.towers ?? [];
+          selectItem({ kind: "tower", index: r.index });
+          commit();
+          made = jobEdits.hold("towers", r.index);
+        },
+      );
     } catch (e) {
       if (!notifyRefusal(e, "tower", project)) notifyError(e, "calc");
+    } finally {
+      turn.done(made);
     }
   }
 
