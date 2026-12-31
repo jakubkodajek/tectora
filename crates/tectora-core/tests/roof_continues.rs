@@ -111,12 +111,13 @@ fn uncounted(geos: &[RoofGeometry]) -> (Codes, usize) {
     for g in geos {
         let v = serde_json::to_value(g).unwrap();
         for l in v["uncounted_lines"].as_array().into_iter().flatten() {
-            assert_eq!(l["kind"], "verge", "only verges are left out: {l}");
-            let code = match l["side"].as_str() {
-                Some("left") => "OL",
-                Some("right") => "OR",
-                Some("oblique") => "OS",
-                side => panic!("a verge without its side ({side:?}): {l}"),
+            let code = match (l["kind"].as_str(), l["side"].as_str()) {
+                (Some("verge"), Some("left")) => "OL",
+                (Some("verge"), Some("right")) => "OR",
+                (Some("verge"), Some("oblique")) => "OS",
+                // The top edge of a shed plane has no side.
+                (Some("pult"), None) => "P",
+                other => panic!("neither a verge nor a top edge ({other:?}): {l}"),
             };
             let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
             *out.entry(code.into()).or_default() += dist(end("a"), end("b"));
@@ -766,4 +767,250 @@ fn a_rectangle_whose_gables_all_continue_counts_no_verge() {
         assert!(whole["OL"] + whole["OR"] > 1.0, "{class} {k}: no verge");
     }
     assert!(seen > 60, "only {seen} roofs");
+}
+
+// ------------------------------------- the edge the core made (round 1, D1)
+
+/// A gable house 10 m long whose east gable is drawn as two walls: `south`
+/// starts at the south eave, `north` at the corner on them both, each as
+/// `(x, y, overhang)`, and the wall of the north eave starts at `(x, 8)`.
+/// Eaves of 40 degrees at 3 m with overhang `ov`; walls 1 and 2 are the gable.
+fn two_wall_gable(south: (f64, f64), north: (f64, f64, f64), end: f64, ov: f64) -> Project {
+    project(vec![
+        edge(0.0, 0.0, 40.0, 3.0, ov),
+        edge(south.0, 0.0, G, 3.0, south.1),
+        edge(north.0, north.1, G, 3.0, north.2),
+        edge(end, 8.0, 40.0, 3.0, ov),
+        edge(0.0, 8.0, G, 3.0, ov),
+    ])
+}
+
+/// The verges among `codes`, together: a gable a hair off square has them as
+/// OL and OR or as OS.
+fn verges(codes: &Codes) -> f64 {
+    ["OL", "OR", "OS"]
+        .iter()
+        .filter_map(|c| codes.get(*c))
+        .sum()
+}
+
+/// `PROD-013`: whichever overhang the core gave the edge of two walls it took
+/// for one line, each wall leaves out the stretch along itself. A verge of a
+/// plane of 40 degrees over `l` metres square to the eave is `l / cos 40`
+/// (a wall 10 mm off over 3 m makes it 0.02 mm longer). The gable runs from
+/// the south eave's edge at y = -ov to the north one's at 8 + ov, the walls
+/// meet at `y`: the south wall has `y + ov` of it, the north one `8 + ov - y`.
+#[test]
+fn each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch() {
+    // (what, gable, y, overhang of the eaves)
+    let cases = [
+        // 4 mm off each: one line as drawn, with the overhang of the first.
+        (
+            "4 mm off, overhangs 0.5 and 0.3",
+            two_wall_gable((10.004, 0.5), (10.0, 3.0, 0.3), 9.996, 0.5),
+            3.0,
+            0.5,
+        ),
+        (
+            "3 mm in, overhangs 0.3 and 0",
+            two_wall_gable((10.0, 0.3), (9.997, 3.0, 0.0), 10.003, 0.5),
+            3.0,
+            0.5,
+        ),
+        (
+            "3 mm out, overhangs 0.3 and 0",
+            two_wall_gable((10.0, 0.3), (10.003, 3.0, 0.0), 9.997, 0.5),
+            3.0,
+            0.5,
+        ),
+        // 6 mm off: more than one line as drawn, and one edge all the same.
+        (
+            "6 mm out, overhangs 0.5 and 0",
+            two_wall_gable((10.0, 0.5), (10.006, 4.0, 0.0), 10.0, 0.0),
+            4.0,
+            0.0,
+        ),
+    ];
+    let c = cos(40.0);
+    let mut bad = Vec::new();
+    for (what, plain, y, ov) in &cases {
+        let west = 2.0 * (4.0 + ov) / c;
+        let whole = verges(&counted(&generate_project(plain)));
+        assert!((whole - 2.0 * west).abs() < 0.01, "{what}, plain: {whole}");
+        for (walls, want) in [
+            (vec![(0, 1)], (y + ov) / c),
+            (vec![(0, 2)], (8.0 + ov - y) / c),
+            (vec![(0, 1), (0, 2)], west),
+        ] {
+            let geos = generate_project(&flagged(plain, &walls));
+            let (u, rest) = (verges(&uncounted(&geos).0), verges(&counted(&geos)));
+            if (u - want).abs() > 0.01 || (rest - (whole - want)).abs() > 0.01 {
+                bad.push(format!(
+                    "{what}, walls {walls:?}: {u:.3} left out, want {want:.3}"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+// ---------------------- only the building's own outer edge (round 1, D2)
+
+/// An opening of 2 x 2 m whose edge lies on the continuing wall, over y 1 to
+/// 3 on the south plane; the gable's own edge runs 0.5 m outside it, whole:
+/// `4.5 / cos 40` twice. The opening's two edges up the slope are
+/// `2 / cos 40` each and stay counted: seen from the south the one at x = 8
+/// ends the roof on its right (OR), the one at x = 10 on its left (OL).
+#[test]
+fn an_opening_on_the_wall_line_keeps_its_edges() {
+    let c = cos(40.0);
+    let mut v = serde_json::to_value(house(0.5)).unwrap();
+    v["roof_openings"] = serde_json::json!([{ "height": 9, "corners": [
+        { "x": 8, "y": 1 }, { "x": 10, "y": 1 }, { "x": 10, "y": 3 }, { "x": 8, "y": 3 }
+    ]}]);
+    let plain = Project::from_json(&v.to_string()).unwrap();
+    let whole = counted(&generate_project(&plain));
+    for code in ["OL", "OR"] {
+        let want = 9.0 / c + 2.0 / c;
+        assert!((whole[code] - want).abs() < 1e-4, "plain {code}: {whole:?}");
+    }
+    let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+    let own = 4.5 / c;
+    same_codes(
+        "uncounted",
+        &uncounted(&geos).0,
+        &[("OL", own), ("OR", own)],
+        1e-4,
+    );
+    let left = counted(&geos);
+    for code in ["OL", "OR"] {
+        let want = own + 2.0 / c;
+        assert!((left[code] - want).abs() < 1e-4, "counted {code}: {left:?}");
+    }
+}
+
+/// `house(ov)` with a shed dormer of 15 degrees over x 8 to 10 whose front
+/// stands at y = 1, its right side on the east gable's wall; its eave is at
+/// `eave` metres.
+fn house_with_a_dormer_at_the_gable(ov: f64, eave: f64) -> Project {
+    let half = std::f64::consts::FRAC_PI_2;
+    let wall = |x: f64, pitch: f64, direction: Option<f64>| {
+        let mut e = edge(x, 1.0, pitch, eave, 0.0);
+        e.direction_rad = direction;
+        e
+    };
+    let mut p = house(ov);
+    p.dormers.push(tectora_core::model::Dormer {
+        edges: vec![
+            wall(8.0, G, Some(3.0 * half)),
+            wall(8.0, 15.0, None),
+            wall(10.0, G, Some(half)),
+        ],
+        end: Point2::new(10.0, 1.0),
+        host_wall: None,
+    });
+    p
+}
+
+/// The dormer's plane `eave + (y - 1) tan 15` meets the main one,
+/// `3 + (y + ov) tan 40`, `d = (eave - 3 - (1 + ov) tan 40) / (tan 40 -
+/// tan 15)` behind its front; each of its two verges is `d / cos 15` long.
+///
+/// With 0.5 m of overhang the gable's own edge runs outside the dormer,
+/// whole. Without, the dormer's right verge is the roof's edge over those
+/// `d` metres and stays counted, for it is the dormer's; of the gable's own
+/// verge under it nothing is left, so `8 - d` metres of plan are left out.
+#[test]
+fn a_dormer_on_the_wall_line_keeps_its_verges() {
+    let c = cos(40.0);
+    for (ov, eave) in [(0.5, 5.26), (0.0, 4.84)] {
+        let what = format!("overhang {ov}");
+        let plain = house_with_a_dormer_at_the_gable(ov, eave);
+        let d = (eave - 3.0 - (1.0 + ov) * tan(40.0)) / (tan(40.0) - tan(15.0));
+        let of_dormer = 2.0 * d / cos(15.0);
+        let half = (4.0 + ov) / c;
+        // Under the dormer the gable has no verge of its own at overhang 0.
+        let covered = if ov == 0.0 { d / c } else { 0.0 };
+        let whole = verges(&counted(&generate_project(&plain)));
+        let want = 4.0 * half - covered + of_dormer;
+        assert!((whole - want).abs() < 1e-3, "{what}, plain: {whole} {want}");
+
+        let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+        let pair = [("OL", half), ("OR", half - covered)];
+        same_codes(&what, &uncounted(&geos).0, &pair, 1e-3);
+        let left = verges(&counted(&geos));
+        let want = 2.0 * half + of_dormer;
+        assert!((left - want).abs() < 1e-3, "{what}, counted: {left} {want}");
+    }
+}
+
+// ----------------------------------- the top edge of a shed (round 1, D3)
+
+/// A shed of 10 x 8 m at 15 degrees, high along its north wall: that wall's
+/// edge is the top of the plane (P), 10 m long. Its two verges are `8 / cos
+/// 15`. Whichever of the walls continues, its own edge is left out.
+#[test]
+fn a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge() {
+    let side = 8.0 / cos(15.0);
+    let plain = rect(
+        10.0,
+        8.0,
+        [
+            (15.0, 3.0, 0.0),
+            (G, 3.0, 0.0),
+            (G, 3.0, 0.0),
+            (G, 3.0, 0.0),
+        ],
+    );
+    let all = [("T", 10.0), ("P", 10.0), ("OL", side), ("OR", side)];
+    same_codes("plain", &counted(&generate_project(&plain)), &all, TOL);
+
+    let top = flagged(&plain, &[(0, 2)]);
+    let geos = generate_project(&top);
+    same_codes("top, uncounted", &uncounted(&geos).0, &[("P", 10.0)], TOL);
+    let rest = [("T", 10.0), ("OL", side), ("OR", side)];
+    same_codes("top, counted", &counted(&geos), &rest, TOL);
+    let report = tectora_core::commands::calc(&top).unwrap();
+    assert_eq!(report["uncounted"]["codes"]["P"], 10.0, "{report:#}");
+    assert_eq!(report["uncounted"]["total"], 10.0);
+
+    // A side's flag leaves the top edge where it was.
+    let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+    same_codes("side", &uncounted(&geos).0, &[("OR", side)], TOL);
+    assert!((counted(&geos)["P"] - 10.0).abs() < TOL);
+}
+
+/// The south half of the gable has 0.5 m of overhang, the north half none:
+/// at their corner, under the ridge at y = 4, the roof's edge steps in by
+/// 0.5 m along the top of the south plane. With both halves continuing the
+/// whole edge is that of the drawing, the step too.
+#[test]
+fn the_step_between_two_continuing_walls_is_left_out_with_them() {
+    let plain = two_wall_gable((10.0, 0.5), (10.0, 4.0, 0.0), 10.0, 0.5);
+    let step = counted(&generate_project(&plain));
+    assert!((step["P"] - 0.5).abs() < TOL, "plain: {step:?}");
+    let geos = generate_project(&flagged(&plain, &[(0, 1), (0, 2)]));
+    let v = 4.5 / cos(40.0);
+    let want = [("OL", v), ("OR", v), ("P", 0.5)];
+    same_codes("uncounted", &uncounted(&geos).0, &want, TOL);
+    let left = counted(&geos);
+    assert_eq!(left.get("P"), None, "counted: {left:?}");
+}
+
+// ------------------------------------ a gable with a pitch break (D4)
+
+/// Calculated as a half-hip (`break_on_gable`), so it is no plain gable: a
+/// stored flag means nothing there and a new one is refused.
+#[test]
+fn a_gable_with_a_pitch_break_does_not_continue() {
+    let mut plain = house(0.0);
+    plain.parts[0].edges[1].breaks = vec![tectora_core::model::PitchBreak {
+        height: 5.0,
+        pitch_deg: 40.0,
+    }];
+    let with = flagged(&plain, &[(0, 1)]);
+    as_without_the_flag("a pitch break", &with, &plain);
+    let e = tectora_core::commands::check_write(Some(&plain), &with);
+    let text = format!("{:?}", e.expect_err("a new flag on such a gable"));
+    assert!(text.contains("roof_continues_not_plain_gable"), "{text}");
 }

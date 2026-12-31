@@ -523,4 +523,55 @@ mod tests {
         assert_eq!(check_walls_write(Some(&job()), &gable), Ok(()));
         assert_eq!(check_walls_write(None, &gable), Ok(()));
     }
+
+    /// `PROD-013`: a gable with a pitch break is calculated as a half-hip
+    /// (`break_on_gable`), so it is no plain gable: it cannot newly continue.
+    /// Stored so, it is carried.
+    #[test]
+    fn a_gable_with_a_pitch_break_does_not_newly_continue() {
+        let mut before = job();
+        before.parts[0].edges[1].breaks = brk(4.5);
+        let mut after = before.clone();
+        after.parts[0].edges[1] = continuing(&after.parts[0].edges[1]);
+        let r = first_new_wall_break(Some(&before), &after, &[]);
+        assert_eq!(
+            r.map(|r| (r.edge, r.code)),
+            Some((1, "roof_continues_not_plain_gable"))
+        );
+        let mut edit = after.clone();
+        edit.parts[0].edges[2].material = 2;
+        assert_eq!(check_walls_write(Some(&after), &edit), Ok(()));
+    }
+
+    /// A stored flag that means nothing (on a half-hip, an eave, a gable with
+    /// breaks) does not come to life when an edit makes the wall a plain
+    /// gable: it goes with what stood in its way. One that means something
+    /// stays when the gable is made a gable again.
+    #[test]
+    fn a_flag_that_meant_nothing_goes_when_the_wall_becomes_a_plain_gable() {
+        let mut hipped = continuing(&wall(0.0, 0.0, 90.0));
+        hipped.half_hip = Some(HalfHip {
+            height: 4.5,
+            pitch_deg: 50.0,
+        });
+        let mut g = hipped.clone();
+        half_hip_off(&mut g);
+        assert!(!g.roof_continues, "half-hip off");
+
+        let mut g = continuing(&wall(0.0, 0.0, 40.0));
+        to_gable(&mut g, false);
+        assert!(!g.roof_continues, "an eave made a gable");
+
+        let mut g = continuing(&wall(0.0, 0.0, 90.0));
+        g.breaks = brk(4.5);
+        to_gable(&mut g, false);
+        assert!(!g.roof_continues, "breaks removed");
+
+        let plain = continuing(&wall(0.0, 0.0, 90.0));
+        let mut g = plain.clone();
+        to_gable(&mut g, false);
+        assert!(g.roof_continues, "a gable that continues, made a gable");
+        half_hip_off(&mut g);
+        assert!(g.roof_continues, "a half-hip it never had taken off");
+    }
 }

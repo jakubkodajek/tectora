@@ -237,3 +237,138 @@ fn a_continuing_wall_cut_in_two_continues_on_both_halves() {
     assert_eq!(q["lines_by_dacad_code_m"]["OL"], 10.44);
     assert_eq!(q["lines_by_dacad_code_m"]["OR"], 5.22);
 }
+
+/// The house with `edit` done to its east gable in the file, as a job of a
+/// person's own hand has it: the flag beside what makes it mean nothing.
+fn stored(s: &mut Server, edit: Value) -> String {
+    let id = create(s, house("a", json!({})));
+    let mut v = serde_json::to_value(file(s, &id)).unwrap();
+    let gable = v["parts"][0]["edges"][1].as_object_mut().unwrap();
+    gable.extend(edit.as_object().unwrap().clone());
+    gable.insert("roof_continues".into(), json!(true));
+    let p = Project::from_json(&v.to_string()).unwrap();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    assert_eq!(flag(s, &id, 0, 1), true, "stored with {edit}");
+    id
+}
+
+/// A gable with a pitch break is calculated as a half-hip: no new flag.
+#[test]
+fn a_gable_with_a_stored_pitch_break_takes_no_flag() {
+    let mut s = server();
+    let brk = json!([{ "height": 5, "pitch_deg": 40 }]);
+    let id = stored(&mut s, json!({ "breaks": brk }));
+    let calc = s.call_tool("calc", &json!({ "id": id })).unwrap();
+    assert!(
+        calc["total"].get("uncounted_lines_m").is_none(),
+        "{:#}",
+        calc["total"]
+    );
+    let mut p = file(&s, &id);
+    p.parts[0].edges[1].roof_continues = false;
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let was = file(&s, &id);
+    let e = change(&mut s, &id, json!({ "index": 1, "roof_continues": true }));
+    let e = e.expect_err("a flag on a gable with a break");
+    assert!(e.contains(CODE), "{e}");
+    assert_eq!(file(&s, &id), was);
+}
+
+/// Its verge leaves the totals only when asked: an edit that takes away what
+/// kept a stored flag from meaning anything takes the flag with it.
+#[test]
+fn a_stored_flag_does_not_come_to_life_with_another_edit() {
+    let mut s = server();
+    let half_hip = || json!({ "half_hip": { "height": 5, "pitch_deg": 50 } });
+    let breaks = || json!({ "breaks": [{ "height": 5, "pitch_deg": 40 }] });
+    let mut bad = Vec::new();
+    for (stored_with, edit) in [
+        (half_hip(), json!({ "index": 1, "half_hip": null })),
+        (
+            json!({ "clad": true }),
+            json!({ "index": 1, "clad": false }),
+        ),
+        (breaks(), json!({ "index": 1, "breaks": [] })),
+        (breaks(), json!({ "index": 1, "breaks": null })),
+        (breaks(), json!({ "index": 1, "gable": true })),
+        (
+            json!({ "pitch_deg": 40.0 }),
+            json!({ "index": 1, "gable": true }),
+        ),
+    ] {
+        let id = stored(&mut s, stored_with.clone());
+        let r = change(&mut s, &id, edit.clone()).unwrap();
+        let left_out = r["quantities"].get("uncounted_lines_m");
+        if flag(&mut s, &id, 0, 1) != Value::Null || left_out.is_some() {
+            bad.push(format!("{stored_with}, then {edit}: {left_out:?}"));
+        }
+        // Said in the same change it is asked for.
+        let id = stored(&mut s, stored_with.clone());
+        let mut asked = edit.clone();
+        asked["roof_continues"] = json!(true);
+        change(&mut s, &id, asked).unwrap();
+        assert_eq!(flag(&mut s, &id, 0, 1), true, "{edit} with the flag");
+    }
+    // A half-hip stays with the first half of a wall cut in two; the second
+    // is a plain gable.
+    let id = stored(&mut s, half_hip());
+    let point = json!({ "op": "insert_point", "after": 1, "x": 10, "y": 4 });
+    let cut = json!({ "id": id, "part": 0, "operations": [point] });
+    call(&mut s, "edit_walls", cut);
+    if flag(&mut s, &id, 0, 2) != Value::Null {
+        bad.push("a half-hip's wall cut in two: its second half continues".into());
+    }
+    assert!(bad.is_empty(), "came to life:\n{}", bad.join("\n"));
+}
+
+/// The corner between a continuing half and one that does not is deleted: the
+/// wall that is left does not continue, and the change says so, whichever
+/// half came first (its verge is counted again, 5.22 m more in the offer).
+#[test]
+fn deleting_the_corner_beside_a_continuing_wall_says_it_no_longer_continues() {
+    let mut s = server();
+    let mut bad = Vec::new();
+    for off in [None, Some(1), Some(2)] {
+        let id = create(&mut s, house("a", json!({ "roof_continues": true })));
+        let ops = |op: Value| json!({ "id": id, "part": 0, "operations": [op] });
+        let point = json!({ "op": "insert_point", "after": 1, "x": 10, "y": 4 });
+        call(&mut s, "edit_walls", ops(point));
+        if let Some(wall) = off {
+            let args = json!({ "index": wall, "roof_continues": false });
+            change(&mut s, &id, args).unwrap();
+        }
+        let ts = s.store.activity_items(&id).unwrap()[0].ts_ms;
+        s.store.mark_reviewed(&id, ts).unwrap();
+        let delete = json!({ "op": "delete_point", "index": 2 });
+        call(&mut s, "edit_walls", ops(delete));
+
+        let what = match off {
+            None => "both continue",
+            Some(1) => "the second continues",
+            _ => "the first continues",
+        };
+        let want = if off.is_none() {
+            json!(true)
+        } else {
+            Value::Null
+        };
+        let got = flag(&mut s, &id, 0, 1);
+        if got != want {
+            bad.push(format!("{what}: the merged wall has {got}, want {want}"));
+        }
+        let r = s.call_tool("get_review", &json!({ "id": id })).unwrap();
+        let changes = r["pending"]["changes"].as_array().expect("changes");
+        let told: Vec<_> = (changes.iter())
+            .filter(|c| c["field"] == "roof_continues")
+            .map(|c| (c["part"].clone(), c["before"].clone(), c["after"].clone()))
+            .collect();
+        let want = match off {
+            None => vec![],
+            Some(_) => vec![(json!(0), json!(true), json!(false))],
+        };
+        if told != want {
+            bad.push(format!("{what}: the review tells {told:?}, want {want:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

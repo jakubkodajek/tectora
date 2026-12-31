@@ -2178,7 +2178,7 @@ fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
 
 /// `PROD-013` on every example and 200 generated roofs, with
 /// `roof_continues` on a random choice of their plain gables: faces, areas
-/// and every code but the verges' are those of the roof without it; code by
+/// and every code but the verges' and a shed's top edge's are those of the roof without it; code by
 /// code, the counted and the uncounted lines add up to that roof's; and a
 /// roof that passes the check of its own geometry still does, though its
 /// faces' sides now lie on lines of two lists.
@@ -2197,11 +2197,12 @@ fn roof_continues_only_moves_verges_out_of_the_totals() {
     fn left_out(g: &RoofGeometry, out: &mut BTreeMap<String, f64>) {
         let v = serde_json::to_value(g).unwrap();
         for l in v["uncounted_lines"].as_array().into_iter().flatten() {
-            assert_eq!(l["kind"], "verge", "{l}");
-            let code = match l["side"].as_str() {
-                Some("left") => "OL",
-                Some("right") => "OR",
-                _ => "OS",
+            let code = match (l["kind"].as_str(), l["side"].as_str()) {
+                (Some("verge"), Some("left")) => "OL",
+                (Some("verge"), Some("right")) => "OR",
+                (Some("verge"), _) => "OS",
+                (Some("pult"), _) => "P",
+                other => panic!("{other:?} left out: {l}"),
             };
             let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
             *out.entry(code.into()).or_default() += length(end("a"), end("b"));
@@ -2266,7 +2267,9 @@ fn roof_continues_only_moves_verges_out_of_the_totals() {
                 of(&was),
                 of(&both)
             );
-            if !code.starts_with('O') {
+            // Of the others only the top edge of a shed plane along such a wall
+            // (code P) may be left out; the sum above holds it.
+            if !code.starts_with('O') && code != "P" {
                 assert_eq!(of(&was), of(&is), "{at}: {code}");
             }
         }
@@ -2292,7 +2295,8 @@ proptest! {
     /// straight walls, pitches at the borders and overhangs past its other
     /// walls, far off the origin, or of any building with openings. No
     /// panic, finite lines, the faces of the roof without the flag, and no
-    /// length lost or made: only verges move from one list to the other.
+    /// length lost or made: only verges and top edges of shed planes move from
+    /// one list to the other.
     #[test]
     fn roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length(
         plain in prop_oneof![degenerate_project(), any_project()],
@@ -2309,7 +2313,8 @@ proptest! {
         let mut all = b.clone();
         for g in &mut all {
             for l in &g.uncounted_lines {
-                prop_assert!(l.dacad_code().starts_with('O'), "{l:?}\n{}", describe(&with));
+                let code = l.dacad_code();
+                prop_assert!(code.starts_with('O') || code == "P", "{l:?}\n{}", describe(&with));
             }
             let left_out = std::mem::take(&mut g.uncounted_lines);
             g.lines.extend(left_out);
@@ -2323,6 +2328,67 @@ proptest! {
         // Without a gable that may continue nothing is left out.
         if !with.parts[0].edges.iter().any(|e| e.roof_continues && e.is_gable()) {
             prop_assert!(b.iter().all(|g| g.uncounted_lines.is_empty()), "{}", describe(&with));
+        }
+    }
+
+    /// `PROD-013`: a gable drawn as two walls whose corner lies up to 50 mm
+    /// off the line, with any two overhangs: each half leaves out the verge
+    /// along itself, whichever edge the core made of the two, and both
+    /// together the gable's whole.
+    ///
+    /// A verge of a plane of pitch `p` is `l / cos p` over `l` metres of plan
+    /// square to the eave. The gable's edge runs from the south eave's, at
+    /// y = -ov, to the north one's, at 8 + ov, and the walls meet at `y`.
+    ///
+    /// Two centimetre-sized doubts are the drawing's, not the core's. The
+    /// walls lean by `k = off / (length)`: over an edge `o` outside the corner
+    /// the points square to the one wall and to the other lie up to `o k`
+    /// off the corner's own height, and a leaning edge is longer than its
+    /// height by `k^2 / 2` of it. Both are added to the 1 cm.
+    #[test]
+    fn each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge(
+        off_mm in -50i32..=50,
+        y_cm in 200u32..=600,
+        first_dm in 0u32..=8,
+        second_dm in 0u32..=8,
+        eaves_dm in 0u32..=8,
+        pitch in 20u32..=50,
+    ) {
+        let (off, y) = (f64::from(off_mm) / 1e3, f64::from(y_cm) / 100.0);
+        let ov = |tenths: u32| f64::from(tenths) / 10.0;
+        let (first, second, eaves) = (ov(first_dm), ov(second_dm), ov(eaves_dm));
+        let pitch = f64::from(pitch);
+        let wall = |x: f64, y: f64, pitch: f64, ov: f64| support::edge(x, y, pitch, 3.0, ov);
+        let plain = support::project(vec![
+            wall(0.0, 0.0, pitch, eaves),
+            wall(10.0, 0.0, 90.0, first),
+            wall(10.0 + off, y, 90.0, second),
+            wall(10.0, 8.0, pitch, eaves),
+            wall(0.0, 8.0, 90.0, eaves),
+        ]);
+        let c = pitch.to_radians().cos();
+        let k = off.abs() / y.min(8.0 - y);
+        let near = 0.01 + (first.max(second) * k + (8.0 + 2.0 * eaves) * k * k / 2.0) / c;
+        for (walls, want) in [
+            (vec![1], (y + eaves) / c),
+            (vec![2], (8.0 + eaves - y) / c),
+            (vec![1, 2], (8.0 + 2.0 * eaves) / c),
+        ] {
+            let mut with = plain.clone();
+            for &w in &walls {
+                with.parts[0].edges[w].roof_continues = true;
+            }
+            let geos = run(&with).map_err(|e| fail(&with, e))?;
+            let left_out = geos.iter().flat_map(|g| &g.uncounted_lines);
+            let got: f64 = left_out
+                .filter(|l| l.dacad_code().starts_with('O'))
+                .map(|l| support::norm(support::sub(l.a, l.b)))
+                .sum();
+            prop_assert!(
+                (got - want).abs() <= near,
+                "walls {walls:?}: {got:.4} left out, want {want:.4} within {near:.4}\n{}",
+                describe(&with)
+            );
         }
     }
 }

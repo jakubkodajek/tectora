@@ -427,4 +427,45 @@ mod tests {
             vec![(0.0, 0.0), (11.0, 0.0), (10.0, 5.0), (1.0, 6.4)]
         );
     }
+
+    /// `PROD-013`: two walls made one by deleting the corner between them
+    /// continue only where both did, whichever of them stays, also at the
+    /// outline's first corner and over a direction change.
+    #[test]
+    fn a_merged_wall_continues_only_where_both_walls_did() {
+        // Wall 1 and wall 2 are the halves of the 8 m gable at x = 10.
+        let gable = |x: f64, y: f64, on: bool| EdgeDef {
+            pitch_deg: 90.0,
+            roof_continues: on,
+            ..wall(x, y)
+        };
+        for (first, second) in [(true, true), (true, false), (false, true), (false, false)] {
+            let house = vec![
+                wall(0.0, 0.0),
+                gable(10.0, 0.0, first),
+                gable(10.0, 4.0, second),
+                wall(10.0, 8.0),
+                wall(0.0, 8.0),
+            ];
+            let what = format!("{first} then {second}");
+            let mut es = house.clone();
+            delete_corner(&mut es, 2);
+            assert_eq!(es.len(), 4, "{what}");
+            assert_eq!(es[1].roof_continues, first && second, "{what}");
+
+            // The corner between them is the outline's first.
+            let mut es = house.clone();
+            es.rotate_left(2);
+            delete_corner(&mut es, 0);
+            assert_eq!(es[3].start, Point2::new(10.0, 0.0));
+            assert_eq!(es[3].roof_continues, first && second, "{what}, wrapped");
+
+            // A direction change lies on the corner.
+            let mut es = house;
+            es.insert(2, marker(10.0, 4.0));
+            delete_corner(&mut es, 3);
+            assert_eq!(es.len(), 4, "{what}, with a direction change");
+            assert_eq!(es[1].roof_continues, first && second, "{what}, marker");
+        }
+    }
 }

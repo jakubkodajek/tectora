@@ -338,8 +338,10 @@ mod tests {
         assert!((near - 0.9 * v).abs() < 1e-6, "{near} {v}");
     }
 
-    /// A lean-to is as high as before with every gable continuing, its top edge
-    /// too; walls in one line with other overhangs share the corner between them.
+    /// A lean-to is as high as before with every gable continuing, and its top
+    /// edge, 4 m along the north wall, is left out with the two sides of
+    /// `3 / cos 10`; walls in one line with other overhangs share the corner
+    /// between them.
     #[test]
     fn a_lean_to_and_a_stepped_overhang_keep_their_roof() {
         let shed = job(&[
@@ -349,8 +351,8 @@ mod tests {
             (0.0, 3.0, 90.0, 0.0),
         ]);
         let u = left_out(&shed, &[1, 2, 3]);
-        let sides = 6.0 / 10f64.to_radians().cos();
-        assert!((u - sides).abs() < 1e-6, "{u} {sides}");
+        let edges = 6.0 / 10f64.to_radians().cos() + 4.0;
+        assert!((u - edges).abs() < 1e-6, "{u} {edges}");
         // The south half of the gable has 0.5 m of overhang, the north half none.
         let p = job(&[
             (0.0, 0.0, 40.0, 0.5),

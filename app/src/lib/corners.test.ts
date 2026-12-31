@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EdgeDef } from "./types";
-import { cornerGroup, onWall, moveCorner, samePoint } from "./corners";
+import { cornerGroup, deleteCorner, onWall, moveCorner, samePoint } from "./corners";
 
 const w = (x: number, y: number, marker = false): EdgeDef => ({
   start: { x, y },
@@ -49,5 +49,27 @@ describe("a corner added on a wall", () => {
     // 2 cm from a corner, zoomed in: never a wall under 1 cm.
     expect(onWall(p(20.003, 3), p(20.003, 9), p(20.003, 3.02), 0.05)).toEqual(p(20.003, 3.05));
     expect(onWall(p(0, 0), p(0.06, 0), p(0.03, 0), 0.05)).toBeNull();
+  });
+});
+
+// The core's `delete_corner` has the same cases (`edit/corners.rs`).
+describe("PROD-013: the corner between two walls deleted", () => {
+  const gable = (x: number, y: number, on: boolean): EdgeDef => ({ ...w(x, y), pitch_deg: 90, roof_continues: on });
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ])("first half continues %s, second %s: the wall that is left only where both did", (first, second) => {
+    const house = () => [w(0, 0), gable(10, 0, first), gable(10, 4, second), w(10, 8), w(0, 8)];
+    const es = house();
+    deleteCorner(es, 2);
+    expect(es.length).toBe(4);
+    expect(!!es[1].roof_continues).toBe(first && second);
+    // The corner between them is the outline's first.
+    const turned = [...house().slice(2), ...house().slice(0, 2)];
+    deleteCorner(turned, 0);
+    expect(turned[3].start).toEqual({ x: 10, y: 0 });
+    expect(!!turned[3].roof_continues, "wrapped").toBe(first && second);
   });
 });
