@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::edit::outline::shared;
+use crate::geom::Point2;
 use crate::model::{EdgeDef, Project, RoofPart};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -277,7 +278,8 @@ fn no_longer_continues(
 
 /// The wall of `b` that stands where the wall `i` of `a` stood, whose start is
 /// gone: the wall before it, where that ends now at the end of `i`, else the one
-/// that runs beside it the longest and nearest the same way.
+/// that runs beside it the longest and nearest the same way, where none does
+/// with the buildings laid on each other.
 fn successor(a: &RoofPart, i: usize, b: &RoofPart, now: &[Option<usize>]) -> Option<usize> {
     let wall = |p: &RoofPart, i: usize| {
         let end = &p.edges[(i + 1) % p.edges.len()];
@@ -292,15 +294,33 @@ fn successor(a: &RoofPart, i: usize, b: &RoofPart, now: &[Option<usize>]) -> Opt
     }
     let gone = wall(a, i);
     let long = gone.0.distance(gone.1);
-    (0..m)
-        .filter_map(|j| {
-            let w = wall(b, j);
-            let s = shared(&w, &gone)?;
-            let beside = s.way >= 0.5 && s.length > EPS && s.off <= long.max(w.0.distance(w.1));
-            beside.then_some((j, s.length - s.off))
-        })
-        .max_by(|x, y| x.1.total_cmp(&y.1).then(y.0.cmp(&x.0)))
-        .map(|(j, _)| j)
+    let beside = |by: Point2| {
+        let to = |p: Point2| Point2::new(p.x + by.x, p.y + by.y);
+        let gone = (to(gone.0), to(gone.1));
+        crate::work::tick(m);
+        (0..m)
+            .filter_map(|j| {
+                let w = wall(b, j);
+                let s = shared(&w, &gone)?;
+                let beside = s.way >= 0.5 && s.length > EPS && s.off <= long.max(w.0.distance(w.1));
+                beside.then_some((j, s.length - s.off))
+            })
+            .max_by(|x, y| x.1.total_cmp(&y.1).then(y.0.cmp(&x.0)))
+            .map(|(j, _)| j)
+    };
+    let (from, to) = (middle(a), middle(b));
+    beside(Point2::new(0.0, 0.0)).or_else(|| beside(Point2::new(to.x - from.x, to.y - from.y)))
+}
+
+/// The middle of the box round the corners of `part`.
+fn middle(part: &RoofPart) -> Point2 {
+    let span = |of: fn(&EdgeDef) -> f64| {
+        let all = part.edges.iter().map(of);
+        let ends = (f64::INFINITY, f64::NEG_INFINITY);
+        let (lo, hi) = all.fold(ends, |s, v| (s.0.min(v), s.1.max(v)));
+        (lo + hi) / 2.0
+    };
+    Point2::new(span(|e| e.start.x), span(|e| e.start.y))
 }
 
 pub fn diff(before: &Project, after: &Project) -> Vec<Change> {
