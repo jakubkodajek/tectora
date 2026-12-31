@@ -80,7 +80,10 @@ app, restart the AI app, and try again.
    from a newer Tectora): tell the user instead of starting a new one.
 6. Build in the six steps of the guide: read and check, then one save each for
    the footprint (`create_project` with `job`, then `attach_file` the
-   drawings), the roof definition (`update_edges`), dormers (`add_dormer`),
+   drawings; wings with one pitch and one eave height are one outline, even
+   if their ridges differ in height), the roof definition (`update_edges`,
+   the covering as `material` too: ask if neither the drawing nor the user
+   says), dormers (`add_dormer`),
    chimneys and windows (`set_openings`; corners in order round the outline,
    which may not cross itself); the check step saves twice:
    `set_evidence`, then the check report in the job notes (`update_job`
@@ -89,7 +92,8 @@ app, restart the AI app, and try again.
    `set_part_height` and `eave_height` (all its walls in one save); the
    roofs are joined by those eave heights. The building height (`height`,
    top of the walls, from the sections) is a separate value: the eave at
-   the overhang edge is usually lower.
+   the overhang edge is usually lower. Where the sections give it, set it
+   before the eaves, because it moves them too; else leave it out.
    A part read wrong is removed with `delete_items`: its towers and the
    dormers, chimneys, roof windows and openings on its roof go with it
    (the answer's `removed_with_parts`; a `removed_with_parts_note` means
@@ -142,7 +146,8 @@ app, restart the AI app, and try again.
    its building's roof (`object_off_roof: dormer N would stand W m beside
    …`) or where its roof would run into a tower's shaft, and a tower set over a chimney, window, opening or
    dormer is refused with `tower_over_object`: keep them clear of towers. Add a single chimney,
-   window or opening with `add_object` (the editor's default sizes); one
+   window or opening with `add_object` (the editor's default sizes; `x`, `y` of
+   a chimney or opening is a corner, not its centre); one
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
    and `roof_at` answers null there. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
@@ -179,7 +184,9 @@ app, restart the AI app, and try again.
    `origin_sheet_mm` from `trace_outline`) and every figure the drawing
    prints (area per pitch, plan area, ridge and eave heights, overall
    dimensions, pitches, overhangs), each value you could not read or had to
-   assume with `unsure: true` and a `note`. `extent_x`, `extent_y` and
+   assume with `unsure: true` and a `note`. With only a floor plan and a
+   section, its sheet is a `plan`, never a `roof_plan`: the check then ends
+   `incomplete`, and you tell the user why. `extent_x`, `extent_y` and
    `wall_length` are measured on the wall lines, not along the roof edge:
    a dimension of the roof edge is the wall-line value plus the overhang
    at both ends (roof edge 21.90 m = walls 20.42 m + 2 × 0.74 m), so

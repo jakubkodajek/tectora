@@ -125,7 +125,11 @@ PDF renderer).
 **Arguments.** Every call is checked against the tool's published
 `inputSchema` before it runs: an unknown key, a value of the wrong type and
 a value outside an `enum` are refused and nothing is saved (number ranges
-are checked by each tool, with its own reason). A write to a job past the
+are checked by each tool, with its own reason). `null` for an optional
+argument means left out, except where the tool documents it as clearing the
+value; `1.0` is a whole number; a missing required argument is refused; an
+argument the chosen shape or kind does not use is named in the answer's
+`not_used`. A refusal is a sentence; some carry a code. A write to a job past the
 draft whose figures then differ from its stored result says so in its
 `note` and returns `stored_result.differences`. A stored result an older
 Tectora took is recalculated only when the user opens an offer job in the
