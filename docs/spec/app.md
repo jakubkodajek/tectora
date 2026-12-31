@@ -626,8 +626,16 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 left out of the figures and makes the job partial.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
-and whichever way round it goes (`edit::outline`), by the first of these that
-holds:
+and whichever way round it goes (`edit::outline`). A building that was moved is
+taken where it stands now: the shift that puts the most old corners on new ones
+(within 2 mm in all, each written to millimetres) is taken off first, if at least
+two land and strictly more than under every other shift, none included. Else
+there is no shift. The old walls are then compared with the new ones as if they
+stood shifted, so an outline moved and changed in one call gives every wall the
+definition, and the answer the new walls (`new_walls`) and the changes of
+`roof_continues`, that the same outline changed in place gives. The windows,
+chimneys and other objects stay where they are, as after `set_outline` with a move
+alone. Each wall is by the first of these that holds:
 
 1. It has the old corners: nothing changes, direction changes included.
 2. It has as many corners and is the old outline moved, turned by any angle,
@@ -787,6 +795,12 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_with_its_roofs`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_more_or_less_tells_the_flags_as_in_place`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_and_drops_a_corner_with_its_roofs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_that_drops_a_corner_treats_a_window_as_a_plain_move`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_gives_a_new_wall_an_eave_and_names_it`
 - Oracle: `crates/tectora-core/tests/tower_on_building.rs`
@@ -1651,10 +1665,10 @@ overhangs or right-angled steps nothing stays counted. The error is to the count
 side. The change list compares walls by their number where an edit keeps the
 count of walls (mirrored in place, one corner deleted and another added), so it
 can name `roof_continues` on walls that only moved up, as every other value of a
-wall. An outline that `set_outline` moves and gives another count of corners in
-the same call can hand a wall's whole definition, the flag included, to another
-wall, sometimes without telling it (older than the flag; to be fixed in the
-matching of `set_outline`).
+wall. An outline that `set_outline` turns or scales and gives other corners in the
+same call has no shift that lays it on the old one (`INP-007`), so a wall may get
+the definition of another; after a turn the like gable of a building that looks the
+same turned may be the one that continues.
 
 - Status: enforced
 - Kind: decision

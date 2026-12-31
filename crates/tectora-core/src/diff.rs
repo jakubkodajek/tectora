@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::edit::outline::shared;
+use crate::edit::outline::{moved_onto, shared};
 use crate::geom::Point2;
 use crate::model::{EdgeDef, Project, RoofPart};
 
@@ -198,8 +198,27 @@ fn diff_part(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
         }
         return;
     }
-    // Different vertex count: pair edges by their start point; the rest
-    // were inserted or deleted.
+    let from = out.len();
+    edges_by_corner(pi, a, b, out);
+    // A building that was moved is told to continue no longer as it is where it
+    // was only changed (`PROD-013`): the corners it stood on are not its walls'.
+    let flagged = |p: &RoofPart| p.edges.iter().any(|e| e.roof_continues);
+    if let Some(moved) = (flagged(a) || flagged(b))
+        .then(|| moved_onto(a, b))
+        .flatten()
+    {
+        let of_flag = |c: &Change| c.field == "roof_continues";
+        let mut told = out.split_off(from);
+        told.retain(|c| !of_flag(c));
+        out.append(&mut told);
+        edges_by_corner(pi, &moved, b, &mut told);
+        out.extend(told.into_iter().filter(of_flag));
+    }
+}
+
+/// The changes of the walls of a building that has another count of them now.
+fn edges_by_corner(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
+    // Pair edges by their start point; the rest were inserted or deleted.
     let mut used = vec![false; a.edges.len()];
     let mut now: Vec<Option<usize>> = vec![None; a.edges.len()];
     for (j, eb) in b.edges.iter().enumerate() {
