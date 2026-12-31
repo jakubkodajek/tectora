@@ -1366,3 +1366,8 @@ sessions that use it know where things stand.
   - LIST-01: the change list goes by wall index when the count of walls stays.
 - Open, E2E: `audit-r3-ed.e2e.ts:192`, `:270` and `audit-r15-b.e2e.ts:99` fail on a cold preview server and pass when repeated (the last fails on the first runs and passes on later ones with `--repeat-each 4 --workers=1`). Not from this feature: `app/` is unchanged since the full E2E run at 0f151bce passed. The tests are not changed.
 - Next: the pull request, with the labels `human-approved:tests` (`target/work/continues-edge/changed-tests.md`); then OUTLINE-01 in the matching of `set_outline`.
+
+## 2026-12-31 - outline-shift (OUTLINE-01)
+- Done, on the local branch `claude/project-thread-vo0o7q` (`target/work/outline-shift/decision.md`; tests in c218a95e and 9bf6c63d): `set_outline` takes the building's own shift off before it matches walls, so an outline moved and changed in one call gives the walls, `new_walls` and told `roof_continues` changes of the same change in place (INP-007). One place does it, `edit::outline::moved_onto`; `diff.rs` uses it for the told changes of the flag.
+- Open, as decided: an outline turned or scaled together with a change of its corners is matched as before; the like gable of a symmetric building after a turn (PROD-013 "Open").
+- Next: a fresh verifier, then OUTLINE-01 moves forward in the ledger.
