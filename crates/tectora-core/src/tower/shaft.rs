@@ -197,8 +197,8 @@ pub(super) fn distance_to_outline(poly: &[Point2], p: Point2) -> f64 {
 
 /// How far outside a shaft's side the roof it stands on is looked for, m:
 /// the roof itself is cut out up to the side. A strip of roof narrower than
-/// this is none (`MODEL-018`).
-const BESIDE: f64 = tectora_roof::predicates::DRAWN_EPS;
+/// this is none: the roof core's `DRAWN_EPS` (`MODEL-013`, `MODEL-018`).
+const BESIDE: f64 = 0.005;
 
 /// The faces of `geos` whose plan comes near the shaft `fp`.
 fn faces_near(geos: &[crate::result::RoofGeometry], fp: &[Point2]) -> Vec<PlanFace> {
