@@ -98,7 +98,8 @@ pub struct RoofFace {
 pub struct RoofGeometry {
     pub faces: Vec<RoofFace>,
     pub lines: Vec<RoofLine>,
-    /// The verges along walls past which the roof goes on (`PROD-013`), taken
+    /// The edges (verges, top edges of sheds) along walls past which the roof
+    /// goes on (`PROD-013`), taken
     /// out of `lines`: they are drawn, and in no total. Whoever sums reads
     /// `lines`; whoever draws the roof or needs its whole edge reads
     /// [`RoofGeometry::all_lines`].

@@ -1554,39 +1554,61 @@ own covering as before (`PROD-008`); no figure changes.
 A gable wall of a building may say that the roof goes on past it
 (`roof_continues`): the building is a part cut out of a bigger roof. The roof is
 the one of a plain gable there: every face, area, height and line is as without
-it. Of the building's own verges (OL, OR, OS), the stretch that lies in plan on
-that wall's roof edge is left out of `geometry.lines` and listed in
+it. Of the building's own verges (OL, OR, OS) and top edges of sheds (P), the
+stretch on that wall's roof edge is left out of `geometry.lines` and listed in
 `geometry.uncounted_lines` with its name and length; no other line and no area
 changes.
 
-The wall's roof edge is its line moved out by its overhang (or the wall line
-itself where the wall is taken without its overhang, `MODEL-024`), from the
-corner of the eave outline (`MODEL-002`) at one end to the one at the other;
-where the next wall lies in line with it as drawn (`DRAWN_EPS`), to the corner
-they share, square to the wall. A verge that runs past an end of it is cut there;
-a stretch no longer than a line that is drawn (`DRAWN_EPS`) is not cut off, the
-line goes whole to the side where most of it lies. So counted and uncounted
-lengths together are the lengths without the flag, code by code.
+The wall's roof edge is the edge the core made there, whatever overhang it has:
+the wall's own, that of a wall in line with it, or none (`MODEL-002`,
+`MODEL-024`). It is the outer edge of the building's own roof, outward of the
+wall, no farther than the widest overhang of the walls in line with it, from one
+end of the wall to the other. Two walls beside each other are in line here where
+they turn by no more than 10 degrees. They part the edge at the corner they
+share, square to them (where they lean, halfway between square to the one and
+square to the other), so each has its own stretch and never the other's. Where
+the next wall turns away, the edge ends at the corner of the eave outline
+(`MODEL-002`), at an inside corner at the latest at that wall. Where two walls in
+line both continue and the edge steps at their corner from the one overhang to
+the other, that step (P) is left out with them; with one of them continuing it is
+counted.
+
+The edge of a roof opening and the verge or top edge of a dormer are never the
+building's own edge: they stay counted, also on the wall's line or on its roof
+edge itself. Chimneys and towers make no verge. A line that runs past an end of
+the wall's edge is cut there; a stretch no longer than a line that is drawn
+(`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
+lies. So counted and uncounted lengths together are the lengths without the flag,
+code by code.
 
 An uncounted stretch is in no total: not in the totals by code or by kind, a
 building's or the job's, not in a covering's lines (`PROD-007`), the stored result
 (`DATA-009`), the Calculation tab, the plan sheet's foot or the price list, which
 does not contain it. It is drawn dashed and muted in the plan, in 3D and on the
-plan sheet, and muted in a drawing overlay, without a length label, and its
-lengths by code are given once, apart (`uncounted`; MCP `uncounted_lines_m`).
+plan sheet, and muted in a drawing overlay, without a length label (in the plan
+it says under the pointer that it is not counted), and its lengths by code are
+given once, apart (`uncounted`; MCP `uncounted_lines_m`).
 
 What the join of two buildings makes of the edge stays (`MODEL-018`): a stretch
 hidden under another roof is no line, one named an abutment is counted as one,
 and another building's line along the wall is that building's.
 
-The flag belongs to a gable of a building without a half-hip and without
-cladding. A write that newly puts it on an eave wall, a leaning wall, a gable
-with a half-hip, a clad gable or a dormer's wall is refused
-(`roof_continues_not_plain_gable`, `INP-002`); a wall made an eave loses it, as it
-loses its half-hip. On such a wall in a stored job, and on a flat roof, it means
-nothing. A wall cut in two gives it to both halves. Format 7 brings it: older
-releases refuse the file, as they would count the verge again and drop the flag
-on their next save.
+The flag belongs to a plain gable of a building: without a half-hip, without a
+pitch break (calculated as a half-hip, `break_on_gable`) and without cladding. A
+write that newly puts it on an eave wall, a leaning wall, any other gable or a
+dormer's wall is refused (`roof_continues_not_plain_gable`, `INP-002`). On such a
+wall in a stored job, and on a flat roof, it means nothing.
+
+No edit takes a verge out of the totals unasked. A wall made an eave loses the
+flag, as it loses its half-hip. A stored flag that means nothing goes when an edit
+makes its wall a plain gable (an eave made a gable; the half-hip, the breaks or
+the cladding taken off), unless the same edit sets it. A wall cut in two gives the
+flag to both halves where it meant something; of a wall where it meant nothing, a
+half that is a plain gable does not get it. Two walls made one by deleting the
+corner between them continue only where both had the flag; where a continuing wall
+lost it so, the changes say that the roof no longer continues there. Format 7
+brings the flag: older releases refuse the file, as they would count the verge
+again and drop the flag on their next save.
 
 - Status: enforced
 - Kind: decision
@@ -1609,9 +1631,20 @@ on their next save.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_stored_flag_on_an_eave_is_carried_and_a_new_one_refused`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_comb_of_continuing_gables_calculates_under_the_bound`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_rectangle_whose_gables_all_continue_counts_no_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_on_the_wall_line_keeps_its_edges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_dormer_on_the_wall_line_keeps_its_verges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_step_between_two_continuing_walls_is_left_out_with_them`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_gable_with_a_pitch_break_does_not_continue`
 - Oracle: `crates/tectora-core/tests/properties.rs::roof_continues_only_moves_verges_out_of_the_totals`
+- Oracle: `crates/tectora-core/tests/properties.rs::roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length`
+- Oracle: `crates/tectora-core/tests/properties.rs::each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge`
 - Oracle: `crates/tectora-core/src/export/mod.rs::the_price_list_leaves_out_an_uncounted_verge`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::roof_continues_belongs_to_a_plain_gable_of_a_building`
+- Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_gable_with_a_pitch_break_does_not_newly_continue`
+- Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_flag_that_meant_nothing_goes_when_the_wall_becomes_a_plain_gable`
+- Oracle: `crates/tectora-core/src/edit/corners.rs::a_merged_wall_continues_only_where_both_walls_did`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_wall_where_the_roof_continues_is_in_format_7`
 - Oracle: `crates/tectora-cli/tests/calc_cli.rs::an_edge_where_the_roof_continues_is_given_apart`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::update_edges_sets_it_and_answers_with_the_uncounted_lines`
@@ -1620,5 +1653,9 @@ on their next save.
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_wall_made_an_eave_loses_it`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::the_review_names_it_and_revert_puts_it_back`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_continuing_wall_cut_in_two_continues_on_both_halves`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_gable_with_a_stored_pitch_break_takes_no_flag`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_stored_flag_does_not_come_to_life_with_another_edit`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::deleting_the_corner_beside_a_continuing_wall_says_it_no_longer_continues`
 - Oracle: `crates/tectora-mcp/src/tests/guide.rs::the_guide_says_how_to_enter_an_edge_where_the_roof_continues`
+- Oracle: `app/src/lib/corners.test.ts`
 - Oracle: `app/e2e/roofcontinues.e2e.ts`

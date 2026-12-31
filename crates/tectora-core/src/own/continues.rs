@@ -1,20 +1,37 @@
 //! A gable past which the roof goes on (`PROD-013`): the building is a part
-//! cut out of a bigger roof, and the verge along that wall is the edge of the
-//! drawing, not of the roof. The roof stays as it is calculated; the stretches
-//! of its verges along such a wall go from the counted lines to the uncounted.
+//! cut out of a bigger roof, and the roof's edge along that wall is the edge of
+//! the drawing, not of the roof. The roof stays as it is calculated; what of its
+//! verges and of the top edges of its sheds lies on that edge goes from the
+//! counted lines to the uncounted.
+//!
+//! The edge is looked for where the core made it, not where a wall's overhang
+//! would put it: of walls nearly in one line the core may give all the edge of
+//! one (`MODEL-002`), and an overhang may be left out (`MODEL-024`).
 
+use tectora_roof::PIECE_EPS;
+use tectora_roof::V2;
 use tectora_roof::predicates::{DRAWN_EPS, POINT_EPS, SURFACE_EPS};
-use tectora_roof::{PIECE_EPS, V2};
 
-use crate::geom::signed_area;
+use crate::geom::{Point2, signed_area};
 use crate::model::{Project, RoofPart, taken_outline as outline};
-use crate::planar::lerp3;
+use crate::planar::{Plane, inside, lerp3, near_boundary, plan};
 use crate::result::{LineKind, RoofGeometry, RoofLine};
 
-use super::MARKER_EPS;
 use super::rooms::parted;
 
-/// Takes the verges along the walls of `job` past which the roof goes on out
+/// The cosine of the turn, 10 degrees, up to which two walls beside each other
+/// are one line to the user, drawn askew: the edge of the one may run on along
+/// the other, and the corner they share parts it.
+const IN_LINE: f64 = 0.984_807_753_012_208;
+
+/// How far outside a line the roof is looked for, m: less than anything that
+/// is drawn.
+const BESIDE: f64 = 1e-3;
+
+/// How far off a line in the drawing a point lies on it still, m.
+const ON_LINE: f64 = DRAWN_EPS + SURFACE_EPS;
+
+/// Takes the edges along the walls of `job` past which the roof goes on out
 /// of the counted lines of `geos`. `job` is the job the core was given: its
 /// walls lie where the lines were made.
 pub(super) fn uncount(job: &Project, geos: &mut [RoofGeometry]) {
@@ -29,25 +46,35 @@ pub(super) fn uncount(job: &Project, geos: &mut [RoofGeometry]) {
         Some(r) => r.with_their_building().collect(),
         None => job.parts.iter().enumerate().collect(),
     };
+    let holes: Vec<Vec<Point2>> = (job.roof_openings.iter())
+        .map(|o| o.corners.clone())
+        .collect();
     for (k, geo) in geos.iter_mut().enumerate() {
         if geo.error.is_some() {
             continue;
         }
-        let edges: Vec<RoofEdge> = (walls_of.iter())
-            .filter(|(of, part)| *of == k && continues(part))
-            .flat_map(|(_, part)| roof_edges(part))
-            .collect();
-        if edges.is_empty() {
+        let (mut along, mut corners) = (Vec::new(), Vec::new());
+        for (_, part) in walls_of.iter().filter(|(of, p)| *of == k && continues(p)) {
+            strips(part, &mut along, &mut corners);
+        }
+        if along.is_empty() {
             continue;
         }
-        let mut counted = Vec::with_capacity(geo.lines.len());
-        for line in std::mem::take(&mut geo.lines) {
-            if line.kind != LineKind::Verge {
-                counted.push(line);
+        let roof = Own::of(geo, &holes);
+        let (mut counted, mut uncounted) = (Vec::with_capacity(geo.lines.len()), Vec::new());
+        for line in &geo.lines {
+            // A line without a length lies along no wall.
+            if !matches!(line.kind, LineKind::Verge | LineKind::Pult) || line.length() <= PIECE_EPS
+            {
+                counted.push(line.clone());
                 continue;
             }
-            crate::work::tick(edges.len());
-            for (from, to, left_out) in stretches(&line, &edges) {
+            crate::work::tick(along.len() + corners.len());
+            let edges: Vec<RoofEdge> = (along.iter())
+                .filter_map(|s| s.edge(line, &roof))
+                .chain(corners.iter().filter_map(|c| c.edge(line, &roof)))
+                .collect();
+            for (from, to, left_out) in stretches(line, &edges) {
                 // An end of the line stays the very point it was.
                 let at = |t: f64| match t {
                     0.0 => line.a,
@@ -57,17 +84,304 @@ pub(super) fn uncount(job: &Project, geos: &mut [RoofGeometry]) {
                 let mut piece = line.clone();
                 (piece.a, piece.b) = (at(from), at(to));
                 if left_out {
-                    geo.uncounted_lines.push(piece);
+                    uncounted.push(piece);
                 } else {
                     counted.push(piece);
                 }
             }
         }
         geo.lines = counted;
+        geo.uncounted_lines = uncounted;
     }
 }
 
-/// The edge a roof has along a gable, in plan.
+/// `p` in plan.
+fn flat(p: [f64; 3]) -> V2 {
+    V2::new(p[0], p[1])
+}
+
+/// A face of the building's own roof, with its plan and its plane.
+struct OwnFace<'a> {
+    polygon: &'a [[f64; 3]],
+    plan: Vec<Point2>,
+    plane: Plane,
+}
+
+/// The building's own roof, to tell its outer edge from other lines.
+struct Own<'a> {
+    /// A dormer's faces belong to no wall and are none of these.
+    faces: Vec<OwnFace<'a>>,
+    /// The outlines of the job's roof openings.
+    holes: &'a [Vec<Point2>],
+}
+
+impl<'a> Own<'a> {
+    fn of(geo: &'a RoofGeometry, holes: &'a [Vec<Point2>]) -> Self {
+        Own {
+            faces: (geo.faces.iter())
+                .filter(|f| f.edge != usize::MAX && f.polygon.len() >= 3)
+                .map(|f| OwnFace {
+                    polygon: &f.polygon,
+                    plan: plan(f),
+                    plane: Plane::of(f),
+                })
+                .collect(),
+            holes,
+        }
+    }
+
+    /// Whether the stretch `from`-`to` of `line` is an edge of this roof and
+    /// not a dormer's, and no roof goes on beside it on the side `outward`,
+    /// nor an opening ends it.
+    fn ends_at(&self, line: &RoofLine, (from, to): (f64, f64), outward: V2) -> bool {
+        let m = lerp3(line.a, line.b, (from + to) / 2.0);
+        let out = flat(m) + outward * BESIDE;
+        let (at, out) = (Point2::new(m[0], m[1]), Point2::new(out.x, out.y));
+        crate::work::tick(self.faces.iter().map(|f| f.plan.len()).sum());
+        let has_side = |polygon: &[[f64; 3]]| {
+            let n = polygon.len();
+            (0..n).any(|i| off_side(m, polygon[i], polygon[(i + 1) % n]) <= ON_LINE)
+        };
+        let goes_on = |f: &OwnFace| inside(&f.plan, out) && (f.plane.z(at) - m[2]).abs() <= ON_LINE;
+        self.faces.iter().any(|f| has_side(f.polygon))
+            && !self.faces.iter().any(|f| goes_on(f))
+            && !self.of_an_opening(line)
+    }
+
+    /// Whether `line` lies wholly on one side of an opening: that side made it.
+    fn of_an_opening(&self, line: &RoofLine) -> bool {
+        let ends = [line.a, line.b].map(|p| Point2::new(p[0], p[1]));
+        self.holes.iter().any(|h| {
+            crate::work::tick(h.len());
+            (0..h.len()).any(|i| {
+                let side = [h[i], h[(i + 1) % h.len()]];
+                ends.iter().all(|&p| near_boundary(&side, p, ON_LINE))
+            })
+        })
+    }
+}
+
+/// How far `p` lies from the straight piece `a`-`b` in space.
+fn off_side(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let sub = |x: [f64; 3], y: [f64; 3]| [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+    let dot = |x: [f64; 3], y: [f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    let (d, to) = (sub(b, a), sub(p, a));
+    let t = dot(to, d) / dot(d, d);
+    // A side without a length is its corner.
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let w = sub(p, lerp3(a, b, t));
+    dot(w, w).sqrt()
+}
+
+/// A half of the plan: what lies at most `at` along `way`.
+struct Half {
+    way: V2,
+    at: f64,
+}
+
+impl Half {
+    /// What lies at most `by` from `p` along `way`.
+    fn up_to(way: V2, p: V2, by: f64) -> Self {
+        let at = way.dot(p) + by;
+        Half { way, at }
+    }
+
+    /// The part of `a`-`b` in this half, within `span` of it.
+    fn cut(&self, (a, b): (V2, V2), span: (f64, f64)) -> Option<(f64, f64)> {
+        let (p, q) = (self.way.dot(a) - self.at, self.way.dot(b) - self.at);
+        let (s, t) = match (p <= 0.0, q <= 0.0) {
+            (true, true) => span,
+            (false, false) => return None,
+            (true, false) => (span.0, span.1.min(p / (p - q))),
+            (false, true) => (span.0.max(p / (p - q)), span.1),
+        };
+        (t > s).then_some((s, t))
+    }
+}
+
+/// An end of a wall's strip.
+enum End {
+    /// The corner shared with a wall in its line, which parts them.
+    Shared(Half),
+    /// Where the edge of a wall that turns away stands: at the wall's own
+    /// overhang and, for an inside corner, the depth it goes out to and the
+    /// half with that overhang left out.
+    Turns(Half, Option<(f64, Half)>),
+}
+
+/// The strip outward of a continuing wall in which the roof's edge along it lies.
+struct Strip {
+    along: V2,
+    outward: V2,
+    /// From the wall's line to the widest overhang of the walls in its line.
+    depth: [Half; 2],
+    ends: [End; 2],
+}
+
+/// The corner between two continuing walls in one line, and the strip there.
+struct Shared {
+    along: V2,
+    corner: V2,
+    outward: V2,
+    depth: [Half; 2],
+}
+
+/// The stretch of `line` that is edge of the drawing.
+fn stretch_of(line: &RoofLine, (from, to): (f64, f64)) -> Option<RoofEdge> {
+    let (a, b) = (flat(line.a), flat(line.b));
+    let along = (b - a).unit()?;
+    let length = (b - a).len();
+    Some(RoofEdge {
+        from: a + along * (length * from),
+        along,
+        length: length * (to - from),
+    })
+}
+
+impl Strip {
+    /// The stretch of `line` in this strip, where the building's roof ends.
+    fn edge(&self, line: &RoofLine, roof: &Own) -> Option<RoofEdge> {
+        let (a, b) = (flat(line.a), flat(line.b));
+        if (b - a).unit()?.dot(self.along).abs() < IN_LINE {
+            return None;
+        }
+        let mut span = (0.0, 1.0);
+        for half in &self.depth {
+            span = half.cut((a, b), span)?;
+        }
+        let middle = flat(lerp3(line.a, line.b, (span.0 + span.1) / 2.0));
+        let out = self.outward.dot(middle) + self.depth[0].at - ON_LINE;
+        for end in &self.ends {
+            let half = match end {
+                End::Turns(_, Some((depth, near))) if out + ON_LINE < *depth => near,
+                End::Shared(half) | End::Turns(half, _) => half,
+            };
+            span = half.cut((a, b), span)?;
+        }
+        (roof.ends_at(line, span, self.outward)).then(|| stretch_of(line, span))?
+    }
+}
+
+impl Shared {
+    /// `line` where it is the step across the corner, from the edge of the one
+    /// wall to that of the other.
+    fn edge(&self, line: &RoofLine, roof: &Own) -> Option<RoofEdge> {
+        let (a, b) = (flat(line.a), flat(line.b));
+        let on = |p: V2| self.along.dot(p - self.corner).abs() <= ON_LINE;
+        if !(on(a) && on(b)) || (b - a).unit()?.dot(self.outward).abs() < IN_LINE {
+            return None;
+        }
+        for half in &self.depth {
+            half.cut((a, b), (0.0, 1.0)).filter(|s| *s == (0.0, 1.0))?;
+        }
+        let ends = [1.0, -1.0].map(|way| roof.ends_at(line, (0.0, 1.0), self.along * way));
+        (ends[0] || ends[1]).then(|| stretch_of(line, (0.0, 1.0)))?
+    }
+}
+
+/// The strips along the walls of `part` past which the roof goes on, and the
+/// corners between two of them in one line.
+fn strips(part: &RoofPart, along: &mut Vec<Strip>, corners: &mut Vec<Shared>) {
+    let points = outline(part);
+    // The building lies to the left of its walls, or to the right of them in one
+    // drawn clockwise.
+    let turn = if signed_area(&points) < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    let n = points.len();
+    let at = |i: usize| points.get(i % n).map(|c| V2::new(c.x, c.y));
+    // The walls as drawn: a direction change is none (`INP-007`), nor one shorter
+    // than is drawn.
+    let mut walls: Vec<Wall> = Vec::with_capacity(n);
+    for (i, e) in part.edges.iter().enumerate() {
+        let (Some(a), Some(b)) = (at(i), at(i + 1)) else {
+            continue;
+        };
+        if let Some(way) = (b - a).unit().filter(|_| (b - a).len() > DRAWN_EPS) {
+            walls.push(Wall {
+                ends: [a, b],
+                way,
+                overhang: e.overhang,
+                continues: e.continues_roof(),
+            });
+        }
+    }
+    let n = walls.len();
+    if n < 3 {
+        return;
+    }
+    let in_line = |i: usize, j: usize| walls[i].way.dot(walls[j].way) >= IN_LINE;
+    for (i, w) in walls.iter().enumerate().filter(|(_, w)| w.continues) {
+        let (before, after) = ((i + n - 1) % n, (i + 1) % n);
+        // The widest overhang of the walls that make one line with this one.
+        let mut widest = w.overhang;
+        for step in [n - 1, 1] {
+            let (mut j, mut k) = (i, (i + step) % n);
+            let mut seen = 0;
+            while k != i && in_line(j, k) && in_line(i, k) {
+                widest = widest.max(walls[k].overhang);
+                (j, k) = (k, (k + step) % n);
+                seen += 1;
+            }
+            crate::work::tick(seen);
+        }
+        let outward = w.way.left() * -turn;
+        let depth = || {
+            [
+                Half::up_to(outward * -1.0, w.ends[0], ON_LINE),
+                Half::up_to(outward, w.ends[0], widest + ON_LINE),
+            ]
+        };
+        // Beside the wall `j`, which goes on at `corner` the way `way`: 1 at this
+        // wall's end, -1 at its start.
+        let end = |j: usize, corner: V2, way: f64| {
+            let next = &walls[j];
+            if in_line(i, j) {
+                let both = (w.way + next.way).unit().unwrap_or(w.way);
+                return End::Shared(Half::up_to(both * way, corner, 0.0));
+            }
+            let out = next.way.left() * -turn;
+            if out.dot(w.way * way) >= 0.0 {
+                return End::Turns(Half::up_to(out, corner, next.overhang + ON_LINE), None);
+            }
+            // An inside corner: the edge runs up to the wall that goes out.
+            let up_to = |by: f64| Half::up_to(out * -1.0, corner, ON_LINE - by);
+            let deep = outward.dot(next.way * way) * (next.ends[1] - next.ends[0]).len();
+            End::Turns(up_to(next.overhang), Some((deep, up_to(0.0))))
+        };
+        along.push(Strip {
+            along: w.way,
+            outward,
+            depth: depth(),
+            ends: [end(before, w.ends[0], -1.0), end(after, w.ends[1], 1.0)],
+        });
+        if walls[after].continues && in_line(i, after) {
+            corners.push(Shared {
+                along: (w.way + walls[after].way).unit().unwrap_or(w.way),
+                corner: w.ends[1],
+                outward,
+                depth: depth(),
+            });
+        }
+    }
+}
+
+/// A wall as drawn.
+struct Wall {
+    ends: [V2; 2],
+    /// The way it runs, a unit.
+    way: V2,
+    overhang: f64,
+    continues: bool,
+}
+
+/// A stretch of the edge a roof has along a continuing wall, in plan.
 struct RoofEdge {
     from: V2,
     /// The way it runs, a unit.
@@ -97,99 +411,7 @@ impl RoofEdge {
     }
 }
 
-/// The edges the roof can have along the walls of `part` past which it goes on:
-/// moved out by the wall's overhang and, where the core may have left that out
-/// (`MODEL-024`), over the wall itself.
-fn roof_edges(part: &RoofPart) -> Vec<RoofEdge> {
-    let ring: Vec<V2> = outline(part).iter().map(|c| V2::new(c.x, c.y)).collect();
-    // The building lies to the left of its walls, or to the right of them in one
-    // drawn clockwise.
-    let turn = if signed_area(&outline(part)) < 0.0 {
-        -1.0
-    } else {
-        1.0
-    };
-    let n = ring.len();
-    let side = |i: usize| (ring[i], ring[(i + 1) % n]);
-    let long = |i: usize| {
-        let (a, b) = side(i);
-        (b - a).len() > MARKER_EPS
-    };
-    let mut out = Vec::new();
-    for (i, e) in part.edges.iter().enumerate() {
-        if !e.continues_roof() || !long(i) {
-            continue;
-        }
-        let (a, b) = side(i);
-        let Some(along) = (b - a).unit() else {
-            continue;
-        };
-        crate::work::tick(n);
-        // A direction change is no wall (`INP-007`): the wall beside it counts.
-        let before = (1..n).map(|k| (i + n - k) % n).find(|&k| long(k));
-        let after = (1..n).map(|k| (i + k) % n).find(|&k| long(k));
-        let (Some(before), Some(after)) = (before, after) else {
-            continue;
-        };
-        let mut offsets = vec![e.overhang];
-        if e.overhang > 0.0 {
-            offsets.push(0.0);
-        }
-        for overhang in offsets {
-            let edge = Beside {
-                along,
-                outward: along.left() * -turn,
-                overhang,
-                length: (b - a).len(),
-            };
-            let (p, q) = side(before);
-            let start = edge.past(-1.0, (q, p), part.edges[before].overhang, turn);
-            let end = edge.past(1.0, side(after), part.edges[after].overhang, turn);
-            let length = edge.length + start + end;
-            if length.is_finite() && length > 0.0 {
-                out.push(RoofEdge {
-                    from: a + edge.outward * overhang - along * start,
-                    along,
-                    length,
-                });
-            }
-        }
-    }
-    out
-}
-
-/// A wall's roof edge, to be ended at the walls beside it.
-struct Beside {
-    along: V2,
-    outward: V2,
-    overhang: f64,
-    length: f64,
-}
-
-impl Beside {
-    /// How far the roof edge runs past the wall's corner `near`: to the corner of
-    /// the eave outline (`MODEL-002`), where it meets the line of the next wall,
-    /// from that corner to its `far` end, moved out by `overhang`. `way` is 1 at the
-    /// wall's end and -1 at its start. None where the walls lie in one line as
-    /// drawn: they share the corner, and their edges end square to it.
-    fn past(&self, way: f64, (near, far): (V2, V2), overhang: f64, turn: f64) -> f64 {
-        let on = self.along * way;
-        let Some(next) = (far - near).unit() else {
-            return 0.0;
-        };
-        // How far the end of the shorter wall lies off the longer one's line.
-        let off = on.cross(next).abs() * self.length.min((far - near).len());
-        if on.dot(next) > 0.0 && off <= DRAWN_EPS {
-            return 0.0;
-        }
-        let out = next.left() * (-turn * way);
-        let to = on.dot(out);
-        let meets = (overhang - out.dot(self.outward * self.overhang)) / to;
-        if meets.is_finite() { meets } else { 0.0 }
-    }
-}
-
-/// The verge `line` in stretches from its start to its end, as parts of it, each
+/// `line` in stretches from its start to its end, as parts of it, each
 /// with whether it lies on one of `edges`. A stretch no longer than a line that
 /// is drawn goes with the longer one beside it.
 fn stretches(line: &RoofLine, edges: &[RoofEdge]) -> Vec<(f64, f64, bool)> {
