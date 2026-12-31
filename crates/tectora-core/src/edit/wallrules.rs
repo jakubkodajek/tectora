@@ -12,8 +12,12 @@
 //! - `break_on_gable`: a pitch break on a gable without a half-hip (owner
 //!   decision 1 of audit r24, UX-2301: the calculation takes it as a
 //!   half-hip the wall bar does not show).
-//! - `break_below_eave`, `break_duplicate`, `half_hip_below_eave`: the
-//!   core's input limits of [`EdgeDef::problems`].
+//! - `break_below_eave`: a pitch break below the eave, however little. One a
+//!   job was stored with up to 5 mm below is no problem of
+//!   [`EdgeDef::problems`]: it is calculated as the break at the eave
+//!   (`MODEL-006`).
+//! - `break_duplicate`, `half_hip_below_eave`: the core's input limits of
+//!   [`EdgeDef::problems`].
 //! - `break_below_half_hip`: a pitch break at or below the gable's
 //!   half-hip (owner decision 2 of audit r25, M-HHB): the calculation
 //!   would start the roof at the break, so a new one is refused and a
@@ -23,6 +27,7 @@
 //!   it means nothing (`PROD-013`).
 
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};
+use crate::own::LEVEL_SLACK;
 
 /// Heights closer than this count as the same height (as
 /// `EdgeDef::problems`: half of DACAD's 1 cm input step).
@@ -56,6 +61,12 @@ pub fn plain_gable_with_breaks(e: &EdgeDef) -> bool {
     e.is_gable() && e.half_hip.is_none() && !e.breaks.is_empty()
 }
 
+/// A pitch break below the wall's eave by more than the last digits of the two
+/// heights (`INP-002`).
+fn break_below_eave(e: &EdgeDef) -> bool {
+    (e.breaks.iter()).any(|b| e.eave_height - b.height > LEVEL_SLACK)
+}
+
 /// A gable with a half-hip and a pitch break at or below it (M-HHB).
 pub fn break_below_half_hip(e: &EdgeDef) -> bool {
     e.is_gable()
@@ -73,6 +84,7 @@ pub fn wall_rule_codes(owner: WallOwner, e: &EdgeDef) -> Vec<&'static str> {
         .map(|(c, _)| *c)
         .filter(|c| match *c {
             "break_on_gable" => plain_gable_with_breaks(e),
+            "break_below_eave" => break_below_eave(e),
             "break_below_half_hip" => break_below_half_hip(e),
             ROOF_CONTINUES => {
                 e.roof_continues && (owner == WallOwner::Dormer || !e.continues_roof())

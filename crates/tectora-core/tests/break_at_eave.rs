@@ -202,9 +202,9 @@ fn a_stored_break_a_hair_below_the_eave_stops_no_other_edit() {
         let r = check_written(Some(&was), after);
         assert!(r.is_ok(), "{what}: {r:?}");
     }
-    // Another wall's break there is new.
+    // Another wall's break there is new, unless it is this wall copied.
     let mut worse = was.clone();
-    worse.parts[0].edges[1].breaks = to_60(2.998);
+    worse.parts[0].edges[1].breaks = to_60(2.997);
     let e = check_written(Some(&was), &worse).unwrap_err();
     assert!(e.detail.starts_with("edge 1: break_below_eave"), "{e:?}");
 }
