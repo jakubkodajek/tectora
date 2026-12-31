@@ -472,7 +472,8 @@ allows (`edit::dormers::fit_default_eave`): it is not refused for a height
 nobody gave. A shed or trapezoid dormer comes down by the rounding of its
 defaults only, up to 3 cm: beyond that its front pitch is the reason.
 
-A dormer given another kind or pitch keeps its front wall, and its eave, at the
+A dormer given another kind or pitch, or a round one another number of
+segments, keeps its front wall, and its eave, at the
 edge of the overhang, follows; a pointed one has no front wall and its eave
 stays on the roof. One core function says so for MCP `update_dormer`, the
 editor's dormer bar and its dormer window (`edit::dormers::reshaped`). An eave
@@ -756,6 +757,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_stored_dormer_with_a_corner_under_the_roof_stays_editable`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_round_dormer_of_one_segment_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_across_a_valley_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_round_dormer_of_one_segment_is_refused_and_saves_nothing`

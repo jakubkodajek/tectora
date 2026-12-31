@@ -211,3 +211,23 @@ fn a_round_dormer_of_one_segment_is_refused() {
 }
 
 /// DORM-06: another number of segments sets another cheek pitch; the front
+/// wall stays and the eave follows, as with a kind or a pitch.
+#[test]
+fn another_number_of_segments_keeps_the_front_wall() {
+    let p = job(vec![house(90.0)]);
+    let geos = host_roof(&p);
+    let mut was = dormer(&p, DormerKind::Round, (5.0, 1.0), 0.0, 1.0);
+    was.side_overhang = 0.5;
+    let host: HostSlope = host_slope_in(&geos, &was).unwrap();
+    let wall = |d: &DormerParams| section(d, host).wall_height;
+    for segments in [2, 3, 8] {
+        let asked = DormerParams {
+            segments,
+            ..was.clone()
+        };
+        assert!((wall(&asked) - wall(&was)).abs() > 2e-3, "{segments}");
+        let now = reshaped((&p, &geos), &was, &asked, false);
+        assert_eq!(now.segments, segments);
+        assert!((wall(&now) - wall(&was)).abs() < 1e-3, "{segments}");
+    }
+}
