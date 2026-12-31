@@ -1579,6 +1579,13 @@ a wall past that wall's own end.
 Where walls that follow each other all continue, in line or turning, the pieces
 of the building's own outer roof edge that join their edges at the corner they
 share (the step) are left out with them, whatever their code: P, OL, OR, OS or T.
+They are found by following the roof's outer boundary in plan from the end of the
+one wall's edge to the start of the next one's. Where more than one edge starts at
+a point (within `POINT_EPS`), the boundary goes on along the outermost, never
+along one that runs back over a lower roof of the building, and of edges over each
+other in plan along the continuing wall's own; so the step is left out in every
+pose (decided 2026-12-31, MATH-R1-03: at the inside corner of a T house a step of
+0.3 m was counted as drawn, T 37.2 m, and left out turned by 0.37 degrees, 36.9).
 Walls follow each other as neighbours in the order of the building's outline, not
 because they share a point, as two do where an outline touches itself. An eave (T)
 is left out only as such a step, never one of a wall that does not continue. So a gable end stepped by
@@ -1691,6 +1698,10 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_an_eave_is_left_out_like_one_along_a_top_edge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_a_verge_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_beside_a_verge_at_its_end_is_left_out_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_of_swapped_overhangs_is_left_out_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::equal_overhangs_at_an_inside_corner_have_no_step`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_that_does_not_cut_this_roof_changes_nothing`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::walls_that_only_share_a_point_leave_out_no_eave`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too`
