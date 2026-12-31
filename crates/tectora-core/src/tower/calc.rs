@@ -463,11 +463,7 @@ impl Tower {
         // A tier of no size (no rise, the width of the tier below) is
         // passed over: it adds no line (audit r2 MATH-010).
         let live: Vec<usize> = (0..tiers.len())
-            .filter(|&i| {
-                let p = &fine_profiles[i];
-                let ((h0, z0), (h1, z1)) = (p[0], p[p.len() - 1]);
-                !((h1 - h0).abs() <= EPS && (z1 - z0).abs() <= EPS)
-            })
+            .filter(|&i| self.tier_has_size(i))
             .collect();
         let mut lines = Vec::new();
         for (li, &i) in live.iter().enumerate() {
@@ -476,6 +472,12 @@ impl Tower {
                 continue;
             }
             let below = li.checked_sub(1).map(|j| &tiers[live[j]]);
+            // How far the profile turns at the seam (`GEO-014`): between two
+            // chords of one pitch a curve can still end in a kink.
+            let kink = below.map_or(0.0, |b| {
+                let (_, end) = self.end_directions(b.index);
+                turn_deg(end, self.end_directions(i).0)
+            });
             let (bottom_h, bottom_z) = fine_profiles[i][0];
             match below {
                 None if i == 0 && draw_band.is_some() => {
@@ -513,7 +515,9 @@ impl Tower {
                     lines.push(self.ring_line("T", i, bottom_h, bottom_z, &draw, half, perimeter))
                 }
                 Some(b)
-                    if ((b.pitch_deg - tr.pitch_deg).abs() > 0.5 || b.area == 0.0)
+                    if ((b.pitch_deg - tr.pitch_deg).abs() > MIN_BREAK_DEG
+                        || b.area == 0.0
+                        || kink > MIN_BREAK_DEG)
                         && bottom_h > EPS =>
                 {
                     let mut l = self.ring_line("c", i, bottom_h, bottom_z, &draw, half, perimeter);
@@ -604,6 +608,41 @@ impl Tower {
         result.figures_finite().then_some(result)
     }
 
+    /// Whether tier `i` has a size: it rises or changes the width.
+    pub(super) fn tier_has_size(&self, i: usize) -> bool {
+        let Some(t) = self.tiers.get(i) else {
+            return false;
+        };
+        (t.top_width - self.bottom_width(i)).abs() / 2.0 > EPS || t.rise.abs() > EPS
+    }
+
+    /// The width tier `i` starts with: the top of the tier below, or the
+    /// shaft.
+    fn bottom_width(&self, i: usize) -> f64 {
+        i.checked_sub(1)
+            .and_then(|j| self.tiers.get(j))
+            .map_or(self.width, |b| b.top_width)
+    }
+
+    /// The direction of the profile at the bottom and at the top of tier
+    /// `i`, degrees from level inward (90 upright, 180 level outward): its
+    /// chord's, and where the tier is an arc the tangents at its ends, which
+    /// leave the chord by half the arc's angle, 2 atan(2 · bulge / chord). An
+    /// arc outward starts steeper and ends flatter.
+    fn end_directions(&self, i: usize) -> (f64, f64) {
+        let Some(t) = self.tiers.get(i) else {
+            return (0.0, 0.0);
+        };
+        let run = (self.bottom_width(i) - t.top_width) / 2.0;
+        let chord = t.rise.atan2(run).to_degrees();
+        let off = if t.curved() {
+            2.0 * (2.0 * t.bulge).atan2(t.rise.hypot(run)).to_degrees()
+        } else {
+            0.0
+        };
+        (chord + off, chord - off)
+    }
+
     /// A horizontal ring line at half width `h` and height `z`; its length
     /// from the fine outline.
     #[allow(clippy::too_many_arguments)]
@@ -634,6 +673,17 @@ impl Tower {
             at_bottom: false,
         }
     }
+}
+
+/// Two tiers whose pitches differ by more than this, degrees, meet in a
+/// pitch break (`GEO-014`).
+const MIN_BREAK_DEG: f64 = 0.5;
+
+/// The angle between two directions, degrees (0 to 180); 0 when one of them
+/// is not a number.
+fn turn_deg(a: f64, b: f64) -> f64 {
+    let d = (a - b).rem_euclid(360.0);
+    if d.is_finite() { d.min(360.0 - d) } else { 0.0 }
 }
 
 /// Strips across the overhang's band of a round or rounded outline.
