@@ -330,3 +330,26 @@ export function wallNoteSpots(deg: number): [boolean, number, boolean][] {
   if (Math.abs(deg) <= 45) out.push([true, 0.5, false], [true, 0.3, false], [true, 0.7, false]);
   return out;
 }
+
+/** A place a face's label may take: its centre on screen, whether with the area, and its box (null: not usable). */
+export interface TagPlace {
+  spot: number;
+  full: boolean;
+  box: Box | null;
+}
+
+/**
+ * The places of a face's label, best first, when objects lie on the roof:
+ * `places` in the plan's own order (each spot with the area, then the pitch
+ * alone), `covers(box)` whether an opening, chimney or window lies under it.
+ * With the first place clear nothing changes. Else the label moves clear of
+ * the objects and keeps its area; where no place is clear it is written over
+ * them, still whole; the pitch alone comes last (EDUI-04).
+ */
+export function tagPlaces(places: TagPlace[], covers: (b: Box) => boolean): TagPlace[] {
+  const usable = places.filter((p) => p.box);
+  const on = new Map(usable.map((p) => [p, covers(p.box!)]));
+  if (!usable.length || !on.get(usable[0])) return places;
+  const rank = (p: TagPlace) => (p.full ? 0 : 2) + (on.get(p) ? 1 : 0);
+  return usable.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map(({ p }) => p);
+}
