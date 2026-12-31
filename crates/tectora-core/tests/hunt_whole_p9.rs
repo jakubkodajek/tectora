@@ -240,6 +240,102 @@ fn with_object(pitches: [f64; 4], deg: f64, kind: ItemKind, w: f64, d: f64) -> (
     (p, ItemRef { kind, index: 0 })
 }
 
+#[test]
+fn a_side_distance_of_0_is_taken_where_1_cm_is() {
+    let mut taken = 0;
+    for pitches in [
+        [40.0; 4],
+        [40.0, 55.0, 40.0, 25.0],
+        [40.0, 90.0, 40.0, 90.0],
+    ] {
+        for deg in [0.0, 90.0, 180.0, 270.0, 33.0, 211.7] {
+            for kind in [ItemKind::Window, ItemKind::Chimney, ItemKind::RoofOpening] {
+                for (w, d) in [(0.6, 0.6), (0.78, 1.18), (1.2, 0.4)] {
+                    for eave in [None, Some(0.0), Some(1.3)] {
+                        let sides = |v: f64| [(Some(v), None), (None, Some(v))];
+                        for (near, at) in sides(0.01).into_iter().zip(sides(0.0)) {
+                            let case =
+                                format!("{pitches:?} {deg} {kind:?} {w}x{d} {eave:?} {at:?}");
+                            let (start, it) = with_object(pitches, deg, kind, w, d);
+                            let mut p = start.clone();
+                            if place(&mut p, it, eave, near.0, near.1).is_err() {
+                                continue;
+                            }
+                            let mut q = start.clone();
+                            assert_eq!(place(&mut q, it, eave, at.0, at.1), Ok(true), "{case}");
+                            let pl = placement(&q, it).expect("on its face");
+                            let was = placement(&start, it).unwrap();
+                            assert_eq!((pl.part, pl.edge), (was.part, was.edge), "{case}");
+                            let got = if at.0.is_some() {
+                                pl.from_left
+                            } else {
+                                pl.from_right
+                            };
+                            assert!((-1e-9..=1e-3).contains(&got), "{case}: {got}");
+                            // The same distance again moves nothing.
+                            let mut again = q.clone();
+                            assert_eq!(
+                                place(&mut again, it, eave, at.0, at.1),
+                                Ok(false),
+                                "{case}"
+                            );
+                            assert_eq!(again, q, "{case}");
+                            taken += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(taken > 300, "{taken}");
+}
+
+#[test]
+fn a_distance_off_the_face_is_refused_and_0_is_never_told_to_be_smaller() {
+    for kind in [ItemKind::Window, ItemKind::Chimney] {
+        let (start, it) = with_object([40.0; 4], 0.0, kind, 0.4, 1.6);
+        for (eave, left, right) in [
+            (None, Some(-0.01), None),
+            (None, None, Some(-0.01)),
+            (Some(-0.01), None, None),
+            (None, Some(12.0), None),
+            (None, None, Some(12.0)),
+            (Some(8.0), None, None),
+            (Some(8.0), Some(0.0), None),
+        ] {
+            let mut p = start.clone();
+            let e = place(&mut p, it, eave, left, right).unwrap_err();
+            assert_eq!(p, start, "{eave:?} {left:?} {right:?}: {e}");
+        }
+        let mut p = start.clone();
+        let e = place(&mut p, it, None, Some(12.0), None).unwrap_err();
+        assert!(e.contains("give a smaller distance"), "{e}");
+    }
+    // Taller than wide, its middle lies past the hip at 0 and at 1 cm.
+    let (start, it) = with_object([40.0; 4], 0.0, ItemKind::Chimney, 0.4, 1.6);
+    for v in [0.0, 0.01] {
+        for (l, r) in [(Some(v), None), (None, Some(v))] {
+            let mut p = start.clone();
+            let e = place(&mut p, it, None, l, r).unwrap_err();
+            assert!(e.contains("would leave its roof face"), "{e}");
+            assert!(e.contains("give a larger distance"), "{e}");
+            assert!(!e.contains("smaller distance"), "{e}");
+        }
+    }
+}
+
+/// OBJ-01 is another finding: 0 at the side lets nothing over the eave that
+/// 1 cm does not.
+#[test]
+fn a_side_distance_of_0_does_not_change_what_an_eave_allows() {
+    for over in [0.0005, 0.001, 0.005, 0.02, 0.2] {
+        let (mut start, it) = with_object([40.0; 4], 0.0, ItemKind::Window, 0.78, 1.18);
+        start.windows[0].y = -0.5 - over;
+        let run = |v: f64| place(&mut start.clone(), it, None, Some(v), None).is_ok();
+        assert_eq!(run(0.0), run(0.01), "{over}");
+    }
+}
+
 fn open_check(f: &mut CheckFile) -> OpenCheck {
     f.start(
         "job",

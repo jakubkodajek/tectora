@@ -82,6 +82,44 @@ fn roof_helper_gives_a_gable_no_meeting() {
 }
 
 #[test]
+fn place_item_takes_a_distance_of_0_at_a_hip_and_get_project_shows_it() {
+    let mut s = server();
+    for kind in ["window", "chimney"] {
+        let id = house(&mut s, "hip");
+        call(
+            &mut s,
+            &id,
+            "add_object",
+            json!({ "kind": kind, "x": 5, "y": 1, "width": 0.6, "depth": 0.6, "height": if kind == "window" { 0.6 } else { 7.0 } }),
+        )
+        .unwrap();
+        for side in ["from_left", "from_right"] {
+            let mut args = json!({ "kind": kind, "index": 0 });
+            args[side] = json!(0);
+            let r = call(&mut s, &id, "place_item", args).unwrap();
+            assert_eq!(r["placement"]["edge"], 0, "{kind} {side}: {r}");
+            let at = r["placement"][side].as_f64().unwrap();
+            assert!((0.0..=1e-3).contains(&at), "{kind} {side}: {at}");
+            // The saved job reads the same.
+            let p = s.store.load(&id).unwrap();
+            let it = tectora_core::edit::transform::ItemRef {
+                kind: serde_json::from_value(json!(kind)).unwrap(),
+                index: 0,
+            };
+            let pl = tectora_core::edit::position::placement(&p, it).unwrap();
+            assert_eq!(serde_json::to_value(&pl).unwrap()["edge"], 0);
+        }
+        let e = refused(
+            &mut s,
+            &id,
+            "place_item",
+            json!({ "kind": kind, "index": 0, "from_left": -0.1 }),
+        );
+        assert!(e.contains("out of range"), "{e}");
+    }
+}
+
+#[test]
 fn round_roof_says_the_least_radius() {
     let mut s = server();
     let id = house(&mut s, "gable");
