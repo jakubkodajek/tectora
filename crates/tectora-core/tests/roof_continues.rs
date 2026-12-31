@@ -1469,3 +1469,102 @@ fn an_opening_that_does_not_cut_this_roof_changes_nothing() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+// ------------------------- walls that only share a point (round 3, F2 and F3)
+
+/// Two houses in one outline that touch at (6, 4), without overhang, eaves of
+/// 40 degrees at 3 m: the first is 6 x 4 m, a shed of one plane from its south
+/// eave to a top edge along y = 4, the second 6 x 4 m from (6, 4) with eaves
+/// south and north. Walls 1, the first's east gable, and 6, its north wall,
+/// continue and meet at the shared point, but in the outline wall 6 follows
+/// wall 5 and is followed by wall 7: no step joins 1 and 6.
+///
+/// Left out are wall 1's verge, `4 / cos 40` (OR), and wall 6's top edge, 6 m
+/// (P). Counted are the three eaves of 6 m, the second's ridge, the first's
+/// west verge (OL, `4 / cos 40`) and the second's gables, `2 / cos 40` OL and
+/// OR each. It does not matter which corner the outline starts from.
+#[test]
+fn walls_that_only_share_a_point_leave_out_no_eave() {
+    let c = cos(40.0);
+    let e = |x: f64, y: f64, pitch: f64| edge(x, y, pitch, 3.0, 0.0);
+    let mut walls = vec![
+        e(0.0, 0.0, 40.0),
+        e(6.0, 0.0, G),
+        e(6.0, 4.0, 40.0),
+        e(12.0, 4.0, G),
+        e(12.0, 8.0, 40.0),
+        e(6.0, 8.0, G),
+        e(6.0, 4.0, G),
+        e(0.0, 4.0, G),
+    ];
+    walls[1].roof_continues = true;
+    walls[6].roof_continues = true;
+    let left_out = [("OR", 4.0 / c), ("P", 6.0)];
+    let rest = [("T", 18.0), ("F", 6.0), ("OL", 8.0 / c), ("OR", 4.0 / c)];
+    let mut bad = Vec::new();
+    for start in 0..walls.len() {
+        let mut turned = walls.clone();
+        turned.rotate_left(start);
+        let geos = generate_project(&project(turned));
+        for (what, got, want) in [
+            ("uncounted", uncounted(&geos).0, &left_out[..]),
+            ("counted", counted(&geos), &rest[..]),
+        ] {
+            let same = got.len() == want.len()
+                && (want.iter()).all(|(k, v)| got.get(*k).is_some_and(|g| (g - v).abs() < 1e-4));
+            if !same {
+                bad.push(format!(
+                    "from corner {start}, {what}: {got:.2?}, want {want:.2?}"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A job of 1,496 walls near the work bound: a continuing house, a lower one
+/// beside it with an opening on the shared line over y -0.5 to 4, and three
+/// long houses of 122 bays each. It calculates without the flag, and with it
+/// too, where a second calculation without the opening no longer fits. The
+/// verge north of the ridge lies beside no opening, so it is left out either
+/// way: `4.5 / cos 40` (OL).
+#[test]
+fn a_job_near_the_work_bound_calculates_with_a_continuing_wall_too() {
+    let row = |x0: f64, eave: f64| {
+        RoofPart::new(
+            format!("at {x0}"),
+            vec![
+                edge(x0, 0.0, 40.0, eave, 0.5),
+                edge(x0 + 10.0, 0.0, G, eave, 0.0),
+                edge(x0 + 10.0, 8.0, 40.0, eave, 0.5),
+                edge(x0, 8.0, G, eave, 0.0),
+            ],
+        )
+    };
+    let bays = |y: f64| {
+        let e = |x: f64, y: f64, pitch: f64| edge(x, y, pitch, 3.0, 0.3);
+        let mm = |x: f64| (x * 1000.0).round() / 1000.0;
+        let mut walls = vec![e(0.0, y, 35.0), e(372.0, y, G), e(372.0, y + 10.0, 35.0)];
+        for k in (0..123).rev() {
+            let x = 3.0 * f64::from(k) + 3.3;
+            walls.push(e(mm(x + 1.5), y + 10.0, 35.0));
+            walls.push(e(mm(x + 1.5), y + 12.0, G));
+            walls.push(e(mm(x), y + 12.0, 35.0));
+            walls.push(e(mm(x), y + 10.0, 35.0));
+        }
+        walls.push(e(0.0, y + 10.0, G));
+        RoofPart::new(format!("bays at {y}"), walls)
+    };
+    let parts = vec![
+        row(0.0, 3.0),
+        row(10.0, 2.0),
+        bays(20.0),
+        bays(40.0),
+        bays(60.0),
+    ];
+    let plain = with_opening(&job(parts), (10.0, 12.0), (-0.5, 4.0));
+    let r = tectora_core::commands::calc(&flagged(&plain, &[(0, 1)]));
+    let r = r.unwrap_or_else(|e| panic!("the flag alone makes it: {e:?}"));
+    let ol = r["uncounted"]["codes"]["OL"].as_f64().expect("a verge");
+    assert!((ol - 4.5 / cos(40.0)).abs() < 0.0051, "{ol}");
+}

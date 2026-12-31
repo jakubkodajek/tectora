@@ -2393,4 +2393,74 @@ proptest! {
             );
         }
     }
+
+    /// `PROD-013`: an eave (T) leaves the totals only as the step between two
+    /// continuing walls that follow each other in the outline. Where no two
+    /// neighbours both continue none does: on hostile roofs, and on two houses
+    /// in one outline that meet in a point, where walls that are no neighbours
+    /// share a corner, from every start corner.
+    #[test]
+    fn no_eave_is_left_out_where_no_neighbours_both_continue(
+        plain in prop_oneof![
+            1 => degenerate_project(),
+            1 => any_project(),
+            4 => houses_that_touch(),
+        ],
+        flags in prop::collection::vec(any::<bool>(), 16),
+    ) {
+        let mut with = plain.clone();
+        let edges = &mut with.parts[0].edges;
+        // The walls by their order; a direction change and one shorter than is
+        // drawn are none, so the walls beside them are neighbours.
+        let n = edges.len();
+        let walls: Vec<usize> = (0..n)
+            .filter(|&i| edges[i].start.distance(edges[(i + 1) % n].start) > 0.01)
+            .collect();
+        for (k, &i) in walls.iter().enumerate() {
+            let before = walls[(k + walls.len() - 1) % walls.len()];
+            let after = walls[(k + 1) % walls.len()];
+            edges[i].roof_continues = flags.get(k).copied().unwrap_or(false)
+                && edges[i].is_gable()
+                && !edges[before].roof_continues
+                && !edges[after].roof_continues;
+        }
+        let geos = run(&with).map_err(|e| fail(&with, e))?;
+        for l in geos.iter().flat_map(|g| &g.uncounted_lines) {
+            prop_assert!(l.dacad_code() != "T", "{l:?}\n{}", describe(&with));
+        }
+    }
+}
+
+/// Two houses of `w` x `d` and `w2` x `d2` metres in one outline that touch at
+/// the first's north-east corner, each wall an eave or a gable, with one pitch
+/// and up to two overhangs, from any start corner.
+fn houses_that_touch() -> impl Strategy<Value = Project> {
+    (
+        (3u32..=10, 3u32..=8, 3u32..=10, 3u32..=8),
+        prop::collection::vec(any::<bool>(), 8),
+        (25u32..=50, prop_oneof![Just(0.0), Just(0.3), Just(0.5)]),
+        prop::collection::vec(any::<bool>(), 8),
+        0usize..8,
+    )
+        .prop_map(|((w, d, w2, d2), gable, (pitch, ov), bare, start)| {
+            let [w, d, w2, d2] = [w, d, w2, d2].map(f64::from);
+            let corners = [
+                (0.0, 0.0),
+                (w, 0.0),
+                (w, d),
+                (w + w2, d),
+                (w + w2, d + d2),
+                (w, d + d2),
+                (w, d),
+                (0.0, d),
+            ];
+            let mut walls: Vec<_> = (corners.iter().zip(gable).zip(bare))
+                .map(|((&(x, y), g), bare)| {
+                    let pitch = if g { 90.0 } else { f64::from(pitch) };
+                    support::edge(x, y, pitch, 3.0, if bare { 0.0 } else { ov })
+                })
+                .collect();
+            walls.rotate_left(start);
+            support::project(walls)
+        })
 }

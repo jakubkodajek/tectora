@@ -511,3 +511,129 @@ fn the_step_between_two_continuing_halves_is_given_apart() {
         );
     }
 }
+
+/// `set_outline` with `points`: which walls continue then, as (start, end),
+/// and what the answer tells of the flag.
+type Outlined = (Vec<([f64; 2], [f64; 2])>, Vec<(Value, Value)>, Value);
+fn outlined(s: &mut Server, id: &str, points: &[[f64; 2]]) -> Outlined {
+    let r = call(s, "set_outline", json!({ "id": id, "points": points }));
+    let edges = file(s, id).parts[0].edges.clone();
+    let at = |i: usize| {
+        let c = edges[i % edges.len()].start;
+        [c.x, c.y]
+    };
+    let on = (0..edges.len()).filter(|&i| edges[i].roof_continues);
+    let on = on.map(|i| (at(i), at(i + 1))).collect();
+    let uncounted = r["quantities"]["uncounted_lines_m"]["total"].clone();
+    (on, told(&r), uncounted)
+}
+
+/// A new outline puts the flag on no edge that did not continue before: a new
+/// wall that lies along old walls only in part, or along none that continued,
+/// does not get it, though the count of walls, or the shape, is the old one's.
+/// The house's east gable is in two halves that meet at y = 3, 4 or 5, one of
+/// them continuing.
+/// - The house 3 m farther north: its gable over y 3 to 11 lies along the old
+///   one to y = 8 only.
+/// - The corner between the halves dropped and one put into another wall: the
+///   whole gable lies along both halves, and one of them did not continue; the
+///   eave or the west gable that is cut in two never did.
+#[test]
+fn a_new_outline_puts_the_flag_on_no_other_edge() {
+    let mut s = server();
+    let outlines: [(&str, Vec<[f64; 2]>); 4] = [
+        (
+            "3 m north",
+            vec![[0., 3.], [10., 3.], [10., 11.], [0., 11.]],
+        ),
+        (
+            "south cut",
+            vec![[0., 0.], [5., 0.], [10., 0.], [10., 8.], [0., 8.]],
+        ),
+        (
+            "north cut",
+            vec![[0., 0.], [10., 0.], [10., 8.], [5., 8.], [0., 8.]],
+        ),
+        (
+            "west cut",
+            vec![[0., 0.], [10., 0.], [10., 8.], [0., 8.], [0., 5.]],
+        ),
+    ];
+    let lost = vec![(json!(true), json!(false))];
+    let mut bad = Vec::new();
+    for (what, points) in &outlines {
+        for y in [3.0, 4.0, 5.0] {
+            for first in [true, false] {
+                // From the outline's other corners too: each is the first once.
+                for start in 0..points.len() {
+                    let id = two_halves(&mut s, y, first, !first);
+                    let mut points = points.clone();
+                    points.rotate_left(start);
+                    let (on, told, uncounted) = outlined(&mut s, &id, &points);
+                    // With as many walls as before the change list goes by the
+                    // walls' order, so it is asked of the old start only.
+                    let silent = start == 0 && told != lost;
+                    if !on.is_empty() || !uncounted.is_null() || silent {
+                        let half = if first { "south" } else { "north" };
+                        bad.push(format!(
+                            "{what}, parted at {y}, {half} half, from corner {start}: {on:?} continue, {uncounted} m, told {told:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Where a new wall lies wholly along walls that continued, the flag stays:
+/// the outline as it was, from another corner or the other way round, a corner
+/// put into a continuing wall, and two continuing halves made one while another
+/// wall is cut. Where the walls keep their order nothing is told.
+#[test]
+fn a_new_outline_along_continuing_walls_keeps_the_flag() {
+    let mut s = server();
+    let halves = [[0., 0.], [10., 0.], [10., 3.], [10., 8.], [0., 8.]];
+    let (south, north) = (([10., 0.], [10., 3.]), ([10., 3.], [10., 8.]));
+    let whole = ([10., 0.], [10., 8.]);
+    let from_the_third = [[10., 3.], [10., 8.], [0., 8.], [0., 0.], [10., 0.]];
+    let backwards = [[0., 8.], [10., 8.], [10., 3.], [10., 0.], [0., 0.]];
+    let south_cut = [[0., 0.], [5., 0.], [10., 0.], [10., 8.], [0., 8.]];
+    let mut bad = Vec::new();
+    for (what, first, second, points, want, silent) in [
+        ("as it was", true, false, &halves[..], south, true),
+        ("as it was", false, true, &halves, north, true),
+        ("another start", true, false, &from_the_third, south, false),
+        ("backwards", false, true, &backwards, north, false),
+        ("both one, south cut", true, true, &south_cut, whole, false),
+    ] {
+        let id = two_halves(&mut s, 3.0, first, second);
+        let (on, told, _) = outlined(&mut s, &id, points);
+        if on != [want] || (silent && !told.is_empty()) {
+            bad.push(format!(
+                "{what}, halves {first}, {second}: {on:?}, told {told:?}"
+            ));
+        }
+    }
+    // A corner put into the whole gable, and into the continuing half.
+    let id = create(&mut s, house("a", json!({ "roof_continues": true })));
+    let (on, told, _) = outlined(&mut s, &id, &halves);
+    if on != [south, north] || told.iter().any(|t| t.1 != true) {
+        bad.push(format!("a corner in the gable: {on:?}, told {told:?}"));
+    }
+    let id = two_halves(&mut s, 3.0, false, true);
+    let cut = [
+        [0., 0.],
+        [10., 0.],
+        [10., 3.],
+        [10., 5.],
+        [10., 8.],
+        [0., 8.],
+    ];
+    let (on, told, _) = outlined(&mut s, &id, &cut);
+    let want = [([10., 3.], [10., 5.]), ([10., 5.], [10., 8.])];
+    if on != want || told.iter().any(|t| t.1 != true) {
+        bad.push(format!("a corner in the half: {on:?}, told {told:?}"));
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
