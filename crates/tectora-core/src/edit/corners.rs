@@ -480,40 +480,54 @@ mod tests {
     }
 
     /// `PROD-013`: a corner dragged onto its neighbour leaves one of its two
-    /// walls without a length. That wall is gone; the other, stretched to the
-    /// neighbour, keeps its whole definition, `roof_continues` with it.
+    /// walls without a length. The wall that stays continues where the other
+    /// one, stretched to the neighbour, did, if it is a plain gable; the flag
+    /// of the wall without a length goes with that wall.
     #[test]
-    fn a_wall_stretched_over_a_dropped_corner_keeps_its_definition() {
-        let gable = |y: f64, overhang: f64, on: bool| EdgeDef {
+    fn a_dropped_corner_leaves_the_flag_of_the_stretched_wall() {
+        let gable = |y: f64, on: bool| EdgeDef {
             pitch_deg: 90.0,
-            overhang,
             roof_continues: on,
             ..wall(10.0, y)
         };
+        // The corner (10, 4) between walls 1 and 2 goes to (10, `to`).
+        let dropped = |first: EdgeDef, second: EdgeDef, to: f64| {
+            let mut es = vec![
+                wall(0.0, 0.0),
+                first,
+                second,
+                wall(10.0, 8.0),
+                wall(0.0, 8.0),
+            ];
+            es[2].start.y = to;
+            assert!(merge_dropped_corner(&mut es, 2));
+            assert_eq!(es.len(), 4);
+            assert_eq!(es[1].start, Point2::new(10.0, 0.0));
+            es[1].clone()
+        };
         let mut bad = Vec::new();
         for (first, second) in [(true, true), (true, false), (false, true), (false, false)] {
-            // The corner (10, 4) goes to (10, 8), then to (10, 0): wall 2 or
-            // wall 1 is left without a length.
-            for (to, overhang, on) in [(8.0, 0.4, first), (0.0, 0.2, second)] {
-                let mut es = vec![
-                    wall(0.0, 0.0),
-                    gable(0.0, 0.4, first),
-                    gable(4.0, 0.2, second),
-                    wall(10.0, 8.0),
-                    wall(0.0, 8.0),
-                ];
-                es[2].start.y = to;
-                assert!(merge_dropped_corner(&mut es, 2));
-                assert_eq!(es.len(), 4);
-                assert_eq!(es[1].start, Point2::new(10.0, 0.0));
-                let (got, want) = ((es[1].overhang, es[1].roof_continues), (overhang, on));
+            // At y = 8 wall 1 is the stretched one, at y = 0 wall 2.
+            for (to, want) in [(8.0, first), (0.0, second)] {
+                let got = dropped(gable(0.0, first), gable(4.0, second), to).roof_continues;
                 if got != want {
                     bad.push(format!(
-                        "continue {first}, {second}, dropped at y = {to}: {got:?}, want {want:?}"
+                        "continue {first}, {second}, dropped at y = {to}: {got}, want {want}"
                     ));
                 }
             }
         }
-        assert!(bad.is_empty(), "(overhang, continues):\n{}", bad.join("\n"));
+        // What stays is no plain gable: the stretched wall's flag is not for it.
+        let clad = EdgeDef {
+            clad: true,
+            ..gable(0.0, false)
+        };
+        for (what, first) in [("an eave", wall(10.0, 0.0)), ("a clad gable", clad)] {
+            let e = dropped(first, gable(4.0, true), 0.0);
+            if e.roof_continues && !e.continues_roof() {
+                bad.push(format!("{what} got the flag"));
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("; "));
     }
 }
