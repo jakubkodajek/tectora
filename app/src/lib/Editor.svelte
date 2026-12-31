@@ -3805,9 +3805,10 @@
    * `hold`: the object the edit is for, held at the press (jobedits.ts rule
    * 1); `change` gets its number at the edit's turn, and once the object is
    * gone the edit is not made, never on the one that has its number now
-   * (SEQ-02).
+   * (SEQ-02). A function `after` returns runs once the undo step is made,
+   * before the next edit in the queue.
    */
-  function onRoofEdit(change: (job: Project, index: number) => boolean | void | DormerMove, after?: () => void, quiet?: (off: OffRoof | BadValueInfo) => boolean, hold: Hold | null = null): Promise<boolean> {
+  function onRoofEdit(change: (job: Project, index: number) => boolean | void | DormerMove, after?: () => void | (() => void), quiet?: (off: OffRoof | BadValueInfo) => boolean, hold: Hold | null = null): Promise<boolean> {
     const attempt = async (tries = 0): Promise<boolean> => {
       if (!project) return false;
       if (hold?.gone) {
@@ -3846,8 +3847,9 @@
         if (snapshot() !== was) return tries < 3 ? attempt(tries + 1) : false;
       }
       project = next;
-      after?.();
+      const stored = after?.();
       commit();
+      stored?.();
       return true;
     };
     const go = () => {
@@ -4638,13 +4640,13 @@
         return dormerMove(src, copy);
       },
       () => {
-        if (copy) selectItem(copy);
+        selectItem(copy!);
+        // Held after the step that made it, before the next press's turn.
+        return () => turn.done((made = jobEdits.hold(ITEM_LIST[copy!.kind], copy!.index)));
       },
-    )
-      .then((ok) => {
-        if (ok && copy) made = jobEdits.hold(ITEM_LIST[copy.kind], copy.index);
-      })
-      .finally(() => turn.done(made));
+    ).finally(() => {
+      if (!made) turn.done(null);
+    });
   }
 
   /**
@@ -4681,13 +4683,13 @@
           project.towers = r.project.towers ?? [];
           selectItem({ kind: "tower", index: r.index });
           commit();
-          made = jobEdits.hold("towers", r.index);
+          turn.done((made = jobEdits.hold("towers", r.index)));
         },
       );
     } catch (e) {
       if (!notifyRefusal(e, "tower", project)) notifyError(e, "calc");
     } finally {
-      turn.done(made);
+      if (!made) turn.done(null);
     }
   }
 

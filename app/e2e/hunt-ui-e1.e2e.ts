@@ -335,7 +335,7 @@ test.describe("EDUI-05: Delete asks once", () => {
     await selectWall(page, 0);
     const answer = await manualConfirm(page);
     const asked: string[] = [];
-    page.on("request", (r) => r.url().endsWith("/removed_by_delete") && asked.push(r.url()));
+    page.on("request", (r) => (r.postData() ?? "").includes('"op":"towers_removed_by"') && asked.push(r.url()));
     const del = tool(page, "tool.deletePart");
     await del.click();
     await expect.poll(async () => (await app.dialogs()).length).toBe(1);
@@ -352,15 +352,16 @@ test.describe("EDUI-05: Delete asks once", () => {
 
   test("a dormer: a second Delete key while the question is open does nothing", async ({ app, page, mcp }) => {
     const id = await createExample("gable", "Vikýř otázka");
-    await mcp.call("add_dormer", { id, kind: "gable", start: [4.5, 1], summary: "Dormer." });
     await openEditor(app, "Vikýř otázka");
+    await mcp.call("add_dormer", { id, kind: "gable", start: [4.5, 1], summary: "Dormer." });
+    await expect(review(page)).toBeVisible();
     const d = (await loadProject(id)).dormers[0];
     const s = d.edges[0].start;
     await clickPlan(page, (s.x + d.end.x) / 2, (s.y + d.end.y) / 2 + 0.4);
     await expect(bar(page, "dormer.title").first()).toBeVisible();
     const answer = await manualConfirm(page);
     const asked: string[] = [];
-    page.on("request", (r) => r.url().endsWith("/removed_with_dormer") && asked.push(r.url()));
+    page.on("request", (r) => (r.postData() ?? "").includes('"op":"removed_with_dormer"') && asked.push(r.url()));
     await page.keyboard.press("Delete");
     await expect.poll(async () => (await app.dialogs()).length).toBe(1);
     await page.keyboard.press("Delete");
@@ -372,6 +373,21 @@ test.describe("EDUI-05: Delete asks once", () => {
 });
 
 test.describe("EDUI-06: Ctrl+D pressed twice quickly", () => {
+  test("a tower: makes two copies", async ({ app, page, mcp }) => {
+    const id = await createExample("gable", "Dvakrát věž");
+    await openEditor(app, "Dvakrát věž");
+    await mcp.call("set_tower", { id, preset: "pyramid", center: [-6, 4], width: 2, base_height: 0, summary: "Tower." });
+    await expect(review(page)).toBeVisible();
+    await clickPlan(page, -6, 4.4);
+    await expect(page.getByTestId("tower-bar")).toBeVisible();
+    await page.keyboard.press("Control+d");
+    await page.keyboard.press("Control+d");
+    const p = await waitForProject(id, (p) => p.towers.length === 3);
+    expect(new Set(p.towers.map((w: any) => w.center.x)).size).toBe(3);
+    await app.saved();
+    await expect(app.toasts()).toHaveCount(0);
+  });
+
   for (const k of [KINDS[0], KINDS[1]]) {
     test(`${k.key}: makes two copies side by side, without a notice`, async ({ app, page }) => {
       const id = await open(app, `Dvakrát ${k.key}`, null, { [k.list]: [k.make(2)] });
