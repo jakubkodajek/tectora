@@ -7,6 +7,7 @@
 use tectora_core::commands;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::plain_edge;
+use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_items};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Dormer, Project, RoofPart, RoofWindow};
 use tectora_core::tower::Tower;
@@ -283,5 +284,71 @@ fn a_stored_dormer_beside_its_building_may_come_back_and_not_go_out() {
     for (dx, ok) in [(-0.3, true), (0.019, false)] {
         let after = move_dormer(&stored, dx);
         assert_eq!(refusal(&two, &after).is_none(), ok, "{dx}");
+    }
+}
+
+/// PAIR-05: an object 0.4 m past the verge at 14.
+#[test]
+fn an_object_partly_off_the_roof_comes_nearer_and_goes_no_further() {
+    let mut stored = house();
+    stored.chimneys = vec![sq(13.6)];
+    stored.roof_openings = vec![block(13.6, 2.5, 0.8, 0.8)];
+    stored.windows = vec![RoofWindow {
+        x: 13.6,
+        y: 3.5,
+        width: 0.8,
+        height: 0.8,
+    }];
+    for kind in [ItemKind::Chimney, ItemKind::RoofOpening, ItemKind::Window] {
+        for (dx, dy, ok) in [
+            (-0.1, 0.0, true),
+            (-0.3, 0.0, true),
+            (-0.4, 0.0, true),
+            (0.0, 0.1, true),
+            (0.001, 0.0, false),
+            (0.1, 0.0, false),
+        ] {
+            let mut p = stored.clone();
+            let it = ItemRef { kind, index: 0 };
+            transform_items(&mut p, &[it], PlanMap::Move { dx, dy }, 0).unwrap();
+            let why = refusal(&stored, &p);
+            assert_eq!(why.is_none(), ok, "{kind:?} {dx} {dy}: {why:?}");
+            assert!(why.is_none_or(|w| w.starts_with("object_off_roof")));
+        }
+    }
+    // Narrower it hangs over by less, wider by more.
+    let mut p = stored.clone();
+    p.chimneys[0] = block(13.6, 1.0, 0.6, 0.8);
+    assert_eq!(refusal(&stored, &p), None);
+    p.chimneys[0] = block(13.6, 1.0, 0.9, 0.8);
+    refused_as(&stored, &p, "object_off_roof: chimney 0");
+}
+
+/// The house got shorter under its chimney, which then comes back in two
+/// steps, also while the object before it in the list is deleted.
+#[test]
+fn a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step() {
+    let long = with_chimneys(&[sq(3.0), sq(13.0)]);
+    let mut short = long.clone();
+    for i in [1, 2] {
+        short.parts[0].edges[i].start.x = 13.4;
+    }
+    assert_eq!(refusal(&long, &short), None);
+    let mut nearer = short.clone();
+    nearer.chimneys = vec![sq(12.8)];
+    assert_eq!(refusal(&short, &nearer), None);
+    let mut on = nearer.clone();
+    on.chimneys = vec![sq(12.5)];
+    assert_eq!(refusal(&nearer, &on), None);
+    refused_as(&on, &nearer, "object_off_roof: chimney 0");
+}
+
+/// One wholly beside the roof stays there or is put on it, not half way.
+#[test]
+fn an_object_wholly_beside_the_roof_is_put_on_it_whole() {
+    let stored = with_chimneys(&[sq(15.0)]);
+    for (x, ok) in [(15.0, true), (20.0, false), (13.6, false), (13.2, true)] {
+        let why = refusal(&stored, &with_chimneys(&[sq(x)]));
+        assert_eq!(why.is_none(), ok, "{x}: {why:?}");
     }
 }

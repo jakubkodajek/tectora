@@ -33,7 +33,9 @@
 //! an object that the job already had as it is stays, even when a later
 //! change of the walls leaves it off the roof (the warning says so) or it is
 //! moved, turned or copied as one with its building, and a job none of whose
-//! roofs is calculated judges nothing.
+//! roofs is calculated judges nothing. A stored fault may be healed step by
+//! step: an object edited itself is refused only when it lies further off than
+//! it did.
 
 use geo::{Area, BooleanOps, MultiPolygon};
 use serde::Serialize;
@@ -522,6 +524,17 @@ pub fn dormer_into_shaft(
 /// stands over a dormer, or narrowing that dormer, passes. `before` is
 /// `None` for a new job: then everything is judged.
 pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffRoof> {
+    object_off_roof_from(before, before.as_slice(), after)
+}
+
+/// [`object_off_roof`] where `before` holds what Undo or Redo put back too.
+/// That excuses only itself, as it was: how far off the roof an edited object
+/// already lay is measured in the first of `states`, the job itself.
+fn object_off_roof_from(
+    before: Option<&Project>,
+    states: &[&Project],
+    after: &Project,
+) -> Option<OffRoof> {
     let judged = introduced(before, after);
     let towers = if after.towers.is_empty() {
         Vec::new()
@@ -533,10 +546,13 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
     }
     let a = Side::new(after);
     let b = before.map(Side::of_before);
+    let own = (states.first())
+        .filter(|s| before.is_none_or(|b| !std::ptr::eq(**s, b)))
+        .map(|s| Side::of_before(s));
     // Which object of the job before each one was.
     let was = std::cell::OnceCell::new();
     let was_of = |item: ItemRef| {
-        let b = b.as_ref()?;
+        let b = own.as_ref().or(b.as_ref())?;
         Some((b, was.get_or_init(|| Was::new(b.p, after)).of(item)?))
     };
     // Dormers against the shafts only, before the roof is calculated for
@@ -559,7 +575,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
         .filter(|it| it.kind != ItemKind::Dormer)
         .collect();
     if !objects.is_empty()
-        && let Some(off) = objects_off(&a, b.as_ref(), &objects)
+        && let Some(off) = objects_off(&a, b.as_ref(), &objects, &was_of)
     {
         return Some(off);
     }
@@ -675,60 +691,104 @@ fn failing_reach(p: &Project, bare: &[crate::roof::RoofGeometry]) -> MultiPolygo
     zone
 }
 
-/// The first of `judged` (windows, chimneys, openings of `a`) off the
-/// calculated roof: against the roof with the shafts cut out when the write
+/// The calculated roof the objects of a job are judged against.
+struct Cover {
+    /// The plan of its faces.
+    roof: MultiPolygon<f64>,
+    /// Where a building whose roof failed could have some: what stands there
+    /// is not judged (its error says enough), the objects of the other
+    /// buildings are (INP-006).
+    unjudged: MultiPolygon<f64>,
+}
+
+impl Cover {
+    /// `None` where no roof is calculated: then nothing is judged.
+    fn of(side: &Side) -> Option<Cover> {
+        let bare = side.bare();
+        let mut roof = MultiPolygon::<f64>::new(Vec::new());
+        for f in bare
+            .iter()
+            .filter(|g| g.error.is_none())
+            .flat_map(|g| &g.faces)
+        {
+            if f.polygon.len() < 3 {
+                continue;
+            }
+            let plan: Vec<_> = f
+                .polygon
+                .iter()
+                .map(|q| crate::geom::Point2::new(q[0], q[1]))
+                .collect();
+            roof = roof.union(&MultiPolygon::new(vec![to_geo(&plan)]));
+        }
+        (roof.unsigned_area() > 0.0).then(|| Cover {
+            roof,
+            unjudged: failing_reach(side.p, bare),
+        })
+    }
+
+    /// The plan area of `item`, m², and what of it lies beside `roof`, this one
+    /// or this one with the shafts cut out; `None` for an object without a plan.
+    fn beside(
+        &self,
+        side: &Side,
+        item: ItemRef,
+        roof: &MultiPolygon<f64>,
+    ) -> Option<(f64, MultiPolygon<f64>)> {
+        let pts = outline(side.p, side.bare(), item).filter(|pts| pts.len() >= 3)?;
+        let plan = MultiPolygon::new(vec![to_geo(&pts)]);
+        let mut off = plan.difference(roof);
+        if !self.unjudged.0.is_empty() {
+            off = off.difference(&self.unjudged);
+        }
+        Some((plan.unsigned_area(), off))
+    }
+}
+
+/// The first of `judged` (windows, chimneys, openings of `a`) further off the
+/// calculated roof than the object it was in the job before (`was_of`):
+/// against the roof with the shafts cut out when the write
 /// makes the object's overlap with a shaft new or bigger, else against the
 /// roof as it is (a stored overlap stays editable).
-fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof> {
-    let bare = a.bare();
-    if bare.is_empty() {
-        return None;
-    }
-    // A building whose roof failed has no roof to judge against: what stands
-    // within its reach is not judged (its error says enough), the objects of
-    // the other buildings are (INP-006).
-    let unjudged = failing_reach(a.p, bare);
-    let mut roof = MultiPolygon::<f64>::new(Vec::new());
-    for f in bare
-        .iter()
-        .filter(|g| g.error.is_none())
-        .flat_map(|g| &g.faces)
-    {
-        if f.polygon.len() < 3 {
-            continue;
-        }
-        let plan: Vec<_> = f
-            .polygon
-            .iter()
-            .map(|q| crate::geom::Point2::new(q[0], q[1]))
-            .collect();
-        roof = roof.union(&MultiPolygon::new(vec![to_geo(&plan)]));
-    }
-    if roof.unsigned_area() <= 0.0 {
-        return None;
-    }
-    let mut cut = roof.clone();
+fn objects_off<'s>(
+    a: &Side,
+    b: Option<&Side>,
+    judged: &[ItemRef],
+    was_of: &dyn Fn(ItemRef) -> Option<(&'s Side<'s>, ItemRef)>,
+) -> Option<OffRoof> {
+    let cover = Cover::of(a)?;
+    let mut cut = cover.roof.clone();
     for (_, s) in &a.shafts {
         cut = cut.difference(s);
     }
+    let cover_before = std::cell::OnceCell::new();
+    // How much of the object lay off the roof already, m²: only of one that
+    // lay on it in part. One wholly beside it is healed by putting it on.
+    let had = |item: ItemRef| -> f64 {
+        let Some((b, was)) = was_of(item) else {
+            return 0.0;
+        };
+        b.measured(|| {
+            let cover = cover_before.get_or_init(|| Cover::of(b)).as_ref()?;
+            cover.beside(b, was, &cover.roof)
+        })
+        .filter(|(all, off)| all - off.unsigned_area() > SLACK)
+        .map_or(0.0, |(_, off)| solid_area(&off))
+    };
     judged.iter().copied().find_map(|item| {
-        let pts = outline(a.p, bare, item)?;
-        if pts.len() < 3 {
-            return None;
-        }
-        let obj = MultiPolygon::new(vec![to_geo(&pts)]);
         let into_shaft = !a.shafts.is_empty() && {
             let o = a.overlap(item);
             grew(b, a, item, o.total)
         };
-        let mut off = obj.difference(if into_shaft { &cut } else { &roof });
-        if !unjudged.0.is_empty() {
-            off = off.difference(&unjudged);
-        }
+        let (_, off) = cover.beside(a, item, if into_shaft { &cut } else { &cover.roof })?;
         let off_area = solid_area(&off);
-        // Taken along by its building it lies as far off as it did.
-        let taken = || !into_shaft && b.is_some_and(|b| went_along(b, a, item));
-        (off_area > SLACK && !taken()).then(|| OffRoof {
+        // A stored fault may stay as large as it is or be healed, and taken
+        // along by its building the object lies as far off as it did.
+        let stood = || {
+            !into_shaft
+                && (off_area <= had(item) + NOISE || b.is_some_and(|b| went_along(b, a, item)))
+        };
+        (off_area > SLACK && !stood()).then(|| OffRoof {
             item,
             off_area,
             tower: into_shaft
@@ -847,7 +907,7 @@ fn misplaced_from(
     states: &[&Project],
     after: &Project,
 ) -> Option<Misplaced> {
-    object_off_roof(before, after)
+    object_off_roof_from(before, states, after)
         .map(Misplaced::OffRoof)
         .or_else(|| super::overlap::new_overlap_from(states, after).map(Misplaced::SamePlace))
 }

@@ -134,3 +134,26 @@ fn a_dormer_nudged_past_the_verge_is_stopped_and_not_saved() {
         "object_off_roof: dormer 0",
     );
 }
+
+/// PAIR-05: a chimney stored 0.4 m past the verge.
+#[test]
+fn a_chimney_past_the_verge_comes_nearer_and_goes_no_further() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[13.6]);
+    let by = |dx: f64| json!({ "id": id, "op": "move", "dx": dx, "dy": 0, "items": [{ "kind": "chimney", "index": 0 }], "summary": "x" });
+    refused(
+        &mut s,
+        "transform_items",
+        &by(0.1),
+        "object_off_roof: chimney 0",
+    );
+    taken(&mut s, "transform_items", &by(-0.2));
+    // What it gained it keeps.
+    refused(
+        &mut s,
+        "transform_items",
+        &by(0.2),
+        "object_off_roof: chimney 0",
+    );
+    taken(&mut s, "transform_items", &by(-0.2));
+}

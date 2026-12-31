@@ -523,7 +523,8 @@ the building comes under a higher roof, which is told. So does a chimney,
 opening or window a wall edit left partly off the roof: as far off as it was, it
 is no new `object_off_roof`. A window stores no direction, and on a flat roof
 its sides stay along the axes, so that one at the edge may stand over it once
-the building is turned. Only an edit of the object itself is refused. A chimney that lies under the roof keeps
+the building is turned. An edit of the object itself is refused only when it
+lies further off the roof after it (`INP-006`). A chimney that lies under the roof keeps
 its depth when it follows the slope, so its height may become less than 0. What
 the rounding of corners to millimetres does, times the slope of the roof in
 height, is no fault.
@@ -822,8 +823,17 @@ measured from the building, not from where the dormer stood: a stored one that
 stands further out may stay, move along its building or come back, and no write
 gives it another 2 cm.
 
-An edit that puts an object off the roof, or a dormer further beside its
-building than the job had it, is refused with `object_off_roof`
+A stored fault may stay and be healed, never made worse: a
+window, chimney or opening that lay partly off the roof is refused only when
+the area of it off the roof grows (by more than 1e-6 m², the noise of the
+arithmetic), a dormer only when more of its front lies beside the building. So
+it can be brought nearer in steps, made narrower or moved along the edge.
+An object wholly beside the roof has no nearer place there: it stays as it is
+or is put on the roof. What Undo puts back excuses only itself, as it was: one
+edited since is judged against the job.
+
+An edit that puts an object off the roof, or further off it than the job had
+it, is refused with `object_off_roof`
 (`edit::onroof`): in the editor (the place under the pointer is drawn in the
 danger colour, the drop goes back, the dialog's field says why), at its save
 and in every MCP write. Off the roof or over another object (`INP-005`), the
@@ -848,13 +858,17 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-05
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_chimney_past_the_verge_comes_nearer_and_goes_no_further`
 - Oracle: `app/e2e/no-overlap.e2e.ts`
 
 ### DATA-001 Every model change raises the format version and migrates
