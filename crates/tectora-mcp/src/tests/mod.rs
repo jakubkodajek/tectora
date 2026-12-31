@@ -7,6 +7,7 @@ mod check_mode;
 mod check_panel;
 mod core_tools;
 mod direction_change;
+mod dormer_fronts;
 mod drawings;
 mod edit_fuzz;
 mod editor_tools;
