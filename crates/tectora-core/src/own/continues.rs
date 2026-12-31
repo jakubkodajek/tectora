@@ -51,9 +51,13 @@ pub(super) fn uncount(
     // A building of two rooms got its roof room by room, each with corners of
     // its own where they meet.
     let rooms = parted(job);
-    let walls_of: Vec<(usize, &RoofPart)> = match &rooms {
-        Some(r) => r.with_their_building().collect(),
-        None => job.parts.iter().enumerate().collect(),
+    let walls_of: Vec<(usize, &RoofPart, Option<&[usize]>)> = match &rooms {
+        Some(r) => (r.with_their_walls())
+            .map(|(k, p, walls)| (k, p, Some(walls)))
+            .collect(),
+        None => (job.parts.iter().enumerate())
+            .map(|(k, p)| (k, p, None))
+            .collect(),
     };
     let holes: Vec<Vec<Point2>> = (job.roof_openings.iter())
         .map(|o| o.corners.clone())
@@ -63,20 +67,30 @@ pub(super) fn uncount(
         if geo.error.is_some() {
             continue;
         }
-        let (mut along, mut runs) = (Vec::new(), 0);
-        for (_, part) in walls_of.iter().filter(|(of, p)| *of == k && continues(p)) {
-            strips(part, &mut along, &mut runs);
+        let mut along = Vec::new();
+        // Which walls follow each other the outline of the building says: two of
+        // one room may only share the corner where it touches itself.
+        let places = job.parts.get(k).map(places).unwrap_or_default();
+        for (_, part, walls) in (walls_of.iter()).filter(|(of, p, _)| *of == k && continues(p)) {
+            let place = |i: usize| {
+                let i = walls.map_or(Some(i), |w| w.get(i).copied())?;
+                places.get(i).copied()
+            };
+            strips(part, place, &mut along);
         }
         if along.is_empty() {
             continue;
         }
         let whole = || {
             let geos = unopened.get_or_init(|| {
-                let mut p = job.clone();
-                p.roof_openings.clear();
-                roofs(&p)
+                crate::work::again(|| {
+                    let mut p = job.clone();
+                    p.roof_openings.clear();
+                    roofs(&p)
+                })
             });
-            (geos.get(k)).map_or_else(Vec::new, |g: &RoofGeometry| own_faces(g))
+            let geos: &Vec<RoofGeometry> = geos.as_ref()?;
+            Some(geos.get(k).map_or_else(Vec::new, own_faces))
         };
         let roof = Own {
             faces: own_faces(geo),
@@ -262,8 +276,9 @@ struct Own<'a> {
     faces: Vec<OwnFace<'a>>,
     /// The outlines of the job's roof openings.
     holes: &'a [Vec<Point2>],
-    /// Its own faces as they are without any opening.
-    whole: &'a dyn Fn() -> Vec<OwnFace<'a>>,
+    /// Its own faces as they are without any opening; `None` where finding out
+    /// takes too long.
+    whole: &'a dyn Fn() -> Option<Vec<OwnFace<'a>>>,
 }
 
 impl Own<'_> {
@@ -313,8 +328,10 @@ impl Own<'_> {
                     continue;
                 };
                 let on = (on.0.max(span.0), on.1.min(span.1));
-                // An opening beside this roof, or in another one, cuts nothing of it.
-                if on.1 > on.0 && goes_on(&(self.whole)(), middle(on), outward) {
+                // An opening beside this roof, or in another one, cuts nothing of
+                // it. Where that is not known the edge stays the opening's.
+                let cuts = || (self.whole)().is_none_or(|f| goes_on(&f, middle(on), outward));
+                if on.1 > on.0 && cuts() {
                     left = (left.into_iter())
                         .flat_map(|(s, t)| [(s, t.min(on.0)), (s.max(on.1), t)])
                         .filter(|(s, t)| t > s)
@@ -550,9 +567,36 @@ impl Strip {
     }
 }
 
-/// Adds the strips along the walls of `part` past which the roof goes on;
-/// `runs` counts the runs of such walls one after the other.
-fn strips(part: &RoofPart, along: &mut Vec<Strip>, runs: &mut usize) {
+/// The place of each wall of the building `part` in its run of continuing
+/// walls, from a wall that does not continue on. A direction change and a wall
+/// shorter than is drawn are none, so they part no run.
+fn places(part: &RoofPart) -> Vec<Place> {
+    let points = outline(part);
+    let n = points.len();
+    let mut out = vec![Place { run: 0, at: 0 }; n];
+    let mut walls: Vec<(usize, bool)> = (part.edges.iter().enumerate().take(n))
+        .filter(|(i, _)| {
+            let (a, b) = (points[*i], points[(i + 1) % n]);
+            a.distance(b) > DRAWN_EPS
+        })
+        .map(|(i, e)| (i, e.continues_roof()))
+        .collect();
+    if signed_area(&points) < 0.0 {
+        walls.reverse();
+    }
+    let first = walls.iter().position(|w| !w.1).unwrap_or(0);
+    walls.rotate_left(first);
+    let mut run = 0;
+    for (at, (i, continues)) in walls.into_iter().enumerate() {
+        run += usize::from(!continues);
+        out[i] = Place { run, at };
+    }
+    out
+}
+
+/// Adds the strips along the walls of `part` past which the roof goes on, each
+/// wall with its `place` in the building.
+fn strips(part: &RoofPart, place: impl Fn(usize) -> Option<Place>, along: &mut Vec<Strip>) {
     let points = outline(part);
     // The building lies to the left of its walls, or to the right of them in one
     // drawn clockwise.
@@ -567,11 +611,12 @@ fn strips(part: &RoofPart, along: &mut Vec<Strip>, runs: &mut usize) {
     // than is drawn.
     let mut walls: Vec<Wall> = Vec::with_capacity(n);
     for (i, e) in part.edges.iter().enumerate() {
-        let (Some(a), Some(b)) = (at(i), at(i + 1)) else {
+        let (Some(a), Some(b), Some(place)) = (at(i), at(i + 1), place(i)) else {
             continue;
         };
         if let Some(way) = (b - a).unit().filter(|_| (b - a).len() > DRAWN_EPS) {
             walls.push(Wall {
+                place,
                 ends: [a, b],
                 way,
                 overhang: e.overhang,
@@ -583,16 +628,6 @@ fn strips(part: &RoofPart, along: &mut Vec<Strip>, runs: &mut usize) {
     if n < 3 {
         return;
     }
-    // The place of each wall in its run, the way round with the building to the
-    // left, from a wall that does not continue.
-    let mut places = vec![Place { run: *runs, at: 0 }; n];
-    let first = walls.iter().position(|w| !w.continues).unwrap_or(0);
-    for k in 0..n {
-        let i = (first + if turn < 0.0 { n - k } else { k }) % n;
-        *runs += usize::from(!walls[i].continues);
-        places[i] = Place { run: *runs, at: k };
-    }
-    *runs += 1;
     let in_line = |i: usize, j: usize| walls[i].way.dot(walls[j].way) >= IN_LINE;
     for (i, w) in walls.iter().enumerate().filter(|(_, w)| w.continues) {
         let (before, after) = ((i + n - 1) % n, (i + 1) % n);
@@ -632,7 +667,7 @@ fn strips(part: &RoofPart, along: &mut Vec<Strip>, runs: &mut usize) {
             ends.reverse();
         }
         along.push(Strip {
-            place: places[i],
+            place: w.place,
             along: w.way * turn,
             outward,
             depth: [
@@ -646,6 +681,7 @@ fn strips(part: &RoofPart, along: &mut Vec<Strip>, runs: &mut usize) {
 
 /// A wall as drawn.
 struct Wall {
+    place: Place,
     ends: [V2; 2],
     /// The way it runs, a unit.
     way: V2,
@@ -860,5 +896,43 @@ mod tests {
             let u = left_out(&p, &[wall]);
             assert!((u - half).abs() < 1e-3, "wall {wall}: {u} {half}");
         }
+    }
+
+    /// Telling an opening's edge takes a second calculation; the job calculates
+    /// on the steps it takes without a continuing wall, give or take the walls
+    /// looked at here.
+    #[test]
+    fn a_second_calculation_costs_the_job_nothing() {
+        let (g, e) = (90.0, 40.0);
+        let mut p = job(&[
+            (0., 0., e, 0.5),
+            (10., 0., g, 0.),
+            (10., 8., e, 0.5),
+            (0., 8., g, 0.),
+        ]);
+        let beside = [
+            (10., 0., e, 0.5),
+            (20., 0., g, 0.),
+            (20., 8., e, 0.5),
+            (10., 8., g, 0.),
+        ];
+        p.parts.extend(job(&beside).parts);
+        let corners = [(10., -0.5), (12., -0.5), (12., 4.), (10., 4.)];
+        p.roof_openings.push(crate::model::Chimney {
+            height: 9.0,
+            corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+        });
+        let mut on = p.clone();
+        on.parts[0].edges[1].roof_continues = true;
+        let steps = |p: &Project| {
+            let calc = || crate::calc::generate_project(p);
+            let (geos, used) = crate::work::bounded_by(u64::MAX, calc);
+            (geos.expect("within the bound"), used)
+        };
+        let ((_, plain), (geos, used)) = (steps(&p), steps(&on));
+        assert!(!geos[0].uncounted_lines.is_empty());
+        assert!(used < plain + plain / 5, "{used} steps, {plain} without");
+        let (r, _) = crate::work::bounded_by(used, || crate::calc::generate_project(&on));
+        assert_eq!(r.expect("on its own steps")[0].lines, geos[0].lines);
     }
 }
