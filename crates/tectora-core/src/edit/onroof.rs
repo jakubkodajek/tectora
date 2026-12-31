@@ -409,28 +409,67 @@ fn boxes_meet(a: &[crate::geom::Point2], b: &[crate::geom::Point2], margin: f64)
     a[0] - margin <= b[2] && b[0] - margin <= a[2] && a[1] - margin <= b[3] && b[1] - margin <= a[3]
 }
 
-/// The plan points whose box holds dormer `d` wherever its roof runs: the
-/// eave outline of its host building (the one nearest to its start), and
-/// its own wall points. A dormer's roof runs from its front walls up the slope to the main roof, often
+/// The box of each building's eave outline, as its two corners; `None` for
+/// one without a finite corner. Worked out once for all dormers of a job.
+pub(crate) fn eave_boxes(project: &Project) -> Vec<Option<[crate::geom::Point2; 2]>> {
+    use crate::geom::Point2;
+    let of = |part: &crate::model::RoofPart| {
+        crate::check::eave_outline(part)
+            .into_iter()
+            .flatten()
+            .filter(|p| p.x.is_finite() && p.y.is_finite())
+            .fold(None, |b: Option<[Point2; 2]>, p| {
+                let [lo, hi] = b.unwrap_or([p, p]);
+                Some([
+                    Point2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                    Point2::new(hi.x.max(p.x), hi.y.max(p.y)),
+                ])
+            })
+    };
+    project.parts.iter().map(of).collect()
+}
+
+/// The plan points whose box holds dormer `d` wherever its roof runs: its own
+/// wall points and the eave outlines (`eaves`, [`eave_boxes`]) of every
+/// building it may stand on. A dormer's roof runs from its front walls up the slope to the main roof, often
 /// several metres, so its walls alone miss a tower over its back (audit
-/// r24 HUNT-2301); the host's box still keeps a tower on another house
-/// from calculating every dormer.
-pub(crate) fn host_box(project: &Project, d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
+/// r24 HUNT-2301); a tower on another house far from it still calculates no
+/// dormer.
+///
+/// Which building it stands on only the calculation knows. Here is every one
+/// whose outline its walls meet, the one whose wall it names (`MODEL-020`) and
+/// the nearest to its start: where two buildings meet, the other one's outline
+/// may be nearer to a dormer up the slope than its own house's (hunt PAIR-01).
+/// Too many cost a calculation, one too few lets an overlap pass.
+pub(crate) fn host_box(
+    project: &Project,
+    eaves: &[Option<[crate::geom::Point2; 2]>],
+    d: &crate::model::Dormer,
+) -> Vec<crate::geom::Point2> {
+    use crate::own::DRAWN_EPS;
     let mut pts: Vec<_> = d.edges.iter().map(|e| e.start).collect();
     pts.push(d.end);
+    pts.retain(|p| p.x.is_finite() && p.y.is_finite());
     let at = d.edges.first().map_or(d.end, |e| e.start);
-    let host = (0..project.parts.len()).min_by(|&a, &b| {
+    let nearest = (0..project.parts.len()).min_by(|&a, &b| {
         crate::planar::outline_distance(&project.parts[a], at)
             .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
     });
-    if let Some(k) = host {
-        pts.extend(
-            crate::check::eave_outline(&project.parts[k])
-                .into_iter()
-                .flatten(),
-        );
-    }
-    pts.retain(|p| p.x.is_finite() && p.y.is_finite());
+    // It may name a wall of any building with one there.
+    let named = |part: &crate::model::RoofPart| {
+        d.host_wall.is_some_and(|[a, b]| {
+            let near = |q| part.edges.iter().any(|e| e.start.distance(q) <= DRAWN_EPS);
+            near(a) && near(b)
+        })
+    };
+    let stands_on: Vec<_> = (project.parts.iter().zip(eaves).enumerate())
+        .filter_map(|(k, (part, eave))| Some((k, part, (*eave)?)))
+        .filter(|(k, part, eave)| {
+            Some(*k) == nearest || boxes_meet(&pts, eave, DRAWN_EPS) || named(part)
+        })
+        .flat_map(|(_, _, eave)| eave)
+        .collect();
+    pts.extend(stands_on);
     pts
 }
 
@@ -541,6 +580,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
     // A new or moved tower over an object of the job (owner decision 1 of
     // audit r23): every object it would cover, new or not, unless the job
     // had that overlap already (a tower moved with its building).
+    let eaves = std::cell::OnceCell::new();
     for t in towers {
         let Some((_, shaft)) = a.shafts.iter().find(|(i, _)| *i == t) else {
             continue;
@@ -562,7 +602,8 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
                     let Some(d) = after.dormers.get(index) else {
                         continue;
                     };
-                    if !a.sound.contains(&t) || !boxes_meet(&host_box(after, d), &fp, 2.0) {
+                    let eaves = eaves.get_or_init(|| eave_boxes(after));
+                    if !a.sound.contains(&t) || !boxes_meet(&host_box(after, eaves, d), &fp, 2.0) {
                         continue;
                     }
                 }
@@ -1410,5 +1451,62 @@ mod tests {
                 index: 1
             }
         );
+    }
+
+    /// PAIR-01: whichever building a dormer stands on, its calculated roof
+    /// lies in the box it is looked for in: dormers all over a house with a
+    /// wing and one with a building against its verge, some naming a wall.
+    #[test]
+    fn the_box_a_dormer_is_looked_for_in_holds_its_roof() {
+        use crate::edit::dormers::{self, DormerKind};
+        let part = |[x, y]: [f64; 2], [w, d]: [f64; 2], [a, b]: [f64; 2], eave: f64| {
+            let e = |x, y, pitch| crate::edit::plain_edge(Point2::new(x, y), pitch, eave, 0.3);
+            let walls = vec![
+                e(x, y, a),
+                e(x + w, y, b),
+                e(x + w, y + d, a),
+                e(x, y + d, b),
+            ];
+            crate::RoofPart::new("Part", walls)
+        };
+        let house = part([0.0, 0.0], [14.0, 9.0], [42.0, 90.0], 3.0);
+        let mut seen = [0, 0];
+        for second in [
+            part([3.0, -5.0], [4.0, 6.0], [90.0, 35.0], 2.6),
+            part([13.0, 2.0], [6.0, 5.0], [30.0, 90.0], 3.4),
+            part([5.0, 8.0], [5.0, 6.0], [90.0, 50.0], 3.0),
+        ] {
+            let mut job = Project::new("Two buildings");
+            job.parts = vec![house.clone(), second];
+            let roofs = bare_roof(&job);
+            for step in 0..120 {
+                let at = Point2::new(
+                    0.5 + 1.3 * f64::from(step % 13),
+                    -4.0 + 1.7 * f64::from(step / 13),
+                );
+                let Some(z) = crate::edit::probe::roof_height_at(&roofs, at) else {
+                    continue;
+                };
+                for deg in [0f64, 90.0, 180.0, 270.0] {
+                    let mut d =
+                        dormers::default_params(DormerKind::Gable, at, deg.to_radians(), z + 0.8);
+                    d.width = 1.6;
+                    let mut d = dormers::build_dormer(&d);
+                    if step % 3 == 0 {
+                        let e = &job.parts[step as usize % 2].edges;
+                        d.host_wall = Some([e[0].start, e[1].start]);
+                    }
+                    job.dormers = vec![d];
+                    let roof = Places::new(&job).dormer_roof(0);
+                    let held = host_box(&job, &eave_boxes(&job), &job.dormers[0]);
+                    let within =
+                        |q: &geo::Coord<f64>| boxes_meet(&held, &[Point2::new(q.x, q.y)], 1e-6);
+                    let corners = || roof.0.iter().flat_map(|p| p.exterior().coords());
+                    assert!(corners().all(within), "{at:?} {deg}: {roof:?}");
+                    seen[usize::from(corners().next().is_some())] += 1;
+                }
+            }
+        }
+        assert!(seen[1] > 300, "{seen:?}");
     }
 }

@@ -1,0 +1,182 @@
+//! `INP-005` for a dormer where two buildings meet.
+//!
+//! The house is 14 x 9 m with a gable roof of 42 degrees over the long
+//! walls, eaves at 3 m, no overhang. Its south slope rises from `y = 0` to the
+//! ridge at `y = 4.5`.
+
+use tectora_core::commands;
+use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+use tectora_core::edit::plain_edge;
+use tectora_core::geom::Point2;
+use tectora_core::model::{Chimney, Dormer, Project, RoofPart, RoofWindow};
+use tectora_core::tower::Tower;
+
+fn building(name: &str, [x, y]: [f64; 2], [w, d]: [f64; 2], pitches: [f64; 2]) -> RoofPart {
+    let eave = if name == "Wing" { 2.6 } else { 3.0 };
+    let e = |x, y, pitch| plain_edge(Point2::new(x, y), pitch, eave, 0.0);
+    let [along_x, along_y] = pitches;
+    RoofPart::new(
+        name,
+        vec![
+            e(x, y, along_x),
+            e(x + w, y, along_y),
+            e(x + w, y + d, along_x),
+            e(x, y + d, along_y),
+        ],
+    )
+}
+
+fn house() -> Project {
+    let mut p = Project::new("House");
+    p.parts
+        .push(building("House", [0.0, 0.0], [14.0, 9.0], [42.0, 90.0]));
+    p
+}
+
+/// The house with a wing of 4 m whose right side is at `right`, drawn 1 m
+/// into the house from the south, its ridge across the house's.
+fn house_and_wing(right: f64) -> Project {
+    let mut p = house();
+    p.parts.push(building(
+        "Wing",
+        [right - 4.0, -5.0],
+        [4.0, 6.0],
+        [90.0, 35.0],
+    ));
+    p
+}
+
+/// A gable dormer 2 m wide whose front runs from `(x, 1.6)` to the right, its
+/// eave a metre above the slope.
+fn dormer(x: f64) -> Dormer {
+    let eave = 3.0 + 1.6 * 42f64.to_radians().tan() + 1.0;
+    let mut d = default_params(DormerKind::Gable, Point2::new(x, 1.6), 0.0, eave);
+    d.width = 2.0;
+    d.overhang = 0.0;
+    d.side_overhang = 0.0;
+    build_dormer(&d)
+}
+
+fn block(x: f64, y: f64, w: f64, d: f64) -> Chimney {
+    Chimney {
+        corners: vec![
+            Point2::new(x, y),
+            Point2::new(x + w, y),
+            Point2::new(x + w, y + d),
+            Point2::new(x, y + d),
+        ],
+        height: 9.0,
+    }
+}
+
+fn window(x: f64, y: f64) -> RoofWindow {
+    RoofWindow {
+        x,
+        y,
+        width: 0.5,
+        height: 0.6,
+    }
+}
+
+fn tower(x: f64, y: f64) -> Tower {
+    Tower::pyramid(Point2::new(x, y), 0.8, 14.0, 2.0)
+}
+
+/// The refusal of the write, the same whether the app saves it or it goes
+/// through the check of every route.
+fn refusal(before: &Project, after: &Project) -> Option<String> {
+    let every = tectora_core::edit::check_written(Some(before), after)
+        .err()
+        .map(|e| e.detail);
+    let save = commands::check_write(Some(before), after)
+        .err()
+        .map(|e| e.detail);
+    assert_eq!(every, save);
+    every
+}
+
+fn refused_as(before: &Project, after: &Project, start: &str) {
+    let why = refusal(before, after);
+    assert!(
+        why.as_ref().is_some_and(|w| w.starts_with(start)),
+        "{why:?} is not {start}"
+    );
+}
+
+/// PAIR-01: the start of the dormer lies 1.6 m from its own house's outline
+/// and 1.34 m from the wing's when the wing ends at 6.8.
+#[test]
+fn an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too() {
+    for right in [None, Some(6.3), Some(6.8), Some(7.5)] {
+        let mut before = right.map_or_else(house, house_and_wing);
+        before.dormers.push(dormer(8.0));
+        let into = |after: Project, what: &str| {
+            refused_as(
+                &before,
+                &after,
+                &format!("objects_overlap: {what} 0 would lie on dormer 0"),
+            );
+            // The dormer put over the object, in the other order.
+            let mut first = after.clone();
+            first.dormers.clear();
+            refused_as(
+                &first,
+                &after,
+                &format!("objects_overlap: dormer 0 would lie on {what} 0"),
+            );
+        };
+        let mut p = before.clone();
+        p.chimneys.push(block(7.75, 1.9, 0.5, 0.5));
+        into(p, "chimney");
+        let mut p = before.clone();
+        p.windows.push(window(7.75, 1.9));
+        into(p, "roof window");
+        let mut p = before.clone();
+        p.roof_openings.push(block(7.75, 1.9, 0.5, 0.5));
+        into(p, "roof opening");
+        // Beside the dormer it is taken.
+        let mut p = before.clone();
+        p.chimneys.push(block(10.5, 1.9, 0.5, 0.5));
+        assert_eq!(refusal(&before, &p), None, "{right:?}");
+    }
+}
+
+/// PAIR-01, the tower's own rule: over the back of a deep dormer, more than
+/// 2 m behind its front.
+#[test]
+fn a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too() {
+    for wing in [false, true] {
+        let mut before = if wing { house_and_wing(7.5) } else { house() };
+        for part in &mut before.parts[..1] {
+            for e in part.edges.iter_mut().filter(|e| e.pitch_deg < 90.0) {
+                e.pitch_deg = 20.0;
+            }
+        }
+        let eave = 3.0 + 1.6 * 20f64.to_radians().tan() + 0.8;
+        let mut d = default_params(DormerKind::Gable, Point2::new(8.0, 1.6), 0.0, eave);
+        d.width = 2.4;
+        before.dormers.push(build_dormer(&d));
+        let mut p = before.clone();
+        p.towers.push(tower(9.2, 4.3));
+        refused_as(
+            &before,
+            &p,
+            "tower_over_object: tower 0 would stand over dormer 0",
+        );
+    }
+}
+
+/// A dormer that names a wall of its house (`MODEL-020`) stands on that house
+/// though its front is drawn 0.3 m before the eave, nearer to the wing.
+#[test]
+fn a_dormer_that_names_its_wall_is_looked_for_on_that_building() {
+    let mut before = house_and_wing(7.5);
+    let mut d = default_params(DormerKind::Gable, Point2::new(7.6, -0.3), 0.0, 4.2);
+    d.width = 2.0;
+    let mut d = build_dormer(&d);
+    d.host_wall = Some([Point2::new(0.0, 0.0), Point2::new(14.0, 0.0)]);
+    before.dormers.push(d);
+    let mut p = before.clone();
+    p.chimneys.push(block(8.4, 1.2, 0.5, 2.5));
+    refused_as(&before, &p, "objects_overlap: chimney 0");
+}

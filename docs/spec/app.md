@@ -203,7 +203,8 @@ turns end where one does. The edit is judged with what
 it takes along, in the dormer's bar and window as at the save. A dormer made
 another size takes nothing along. A
 tower's shaft may not stand in a dormer at all. Two dormers are not judged
-(`OPEN-009`).
+(`OPEN-009`). That holds whichever building the dormer stands on, also where
+another one runs into that house and its outline is nearer to the dormer.
 
 An edit that makes such an overlap, or a deeper one, is refused with
 `objects_overlap`, in either order, and names both objects (`edit::overlap`);
@@ -258,8 +259,12 @@ roof after the turn; the turn is then refused, and only then.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself)
+- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself); orchestrator decision 2026-12-31, hunt whole-objects PAIR-01
 - Oracle: `crates/tectora-core/tests/same_place.rs`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too`
+- Oracle: `crates/tectora-core/src/edit/onroof.rs::the_box_a_dormer_is_looked_for_in_holds_its_roof`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-core/src/commands.rs::stored_overlaps_moved_together_are_saved`
 - Oracle: `crates/tectora-core/src/commands.rs::a_building_with_stored_overlaps_is_moved_in_the_editor`
 - Oracle: `crates/tectora-core/src/commands.rs::a_changed_pair_too_complex_to_compare_is_refused_as_that`
