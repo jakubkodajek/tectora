@@ -112,7 +112,7 @@ pub fn list_summary_of(
         tiles_only: c.mixed,
         windows,
         faces: face_rows,
-        wall_area: crate::calc::wall_area(project).filter(|w| *w > 1e-9),
+        wall_area: crate::calc::wall_area_of(project, geos).filter(|w| *w > 1e-9),
         materials: by_material
             .into_iter()
             .map(|(material, area)| SummaryMaterial { material, area })

@@ -1,7 +1,7 @@
 //! The wall area of a job (DACAD's `Stena` group).
 
 use super::alone::{only_part, without_objects};
-use super::{cleaned, with_tower_shafts};
+use super::cleaned;
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
 use crate::planar::{Plane, inside, plan};
@@ -16,12 +16,80 @@ pub fn wall_area(project: &Project) -> Option<f64> {
     if project.flat_roof {
         return None;
     }
+    wall_area_of(project, &super::generate_project(project))
+}
+
+/// [`wall_area`] of a job whose roofs are calculated already (`geos`, from
+/// [`super::generate_project`]): only the buildings' roofs standing alone are
+/// still made for it, and in [`measured_once`] only the first time
+/// (`INP-004`).
+pub fn wall_area_of(project: &Project, geos: &[RoofGeometry]) -> Option<f64> {
+    if project.flat_roof {
+        return None;
+    }
+    let job = key(project, geos);
+    let known = ONCE.with(|o| o.get().filter(|(of, _)| *of == job));
+    if let Some((_, Some(area))) = known {
+        return area;
+    }
+    let area = measured(project, geos);
+    if known.is_some() {
+        ONCE.with(|o| o.set(Some((job, Some(area)))));
+    }
+    area
+}
+
+/// The job and its roofs, by where they lie in memory.
+type Key = (*const Project, *const RoofGeometry);
+
+fn key(project: &Project, geos: &[RoofGeometry]) -> Key {
+    (std::ptr::from_ref(project), geos.as_ptr())
+}
+
+/// The job of a running [`measured_once`] and, once it is measured, its area.
+type Once = Option<(Key, Option<Option<f64>>)>;
+
+thread_local! {
+    static ONCE: std::cell::Cell<Once> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f`, in which [`wall_area_of`] this job and these roofs is worked out
+/// once, however many of an export's tables name it. Both are borrowed until
+/// `f` is done, so no other job can lie where they do meanwhile.
+pub(crate) fn measured_once<T>(
+    project: &Project,
+    geos: &[RoofGeometry],
+    f: impl FnOnce() -> T,
+) -> T {
+    /// Puts back what was there, also when `f` stops at the work bound.
+    struct Back(Once);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ONCE.with(|o| o.set(self.0));
+        }
+    }
+    let _back = Back(ONCE.with(|o| o.replace(Some((key(project, geos), None)))));
+    f()
+}
+
+fn measured(project: &Project, geos: &[RoofGeometry]) -> Option<f64> {
     // Measured are the walls the roof was calculated for (MODEL-026).
     let walls = crate::own::straighten(project).job;
-    let (clean, _, _) = cleaned(&walls);
-    let roofs = crate::own::generate_or_say_why(&with_tower_shafts(&clean));
-    if clean.parts.is_empty() || roofs.iter().any(|g| g.error.is_some()) {
+    let (clean, slots, ids) = cleaned(&walls);
+    // A building left out as no outline is not measured and hides no other's.
+    let failed = |&k: &usize| geos.get(k).is_none_or(|g| g.error.is_some());
+    if clean.parts.is_empty() || ids.parts.iter().any(failed) {
         return None;
+    }
+    if let (true, [part], [k]) = (bare(&clean), &clean.parts[..], &ids.parts[..]) {
+        let mut roof = geos.get(*k)?.clone();
+        if let Some((_, Some(n))) = slots.get(*k).copied().flatten() {
+            // The walls as they were calculated, counter-clockwise.
+            for f in roof.faces.iter_mut().filter(|f| f.edge < n) {
+                f.edge = n - 1 - f.edge;
+            }
+        }
+        return wall_area_under(part, &roof);
     }
     let mut total = 0.0;
     for k in 0..clean.parts.len() {
@@ -31,6 +99,26 @@ pub fn wall_area(project: &Project) -> Option<f64> {
         total += wall_area_under(&one.parts[0], roof)?;
     }
     total.is_finite().then_some(total)
+}
+
+/// Whether the only building of `clean` was calculated as it is measured: with
+/// nothing on its roof, and of one material, so that no plane is parted by the
+/// walls' materials (`material_split`). Its roof is then the one standing
+/// alone.
+fn bare(clean: &Project) -> bool {
+    let nothing_on_it = clean.dormers.is_empty()
+        && clean.chimneys.is_empty()
+        && clean.roof_openings.is_empty()
+        && clean.windows.is_empty()
+        && clean.towers.is_empty();
+    let [part] = &clean.parts[..] else {
+        return false;
+    };
+    nothing_on_it
+        && part
+            .edges
+            .windows(2)
+            .all(|e| e[0].material == e[1].material)
 }
 
 /// The wall stage's point tolerance, m.

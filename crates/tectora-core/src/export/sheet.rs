@@ -199,7 +199,7 @@ pub fn plan_sheet_named_of(
     let covering = covering_lines_of(project, geos);
     let codes: Vec<(String, f64)> = match &covering {
         Some(c) => c.tiles.codes.clone(),
-        None => crate::quantities::dacad_line_totals(project),
+        None => crate::quantities::dacad_line_totals_of(geos, project),
     }
     .into_iter()
     .filter(|(_, v)| v.abs() > 1e-9)
@@ -611,7 +611,7 @@ pub fn plan_sheet_named_of(
         width: 0.5,
         dashed: false,
     });
-    let q = crate::report::calc(project);
+    let q = crate::report::calc_of(project, geos);
     let total = q["totals"]["roof_area"].as_f64().unwrap_or(0.0);
     shapes.push(Shape::Text {
         at: [MARGIN, fy + 18.0],

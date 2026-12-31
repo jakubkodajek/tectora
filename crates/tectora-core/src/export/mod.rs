@@ -48,7 +48,10 @@ pub use svg::*;
 /// sheet (MCP `export_list`; audit HUNTC-001).
 pub fn checked_list(project: &Project, opts: &ListOptions) -> Result<String, String> {
     project.check_limits()?;
-    Ok(crate::work::calculate(|| dacad_list(project, opts))?)
+    let geos = crate::work::calculate(|| crate::calc::generate_project(project))?;
+    Ok(written_from(project, &geos, || {
+        dacad_list_of(project, &geos, opts)
+    })?)
 }
 
 /// [`checked_list`] with the list's summary (the tables the Export dialog
@@ -58,13 +61,25 @@ pub fn checked_list_with_summary(
     opts: &ListOptions,
 ) -> Result<(String, ListSummary), String> {
     project.check_limits()?;
-    Ok(crate::work::calculate(|| {
-        let geos = crate::calc::generate_project(project);
+    let geos = crate::work::calculate(|| crate::calc::generate_project(project))?;
+    Ok(written_from(project, &geos, || {
         (
             dacad_list_of(project, &geos, opts),
             list_summary_of(project, &geos, opts),
         )
     })?)
+}
+
+/// Runs `f`, which writes an export from `geos`, the roofs of `project`
+/// calculated already. It has a work bound of its own, so a job is refused as
+/// too complex only when its calculation is (`INP-004`), and the wall area is
+/// worked out once for the whole export.
+fn written_from<T>(
+    project: &Project,
+    geos: &[RoofGeometry],
+    f: impl FnOnce() -> T,
+) -> Result<T, crate::work::Refusal> {
+    crate::work::calculate(|| crate::calc::measured_once(project, geos, f))
 }
 
 /// What the Export dialog shows: the list, the sheet (SVG) and the list's
@@ -84,19 +99,19 @@ pub fn preview(
     opts: &ListOptions,
     names: &BTreeMap<String, String>,
 ) -> Result<Preview, crate::snapshot::Refused> {
-    crate::work::calculate(|| {
+    let geos = crate::work::calculate(|| {
         let geos = crate::calc::generate_project(project);
-        ready::check(&geos, project)?;
-        let info = SheetInfo {
-            stamp: opts.stamp.clone(),
-            decimals: opts.decimals,
-        };
-        Ok(Preview {
-            list: dacad_list_of(project, &geos, opts),
-            svg: sheet_svg(&plan_sheet_named_of(project, &geos, &info, names)),
-            summary: list_summary_of(project, &geos, opts),
-        })
-    })?
+        ready::check(&geos, project).map(|()| geos)
+    })??;
+    let info = SheetInfo {
+        stamp: opts.stamp.clone(),
+        decimals: opts.decimals,
+    };
+    Ok(written_from(project, &geos, || Preview {
+        list: dacad_list_of(project, &geos, opts),
+        svg: sheet_svg(&plan_sheet_named_of(project, &geos, &info, names)),
+        summary: list_summary_of(project, &geos, opts),
+    })?)
 }
 
 /// `dd.mm.yyyy hh:mm` of a Unix time in milliseconds, in UTC (for callers
@@ -138,12 +153,12 @@ pub fn checked_named(
     names: &BTreeMap<String, String>,
 ) -> Result<(String, String), String> {
     project.check_limits()?;
-    Ok(crate::work::calculate(|| {
-        let geos = crate::calc::generate_project(project);
-        let info = SheetInfo {
-            stamp: opts.stamp.clone(),
-            decimals: opts.decimals,
-        };
+    let geos = crate::work::calculate(|| crate::calc::generate_project(project))?;
+    let info = SheetInfo {
+        stamp: opts.stamp.clone(),
+        decimals: opts.decimals,
+    };
+    Ok(written_from(project, &geos, || {
         (
             dacad_list_of(project, &geos, opts),
             sheet_svg(&plan_sheet_named_of(project, &geos, &info, names)),
@@ -151,8 +166,48 @@ pub fn checked_named(
     })?)
 }
 
-/// The plan sheet as a file: `pdf` or `svg` bytes, checked like [`checked`],
-/// with the sheet's legend of line names.
+/// A file the plan sheet is written as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SheetFormat {
+    Pdf,
+    Svg,
+}
+
+impl SheetFormat {
+    /// The format of files ending in `ending` (lower case, without the dot).
+    pub fn of_ending(ending: &str) -> Option<Self> {
+        match ending {
+            "pdf" => Some(Self::Pdf),
+            "svg" => Some(Self::Svg),
+            _ => None,
+        }
+    }
+}
+
+/// The plan sheet as the bytes of a file, with the sheet's legend of line
+/// names, of a project whose input was checked; bounded and guarded like
+/// every calculation ([`crate::work::calculate`]).
+pub fn sheet_file_named(
+    project: &Project,
+    stamp: &str,
+    format: SheetFormat,
+    names: &BTreeMap<String, String>,
+) -> Result<Vec<u8>, crate::work::Refusal> {
+    let info = SheetInfo {
+        stamp: stamp.to_string(),
+        decimals: 3,
+    };
+    let geos = crate::work::calculate(|| crate::calc::generate_project(project))?;
+    written_from(project, &geos, || {
+        let shapes = plan_sheet_named_of(project, &geos, &info, names);
+        match format {
+            SheetFormat::Pdf => sheet_pdf(&shapes, &project.name),
+            SheetFormat::Svg => sheet_svg(&shapes).into_bytes(),
+        }
+    })
+}
+
+/// [`sheet_file_named`] as `pdf` or `svg`, checked like [`checked`].
 pub fn checked_sheet_file_named(
     project: &Project,
     stamp: &str,
@@ -160,19 +215,10 @@ pub fn checked_sheet_file_named(
     names: &BTreeMap<String, String>,
 ) -> Result<Vec<u8>, String> {
     project.check_limits()?;
-    let info = SheetInfo {
-        stamp: stamp.to_string(),
-        decimals: 3,
+    let Some(to) = SheetFormat::of_ending(format) else {
+        return Err(format!("unknown plan format `{format}` (pdf or svg)"));
     };
-    match format {
-        "pdf" => Ok(crate::work::calculate(|| {
-            sheet_pdf(&plan_sheet_named(project, &info, names), &project.name)
-        })?),
-        "svg" => Ok(crate::work::calculate(|| {
-            sheet_svg(&plan_sheet_named(project, &info, names)).into_bytes()
-        })?),
-        other => Err(format!("unknown plan format `{other}` (pdf or svg)")),
-    }
+    Ok(sheet_file_named(project, stamp, to, names)?)
 }
 
 #[cfg(test)]
@@ -191,6 +237,38 @@ mod tests {
         assert_eq!(ansi("ř"), [win_ansi('ř')]);
     }
     use crate::examples::{StandardRoof, standard_roof};
+
+    /// INP-004: on a bound that just holds the calculation every export is
+    /// there; on one below it every export is refused as too complex.
+    #[test]
+    fn an_export_is_refused_only_when_its_calculation_is() {
+        use crate::work::{Refusal, TOO_COMPLEX, bounded_by, with_limit};
+        let (opts, names) = (ListOptions::new("x", "s"), BTreeMap::new());
+        for id in ["t-shape", "u-shape", "half-hip"] {
+            let p = crate::examples::find(id).unwrap().project();
+            let geos = crate::calc::generate_project(&p);
+            let steps = bounded_by(u64::MAX, || {
+                let geos = crate::calc::generate_project(&p);
+                ready::check(&geos, &p).unwrap();
+            })
+            .1;
+            with_limit(steps, || {
+                let shown = preview(&p, &opts, &names).unwrap();
+                assert_eq!(shown.list, dacad_list_of(&p, &geos, &opts), "{id}");
+                let (list, summary) = checked_list_with_summary(&p, &opts).unwrap();
+                assert_eq!((list, summary), (shown.list, shown.summary), "{id}");
+                assert!(sheet_file_named(&p, "s", SheetFormat::Pdf, &names).is_ok());
+            });
+            with_limit(steps / 2, || {
+                let refused = Err(crate::snapshot::Refused::TooComplex);
+                assert_eq!(preview(&p, &opts, &names), refused, "{id}");
+                let list = checked_list_with_summary(&p, &opts);
+                assert_eq!(list, Err(TOO_COMPLEX.to_string()), "{id}");
+                let file = sheet_file_named(&p, "s", SheetFormat::Pdf, &names);
+                assert_eq!(file, Err(Refusal::TooComplex), "{id}");
+            });
+        }
+    }
 
     #[test]
     fn the_label_grid_finds_every_collision_a_full_scan_finds() {

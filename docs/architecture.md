@@ -68,7 +68,7 @@ remain.
 | --- | --- |
 | `model/` | `Project` and its parts, walls (`EdgeDef`), dormers, chimneys, windows, openings, job info, `guarded` (catch panics), JSON schema (`mod.rs`); `limits` (`check_input`, `check_limits`, counts and ranges), `problems` (`Project::problems` and the wall-loop geometry), `migrate` (older file formats) |
 | `walls` | chains DACAD-style wall lists into closed roof parts and open dormer polylines |
-| `calc/` | the calculation pipeline: `calc::generate_project` (cleaning, straightening, the roof core, towers' shafts, blame, warnings), `alone` (one part by itself), `wall_area` (the wall area) |
+| `calc/` | the calculation pipeline: `calc::generate_project` (cleaning, straightening, the roof core, towers' shafts, blame, warnings), `alone` (one part by itself), `wall_area` (the wall area, from roofs already calculated) |
 | `result` | the result every path gives: `RoofGeometry`, `RoofFace`, `RoofLine`, `LineKind`, `CalcError`, `RoofQuantities` (also under the former path `roof::*`) |
 | `own/` | the way from a job to the kernel `tectora-roof` and back: straightened walls (`straight`), wings in the house's plane (`one_plane`), edges past which the roof goes on taken out of the counted lines (`continues`), roofs, join, dormers and objects (`joined`, `dormer`, `outlines`, `lines`), what is refused (`gap`, `left_out`) |
 | `planar`, `flat` | plane geometry of outlines, windows and objects shared by the core and the exports; flat roofs |
