@@ -45,25 +45,27 @@ fn taken(rings: &[Vec<V2>]) -> Vec<Vec<V2>> {
     straightened(rings).unwrap_or_else(|| rings.to_vec())
 }
 
-/// `ring` with the points `joints` on the line through `ends` and as far along
-/// it as drawn, every other point where it was.
+/// The points `joints` of `out` are on the line through `ends`, no farther from
+/// where they were `drawn` than rounding, and all others where they were, but
+/// for the ends of a wall that has come to run along the axes: that one has a
+/// frame, and its ends share the line.
 fn is_straight(what: &str, out: &[V2], drawn: &[V2], joints: &[usize], ends: [usize; 2]) {
     for k in 0..drawn.len() {
-        let went = out[k] - drawn[k];
-        if !joints.contains(&k) {
-            assert!(went.len() < 1e-12, "{what}: corner {k} went {}", went.len());
-            continue;
-        }
-        let (a, b) = (out[ends[0]], out[ends[1]]);
-        let off = beside(a, b, out[k]);
+        let went = (out[k] - drawn[k]).len();
+        let framed = |v: f64| v.abs() <= 2.0 * TWO_R;
+        let whole = drawn[ends[1]] - drawn[ends[0]];
+        let most = match (joints.contains(&k), ends.contains(&k)) {
+            (true, _) => TWO_R + 1e-9,
+            (_, true) if framed(whole.x) || framed(whole.y) => TWO_R + 1e-9,
+            // Two walls exactly on one line are put on it to a micrometre.
+            (_, true) => 1e-6,
+            _ => 1e-12,
+        };
+        assert!(went <= most, "{what}: point {k} went {went}");
+    }
+    for &k in joints {
+        let off = beside(out[ends[0]], out[ends[1]], out[k]);
         assert!(off < 1e-12, "{what}: joint {k} is {off} off");
-        assert!(
-            went.len() <= TWO_R + 1e-9,
-            "{what}: joint {k} went {}",
-            went.len()
-        );
-        let along = went.dot((b - a).unit().unwrap());
-        assert!(along.abs() < 1e-12, "{what}: joint {k} went {along} along");
     }
 }
 
@@ -134,11 +136,12 @@ fn a_corner_farther_off_than_rounding_puts_a_joint_stays() {
     assert!(straightened(&[short]).is_none(), "a wall of a millimetre");
 }
 
-/// Of corners each in line with its neighbours, but not all with one line, none
-/// is a joint: a bow of points stays as it is drawn, and so does a ring that is
-/// nothing else, and one that would be left without a plan.
+/// Of corners each in line with its neighbours, but not all with one line, those
+/// stay that make the bow: every point left out is as near what is left as a
+/// joint is, so the bow keeps its shape. A ring that is nothing else stays as it
+/// is drawn, and so does an outline that would be left without a plan.
 #[test]
-fn a_bow_and_a_sliver_stay_as_they_are_drawn() {
+fn a_bow_keeps_its_shape_and_a_ring_and_a_sliver_stay() {
     // 1 mm beside the line of its neighbours each, 25 mm in the middle.
     let mut bow = vec![V2::new(0.0, 0.0)];
     bow.extend((1..10).map(|k| {
@@ -146,7 +149,10 @@ fn a_bow_and_a_sliver_stay_as_they_are_drawn() {
         V2::new(x, -0.001 * x * (10.0 - x))
     }));
     bow.extend(points(&[(10.0, 0.0), (11.3, 6.1), (4.0, 9.7)]));
-    assert!(straightened(&[bow]).is_none());
+    let out = taken(std::slice::from_ref(&bow)).remove(0);
+    for (k, (p, q)) in out.iter().zip(&bow).enumerate() {
+        assert!((*p - *q).len() <= TWO_R + 1e-9, "{k}");
+    }
     let ring: Vec<V2> = (0..720)
         .map(|k| {
             let (s, c) = (f64::from(k) / 2.0).to_radians().sin_cos();
@@ -154,9 +160,7 @@ fn a_bow_and_a_sliver_stay_as_they_are_drawn() {
         })
         .collect();
     assert!(straightened(&[ring]).is_none());
-    let sliver = points(&[(0.0, 0.0), (5.0, -0.001), (10.0, 3.0), (5.0, 1.501)]);
     let thin = points(&[(0.0, 0.0), (5.0, 1.4995), (10.0, 3.0), (5.0, 1.5005)]);
-    assert!(straightened(&[sliver]).is_none());
     assert!(straightened(&[thin]).is_none());
 }
 

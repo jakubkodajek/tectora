@@ -303,6 +303,39 @@ fn a_joint_between_two_kinds_of_wall_is_one_in_every_pose() {
     none(bad);
 }
 
+/// A square garage has a corner at the joint of the house without right angles,
+/// and a wall on the house's wall behind it: the joint is one all the same, and
+/// the garage has its square corners.
+#[test]
+fn a_garage_at_the_joint_leaves_it_in_line_in_every_pose() {
+    let mut p = house(
+        &[
+            (0.0, 0.0),
+            (6.0, -4.5),
+            (12.0, -9.0),
+            (16.0, 3.0),
+            (3.0, 9.0),
+        ],
+        |_| (35.0, 0.0),
+    );
+    // Its corner is the joint (6, -4.5); 5 m of it on the wall, 4 m deep.
+    let garage = [(6.0, -4.5), (3.6, -7.7), (7.6, -10.7), (10.0, -7.5)];
+    let garage = house(&garage, |_| (20.0, 0.0));
+    p.parts.push(garage.parts[0].clone());
+    let want = figures("as drawn", &p, false);
+    let mut bad = Vec::new();
+    for deg in TURNS {
+        for (far, mirrored) in [(false, false), (true, false), (false, true)] {
+            let what = format!("{deg} deg, far {far}, mirrored {mirrored}");
+            let got = figures(&what, &stored(&p, deg, far, mirrored, 0), mirrored);
+            if let Some(by) = differs(&got, &want, |_| 0.03) {
+                bad.push(format!("{what}: {by}"));
+            }
+        }
+    }
+    none(bad);
+}
+
 /// 2, 5 and 10 mm beside the line as drawn is a corner and has its hip or
 /// valley, 5 and 10 mm in every pose: storing takes off at the most the
 /// `2 R` that make a joint.
