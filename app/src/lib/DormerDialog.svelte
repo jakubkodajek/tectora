@@ -7,6 +7,7 @@
   import { onDestroy } from "svelte";
   import { api } from "./api";
   import { carryAlong } from "./carry";
+  import { TARGET_MIN, eaveOutOfReach } from "./dormerreach";
   import { fronted, reshaped } from "./dormershape";
   import { numberLocale, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
@@ -340,8 +341,11 @@
     }
   }
 
-  function setBy(target: SectionTarget) {
+  /** Resolves to the field's range when the eave would leave the core's (FIELD-04). */
+  function setBy(target: SectionTarget): string | undefined {
     if (!host) return;
+    const far = eaveOutOfReach(params, host, target);
+    if (far) return far;
     const e = eaveFor(params, host, target);
     if (typeof e === "number") {
       edited = true;
@@ -434,7 +438,7 @@
         <input aria-label={t("dormer.width")} type="text" use:numeric={{ accepted: stamp, value: params.width, step: 0.05, min: DORMER_WIDTH.min, max: OBJECT_SIZE_MAX, onchange: (v) => checked({ width: v }, () => setShape({ width: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:10%;top:50%" title={t("dormer.depth")}>
-        <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.depth), step: 0.05, min: 0.01, onchange: (v) => put(() => setBy({ depth: v })) }} /><em>m</em>
+        <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.depth), step: 0.05, min: TARGET_MIN.depth, onchange: (v) => put(() => setBy({ depth: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:88%;top:50%" title={t("dormer.sideOverhang")}>
         <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.side_overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => put(() => setShape({ side_overhang: v })) }} /><em>m</em>
@@ -496,11 +500,11 @@
         <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => put(() => setShape({ overhang: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:22%;top:63%" title={t("dormer.wallHeight")}>
-        <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.wall_height), step: 0.05, min: 0, onchange: (v) => put(() => setBy({ wall_height: v })) }} /><em>m</em>
+        <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.wall_height), step: 0.05, min: TARGET_MIN.wall_height, onchange: (v) => put(() => setBy({ wall_height: v })) }} /><em>m</em>
       </label>
       {#if hasRidge}
         <label class="f" style="left:56%;top:25%" title={t("dormer.ridgeLength")}>
-          <input aria-label={t("dormer.ridgeLength")} type="text" disabled={!sec?.ridge_length && sec?.ridge_length !== 0} use:numeric={{ accepted: stamp, value: mm(sec?.ridge_length), step: 0.05, min: 0.01, onchange: (v) => put(() => setBy({ ridge_length: v })) }} /><em>m</em>
+          <input aria-label={t("dormer.ridgeLength")} type="text" disabled={!sec?.ridge_length && sec?.ridge_length !== 0} use:numeric={{ accepted: stamp, value: mm(sec?.ridge_length), step: 0.05, min: TARGET_MIN.ridge_length, onchange: (v) => put(() => setBy({ ridge_length: v })) }} /><em>m</em>
         </label>
       {/if}
       <output class="ro" style="left:55%;top:91%" title={t("dormer.depth")}>{fmt(sec?.depth)} m</output>
