@@ -255,8 +255,11 @@ fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Writes `bytes` to `path` whole or not at all, as a bundle is written
+/// (`bundle::export`): beside it first, then in its place, so one that fails
+/// leaves the file that was there and nothing of its own.
 fn write(path: &Path, bytes: &[u8]) -> Answer<()> {
-    std::fs::write(path, bytes).map_err(|e| JobError::new("io", format!("{}: {e}", path.display())))
+    store::write_atomic_bytes(path, bytes).map_err(|e| FileError::io(path, e).into())
 }
 
 /// Writes the plan sheet to `path` as PDF or SVG, by its extension.
@@ -358,5 +361,153 @@ mod tests {
         assert_eq!(w[0].code, "inbox_not_allowed");
         assert_eq!(w[0].detail, root.display().to_string());
         assert!(warnings_of(&Settings::default(), None).is_empty());
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
+
+    /// An empty folder of the test `name`.
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tectora-plan-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut found: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn plan(project: &Project, path: &Path) -> Answer<()> {
+        export_plan_file(project, "s", path, &BTreeMap::new())
+    }
+
+    fn house() -> Project {
+        examples::find("gable").unwrap().project()
+    }
+
+    /// What the two commands of the Export dialog that write a file answer
+    /// for `<stem>.pdf` and `<stem>.png` in `dir`.
+    fn both(dir: &Path, stem: &str) -> [Answer<()>; 2] {
+        [
+            plan(&house(), &dir.join(format!("{stem}.pdf"))),
+            save_png(&dir.join(format!("{stem}.png")), PNG),
+        ]
+    }
+
+    #[test]
+    fn a_plan_and_a_picture_replace_the_file_that_was_there_whole() {
+        let dir = folder("over");
+        for name in ["a.pdf", "a.png"] {
+            std::fs::write(dir.join(name), vec![b'x'; 100_000]).unwrap();
+        }
+        assert_eq!(both(&dir, "a"), [Ok(()), Ok(())]);
+        let pdf = std::fs::read(dir.join("a.pdf")).unwrap();
+        assert!(pdf.starts_with(b"%PDF") && pdf.trim_ascii_end().ends_with(b"%%EOF"));
+        assert_eq!(std::fs::read(dir.join("a.png")).unwrap(), PNG);
+        assert_eq!(names(&dir), ["a.pdf", "a.png"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ERR-04: a save cut off part-way had left half a PDF where the offer's
+    /// was. The test runs itself again as a process that may write files of a
+    /// few hundred bytes only.
+    #[cfg(unix)]
+    #[test]
+    fn a_plan_whose_write_is_cut_off_leaves_the_old_file() {
+        const IN: &str = "TECTORA_TEST_CUT_OFF_IN";
+        const SELF: &str = "jobcommands::tests::a_plan_whose_write_is_cut_off_leaves_the_old_file";
+        if let Some(dir) = std::env::var_os(IN) {
+            let dir = std::path::PathBuf::from(dir);
+            let png = [PNG, &[0; 9000]].concat();
+            let failed = [
+                plan(&house(), &dir.join("offer.pdf")),
+                save_png(&dir.join("offer.png"), &png),
+                plan(&house(), &dir.join("new.pdf")),
+            ];
+            for r in failed {
+                assert_eq!(r.unwrap_err().code, "io");
+            }
+            return;
+        }
+        let dir = folder("cut");
+        let old = |name: &str| format!("the old {name}").into_bytes();
+        for name in ["offer.pdf", "offer.png"] {
+            std::fs::write(dir.join(name), old(name)).unwrap();
+        }
+        // The signal of a file over the limit is ignored, so the write fails.
+        let out = std::process::Command::new("sh")
+            .args(["-c", "trap '' XFSZ; ulimit -f 1; exec \"$0\" \"$@\""])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", SELF])
+            .env(IN, &dir)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        for name in ["offer.pdf", "offer.png"] {
+            let kept = std::fs::read(dir.join(name)).unwrap() == old(name);
+            assert!(kept, "{name} was destroyed");
+        }
+        assert_eq!(names(&dir), ["offer.pdf", "offer.png"], "nothing else");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same on every platform where the file is written and cannot be put
+    /// in its place: a folder stands there.
+    #[test]
+    fn a_plan_that_cannot_take_its_place_leaves_nothing_behind() {
+        let dir = folder("place");
+        for name in ["a.pdf", "a.png"] {
+            std::fs::create_dir(dir.join(name)).unwrap();
+            std::fs::write(dir.join(name).join("kept"), "x").unwrap();
+        }
+        for r in both(&dir, "a") {
+            assert!(r.is_err(), "{r:?}");
+        }
+        assert_eq!(names(&dir), ["a.pdf", "a.png"]);
+        for name in ["a.pdf", "a.png"] {
+            assert_eq!(names(&dir.join(name)), ["kept"]);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ERR-05: every failed write was `io`, "try again".
+    #[test]
+    fn a_plan_for_a_missing_folder_says_so() {
+        let dir = folder("missing");
+        for r in both(&dir.join("gone"), "a") {
+            let e = r.unwrap_err();
+            assert_eq!(e.code, "file_not_found", "{e:?}");
+            assert!(e.detail.contains("gone"), "{e:?}");
+        }
+        assert!(names(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plan_for_a_read_only_folder_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder("read-only");
+        let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o500);
+        // Root writes anyway: then there is nothing to test here.
+        let root = std::fs::write(dir.join("probe"), "x").is_ok();
+        let answers = (!root).then(|| both(&dir, "a"));
+        mode(0o700);
+        for r in answers.into_iter().flatten() {
+            assert_eq!(r.unwrap_err().code, "permission_denied");
+        }
+        if root {
+            eprintln!("skipped: this user writes into a read-only folder");
+        } else {
+            assert!(names(&dir).is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
