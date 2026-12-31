@@ -157,7 +157,17 @@ impl Store {
         // `.files/<id>` of every candidate is looked at below: a file or a
         // link in place of `.files` is refused once, up front.
         not_foreign(&self.dir.join(FILES_DIR)).map_err(|e| StoreError::io(None, e))?;
-        self.free_id_with(name, |id| self.id_used(id))
+        // `.activity` is listed at most once per search, and only when a
+        // candidate has no file of a fixed name: listed for every candidate,
+        // 3000 jobs of one name took seconds under the creation lock.
+        let names = std::cell::OnceCell::new();
+        self.free_id_with(name, |id| {
+            Ok(self.id_has_files(id)?
+                || names
+                    .get_or_init(|| self.activity_names())
+                    .iter()
+                    .any(|n| check::damaged_copy_of(id, n).is_some()))
+        })
     }
 
     /// The first id based on `name` that `used` calls free, after at most
@@ -187,6 +197,13 @@ impl Store {
     /// Whether anything in the library belongs to job `id`; an error for a
     /// path that cannot be checked.
     pub(super) fn id_used(&self, id: &str) -> std::io::Result<bool> {
+        Ok(self.id_has_files(id)? || !self.damaged_check_copies(id).is_empty())
+    }
+
+    /// Whether a file or folder with a fixed name of job `id` is there: all
+    /// that can be left of it but the kept copies of its damaged check files,
+    /// whose names hold a time ([`Store::damaged_check_copies`]).
+    fn id_has_files(&self, id: &str) -> std::io::Result<bool> {
         let activity = self.activity_dir();
         for p in [
             self.dir.join(format!("{id}.{EXTENSION}")),
@@ -197,14 +214,7 @@ impl Store {
             activity.join(format!("{id}.baseline.json")),
             activity.join(format!("{id}.check.json")),
             activity.join(format!("{id}.check.notice.json")),
-        ]
-        .into_iter()
-        // A kept copy of a damaged check file (fix-m1 BUG-6).
-        .chain(
-            self.damaged_check_copies(id)
-                .into_iter()
-                .map(|n| activity.join(n)),
-        ) {
+        ] {
             // Anything there counts, also a link to nowhere: a job of that
             // id would write its log through it (ARCH-501).
             match fs::symlink_metadata(&p) {

@@ -308,3 +308,35 @@ fn decomposed_names_and_invisible_characters_in_names() {
     }
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// `DATA-005`: the search for a free id lists `.activity` once, however many
+/// jobs share the name (it did so for every candidate: 7 s for 3000 jobs with
+/// the creation lock held; hunt 2026-12-31 LIB-07), and still passes over an
+/// id that only a kept copy of a damaged check file is left of.
+#[test]
+fn the_search_for_a_free_id_lists_the_folder_once() {
+    let store = temp_store("ids-many");
+    fs::create_dir_all(store.activity_dir()).unwrap();
+    for n in 1..=2000 {
+        let id = if n == 1 {
+            "dum".to_string()
+        } else {
+            format!("dum-{n}")
+        };
+        fs::write(store.path(&id).unwrap(), "{}").unwrap();
+    }
+    let left = store.activity_dir().join("dum-2001.check.damaged-5.json");
+    fs::write(left, "{}").unwrap();
+    // Not a copy of that id: no time in its name.
+    fs::write(
+        store
+            .activity_dir()
+            .join("dum-2002.check.damaged-later.json"),
+        "{}",
+    )
+    .unwrap();
+    ACTIVITY_LISTS.with(|n| n.set(0));
+    assert_eq!(store.new_id("Dům"), "dum-2002");
+    assert_eq!(ACTIVITY_LISTS.with(std::cell::Cell::get), 1);
+    let _ = fs::remove_dir_all(&store.dir);
+}
