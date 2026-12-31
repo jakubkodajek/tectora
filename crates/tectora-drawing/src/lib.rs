@@ -22,13 +22,14 @@ use std::fmt;
 mod analyze;
 mod grid;
 mod overlay;
+mod text;
 
 pub use analyze::{Dimension, DimensionChain, MAX_CHAINS, Trace};
 pub use grid::auto_step as grid_auto_step;
 pub use overlay::{MAX_SHAPES as OVERLAY_MAX_SHAPES, Overlay, OverlayFill, OverlayLine};
+pub use text::join_text_runs;
 
 use hayro::hayro_interpret::font::GlyphRun;
-use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::hayro_syntax::Pdf;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
@@ -376,7 +377,7 @@ impl Drawing {
         let mut collector = Collector::new(w, h);
         interpret_page(page, &mut ctx, &mut collector);
         let mut content = collector.content;
-        content.texts = join_text_runs(std::mem::take(&mut content.texts));
+        content.texts = text::join(collector.runs);
         Ok(content)
     }
 
@@ -524,7 +525,9 @@ fn turn_pixmap(src: Pixmap, turn: Turn) -> Pixmap {
 
 /// Collects lines, text and image counts while a page is interpreted.
 struct Collector {
+    /// The lines and the image count; the texts are joined from `runs`.
     content: PageContent,
+    runs: Vec<text::Run>,
     /// The box lines are cut to: the page with [`SHEET_SLACK_MM`] around it.
     lo: [f64; 2],
     hi: [f64; 2],
@@ -535,6 +538,7 @@ impl Collector {
     fn new(width: f64, height: f64) -> Self {
         Self {
             content: PageContent::default(),
+            runs: Vec::new(),
             lo: [-SHEET_SLACK_MM; 2],
             hi: [width + SHEET_SLACK_MM, height + SHEET_SLACK_MM],
         }
@@ -611,39 +615,7 @@ impl<'a> Device<'a> for Collector {
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
 
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
-        let mut text = String::new();
-        let mut first: Option<Affine> = None;
-        let mut last: Option<Affine> = None;
-        for g in run.glyphs() {
-            match g.as_unicode() {
-                Some(BfString::Char(c)) => text.push(c),
-                Some(BfString::String(u)) => text.push_str(&u),
-                None => {}
-            }
-            let t = props.transform * g.transform();
-            if first.is_none() {
-                first = Some(t);
-            }
-            last = Some(t);
-        }
-        let text = text.trim().to_string();
-        let Some(t) = first else { return };
-        if text.is_empty() {
-            return;
-        }
-        let at = t * Point::ZERO;
-        let x_dir = t * Point::new(1.0, 0.0) - at;
-        let y_dir = t * Point::new(0.0, 1.0) - at;
-        // Glyph space is 1/1000 em in most fonts; the cap height is about 0.7 em.
-        let size = y_dir.hypot() * 700.0;
-        let end = last.map_or(at, |l| l * Point::ZERO);
-        self.content.texts.push(TextItem {
-            text,
-            at: [round(at.x, 2), round(at.y, 2)],
-            size: round(size, 2),
-            angle_deg: round(x_dir.y.atan2(x_dir.x).to_degrees(), 1),
-            end: [end.x, end.y],
-        });
+        self.runs.extend(text::Run::read(run, props.transform));
     }
 
     fn draw_image(&mut self, _image: Image<'a, '_>, _props: ImageDrawProps<'a>) {
@@ -858,43 +830,6 @@ impl PageContent {
 }
 
 /// Merges overlapping or touching collinear segments.
-/// Joins glyph runs that continue one another on the same baseline into
-/// one text item. Many CAD exports write every glyph as its own run, so
-/// without this a label like `hřeben +11,885` comes out as twelve items.
-/// A gap clearly wider than a glyph becomes a space.
-pub fn join_text_runs(items: Vec<TextItem>) -> Vec<TextItem> {
-    let mut out: Vec<TextItem> = Vec::with_capacity(items.len());
-    for it in items {
-        if let Some(prev) = out.last_mut() {
-            let same_dir = {
-                let d = (it.angle_deg - prev.angle_deg).rem_euclid(360.0);
-                d.min(360.0 - d) <= 1.0
-            };
-            let size = prev.size.max(1e-6);
-            let same_size = it.size >= size * 0.8 && it.size <= size * 1.25;
-            if same_dir && same_size {
-                let a = prev.angle_deg.to_radians();
-                let (ux, uy) = (a.cos(), a.sin());
-                let (dx, dy) = (it.at[0] - prev.end[0], it.at[1] - prev.end[1]);
-                let along = dx * ux + dy * uy;
-                let across = (dx * uy - dy * ux).abs();
-                if across <= 0.25 * size && along > 0.1 * size && along <= 3.0 * size {
-                    // A wide last glyph advances further by itself.
-                    let wide = prev.text.ends_with(['M', 'W', 'm', 'w', '@', '%']);
-                    if along > if wide { 1.45 } else { 1.1 } * size {
-                        prev.text.push(' ');
-                    }
-                    prev.text.push_str(&it.text);
-                    prev.end = it.end;
-                    continue;
-                }
-            }
-        }
-        out.push(it);
-    }
-    out
-}
-
 pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
     const ANGLE_TOL: f64 = 0.15; // degrees
     const OFFSET_TOL: f64 = 0.05; // mm
