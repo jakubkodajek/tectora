@@ -403,11 +403,11 @@ fn delete_project(
     })
 }
 
-/// Jobs and files in the library's trash, newest first (`Store::trash`, the
-/// MCP tool `list_deleted`).
+/// Jobs and files in the library's trash, newest first (`Store::try_trash`, the
+/// MCP tool `list_deleted`); an error when the trash cannot be read.
 #[tauri::command(async)]
 fn list_deleted(state: State<AppState>) -> CmdResult<Vec<tectora_core::store::TrashEntry>> {
-    guard(|| Ok(state.store().trash()))
+    guard(|| Ok(state.store().try_trash()?))
 }
 
 /// Brings trash entry `entry` back (`Store::restore`, the MCP tool

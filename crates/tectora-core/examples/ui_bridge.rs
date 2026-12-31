@@ -506,7 +506,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
         )?),
         "normalize_project" => to_json(arg::<Project>(a, "project")?),
         "delete_project" => to_json(store.delete(&id()?, USER_ACTOR, "Deleted in the app")?),
-        "list_deleted" => to_json(store.trash()),
+        "list_deleted" => to_json(store.try_trash()?),
         "restore_deleted" => to_json(store.restore(&arg::<String>(a, "entry")?)?),
         "name_seeded_examples" => {
             let names: std::collections::HashMap<String, String> = arg(a, "names")?;

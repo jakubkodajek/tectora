@@ -77,3 +77,35 @@ thread_local! {
     /// (`DATA-004`).
     pub(super) static FAIL_BASELINE_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+#[cfg(test)]
+thread_local! {
+    /// A lock file that exists cannot be opened for writing on this test
+    /// thread, as one another user of the computer made (`DATA-002`); the
+    /// tests may run as root, whom no file mode stops.
+    pub(super) static FAIL_LOCK_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The largest job file read and written on this test thread, in place
+    /// of [`MAX_JOB_FILE`], of which a test would take half a minute.
+    pub(super) static JOB_FILE_LIMIT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    /// Runs once on this test thread between a delete's or a restore's first
+    /// look and its lock, where another program's act may fall.
+    #[allow(clippy::type_complexity)]
+    pub(super) static BEFORE_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+    /// Trash entries whose note cannot be written on this test thread.
+    pub(super) static FAIL_TRASH_NOTE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The library's `.trash` folder cannot be listed on this test thread.
+    pub(super) static FAIL_TRASH_LIST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The record of the offer's figures cannot be written on this thread.
+    pub(super) static FAIL_RECORD_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// How often this thread listed `.activity` for the files of a job
+    /// ([`Store::activity_names`]).
+    pub(super) static ACTIVITY_LISTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs what a test put between the look and the lock ([`BEFORE_LOCK`]).
+#[cfg(test)]
+pub(super) fn before_lock() {
+    if let Some(f) = BEFORE_LOCK.with(|b| b.borrow_mut().take()) {
+        f();
+    }
+}
