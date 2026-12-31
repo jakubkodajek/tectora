@@ -330,6 +330,8 @@
 
 <div class="bar" class:more-open={moreOpen} role="toolbar" aria-label={t("def.title")} bind:this={barEl} use:freshBar
   data-item={selection && part ? `${t("def.wall", { n: selection.edge + 1 })}${project.parts.length > 1 ? ` · ${partName}` : ""}` : undefined}>
+  <!-- Why a tick below is off, for a screen reader; out of the strips, which it would widen (UI-004). -->
+  {#if gable}<span class="sr-only" id="def-alone-note">{t("edge.roofContinuesAlone")}</span>{/if}
   <!-- More sits beside the scrolled strip, not on it: at 600 px it never lies over a field (UI-1901). -->
   <div class="line">
   <div class="row field-row" use:hscroll>
@@ -528,7 +530,6 @@
         {#if !marker}
           <section class="obj-grp" role="group" aria-labelledby="def-grp-cover">
             <span class="obj-cap" id="def-grp-cover">{t("edge.grpCover")}</span>
-            {#if gable}<span class="sr-only" id="def-alone-note">{t("edge.roofContinuesAlone")}</span>{/if}
             <div class="fields">
               {#if gable}
                 <label class="check" title={t(continues && !edge.clad ? "edge.roofContinuesAlone" : "edge.cladHint")}>
