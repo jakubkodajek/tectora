@@ -30,6 +30,8 @@ It was built for TERRAN, a roofing company, and is used there to price roofs.
 - Standard roofs (gable, hip, half-hip, shed, pyramid) in one step.
 - Per-wall roof settings: eave or gable, pitch, eave height, overhang,
   half-hip, pitch breaks, priority, material.
+- For a part cut out of a bigger roof: mark a gable "Roof continues" and the
+  edge along it is not counted in the line lengths.
 - Dormers of seven kinds, chimneys, roof windows, roof openings, towers and
   turrets.
 - Several buildings in one job, joined into one roof.
