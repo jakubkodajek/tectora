@@ -678,7 +678,11 @@ pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
         return Err("not exported: the job has no building, so there are no figures to export; nothing was written".into());
     }
     let Some(t) = roof_trouble(project) else {
-        return Ok(());
+        // What is left out and is no problem of the job: a hand-drawn face
+        // without an outline (`DATA-006`).
+        return tectora_core::export::ready::check_input(project).map_err(|why| {
+            format!("not exported: {why}. Fix the job first; nothing was written.")
+        });
     };
     // Its own sentence, nothing of the write path's "Saved, but … revert"
     // (ERR-008): nothing was saved, and there is nothing to revert.

@@ -186,3 +186,128 @@ fn a_status_merged_onto_a_broken_roof_is_refused() {
     }
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
+
+/// What the calculation leaves out is no roof (`DATA-006`, CLI-02, READY-01):
+/// `calc` says so, and neither an offer, a stored result nor a price list comes
+/// of it, alone or beside a roof.
+#[test]
+fn what_is_left_out_gives_no_offer_and_no_list() {
+    let mut s = server();
+    let tower = |width: f64| {
+        json!({ "center": { "x": 30, "y": 4 }, "shape": "rectangle", "width": width,
+            "base_height": 5, "tiers": [{ "rise": 2, "top_width": 0 }] })
+    };
+    let face = |points: Value, pitch: f64| json!({ "points": points, "pitch_deg": pitch });
+    let two = json!([{ "x": 0, "y": 20 }, { "x": 5, "y": 20 }]);
+    let three = json!([{ "x": 0, "y": 20 }, { "x": 5, "y": 20 }, { "x": 5, "y": 24 }]);
+    let house = {
+        let id = house(&mut s);
+        serde_json::to_value(&s.store.load(&id).unwrap().parts).unwrap()
+    };
+    let crossed = {
+        let mut parts = house.clone();
+        parts[0]["edges"].as_array_mut().unwrap().swap(1, 2);
+        parts
+    };
+    let index = "ManualFace index 0 is left out";
+    let cases = [
+        (
+            json!([]),
+            json!([]),
+            json!([tower(0.0)]),
+            "none",
+            "no building",
+        ),
+        (json!([]), json!([]), json!([tower(2.0)]), "complete", ""),
+        (crossed.clone(), json!([]), json!([]), "none", "calculated"),
+        (
+            crossed,
+            json!([]),
+            json!([tower(0.0)]),
+            "none",
+            "calculated",
+        ),
+        (
+            json!([]),
+            json!([face(two.clone(), 30.0)]),
+            json!([]),
+            "no_building",
+            "no building",
+        ),
+        (house, json!([face(two, 30.0)]), json!([]), "partial", index),
+        (
+            json!([]),
+            json!([face(three, 90.0)]),
+            json!([]),
+            "partial",
+            "face_pitch",
+        ),
+    ];
+    for (parts, faces, towers, state, says) in cases {
+        let job = json!({ "name": "Job", "parts": parts, "manual_faces": faces, "towers": towers });
+        let p = tectora_core::Project::from_json(&job.to_string()).unwrap();
+        let id = s.store.save(None, &p).unwrap();
+        let c = call(&mut s, "calc", &id, json!({})).unwrap();
+        assert_eq!(c["roof_state"], state, "{job}: {c}");
+        let routes = [
+            ("export_list", json!({})),
+            ("store_result", json!({})),
+            ("update_job", json!({ "status": "offer" })),
+        ];
+        for (tool, args) in routes {
+            let before = s.store.load(&id).unwrap();
+            match call(&mut s, tool, &id, args) {
+                Ok(_) => assert!(says.is_empty(), "{tool} took {job}"),
+                // The refused list words what is left out in its own way.
+                Err(e) if says == "calculated" && tool == "export_list" => {
+                    assert!(e.contains("left out"), "{tool}: {e}")
+                }
+                Err(e) => {
+                    assert!(!says.is_empty() && e.contains(says), "{tool} {job}: {e}");
+                    assert_eq!(s.store.load(&id).unwrap(), before, "{tool}");
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}
+
+/// OBJ-MATH-02: `get_project` gives a chimney on a dormer the pitch and the
+/// slope area of the dormer's roof (0.09 / cos 45), not the house's under it.
+#[test]
+fn a_chimney_on_a_dormer_has_the_dormers_pitch_and_slope_area() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        "add_dormer",
+        &id,
+        json!({ "kind": "gable", "start": [3, 1], "width": 4, "pitch_deg": 45, "eave_height": 5.5, "overhang": 0 }),
+    )
+    .unwrap();
+    let mut p = s.store.load(&id).unwrap();
+    for x in [1.0, 3.6] {
+        let at = |dx: f64, dy: f64| json!({ "x": x + dx, "y": 1.8 + dy });
+        let corners = [at(0.0, 0.0), at(0.3, 0.0), at(0.3, 0.3), at(0.0, 0.3)];
+        let c = json!({ "corners": corners, "height": 9 });
+        p.chimneys.push(serde_json::from_value(c).unwrap());
+    }
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let got = s.call_tool("get_project", &json!({ "id": id })).unwrap();
+    let placed = &got["placements"]["chimneys"];
+    for (i, pitch) in [(0, 40.0f64), (1, 45.0)] {
+        let c = &placed[i];
+        let slope = 0.09 / pitch.to_radians().cos();
+        assert!(
+            (c["slope_area"].as_f64().unwrap() - slope).abs() < 1e-3,
+            "{c}"
+        );
+        assert!(
+            (c["pitch_deg"].as_f64().unwrap() - pitch).abs() < 1e-6,
+            "{c}"
+        );
+    }
+    assert!(placed[0].get("on_dormer").is_none(), "{placed}");
+    assert_eq!(placed[1]["on_dormer"], true, "{placed}");
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}

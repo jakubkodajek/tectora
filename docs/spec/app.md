@@ -957,6 +957,18 @@ warning does not refuse, back to `draft` is always free, and a job of any
 state may be handed over as a bundle (MCP `export_job` then says that it is
 unfinished) and its plan sheet drawn.
 
+What the calculation leaves out is no roof. A hand-drawn face of fewer than
+three corners and a tower with a problem (`Project::problems`, `tower_size`)
+give a job no figures: one that holds nothing else is refused as `no_building`,
+and beside a roof they are input left out (`not_calculated`; the reason names
+the face by its index from 0, `manual_face_too_few_corners`). `calc` in the CLI
+and over MCP says the same in `roof_state`: `complete`, `partial` where a part
+of the job is left out, `none` where nothing in it calculates though it holds a
+building or a tower, `no_building` where it holds neither and no hand-drawn face
+of three corners or more. `tectora calc` exits with 0, 2, 1 and 1. A face with a
+pitch no face has (90 degrees, `INP-007`) is a problem of the job and leaves it
+`partial`, alone too.
+
 A write may not blank the job's name (`invalid_input`), take a job without
 any building past the draft with no stored result (`no_building`), or store a
 result with an area below zero (`not_calculated`): `store::jobrules`, for the
@@ -972,7 +984,12 @@ roof.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 (JOB-01, 04, 05, 06, 09), on the owner
-  decision 2026-12-24 that the core refuses what makes no real-world sense
+  decision 2026-12-24 that the core refuses what makes no real-world sense;
+  orchestrator decision 2026-12-31 (what is left out is no roof: CLI-02, READY-01)
+- Oracle: `crates/tectora-core/tests/job_figures.rs::what_the_calculation_leaves_out_is_no_roof`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::what_is_left_out_gives_no_offer_and_no_list`
+- Oracle: `crates/tectora-cli/tests/calc_cli.rs::a_job_of_left_out_items_alone_is_not_calculated`
+- Oracle: `crates/tectora-cli/tests/calc_cli.rs::a_face_of_two_corners_is_no_roof`
 - Oracle: `crates/tectora-core/tests/job_figures.rs`
 - Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_job_goes_past_the_draft_only_with_a_whole_roof`
 - Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_status_merged_onto_a_broken_roof_is_refused`

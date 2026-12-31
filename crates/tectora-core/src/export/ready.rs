@@ -21,9 +21,20 @@ pub struct Blocks {
     pub cuts: Vec<(usize, RoofWarning)>,
 }
 
-/// No building, hand-drawn face or tower: the job has no figures at all.
+/// The hand-drawn faces of `project` with an outline and the towers that
+/// calculate: the roofs a job has beside its buildings. What the calculation
+/// leaves out, a face of fewer than three corners or a tower with a problem
+/// (`tower_size`), is no roof (`DATA-006`). A face with a pitch no face has
+/// counts here and is a problem of the job (`INP-007`).
+pub(crate) fn roofs_beside(project: &Project) -> usize {
+    let faces = (project.manual_faces.iter()).filter(|f| f.points.len() >= 3);
+    let towers = (project.towers.iter()).filter(|t| t.problems().is_empty());
+    faces.count() + towers.count()
+}
+
+/// No building and nothing else with a roof: the job has no figures at all.
 pub fn is_empty(project: &Project) -> bool {
-    project.parts.is_empty() && project.manual_faces.is_empty() && project.towers.is_empty()
+    project.parts.is_empty() && roofs_beside(project) == 0
 }
 
 /// What is missing or below zero in the figures of `project`, whose roofs
@@ -61,6 +72,13 @@ pub fn check_input(project: &Project) -> Result<(), Refused> {
         return Err(Refused::NotCalculated(format!(
             "{:?} index {}{edge} is left out of the calculation ({})",
             p.item, p.index, p.code
+        )));
+    }
+    // A face without an outline is no problem of the job (it opens and is
+    // told by its warning), and its area is missing all the same.
+    if let Some(i) = (project.manual_faces.iter()).position(|f| f.points.len() < 3) {
+        return Err(Refused::NotCalculated(format!(
+            "ManualFace index {i} is left out of the calculation (manual_face_too_few_corners)"
         )));
     }
     Ok(())
