@@ -25,7 +25,7 @@ mod grid;
 mod overlay;
 mod text;
 
-pub use analyze::{Dimension, DimensionChain, MAX_CHAINS, Trace};
+pub use analyze::{Dimension, DimensionChain, DimensionSearch, MAX_CHAINS, Trace};
 pub use grid::auto_step as grid_auto_step;
 pub use overlay::{MAX_SHAPES as OVERLAY_MAX_SHAPES, Overlay, OverlayFill, OverlayLine};
 pub use text::join_text_runs;
@@ -845,73 +845,133 @@ impl PageContent {
     }
 }
 
-/// Merges overlapping or touching collinear segments.
+/// Whether a stroke `a` mm wide is clearly wider than one of `b` mm: by more
+/// than 15 % and 0.01 mm. Pens of a drawing differ by at least a quarter
+/// (0.13, 0.18, 0.25, 0.35, 0.5, 0.7 mm), pieces drawn with one pen only by
+/// rounding.
+pub(crate) fn clearly_wider(a: f64, b: f64) -> bool {
+    a > b * 1.15 + 0.01
+}
+
+/// Merges overlapping or touching collinear segments drawn with one pen: of
+/// one stroke width (see [`clearly_wider`]) and all solid or all dashed. So
+/// a wall ends where the wall ends, also when a thin extension line runs on
+/// from its corner. A piece that lies wholly under a wider line of its kind
+/// is part of that line.
 pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
-    const ANGLE_TOL: f64 = 0.15; // degrees
-    const OFFSET_TOL: f64 = 0.05; // mm
-    const GAP_TOL: f64 = 0.05; // mm
-    // Bucket by angle and by perpendicular offset, then merge along the line.
-    let key = |s: &Segment| {
-        let ang = s.angle_deg();
-        let r = ang.to_radians();
-        let (nx, ny) = (-r.sin(), r.cos());
-        let off = s.a[0] * nx + s.a[1] * ny;
-        (ang, off)
-    };
-    segs.sort_by(|a, b| {
-        let (aa, ao) = key(a);
-        let (ba, bo) = key(b);
-        aa.total_cmp(&ba).then(ao.total_cmp(&bo))
-    });
+    sort_along_lines(&mut segs);
     let mut out: Vec<Segment> = Vec::with_capacity(segs.len());
     let mut i = 0;
     while i < segs.len() {
-        let (ang, off) = key(&segs[i]);
-        let mut j = i + 1;
-        while j < segs.len() {
-            let (a2, o2) = key(&segs[j]);
-            if (a2 - ang).abs() > ANGLE_TOL || (o2 - off).abs() > OFFSET_TOL {
-                break;
-            }
-            j += 1;
-        }
+        let j = same_line_end(&segs, i);
+        let ang = segs[i].angle_deg();
         // segs[i..j] lie on one line; project and merge intervals.
         let r = ang.to_radians();
         let (dx, dy) = (r.cos(), r.sin());
-        let mut iv: Vec<(f64, f64, &Segment)> = segs[i..j]
-            .iter()
-            .map(|s| {
-                let ta = s.a[0] * dx + s.a[1] * dy;
-                let tb = s.b[0] * dx + s.b[1] * dy;
-                (ta.min(tb), ta.max(tb), s)
-            })
-            .collect();
-        iv.sort_by(|a, b| a.0.total_cmp(&b.0));
         let base = segs[i].a;
         let t0 = base[0] * dx + base[1] * dy;
         let point_at = |t: f64| [base[0] + (t - t0) * dx, base[1] + (t - t0) * dy];
-        let mut cur = (iv[0].0, iv[0].1, iv[0].2.width, iv[0].2.dashed);
-        for &(s, e, seg) in &iv[1..] {
-            if s <= cur.1 + GAP_TOL && seg.dashed == cur.3 {
-                cur.1 = cur.1.max(e);
-                cur.2 = cur.2.max(seg.width);
-            } else {
-                out.push(Segment {
-                    a: point_at(cur.0),
-                    b: point_at(cur.1),
-                    width: cur.2,
-                    dashed: cur.3,
-                });
-                cur = (s, e, seg.width, seg.dashed);
+        for dashed in [false, true] {
+            let pieces: Vec<Span> = segs[i..j]
+                .iter()
+                .filter(|s| s.dashed == dashed)
+                .map(|s| {
+                    let ta = s.a[0] * dx + s.a[1] * dy;
+                    let tb = s.b[0] * dx + s.b[1] * dy;
+                    Span {
+                        from: ta.min(tb),
+                        to: ta.max(tb),
+                        width: s.width,
+                    }
+                })
+                .collect();
+            out.extend(merge_spans(pieces).into_iter().map(|s| Segment {
+                a: point_at(s.from),
+                b: point_at(s.to),
+                width: s.width,
+                dashed,
+            }));
+        }
+        i = j;
+    }
+    out
+}
+
+/// The infinite line a segment lies on: its direction, degrees, and its
+/// offset from the origin, mm.
+fn line_key(s: &Segment) -> (f64, f64) {
+    let ang = s.angle_deg();
+    let r = ang.to_radians();
+    let (nx, ny) = (-r.sin(), r.cos());
+    (ang, s.a[0] * nx + s.a[1] * ny)
+}
+
+/// Sorts segments so that those of one straight line follow one another.
+pub(crate) fn sort_along_lines<S: std::borrow::Borrow<Segment>>(segs: &mut [S]) {
+    segs.sort_by(|a, b| {
+        let (aa, ao) = line_key(a.borrow());
+        let (ba, bo) = line_key(b.borrow());
+        aa.total_cmp(&ba).then(ao.total_cmp(&bo))
+    });
+}
+
+/// The end of the run of `segs` (see [`sort_along_lines`]) that lie on the
+/// line of the one at `i`.
+pub(crate) fn same_line_end<S: std::borrow::Borrow<Segment>>(segs: &[S], i: usize) -> usize {
+    const ANGLE_TOL: f64 = 0.15; // degrees
+    const OFFSET_TOL: f64 = 0.05; // mm
+    let (ang, off) = line_key(segs[i].borrow());
+    let more = segs[i + 1..].iter().take_while(|s| {
+        let (a2, o2) = line_key((*s).borrow());
+        (a2 - ang).abs() <= ANGLE_TOL && (o2 - off).abs() <= OFFSET_TOL
+    });
+    i + 1 + more.count()
+}
+
+/// A piece of one straight line: where it runs along it and its stroke width.
+#[derive(Clone, Copy)]
+struct Span {
+    from: f64,
+    to: f64,
+    width: f64,
+}
+
+/// [`merge_collinear`] for the pieces of one line.
+fn merge_spans(mut pieces: Vec<Span>) -> Vec<Span> {
+    const GAP_TOL: f64 = 0.05; // mm
+    pieces.sort_by(|a, b| a.width.total_cmp(&b.width));
+    // One pen after the other, each from its thinnest piece up.
+    let mut pens: Vec<Vec<Span>> = Vec::new();
+    for p in pieces {
+        match pens.last_mut() {
+            Some(pen) if !clearly_wider(p.width, pen[0].width) => pen.push(p),
+            _ => pens.push(vec![p]),
+        }
+    }
+    for pen in &mut pens {
+        pen.sort_by(|a, b| a.from.total_cmp(&b.from));
+        let mut merged: Vec<Span> = Vec::with_capacity(pen.len());
+        for &p in pen.iter() {
+            match merged.last_mut() {
+                Some(cur) if p.from <= cur.to + GAP_TOL => {
+                    cur.to = cur.to.max(p.to);
+                    cur.width = cur.width.max(p.width);
+                }
+                _ => merged.push(p),
             }
         }
-        out.push(Segment {
-            a: point_at(cur.0),
-            b: point_at(cur.1),
-            width: cur.2,
-            dashed: cur.3,
-        });
-        i = j;
+        *pen = merged;
+    }
+    let mut out = Vec::new();
+    for (i, pen) in pens.iter().enumerate() {
+        out.extend(pen.iter().filter(|p| {
+            // The lines of one pen are apart and in order, so only the last
+            // one that starts before the piece can cover it.
+            !pens[i + 1..].iter().any(|wider| {
+                let n = wider.partition_point(|w| w.from <= p.from + GAP_TOL);
+                n > 0 && wider[n - 1].to >= p.to - GAP_TOL
+            })
+        }));
     }
     out
 }
@@ -1042,5 +1102,7 @@ pub fn parse_scale(s: &str) -> Option<f64> {
     (v.is_finite() && v > 0.0 && v <= 10_000.0).then_some(v)
 }
 
+#[cfg(test)]
+mod hunt_whole_p6;
 #[cfg(test)]
 mod tests;
