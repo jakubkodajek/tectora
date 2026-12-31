@@ -150,3 +150,19 @@ fn more_material_names_than_there_are_material_numbers_are_refused() {
     let e = tectora_core::commands::calc(&p).unwrap_err();
     assert_eq!(e.code, "too_many");
 }
+
+#[test]
+fn a_value_of_a_wrong_type_is_refused_with_its_line_and_column() {
+    let text = gable().to_json().unwrap();
+    let at = text.find("\"overhang\": ").expect("an overhang") + "\"overhang\": ".len();
+    let end = at + text[at..].find([',', '\n']).unwrap();
+    let bad = format!("{}null{}", &text[..at], &text[end..]);
+    let line = bad[..at].lines().count();
+    let e = Project::from_json(&bad).unwrap_err().to_string();
+    assert!(
+        e.starts_with(&format!(
+            "invalid type: null, expected f64 at line {line} column "
+        )),
+        "{e}"
+    );
+}
