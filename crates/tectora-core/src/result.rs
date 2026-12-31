@@ -5,6 +5,7 @@
 use serde::Serialize;
 
 use crate::geom::Point2;
+use crate::own::PIECE_EPS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -497,7 +498,7 @@ fn in_one_line(x: &RoofLine, y: &RoofLine) -> bool {
         ];
         dist3(cross, [0.0; 3]) / n
     };
-    n > 0.0 && off(y.a) <= tectora_roof::PIECE_EPS && off(y.b) <= tectora_roof::PIECE_EPS
+    n > 0.0 && off(y.a) <= PIECE_EPS && off(y.b) <= PIECE_EPS
 }
 
 /// How many straight lines of `kind` the `lines` are, `geos` the roofs whose
@@ -515,24 +516,28 @@ fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> 
             .map(|(gi, fi, _)| (gi, fi))
             .collect()
     };
-    let mut root: Vec<usize> = (0..pieces.len()).collect();
+    // The line each piece is of, by the number of its first piece.
+    let mut line: Vec<usize> = (0..pieces.len()).collect();
+    let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
     for i in 0..pieces.len() {
+        // Counted like every step that grows with the job (`INP-004`).
+        crate::work::tick(i);
         for j in 0..i {
-            if !in_one_line(pieces[i], pieces[j]) {
+            if line[i] == line[j] || !in_one_line(pieces[i], pieces[j]) {
                 continue;
             }
+            crate::work::tick(2 * faces);
             let (a, b) = (beside(pieces[i]), beside(pieces[j]));
             let shared = a.iter().filter(|f| b.contains(f)).count();
             if shared >= 2 || (shared == 1 && a.len() == 1 && b.len() == 1) {
-                let (a, b) = (
-                    tectora_roof::sets::root(&mut root, i),
-                    tectora_roof::sets::root(&mut root, j),
-                );
-                root[a.max(b)] = a.min(b);
+                let (keep, gone) = (line[i].min(line[j]), line[i].max(line[j]));
+                line.iter_mut()
+                    .filter(|l| **l == gone)
+                    .for_each(|l| *l = keep);
             }
         }
     }
-    root.iter().enumerate().filter(|(i, r)| i == *r).count()
+    line.iter().enumerate().filter(|(i, l)| i == *l).count()
 }
 
 impl RoofGeometry {
