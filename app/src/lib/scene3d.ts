@@ -4,8 +4,8 @@
 
 import { ShapeUtils, Vector2 } from "three";
 import { maxOf, minOf } from "./extent";
-import { inside, slopeAt, slopeOf, type RoofSlope } from "./dormers";
-import { windowOn } from "./openings";
+import { inside, slopeOf, type RoofSlope } from "./dormers";
+import { roofFaces, windowOn, windowSlope } from "./openings";
 import type { CalcResult, Chimney, Dormer, Point2, RoofWindow } from "./types";
 
 export type Poly3 = [number, number, number][];
@@ -262,21 +262,19 @@ function whollyOn(rect: Point2[], faces: Poly3[]): boolean {
  * not say which the core chose.
  */
 export function windowSeat(result: CalcResult | null, dormers: Poly3[][], w: RoofWindow): { outline: Point2[]; z: (p: Point2) => number } | null {
-  // Just inside the corner, as `windowOutline` looks for the face.
-  const at = { x: w.x + 1e-3, y: w.y + 1e-3 };
+  const at = { x: w.x, y: w.y };
   const seat = (s: RoofSlope | null) => s && { outline: windowOn(s, w), z: (p: Point2) => s.z + s.tan * ((p.x - at.x) * s.up.x + (p.y - at.y) * s.up.y) };
-  const house = slopeAt(result, at, false);
+  const house = windowSlope(roofFaces(result, false), w);
   // A dormer beside the house's roof: the roof there is.
-  if (!house) return seat(slopeAt(result, at));
+  if (!house) return seat(windowSlope(roofFaces(result), w));
   const rect = windowOn(house, w);
   const mid = { x: (rect[0].x + rect[2].x) / 2, y: (rect[0].y + rect[2].y) / 2 };
   // Clipped only against the dormers under its middle: a job may have 500 of each.
   const own = dormers.find((faces) => faces.some((f) => over(f, mid)) && whollyOn(rect, faces));
   if (!own) return seat(house);
   // Its corner may lie in the strip beside the dormer: then the face under its middle.
-  const under = (p: Point2) => own.find((f) => inside(f, p));
-  const face = under(at) ?? under(mid);
-  return seat(face ? slopeOf(face, at) : slopeAt(result, at));
+  const under = own.find((f) => inside(f, mid));
+  return seat(windowSlope(own, w) ?? (under ? slopeOf(under, at) : windowSlope(roofFaces(result), w)));
 }
 
 /**
