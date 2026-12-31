@@ -1003,8 +1003,13 @@ export function emptyProject(name: string): Project {
 }
 
 export const GABLE_PITCH = 90;
-/** A vertical wall (pitch 90°, as the engine's GABLE_PITCH_DEG tolerance). */
-export const isGable = (e: EdgeDef) => Math.abs(e.pitch_deg - 90) <= 0.001;
+/**
+ * Upright as the core reads it (`EdgeDef::is_gable`), worked out the same way:
+ * 90 - 89.999 is a hair more than 0.001 in floating point (MODEL-005, FIELD-07).
+ */
+export const isUpright = (deg: number) => Math.abs(deg - GABLE_PITCH) <= GABLE_PITCH - 89.999;
+/** A vertical wall. */
+export const isGable = (e: EdgeDef) => isUpright(e.pitch_deg);
 /** The roof goes on past this wall of a building (core `EdgeDef::continues_roof`, PROD-013). */
 export const continuesRoof = (e: EdgeDef) => !!e.roof_continues && isGable(e) && !e.half_hip && !e.breaks?.length && !e.clad;
 /** A zero-length wall that only carries a roof direction (DACAD: Richtungswechsel). */
