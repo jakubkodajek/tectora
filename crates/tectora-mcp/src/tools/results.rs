@@ -3,8 +3,11 @@
 //! shapes an export, the user exports from the app).
 
 use serde_json::{Value, json};
+use tectora_core::Project;
+use tectora_core::lineinfo::LineDetail;
+use tectora_core::result::RoofGeometry;
 
-use crate::args::arg_str;
+use crate::args::{arg_str, index_arg};
 use crate::present::{LINE_CODES, object_counts, quantities_of, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{id_prop, schema};
@@ -32,7 +35,7 @@ pub(crate) fn calc_breakdown_tool() -> Value {
 pub(crate) fn roof_at_tool() -> Value {
     json!({
         "name": "roof_at",
-        "description": "Heights of the calculated roof at plan points, as the editor uses them when it places an object or shows a chimney's height above the roof: per point `roof_height` (the highest roof face over it, dormers included), `host_height` and `pitch_deg` (the building's roof without dormer faces: what a chimney or dormer stands on), or null off the roof or inside a tower's shaft. Saves nothing.",
+        "description": "Heights of the calculated roof at plan points, as the editor uses them when it places an object or shows a chimney's height above the roof: per point `roof_height` (the highest roof face over it, dormers included), `host_height` and `pitch_deg` (the building's roof without dormer faces: what a chimney or dormer stands on), or null off the roof or inside a tower's shaft. A point inside the walls of a building whose roof is not calculated gives `roof: \"not_calculated\"` with the building (`part`, `name`) and calc's reason (`error`): there is no height to read, so correct the building first. Saves nothing.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "points": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, "description": "Plan points [x, y], m." }
@@ -43,7 +46,7 @@ pub(crate) fn roof_at_tool() -> Value {
 pub(crate) fn line_details_tool() -> Value {
     json!({
         "name": "line_details",
-        "description": "Details of every calculated roof line, as the editor shows them when the user points at or clicks a line in the plan or 3D: `kind` (eave, verge, ridge, hip, valley, pult, knick, gorge, abutment…), line `code`, end points `a`/`b` (x, y, z in m), true `length` and `plan_length`, the line's own `slope_deg`, the heights `z_low`/`z_high` of its ends above the ground, and the roof `faces` it bounds (`part`, `face`, `wall` index, `pitch_deg`, `material`). `part` (index from 0) limits the parts, `code` the line codes (e.g. \"F\" for ridges; \"O\" matches OL, OR and OS, \"W\" all abutments). `length` is the line as drawn; `counted_length` is what the results count (less the parts on or under chimneys, openings and dormers), and summed per code it gives `calc`'s line totals without hand-drawn lines. Each tower's roof lines follow the buildings' with `tower` and `tier` (index from 0) instead of `part` and `faces`, and `closed` for a ring around the tower (eave T, pitch break c, P; `a` = `b`, its first point) as against a hip G; giving `part` leaves them out. Buildings the calculation gave no roof are listed in `not_calculated` (`part`, `name`, `error`); when no line is left the call fails with that reason.",
+        "description": "Details of every calculated roof line, as the editor shows them when the user points at or clicks a line in the plan or 3D: `kind` (eave, verge, ridge, hip, valley, pult, knick, gorge, abutment…), line `code`, end points `a`/`b` (x, y, z in m), true `length` and `plan_length`, the line's own `slope_deg`, the heights `z_low`/`z_high` of its ends above the ground, and the roof `faces` it bounds (`part`, `face`, `wall` index, `pitch_deg`, `material`). `part` (index from 0) limits the parts, `code` the line codes (e.g. \"F\" for ridges; \"O\" matches OL, OR and OS, \"W\" all abutments). `length` is the line as drawn; `counted_length` is what the results count (less the parts on or under chimneys, openings and dormers), and summed per code it gives `calc`'s line totals without hand-drawn lines. Each tower's roof lines follow the buildings' with `tower` and `tier` (index from 0) instead of `part` and `faces`, and `closed` for a ring around the tower (eave T, pitch break c, P; `a` = `b`, its first point) as against a hip G; giving `part` leaves them out. Buildings the calculation gave no roof are listed in `not_calculated` (`part`, `name`, `error`); when no line is left the call fails with that reason. `uncounted` (only when there is one) lists apart, with the same fields and `counted_length` 0, the edges along gables with `roof_continues` and the steps between two such walls, which the plan draws as not counted: these lines are in no total; their `length` summed per code is `calc`'s `uncounted_lines_m`.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer", "minimum": 0, "description": "Only this part's lines." },
@@ -59,6 +62,64 @@ pub(crate) fn export_list_tool() -> Value {
         "description": "The roof as the text list TERRAN's Excel price sheet reads (the text the user copies with the copy button in the app's Export dialog): faces with pitch, area and rafter length, wall area and area by material, and line lengths by line type. On a roof with tiles and another covering (sheet metal on one wall, a tower), the face rows and the line totals are the tiles' only, so they differ from `calc`'s totals by the other coverings. Read-only, and the only export over MCP: its text follows fixed rules (the price sheet parses it) and nothing an AI passes changes it; the header date is the time of the call. Give it to the user verbatim; do not translate or reformat it. Files (the roof sheet as PDF, SVG or PNG) are exported by the user in the app's Export dialog. `summary` holds the same figures as data, as the Export dialog's tables show them (faces with pitch, area, deducted area and rafter length, windows, wall area, materials, lines).",
         "inputSchema": schema(json!({ "id": id }), &["id"]),
     })
+}
+
+/// The `part` a result is limited to: one the design has.
+fn part_of(args: &Value, p: &Project) -> Result<Option<usize>, String> {
+    let only = index_arg(args, "part", "a part index")?;
+    match only {
+        Some(i) if i >= p.parts.len() => Err(format!(
+            "`part` {i} out of range: the design has {} parts",
+            p.parts.len()
+        )),
+        _ => Ok(only),
+    }
+}
+
+/// Why building `i` has no roof (`calc`'s error, or the input it is left out
+/// for); `None` for one with a roof.
+fn no_roof(p: &Project, geo: &RoofGeometry, i: usize) -> Option<Value> {
+    use tectora_core::model::ProblemItem;
+    if let Some(e) = &geo.error {
+        return Some(crate::present::calc_error_in(e, p.parts.get(i)));
+    }
+    let input: Vec<String> = p
+        .problems()
+        .iter()
+        .filter(|q| q.item == ProblemItem::Part && q.index == i)
+        .map(|q| p.describe(q))
+        .collect();
+    if !input.is_empty() {
+        // Left out for its input, as `calc.problems` says.
+        return Some(json!({
+            "kind": "input",
+            "message": format!("the building is left out because of its input: {}", input.join("; ")),
+        }));
+    }
+    geo.faces.is_empty().then(|| {
+        json!({
+            "message": "no roof faces: every wall is a gable, or the roof is covered by another building"
+        })
+    })
+}
+
+/// The lines of `geos` that are drawn and in no total (`PROD-013`), as the
+/// counted ones are described.
+fn uncounted_details(p: &Project, geos: &[RoofGeometry]) -> Vec<LineDetail> {
+    if geos.iter().all(|g| g.uncounted_lines.is_empty()) {
+        return Vec::new();
+    }
+    let alone: Vec<RoofGeometry> = geos
+        .iter()
+        .map(|g| RoofGeometry {
+            faces: g.faces.clone(),
+            lines: g.uncounted_lines.clone(),
+            ..Default::default()
+        })
+        .collect();
+    let mut out = tectora_core::lineinfo::line_details_of(p, &alone);
+    out.iter_mut().for_each(|l| l.counted_length = 0.0);
+    out
 }
 
 impl Server {
@@ -211,19 +272,7 @@ impl Server {
 
     pub(crate) fn calc_breakdown(&self, args: &Value) -> ToolResult {
         let (id, p) = self.load(args)?;
-        let only = match args.get("part") {
-            None | Some(Value::Null) => None,
-            Some(v) => {
-                let i = v.as_u64().ok_or("`part` must be a part index from 0")? as usize;
-                if i >= p.parts.len() {
-                    return Err(format!(
-                        "`part` {i} out of range: the design has {} parts",
-                        p.parts.len()
-                    ));
-                }
-                Some(i)
-            }
-        };
+        let only = part_of(args, &p)?;
         self.live(
             "explaining",
             Some(&p.name),
@@ -267,6 +316,7 @@ impl Server {
         }
         let geos = self.roof_of(&p).ok_or(ROOF_TOO_LONG)?;
         use tectora_core::edit::probe::{host_plane_at, roof_height_at};
+        use tectora_core::edit::transform::inside_outline;
         // Inside a tower's shaft there is no roof: the buildings'
         // faces under it do not count (MATH-003).
         let shafts = tectora_core::edit::probe::tower_shafts(&p);
@@ -276,7 +326,18 @@ impl Server {
                 Some(_) if tectora_core::edit::probe::tower_at(&shafts, q).is_some() => {
                     Value::Null
                 }
-                None => Value::Null,
+                None if tectora_core::edit::probe::tower_at(&shafts, q).is_some() => Value::Null,
+                // Not "off the roof": the building under the point has none.
+                None => (p.parts.iter().zip(&geos).enumerate())
+                    .filter(|(_, (part, _))| inside_outline(part, q))
+                    .find_map(|(i, (part, geo))| {
+                        let why = no_roof(&p, geo, i)?;
+                        Some(json!({
+                            "x": q.x, "y": q.y, "roof": "not_calculated",
+                            "part": i, "name": part.name, "error": why,
+                        }))
+                    })
+                    .unwrap_or(Value::Null),
                 Some(z) => {
                     let host = host_plane_at(&geos, q);
                     json!({
@@ -293,19 +354,7 @@ impl Server {
 
     pub(crate) fn line_details(&self, args: &Value) -> ToolResult {
         let (id, p) = self.load(args)?;
-        let only = match args.get("part") {
-            None | Some(Value::Null) => None,
-            Some(v) => {
-                let i = v.as_u64().ok_or("`part` must be a part index from 0")? as usize;
-                if i >= p.parts.len() {
-                    return Err(format!(
-                        "`part` {i} out of range: the design has {} parts",
-                        p.parts.len()
-                    ));
-                }
-                Some(i)
-            }
-        };
+        let only = part_of(args, &p)?;
         let code = match args.get("code") {
             None | Some(Value::Null) => None,
             Some(_) => {
@@ -330,10 +379,12 @@ impl Server {
             format!("Reading the roof lines of “{}”", p.name),
             Some(&id),
         );
-        let (geos, lines, tower_lines) = tectora_core::model::guarded(|| {
+        let (geos, lines, tower_lines, uncounted) = tectora_core::model::guarded(|| {
             let geos = tectora_core::calc::generate_project(&p);
             let lines = tectora_core::lineinfo::line_details_of(&p, &geos);
-            (geos, lines, tectora_core::lineinfo::tower_line_details(&p))
+            let uncounted = uncounted_details(&p, &geos);
+            let towers = tectora_core::lineinfo::tower_line_details(&p);
+            (geos, lines, towers, uncounted)
         })?;
         // Buildings without a roof have no lines: say so instead of
         // an empty list that reads as "no such lines".
@@ -342,26 +393,7 @@ impl Server {
             .enumerate()
             .filter(|(i, _)| only.is_none_or(|k| k == *i))
             .filter_map(|(i, g)| {
-                let input: Vec<String> = p
-                    .problems()
-                    .iter()
-                    .filter(|q| {
-                        q.item == tectora_core::model::ProblemItem::Part && q.index == i
-                    })
-                    .map(|q| p.describe(q))
-                    .collect();
-                let why = match &g.error {
-                    Some(e) => crate::present::calc_error_in(e, p.parts.get(i)),
-                    // Left out for its input, as `calc.problems` says.
-                    None if !input.is_empty() => json!({
-                        "kind": "input",
-                        "message": format!("the building is left out because of its input: {}", input.join("; ")),
-                    }),
-                    None if g.faces.is_empty() => json!({
-                        "message": "no roof faces: every wall is a gable, or the roof is covered by another building"
-                    }),
-                    None => return None,
-                };
+                let why = no_roof(&p, g, i)?;
                 Some(json!({
                     "part": i,
                     "name": p.parts.get(i).map(|x| x.name.clone()),
@@ -370,12 +402,16 @@ impl Server {
             })
             .collect();
         let keep = |c: &str| code.as_deref().is_none_or(|k| c.starts_with(k));
-        let mut lines: Vec<Value> = lines
-            .into_iter()
-            .filter(|l| only.is_none_or(|i| l.part == i))
-            .filter(|l| keep(l.code))
-            .map(|l| serde_json::to_value(l).unwrap_or(Value::Null))
-            .collect();
+        let asked = |lines: Vec<LineDetail>| -> Vec<Value> {
+            lines
+                .into_iter()
+                .filter(|l| only.is_none_or(|i| l.part == i))
+                .filter(|l| keep(l.code))
+                .map(|l| serde_json::to_value(l).unwrap_or(Value::Null))
+                .collect()
+        };
+        let mut lines = asked(lines);
+        let uncounted = asked(uncounted);
         // The towers' lines (audit MATH-013), with their tower and
         // tier and no part: a tower belongs to no building.
         if only.is_none() {
@@ -401,6 +437,9 @@ impl Server {
             ));
         }
         let mut out = json!({ "id": id, "lines": lines });
+        if !uncounted.is_empty() {
+            out["uncounted"] = json!(uncounted);
+        }
         if !missing.is_empty() {
             out["not_calculated"] = Value::Array(missing);
         }
