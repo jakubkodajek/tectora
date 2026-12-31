@@ -25,6 +25,7 @@ const PREVIEW_STUBS: &[&str] = &[
     "open_folder",
     "show_bug_report",
     "update_install",
+    "update_restart",
     "take_pending_open",
     "startup_warnings",
 ];

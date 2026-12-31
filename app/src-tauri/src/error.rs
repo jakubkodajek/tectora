@@ -18,6 +18,10 @@ pub struct AppError {
     /// The original English message, for the details view and logs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The jobs folder in use in place of the one `id` names
+    /// (`projects_dir_unreachable`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_use: Option<String>,
 }
 
 impl AppError {
@@ -26,6 +30,7 @@ impl AppError {
             code,
             id: None,
             detail: None,
+            in_use: None,
         }
     }
 
@@ -54,6 +59,7 @@ impl From<StoreError> for AppError {
             code: e.code(),
             id: e.id().map(str::to_string),
             detail: Some(e.to_string()),
+            in_use: None,
         }
     }
 }
@@ -66,6 +72,7 @@ impl From<FileError> for AppError {
             code: e.code,
             id: e.id,
             detail: Some(e.detail),
+            in_use: None,
         }
     }
 }
@@ -108,6 +115,7 @@ impl From<tectora_core::jobcommands::JobError> for AppError {
             code: e.code,
             id: e.id,
             detail: Some(e.detail),
+            in_use: None,
         }
     }
 }

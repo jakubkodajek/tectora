@@ -24,6 +24,7 @@
   import AiSettingsChange from "./lib/AiSettingsChange.svelte";
   import { openAiChange } from "./lib/settingschange";
   import { hasUnsaved, isBusy, mayLeave } from "./lib/leave";
+  import { followMenuLanguage } from "./lib/appmenu.svelte";
   import type { BrokenFile, ExampleInfo, LiveStatus, ProjectSummary } from "./lib/types";
 
   let openId = $state<string | null>(null);
@@ -200,6 +201,8 @@
     // Closing the window: the open job is saved first, and edits that cannot
     // be saved are only dropped when the user says so.
     const unClose = closeGuard();
+    // The menu bar, whose Quit / Exit closes the window through that guard.
+    const unMenu = followMenuLanguage();
     // Listens for files opened from the system and takes the ones that came
     // in before the window listened, in that order (startup.ts; a failure is
     // told like a failed import, ERR-006).
@@ -223,6 +226,7 @@
       unOutbox.then((f) => f());
       opening.stop();
       unClose.then((f) => f());
+      unMenu();
       clearInterval(tick);
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);

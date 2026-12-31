@@ -1,49 +1,27 @@
 <script lang="ts">
-  // Offers the newer version of the app the update server has. Shown only in
-  // the job library, where nothing unsaved can be lost: installing ends the
-  // app and starts the new version. Without internet it offers nothing (the
-  // backend logs why).
+  // Offers the newer version of the app the update server has, in the job
+  // library. Without internet it offers nothing (the backend logs why). The
+  // install itself is updateflow.svelte.ts.
   import { onMount } from "svelte";
-  import { api } from "./api";
   import { t } from "./i18n.svelte";
-  import { notifyError } from "./notify.svelte";
-  import type { AvailableUpdate, UpdateProgress } from "./types";
-  import { installQuestion, installStatus } from "./update";
+  import { installStatus } from "./update";
+  import { installUpdate, restartUpdate, showBanner, updateFlow } from "./updateflow.svelte";
 
-  let update = $state<AvailableUpdate | null>(null);
-  // The download's progress while installing (null before its first report); undefined otherwise.
-  let progress = $state<UpdateProgress | null | undefined>(undefined);
-
-  onMount(() => {
-    api.updateCheck().then(
-      (found) => (update = found),
-      () => {},
-    );
-  });
-
-  async function install() {
-    if (!update || progress !== undefined) return;
-    if (!(await confirm(installQuestion(t, update)))) return;
-    progress = null;
-    try {
-      // On success the app ends and starts again in the new version.
-      await api.updateInstall((p) => (progress = p));
-    } catch (e) {
-      notifyError(e, "update");
-    } finally {
-      progress = undefined;
-    }
-  }
+  onMount(showBanner);
 </script>
 
-{#if update}
+{#if updateFlow.update}
+  {@const version = updateFlow.update.version}
   <div class="update" role="status">
     <i class="dot"></i>
-    {#if progress !== undefined}
-      <span class="text">{installStatus(t, update.version, progress)}</span>
+    {#if updateFlow.phase === "installing"}
+      <span class="text">{installStatus(t, version, updateFlow.progress)}</span>
+    {:else if updateFlow.phase === "ready" || updateFlow.phase === "restarting"}
+      <span class="text">{t("update.ready", { version })}</span>
+      <button class="btn sm" onclick={restartUpdate}>{t("update.restart")}</button>
     {:else}
-      <span class="text">{t("update.available", { version: update.version })}</span>
-      <button class="btn sm" onclick={install}>{t("update.install")}</button>
+      <span class="text">{t("update.available", { version })}</span>
+      <button class="btn sm" onclick={installUpdate}>{t("update.install")}</button>
     {/if}
   </div>
 {/if}

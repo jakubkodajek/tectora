@@ -12,6 +12,8 @@ macro_rules! log_err {
 }
 
 mod error;
+mod folder;
+mod menu;
 mod updates;
 
 use std::ffi::OsStr;
@@ -58,6 +60,9 @@ struct AppState {
     /// Why the folder watcher could not start (AI and CLI edits then do not
     /// show up live).
     watcher_error: Mutex<Option<String>>,
+    /// The chosen jobs folder that could not be opened at this start, when
+    /// the built-in one was opened instead (HOME-05).
+    unreachable: Option<folder::Unreachable>,
     /// Example jobs seeded on this first start (example id, job id), until
     /// the UI names them in its language (`name_seeded_examples`).
     seeded: Mutex<Vec<(String, String)>>,
@@ -79,6 +84,22 @@ impl AppState {
     fn store(&self) -> RwLockReadGuard<'_, Store> {
         self.store.read().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// `view` (`Settings::describe`) with the jobs folder in use, also when the
+/// chosen one could not be opened.
+fn in_view(state: &AppState, view: Value) -> Value {
+    match &state.unreachable {
+        Some(gone) => gone.shown_in(view, &state.store().dir),
+        None => view,
+    }
+}
+
+/// The chosen folder that could not be opened, while `settings` still name
+/// it and the app works elsewhere.
+fn unreachable<'a>(state: &'a AppState, settings: &Settings) -> Option<&'a folder::Unreachable> {
+    let gone = state.unreachable.as_ref()?;
+    gone.stands(settings, &state.store().dir).then_some(gone)
 }
 
 type CmdResult<T> = Result<T, AppError>;
@@ -115,13 +136,16 @@ fn list_projects(state: State<AppState>) -> CmdResult<Library> {
 
 /// Problems found at startup that the user should know about: a damaged
 /// settings file (the defaults, so another jobs folder, are in use, ERR-005),
-/// a drawings inbox that is not used (DATA-007) and a folder watcher that
-/// could not start.
-#[tauri::command]
+/// a drawings inbox that is not used (DATA-007), a chosen jobs folder that
+/// could not be opened (HOME-05) and a folder watcher that could not start.
+#[tauri::command(async)]
 fn startup_warnings(state: State<AppState>) -> Vec<AppError> {
+    let folder =
+        unreachable(&state, &Settings::load()).map(|gone| gone.warning(&state.store().dir));
     jobcommands::settings_warnings()
         .into_iter()
         .map(AppError::from)
+        .chain(folder)
         .chain(
             state
                 .watcher_error
@@ -452,19 +476,48 @@ fn duplicate_project(
     })
 }
 
+/// The files attached to the job; an error when they cannot be listed, never
+/// an empty list then (ERRUI-08).
 #[tauri::command]
-fn list_attachments(state: State<AppState>, id: String) -> Vec<store::Attachment> {
-    state.store().attachments(&id)
+fn list_attachments(state: State<AppState>, id: String) -> CmdResult<Vec<store::Attachment>> {
+    guard(|| Ok(state.store().try_attachments(&id)?))
 }
 
+/// What `attach_files` did with the files chosen together.
+#[derive(Serialize)]
+struct Attached {
+    /// The names the files have in the job.
+    attached: Vec<String>,
+    /// The files that were not attached, and why.
+    refused: Vec<RefusedFile>,
+}
+
+#[derive(Serialize)]
+struct RefusedFile {
+    path: String,
+    error: AppError,
+}
+
+/// Attaches each of `paths` it can: one refused file does not keep the
+/// others out (HOME-08).
 #[tauri::command(async)]
-fn attach_files(state: State<AppState>, id: String, paths: Vec<String>) -> CmdResult<Vec<String>> {
+fn attach_files(state: State<AppState>, id: String, paths: Vec<String>) -> CmdResult<Attached> {
     guard(|| {
-        Ok(paths
-            .iter()
-            .map(|p| state.store().attach_file(&id, &PathBuf::from(p)))
-            .collect::<Result<_, _>>()?)
+        Ok(attach_each(paths, |path| {
+            Ok(state.store().attach_file(&id, path)?)
+        }))
     })
+}
+
+fn attach_each(paths: Vec<String>, attach: impl Fn(&Path) -> CmdResult<String>) -> Attached {
+    let (mut attached, mut refused) = (Vec::new(), Vec::new());
+    for path in paths {
+        match attach(Path::new(&path)) {
+            Ok(name) => attached.push(name),
+            Err(error) => refused.push(RefusedFile { path, error }),
+        }
+    }
+    Attached { attached, refused }
 }
 
 #[tauri::command(async)]
@@ -1081,7 +1134,7 @@ fn set_part_height(project: Project, part: usize, height: f64) -> CmdResult<Proj
 #[tauri::command]
 fn get_settings(state: State<AppState>) -> Value {
     // On a damaged file: the jobs folder in use, not the defaults' (UX-302).
-    Settings::view_in_use(&state.store().dir)
+    in_view(&state, Settings::view_in_use(&state.store().dir))
 }
 
 /// Applies a partial update (same keys as the MCP `update_settings` tool),
@@ -1099,8 +1152,9 @@ fn update_settings(app: tauri::AppHandle, patch: Value) -> Result<Value, String>
     let in_use = app.state::<AppState>().store().dir.clone();
     let (_, next) =
         Settings::update_patched(Some(&in_use), &patch).map_err(|e| e.code().to_string())?;
-    switch_library(&app, &next).map_err(|_| "not_writable".to_string())?;
-    Ok(next.describe())
+    let chosen = patch.get("projects_dir").is_some();
+    follow_settings(&app, &next, chosen).map_err(|_| "not_writable".to_string())?;
+    Ok(in_view(&app.state::<AppState>(), next.describe()))
 }
 
 /// The user's answer to a folder change an AI client asked for
@@ -1115,30 +1169,35 @@ fn answer_folder_request(
     // not answered (ARCH-005).
     let (_, next) =
         Settings::update_folder_answer(&changes, allow).map_err(|e| e.code().to_string())?;
-    switch_library(&app, &next).map_err(|_| "not_writable".to_string())?;
-    Ok(next.describe())
+    let chosen = allow && changes.contains_key("projects_dir");
+    follow_settings(&app, &next, chosen).map_err(|_| "not_writable".to_string())?;
+    Ok(in_view(&app.state::<AppState>(), next.describe()))
 }
 
 /// The user's answer to a file outside the job folders an AI client asked
 /// to read (`Settings::file_request`, ARCH-002): `allow` lets AI clients
 /// read that one file.
-#[tauri::command]
-fn answer_file_request(path: std::path::PathBuf, allow: bool) -> Result<Value, String> {
+#[tauri::command(async)]
+fn answer_file_request(
+    state: State<AppState>,
+    path: std::path::PathBuf,
+    allow: bool,
+) -> Result<Value, String> {
     // `path` is what the dialog showed; a request replaced meanwhile is not
     // answered (ARCH-005).
     let (_, next) = Settings::update(|s| Ok(s.answer_file_request(&path, allow)))
         .map_err(|e| e.code().to_string())?;
-    Ok(next.describe())
+    Ok(in_view(&state, next.describe()))
 }
 
 /// The user's answer to a settings change an AI client made
 /// (`Settings::ai_changes`, UX-003): `revert` puts the previous values back,
 /// otherwise it is accepted. A change answered meanwhile is left alone.
-#[tauri::command]
-fn answer_ai_change(id: u64, revert: bool) -> Result<Value, String> {
+#[tauri::command(async)]
+fn answer_ai_change(state: State<AppState>, id: u64, revert: bool) -> Result<Value, String> {
     let (_, next) =
         Settings::update(|s| s.answer_ai_change(id, revert)).map_err(|e| e.code().to_string())?;
-    Ok(next.describe())
+    Ok(in_view(&state, next.describe()))
 }
 
 /// What a finished bug report is, for the UI's notice. `state`: `sending`
@@ -1429,18 +1488,35 @@ fn start_report_drain(app: tauri::AppHandle, wake: std::sync::mpsc::Receiver<()>
     }
 }
 
-/// Opens one of the configured folders in Finder / Explorer.
-#[tauri::command]
-fn open_folder(which: String) -> Result<(), String> {
-    let s = Settings::load();
-    let dir = match which.as_str() {
-        "projects" => s.projects_dir(),
-        "drawings" => s.drawings_dir(),
-        "settings" => settings::config_dir(),
-        _ => return Err("invalid_value".into()),
-    };
-    std::fs::create_dir_all(&dir).map_err(|_| "not_writable".to_string())?;
+/// Opens the jobs folder in use or one of the other configured folders in
+/// Finder / Explorer (`folder::to_show`).
+#[tauri::command(async)]
+fn open_folder(state: State<AppState>, which: String) -> Result<(), String> {
+    let library = state.store().dir.clone();
+    let dir = folder::to_show(&which, &library, &Settings::load())?;
     show_folder(&dir).map_err(|_| "io".to_string())
+}
+
+/// [`switch_library`] after the settings changed. Not back to the chosen
+/// folder that could not be opened at start, unless this change `chosen` a
+/// folder: every other setting would then fail, or close the open job once
+/// the disk is back (HOME-05).
+fn follow_settings(
+    app: &tauri::AppHandle,
+    settings: &Settings,
+    chosen: bool,
+) -> std::io::Result<()> {
+    if !chosen && unreachable(&app.state::<AppState>(), settings).is_some() {
+        return Ok(());
+    }
+    switch_library(app, settings)
+}
+
+/// Names the app's menu in the UI's language: at start, and when the
+/// language changes (MENU-01).
+#[tauri::command]
+fn set_menu_texts(app: tauri::AppHandle, texts: menu::MenuTexts) -> CmdResult<()> {
+    Ok(menu::rename(&app, &texts)?)
 }
 
 /// Points the app at the projects folder from `settings` if it differs from
@@ -1540,7 +1616,8 @@ fn start_watcher(
                 // defaults' folder is never switched to (round 4 ERR-401).
                 let library = handle.state::<AppState>().store().dir.clone();
                 let change = Settings::after_file_change(&library);
-                let _ = handle.emit("settings-changed", change.view(&library));
+                let view = in_view(&handle.state::<AppState>(), change.view(&library));
+                let _ = handle.emit("settings-changed", view);
                 if let Some(d) = &change.error {
                     let _ = handle.emit(
                         "app-warning",
@@ -1550,7 +1627,7 @@ fn start_watcher(
                 if change.switch_to.is_some() {
                     // May replace this watcher; this thread then ends on
                     // its own. A folder that cannot be opened is said.
-                    if let Err(e) = switch_library(&handle, &change.settings) {
+                    if let Err(e) = follow_settings(&handle, &change.settings, false) {
                         let _ =
                             handle.emit("app-warning", AppError::new("io").detail(e.to_string()));
                     }
@@ -1657,36 +1734,6 @@ fn file_args_in(folder: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>
         .collect()
 }
 
-/// The id of Tectora's own Quit item (macOS, see [`app_menu`]).
-const QUIT_ID: &str = "tectora-quit";
-
-/// Tauri's default menu, except that on macOS Quit (Cmd+Q) is Tectora's own
-/// item: the predefined one ends the app through `terminate:` without any
-/// close request, so the window's guard for unsaved edits never ran
-/// (ERR-022; traced in tao 0.37, which sends only `LoopDestroyed`).
-fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
-    let menu = tauri::menu::Menu::default(app)?;
-    #[cfg(target_os = "macos")]
-    let items = menu.items()?;
-    #[cfg(target_os = "macos")]
-    if let Some(app_menu) = items.first().and_then(|m| m.as_submenu()) {
-        // The app submenu ends with the predefined Quit.
-        let n = app_menu.items()?.len();
-        if n > 0 {
-            app_menu.remove_at(n - 1)?;
-            let name = app.package_info().name.clone();
-            app_menu.append(&tauri::menu::MenuItem::with_id(
-                app,
-                QUIT_ID,
-                format!("Quit {name}"),
-                true,
-                Some("CmdOrCtrl+Q"),
-            )?)?;
-        }
-    }
-    Ok(menu)
-}
-
 /// Quit as a window close: the window's close-requested guard saves or asks
 /// first, then the last closed window ends the app.
 fn quit_through_close_guard<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -1713,9 +1760,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::default())
-        .menu(app_menu)
+        .menu(menu::at_start)
         .on_menu_event(|app, event| {
-            if event.id() == QUIT_ID {
+            if event.id() == menu::QUIT_ID {
                 quit_through_close_guard(app);
             }
         })
@@ -1723,36 +1770,34 @@ pub fn run() {
             // Same folder as `tectora mcp`, so AI edits show up here.
             // A chosen folder that is gone (e.g. an unplugged network drive)
             // falls back to Documents/Tectora instead of failing to start.
-            let mut dir = store::default_dir();
-            let store = match Store::new(dir.clone()) {
-                Ok(s) => s,
-                Err(first) => {
-                    dir = settings::builtin_projects_dir();
-                    match Store::new(dir.clone()) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-                            app.dialog()
-                                .message(format!(
-                                    "Tectora cannot open its project folder:\n{}\n\n{first}\n{e}\n\n\
-                                     Set TECTORA_PROJECTS_DIR to a folder you can write to.",
-                                    dir.display()
-                                ))
-                                .title("Tectora")
-                                .kind(MessageDialogKind::Error)
-                                .blocking_show();
-                            return Err(e.into());
-                        }
-                    }
+            let builtin = settings::builtin_projects_dir();
+            let opened = match folder::open(store::default_dir(), builtin.clone()) {
+                Ok(opened) => opened,
+                Err((first, e)) => {
+                    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                    app.dialog()
+                        .message(format!(
+                            "Tectora cannot open its project folder:\n{}\n\n{first}\n{e}\n\n\
+                             Set TECTORA_PROJECTS_DIR to a folder you can write to.",
+                            builtin.display()
+                        ))
+                        .title("Tectora")
+                        .kind(MessageDialogKind::Error)
+                        .blocking_show();
+                    return Err(e.into());
                 }
             };
+            if let Some(gone) = &opened.unreachable {
+                log_err!("tectora: {}", gone.warning(&opened.store.dir));
+            }
+            let first_start = opened.first_start(Settings::load_checked().1.is_some());
+            let folder::Opened { store, unreachable } = opened;
+            let dir = store.dir.clone();
             // The jobs seeded now, by example id: the UI names them in its
             // language once it knows it (`name_seeded_examples`, UX-012).
             let mut seeded: Vec<(String, String)> = Vec::new();
-            // First run: seed the library with a couple of examples. Not
-            // when the settings are damaged: the folder is then the default
-            // one, not the user's (ERR-005).
-            if store.list().is_empty() && Settings::load_checked().1.is_none() {
+            // First run: seed the library with a couple of examples.
+            if first_start {
                 for id in ["gable", "l-shape"] {
                     if let Some(ex) = examples::find(id)
                         && let Ok(job) = store.save(None, &ex.project())
@@ -1769,6 +1814,7 @@ pub fn run() {
                 open_errors: Mutex::new(Vec::new()),
                 open_warnings: Mutex::new(Vec::new()),
                 watcher_error: Mutex::new(None),
+                unreachable,
                 seeded: Mutex::new(seeded),
                 last_report: Mutex::new(None),
                 outbox: tectora_core::outbox::Outbox::open_default(),
@@ -1873,7 +1919,9 @@ pub fn run() {
             save_queued_bug_report,
             discard_bug_report,
             updates::update_check,
-            updates::update_install
+            updates::update_install,
+            updates::update_restart,
+            set_menu_texts
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tectora");
@@ -2267,6 +2315,36 @@ mod tests {
         let want: Vec<std::path::PathBuf> =
             [a, b, c].iter().map(std::path::PathBuf::from).collect();
         assert_eq!(got, want);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// HOME-08, ERRUI-07: a refused file in the middle keeps neither the
+    /// ones before nor the ones after it out, and is named with its reason.
+    #[test]
+    fn a_refused_file_does_not_keep_the_others_out() {
+        let dir = std::env::temp_dir().join(format!(
+            "tectora-attach-{}-{}",
+            std::process::id(),
+            tectora_core::store::now_ms()
+        ));
+        let store = super::Store::new(dir.join("jobs")).unwrap();
+        let example = super::examples::find("gable").unwrap().project();
+        let id = store.save(None, &example).unwrap();
+        let path = |name: &str| dir.join(name).display().to_string();
+        for name in ["a.pdf", "setup.exe", "c.pdf"] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        let chosen = ["a.pdf", "setup.exe", "gone.pdf", "c.pdf"].map(path);
+        let done = super::attach_each(chosen.to_vec(), |p| Ok(store.attach_file(&id, p)?));
+        assert_eq!(done.attached, ["a.pdf", "c.pdf"]);
+        let refused: Vec<_> = (done.refused.iter())
+            .map(|r| (r.path.as_str(), r.error.code))
+            .collect();
+        let want = [
+            (chosen[1].as_str(), "not_attachable"),
+            (chosen[2].as_str(), "file_not_found"),
+        ];
+        assert_eq!(refused, want);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

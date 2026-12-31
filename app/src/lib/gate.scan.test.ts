@@ -288,7 +288,7 @@ describe("the writer gate covers every entry point outside the editor's refusal 
       const inside = actions.filter((a) => a.startsWith(`${file}:`)).length;
       expect(outside, `${file}: a toast action outside notify(`).toBe(inside);
     }
-    expect(actions.sort()).toEqual(["App.svelte:ai.followOpen", "Editor.svelte:snap.refreshedShow", "Home.svelte:home.restore", "JobPanel.svelte:snap.store", "ReportDialog.svelte:report.show", "ReportOutbox.svelte:report.show"]);
+    expect(actions.sort()).toEqual(["App.svelte:ai.followOpen", "Editor.svelte:snap.refreshedShow", "Home.svelte:home.restore", "JobPanel.svelte:snap.store", "ReportDialog.svelte:report.show", "ReportOutbox.svelte:report.show", "updateflow.svelte.ts:update.restart"]);
     const toasts = stripComments(files["Toasts.svelte"]);
     const run = definition(toasts, "runAction");
     expect(run && gateFirst(run), "Toasts runAction asks the gate before anything else").toBe(true);
@@ -341,7 +341,8 @@ describe("the writer gate covers every entry point outside the editor's refusal 
     }
     // App: follow mode, openJob (Back, follow "Open", a file opened from the system), the window's close;
     // Settings: the folder field; FolderRequest: an AI's folder switch allowed (HUNT-1201).
-    expect(sites.sort()).toEqual(["App.svelte:3", "FolderRequest.svelte:1", "SettingsDialog.svelte:1"]);
+    // updateflow: the restart into a new version (HOME-03).
+    expect(sites.sort()).toEqual(["App.svelte:3", "FolderRequest.svelte:1", "SettingsDialog.svelte:1", "updateflow.svelte.ts:1"]);
     const folder = stripComments(files["FolderRequest.svelte"]);
     const answer = folder.slice(folder.indexOf("async function answer("));
     expect(answer.indexOf("await mayLeave()"), "asked before the core switches the folder").toBeGreaterThan(0);
