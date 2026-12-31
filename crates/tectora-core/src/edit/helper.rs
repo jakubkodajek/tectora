@@ -760,7 +760,11 @@ mod tests {
                 .unwrap_err()
                 .contains("99")
         );
-        assert!(preview(&p, 0, 0, &merge(vec![2])).is_ok());
+        assert!(
+            preview(&p, 0, 0, &merge(vec![2]))
+                .unwrap_err()
+                .contains("wall 2")
+        );
     }
 
     #[test]
