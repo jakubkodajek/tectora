@@ -77,7 +77,7 @@
   import LineInfo from "./LineInfo.svelte";
   import { detailOf, sameLine } from "./lineinfo";
   import { isTyping, releaseLeaveGuard, setLeaveGuard } from "./leave";
-  import { PendingEdits, exclusive } from "./inflight";
+  import { PendingEdits, exclusive, oncePerKind } from "./inflight";
   import { CoreAction, DragSession, closedForInput, dropForeign, inertBut, refuseInput, type Drag, type DragState } from "./dragsession";
   import { m2, num } from "./format";
   import { i18n, t } from "./i18n.svelte";
@@ -2048,14 +2048,16 @@
   /** Questions (async confirm under Tauri) open now whose answer ends in an edit (HUNT-1204). */
   let questions = 0;
   /** Runs a confirm-then-edit as one: the prepare phase waits for its answer and its edit, no tick between (HUNT-1204). */
-  async function asking<R>(run: () => Promise<R>): Promise<R> {
+  async function asking<R>(run: () => Promise<R>, kind?: "delete" | "clear"): Promise<R | undefined> {
     questions++;
     try {
-      return await run();
+      return await (kind ? askOnce(kind, run) : run());
     } finally {
       questions--;
     }
   }
+  /** A second press of Delete (or Clear) while its question is open asks nothing (EDUI-05). */
+  const askOnce = oncePerKind();
   /**
    * Nothing of the user's is under way: no edit with the core or unsaved, no
    * drag, no value typed and not stored, no question open, no menu, no
@@ -3007,7 +3009,7 @@
         return;
       }
       deleteVertexAt(hold.index, sel.edge);
-    });
+    }, "delete");
   }
 
   /** A corner's coordinates typed in the wall bar: the corner moves there, as a drop would put it. */
@@ -4696,7 +4698,7 @@
         return;
       }
       removeItem({ kind: "tower", index: hold.index });
-    });
+    }, "delete");
   }
 
   /** Puts the keyboard into the selected object's bar (its properties). */
@@ -5024,7 +5026,7 @@
         }
         going = changed;
       }
-    });
+    }, "delete");
   }
 
   /**
@@ -5094,7 +5096,7 @@
       towerSel = null;
       placing = false;
       commit();
-    });
+    }, "clear");
   }
 
   async function deletePart() {
@@ -5183,7 +5185,7 @@
         removing = again.removed;
         byPlan = again.byPlan;
       }
-    });
+    }, "delete");
   }
 
   // Drawing a new footprint.
