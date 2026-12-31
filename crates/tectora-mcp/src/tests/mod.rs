@@ -18,6 +18,7 @@ mod material_names;
 mod object_edits;
 mod object_shapes;
 mod object_values;
+mod outline_moved;
 mod own_consumers;
 mod parity;
 mod point_walls;

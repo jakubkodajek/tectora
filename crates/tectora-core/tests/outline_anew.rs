@@ -799,15 +799,37 @@ fn landing(old: &[Xy], new: &[Xy], by: Xy) -> usize {
     old.iter().filter(|o| on(o)).count()
 }
 
-/// Whether `by` is the shift of the building: at least two corners land, and
-/// more than after any other move.
-fn is_the_shift(old: &[Xy], new: &[Xy], by: Xy) -> bool {
-    let most = landing(old, new, by);
-    let others = old
-        .iter()
-        .flat_map(|o| new.iter().map(|n| (n.0 - o.0, n.1 - o.1)))
-        .filter(|d| (d.0 - by.0).hypot(d.1 - by.1) > 2e-3);
-    most >= 2 && others.into_iter().all(|d| landing(old, new, d) < most)
+/// The walls of `new` between the same two corners as a wall of `old`, with
+/// the building on the same side: both run counter-clockwise.
+fn kept_walls(old: &[Xy], new: &[Xy]) -> Vec<(Xy, Xy)> {
+    let near = |a: Xy, b: Xy| (a.0 - b.0).hypot(a.1 - b.1) <= 1e-3;
+    let walls = |p: &[Xy]| -> Vec<(Xy, Xy)> {
+        (0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])).collect()
+    };
+    let was = walls(old);
+    (walls(new).into_iter())
+        .filter(|w| was.iter().any(|o| near(o.0, w.0) && near(o.1, w.1)))
+        .collect()
+}
+
+/// The shift of the building: none where it keeps a wall; else the move that
+/// lands the most corners, two or more, of several the shortest, then the
+/// first by (x, y).
+fn shift_of(old: &[Xy], new: &[Xy]) -> Option<Xy> {
+    if !kept_walls(old, new).is_empty() {
+        return None;
+    }
+    (old.iter())
+        .flat_map(|o| new.iter().map(|n| (mm(n.0 - o.0), mm(n.1 - o.1))))
+        .map(|d| (landing(old, new, d), d))
+        .filter(|&(n, _)| n >= 2)
+        .min_by(|(n, a), (m, b)| {
+            (m.cmp(n))
+                .then(mm(a.0.hypot(a.1)).total_cmp(&mm(b.0.hypot(b.1))))
+                .then(a.0.total_cmp(&b.0))
+                .then(a.1.total_cmp(&b.1))
+        })
+        .map(|(_, d)| d)
 }
 
 /// Asks `wrong` of every outline of the sweep in every order: the building,
@@ -825,7 +847,7 @@ fn moved_is_as_in_place(
         for Given { what, old, points } in changed_outlines(how) {
             for by in SHIFTS {
                 let there = moved(&points, by);
-                assert!(is_the_shift(&corners(&old), &there, by), "{what} by {by:?}");
+                assert_eq!(shift_of(&corners(&old), &there), Some(by), "{what}");
                 for first in 0..points.len() {
                     for back in [false, true] {
                         let here = given(&old, &from_corner(&points, first, back));
@@ -871,24 +893,6 @@ fn walls_as_in_place(_: &RoofPart, here: &Answer, gone: &Answer, by: Xy) -> Opti
     (corners(&gone.0) != place).then(|| format!("corners {:?}, want {place:?}", corners(&gone.0)))
 }
 
-/// The changes of `roof_continues` told from `old` to `new`.
-fn flags_told(old: &RoofPart, new: &RoofPart) -> Vec<(Option<usize>, String)> {
-    let job = |part: &RoofPart| {
-        let mut p = Project::new("House");
-        p.parts.push(part.clone());
-        p
-    };
-    (diff(&job(old), &job(new)).into_iter())
-        .filter(|c| c.field == "roof_continues")
-        .map(|c| (c.edge, format!("{} to {}", c.before, c.after)))
-        .collect()
-}
-
-fn flags_told_as_in_place(old: &RoofPart, here: &Answer, gone: &Answer, _: Xy) -> Option<String> {
-    let (want, got) = (flags_told(old, &here.0), flags_told(old, &gone.0));
-    (got != want).then(|| format!("told {got:?}, in place {want:?}"))
-}
-
 /// OUTLINE-01: moved and a corner inside a wall left out is that corner left
 /// out, then moved.
 #[test]
@@ -914,29 +918,13 @@ fn a_moved_outline_with_a_corner_cut_off_is_the_one_in_place_moved() {
     moved_is_as_in_place(&[Changed::CutOff], walls_as_in_place);
 }
 
-/// OUTLINE-01: a flag that is lost is told of the same wall, and no other, as
-/// in place.
-#[test]
-fn a_moved_outline_with_a_corner_more_or_less_tells_the_flags_as_in_place() {
-    let kinds = [
-        Changed::Dropped,
-        Changed::Put,
-        Changed::Bent,
-        Changed::CutOff,
-    ];
-    moved_is_as_in_place(&kinds, flags_told_as_in_place);
-}
-
 /// OUTLINE-01: moved, a corner inside a wall left out and one put into another
-/// wall: as many corners as before, and still the walls, the new ones and the
-/// flags told as in place.
+/// wall: as many corners as before, and still the walls and the new ones as in
+/// place.
 #[test]
 fn a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved() {
     let kinds: Vec<Changed> = (1..Z.len()).map(Changed::Swapped).collect();
-    moved_is_as_in_place(&kinds, |old, here, gone, by| {
-        walls_as_in_place(old, here, gone, by)
-            .or_else(|| flags_told_as_in_place(old, here, gone, by))
-    });
+    moved_is_as_in_place(&kinds, walls_as_in_place);
 }
 
 // What the shift of the building must not change.
@@ -1014,4 +1002,442 @@ fn a_house_made_longer_that_drops_a_corner_stands_where_it_stood() {
     want.edges.remove(0);
     let want = placed(&want, &points);
     every_order(&old, &points, |new, what| same_walls(new, &want, what));
+}
+
+// A building that keeps a wall stands (R1), else the nearest move with the most
+// corners counts (R2).
+
+/// The sum of the counted lines of `code`, m.
+fn metres(part: &RoofPart, code: &str) -> f64 {
+    let mut p = Project::new("House");
+    p.parts.push(part.clone());
+    (generate_project(&p).iter().flat_map(|g| &g.lines))
+        .filter(|l| l.dacad_code() == code)
+        .map(|l| {
+            ((l.a[0] - l.b[0]).powi(2) + (l.a[1] - l.b[1]).powi(2) + (l.a[2] - l.b[2]).powi(2))
+                .sqrt()
+        })
+        .sum()
+}
+
+#[track_caller]
+fn near_mm(what: &str, got: f64, want: f64) {
+    assert!((got - want).abs() < 1e-3, "{what}: {got} m, want {want}");
+}
+
+/// The T of N1: 18 x 7 m, its stem 4 m wide, a corner inside the south wall
+/// and one inside the north wall.
+const TEE: &[Xy] = &[
+    (0.0, 0.0),
+    (2.0, 0.0),
+    (4.0, 0.0),
+    (4.0, -3.0),
+    (8.0, -3.0),
+    (8.0, 0.0),
+    (18.0, 0.0),
+    (18.0, 7.0),
+    (13.0, 7.0),
+    (0.0, 7.0),
+];
+/// Its stem 3 m wider and the house so much longer; (2,0) left out.
+const TEE_WIDER: &[Xy] = &[
+    (0.0, 0.0),
+    (4.0, 0.0),
+    (4.0, -3.0),
+    (11.0, -3.0),
+    (11.0, 0.0),
+    (21.0, 0.0),
+    (21.0, 7.0),
+    (16.0, 7.0),
+    (0.0, 7.0),
+];
+
+/// N1: the stem of a T made 3 m wider in place. More corners go 3 m along
+/// than stay, but the west wall stands: it is the gable it was.
+#[test]
+fn a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move() {
+    let old = plain_house(TEE, &[3, 6, 9], &[]);
+    let (new, told) = given(&old, TEE_WIDER);
+    let gables = [
+        ((4.0, -3.0), (11.0, -3.0)),
+        ((21.0, 0.0), (21.0, 7.0)),
+        ((0.0, 7.0), (0.0, 0.0)),
+    ];
+    assert_eq!(walls_that(&new, EdgeDef::is_gable), gables);
+    assert_eq!(told, Vec::<usize>::new());
+    // By hand, 0.5 m of overhang all round. Eaves: south from x = -0.5 to the
+    // valley at 3.5 (4 m) and from 11.5 to 21.5 (10 m), the stem's sides from
+    // y = -3.5 to -0.5 (3 m each), north from -0.5 to 21.5 (22 m): 42 m.
+    near_mm("T", metres(&new, "T"), 42.0);
+    // House and stem are both 7 m wide, so their ridges are level: 22 m along
+    // y = 3.5 and 7 m along x = 7.5 from y = -3.5 to 3.5.
+    near_mm("F", metres(&new, "F"), 29.0);
+}
+
+/// N1 with the roof going on past the west gable: it still does.
+#[test]
+fn a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move() {
+    let old = plain_house(TEE, &[3, 6, 9], &[9]);
+    let (new, _) = given(&old, TEE_WIDER);
+    assert_eq!(
+        walls_that(&new, |e| e.roof_continues),
+        [((0.0, 7.0), (0.0, 0.0))]
+    );
+    // By hand: 7 m of gable and 0.5 m of overhang at both ends, 8 m in plan.
+    let want = 8.0 / 40f64.to_radians().cos();
+    near_mm("uncounted", uncounted_and_eaves(&new).0, want);
+}
+
+/// CODE-001: a Z changed at three sides in place, the wall (8,0)-(8,4) stands.
+/// By hand, wall by wall: that one between its two corners, the south wall,
+/// (8,4)-(16,4) and (16,12)-(6,12) along their old lines, (6,12)-(6,10) along
+/// its own from the same corner, and the walls 2 m aside the nearest that ran
+/// their way: of the two pieces of the north wall the one that starts nearer.
+#[test]
+fn a_z_changed_in_place_keeps_the_wall_that_stands_and_its_gables() {
+    let old_points = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 4.0),
+        (14.0, 4.0),
+        (14.0, 12.0),
+        (6.0, 12.0),
+        (6.0, 8.0),
+        (3.6, 8.0),
+        (0.0, 8.0),
+    ];
+    let points = [
+        (2.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 4.0),
+        (16.0, 4.0),
+        (16.0, 12.0),
+        (6.0, 12.0),
+        (6.0, 10.0),
+        (2.0, 10.0),
+    ];
+    let old = unlike_walls(&old_points, &[1, 3, 5, 8], &[]);
+    let (new, told) = given(&old, &points);
+    let was = definitions(&old);
+    let want = [0, 1, 2, 3, 4, 5, 6, 8].map(|i: usize| was[i].clone());
+    assert_eq!(definitions(&new), want);
+    assert_eq!(told, Vec::<usize>::new());
+}
+
+/// CODE-001: an L made narrower from the west in place, its inner wall 1 m
+/// farther east with a corner put into it. The east gable stands.
+#[test]
+fn an_l_changed_in_place_continues_past_the_gable_that_stands() {
+    let l = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 5.0),
+        (8.0, 5.0),
+        (8.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let points = [
+        (1.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 5.0),
+        (9.0, 5.0),
+        (9.0, 7.8),
+        (9.0, 12.0),
+        (1.0, 12.0),
+    ];
+    let old = plain_house(&l, &[1, 5], &[1]);
+    let (new, _) = given(&old, &points);
+    let east = ((14.0, 0.0), (14.0, 5.0));
+    assert_eq!(walls_that(&new, |e| e.roof_continues), [east]);
+    assert_eq!(
+        walls_that(&new, EdgeDef::is_gable),
+        [east, ((1.0, 12.0), (1.0, 0.0))]
+    );
+    // By hand: 5 m of gable and 0.5 m at both ends, 6 m in plan: 7.832 m (two
+    // verges of 3.916 m, which the tools round to 3.92 m each).
+    let want = 6.0 / 40f64.to_radians().cos();
+    near_mm("uncounted", uncounted_and_eaves(&new).0, want);
+}
+
+/// `n` bays of 6 m with a set-back each and an end house of 7 m.
+fn terrace(n: usize) -> Vec<Xy> {
+    let end = 6.0 * n as f64 + 7.0;
+    let mut out = vec![
+        (0.0, 0.0),
+        (end, 0.0),
+        (end, 10.0),
+        (end - 2.0, 10.0),
+        (end - 2.0, 11.0),
+        (end - 6.0, 11.0),
+        (end - 6.0, 10.0),
+        (end - 7.0, 10.0),
+    ];
+    for i in (1..=n).rev() {
+        let x = 6.0 * i as f64;
+        out.extend([(x, 8.0), (x - 3.0, 8.0), (x - 3.0, 9.0), (x - 6.0, 9.0)]);
+    }
+    out
+}
+
+/// What is wrong with the walls `standing` of the new outline, which stand
+/// where a wall of `old` stood, corner to corner: each has that wall's roof and is not told as new.
+fn standing_walls_wrong(
+    old: &RoofPart,
+    standing: &[(Xy, Xy)],
+    (new, told): &Answer,
+) -> Option<String> {
+    let c = corners(new);
+    standing.iter().find_map(|&(a, b)| {
+        let (got, want) = (roof_of(new, a, b), roof_of(old, a, b));
+        let is_new = told.iter().any(|&k| c[k] == a);
+        let short = |e: Option<EdgeDef>| e.map(|e| (e.pitch_deg, e.overhang, e.roof_continues));
+        (got != want || is_new).then(|| {
+            format!(
+                "wall {a:?}-{b:?} (pitch, overhang, continues) {:?}, was {:?}, told new {is_new}",
+                short(got),
+                short(want)
+            )
+        })
+    })
+}
+
+/// A bay put into a terrace before its end house: as many corners go 6 m along
+/// as with a move, but the bays before it stand, every wall with its own roof.
+#[test]
+fn a_bay_put_into_a_terrace_leaves_the_other_bays_as_they_were() {
+    let (was, now) = (terrace(3), terrace(4));
+    let old = unlike_walls(&was, &[1, was.len() - 1], &[was.len() - 1]);
+    // The three bays of four walls (the first one's last is the west wall),
+    // without the set-back beside the end house, which is another one now.
+    let standing = kept_walls(&was, &now);
+    assert_eq!(standing.len(), 12);
+    let answer = given(&old, &now);
+    assert_eq!(standing_walls_wrong(&old, &standing, &answer), None);
+}
+
+/// Edits in place: one side made longer or shorter, with a corner of the old
+/// outline left out, one put in, both or neither. A wall that lies between the
+/// two corners it had, the house on the same side, has the roof it had and is
+/// no new wall.
+#[test]
+fn a_wall_that_keeps_its_two_corners_keeps_its_roof() {
+    let terrace = terrace(3);
+    let last = terrace.len() - 1;
+    let tee: Vec<Xy> = (TEE.iter().copied())
+        .filter(|p| ![(2.0, 0.0), (13.0, 7.0)].contains(p))
+        .collect();
+    let shapes: [(&str, &[Xy], Vec<usize>); 6] = [
+        ("rectangle", RECT, vec![1, 3]),
+        ("L", L, vec![1, 4]),
+        ("T", T, vec![1, 4, 7]),
+        ("Z", Z, vec![1, 3, 5, 7]),
+        ("tee", &tee, vec![2, 5, 7]),
+        ("terrace", &terrace, vec![1, last]),
+    ];
+    let inside = |p: &[Xy], k: usize, s: f64| {
+        let (a, b) = (p[k], p[(k + 1) % p.len()]);
+        let on = |a: f64, b: f64| mm((1.0 - s) * a + s * b);
+        with_corner(p, k, (on(a.0, b.0), on(a.1, b.1)))
+    };
+    let (mut bad, mut all) = (Vec::new(), 0);
+    for (name, shape, gables) in shapes {
+        let n = shape.len();
+        // Everything past a line, along x or y, goes `by` farther.
+        let mut sides: Vec<(bool, f64)> = Vec::new();
+        for of_x in [true, false] {
+            let mut at: Vec<f64> = (shape.iter())
+                .map(|p| if of_x { p.0 } else { p.1 })
+                .collect();
+            at.sort_by(f64::total_cmp);
+            at.dedup();
+            sides.extend(at.windows(2).map(|w| (of_x, (w[0] + w[1]) / 2.0)));
+        }
+        for (of_x, line) in sides {
+            for by in [-0.5, 1.0, 3.0, 6.0] {
+                let longer: Vec<Xy> = (shape.iter())
+                    .map(|&(x, y)| match of_x {
+                        true if x > line => (x + by, y),
+                        false if y > line => (x, y + by),
+                        _ => (x, y),
+                    })
+                    .collect();
+                for k in 0..n {
+                    for (dropped, put) in
+                        [(false, false), (true, false), (false, true), (true, true)]
+                    {
+                        let on = [gables[k % gables.len()]];
+                        let mut old = unlike_walls(shape, &gables, &on);
+                        if dropped {
+                            // The piece after the corner is a wall of its own.
+                            let mut e = old.edges[k].clone();
+                            e.start = at(inside(shape, k, 0.4)[k + 1]);
+                            e.overhang = 1.5;
+                            old.edges.insert(k + 1, e);
+                        }
+                        let points = match put {
+                            true => inside(&longer, (k + 2) % n, 0.7),
+                            false => longer.clone(),
+                        };
+                        let mut standing = kept_walls(&corners(&old), &points);
+                        if !dropped && !put {
+                            // The same walls in the same order, corrected: each
+                            // is the one it was in the list (`INP-007`, 2), and
+                            // in a terrace another one may come to lie where it
+                            // lay.
+                            standing.retain(|w| {
+                                (0..n).any(|i| {
+                                    let j = (i + 1) % n;
+                                    *w == (shape[i], shape[j]) && *w == (longer[i], longer[j])
+                                })
+                            });
+                        }
+                        if standing.is_empty() {
+                            continue;
+                        }
+                        for back in [false, true] {
+                            all += 1;
+                            let first = k % points.len();
+                            let answer = given(&old, &from_corner(&points, first, back));
+                            if let Some(w) = standing_walls_wrong(&old, &standing, &answer) {
+                                bad.push(format!(
+                                    "{name}, past {} = {line} by {by}, wall {k}: dropped {dropped}, put {put}, back {back}: {w}",
+                                    if of_x { "x" } else { "y" }
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(all > 10_000, "{all} edits");
+    let some = bad.iter().take(6).cloned().collect::<Vec<_>>().join("\n");
+    assert!(bad.is_empty(), "{} of {all} wrong:\n{some}", bad.len());
+}
+
+/// A house moved by just its own width or depth and a corner left out: a wall
+/// of it lies between two corners of the old place, with the house on its
+/// other side. It is moved: as in place, then moved.
+#[test]
+fn a_house_moved_by_its_own_width_that_drops_a_corner_is_the_one_in_place_moved() {
+    let rect = with_corner(RECT, 0, (4.8, 0.0));
+    // A corner in the L's west wall opposite the end of its east wall.
+    let l = with_corner(L, 5, (0.0, 5.0));
+    let l_cut = with_corner(&l, 0, (4.8, 0.0));
+    let sideways = [(12.0, 0.0), (-12.0, 0.0)];
+    // To the south the old wall there is in two pieces.
+    let up = [(0.0, 8.0)];
+    let mut bad = Vec::new();
+    for (name, was, gables, points, shifts) in [
+        (
+            "rectangle",
+            &rect,
+            vec![2, 4],
+            RECT,
+            [&sideways[..], &up[..]].concat(),
+        ),
+        ("L", &l_cut, vec![2, 5], &l[..], sideways.to_vec()),
+    ] {
+        for &flag in &gables {
+            let old = unlike_walls(was, &gables, &[flag]);
+            for &by in &shifts {
+                let there = moved(points, by);
+                let mut round = there.clone();
+                round.reverse();
+                assert_eq!(kept_walls(was, &round).len(), 1, "{name} {by:?}");
+                assert_eq!(shift_of(was, &there), Some(by), "{name}");
+                for first in 0..points.len() {
+                    for back in [false, true] {
+                        let here = given(&old, &from_corner(points, first, back));
+                        let gone = given(&old, &from_corner(&there, first, back));
+                        if let Some(w) = walls_as_in_place(&old, &here, &gone, by) {
+                            bad.push(format!("{name} by {by:?} from {first}, back {back}: {w}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// N2: a T moved by (5,2), a corner left out and the stem 1 m wider. Four
+/// corners land by (5,2) and four by (6,2): the shorter move counts, and the
+/// house is the one changed in place, then moved.
+#[test]
+fn of_two_moves_that_land_as_many_corners_the_shorter_counts() {
+    let was: Vec<Xy> = (TEE.iter().copied())
+        .filter(|&p| p != (13.0, 7.0))
+        .collect();
+    let there = [
+        (5.0, 2.0),
+        (9.0, 2.0),
+        (9.0, -1.0),
+        (14.0, -1.0),
+        (14.0, 2.0),
+        (24.0, 2.0),
+        (24.0, 9.0),
+        (5.0, 9.0),
+    ];
+    assert_eq!(landing(&was, &there, (5.0, 2.0)), 4);
+    assert_eq!(landing(&was, &there, (6.0, 2.0)), 4);
+    assert_eq!(shift_of(&was, &there), Some((5.0, 2.0)));
+    let old = plain_house(&was, &[3, 6, 8], &[8]);
+    let gone = given(&old, &there);
+    let west = ((5.0, 9.0), (5.0, 2.0));
+    assert_eq!(
+        walls_that(&gone.0, EdgeDef::is_gable),
+        [
+            ((9.0, -1.0), (14.0, -1.0)),
+            ((24.0, 2.0), (24.0, 9.0)),
+            west
+        ]
+    );
+    assert_eq!(walls_that(&gone.0, |e| e.roof_continues), [west]);
+    let here = given(&old, &moved(&there, (-5.0, -2.0)));
+    assert_eq!(
+        walls_as_in_place(&old, &here, &gone, (5.0, 2.0)),
+        None,
+        "as in place"
+    );
+    // By hand, in the old place. Eaves: south from x = -0.5 to 3.5 (4 m) and
+    // from 9.5 to 19.5 (10 m), the stem's sides 3 m each, north from -0.5 to
+    // 19.5 (20 m): 40 m. Left out: 7 m of gable and 1 m of overhang.
+    near_mm("T", metres(&gone.0, "T"), 40.0);
+    let want = 8.0 / 40f64.to_radians().cos();
+    near_mm("uncounted", uncounted_and_eaves(&gone.0).0, want);
+}
+
+/// CODE-002: the change list takes no shift of its own. An L whose south wall
+/// loses a corner and goes 2 m out and whose inner wall goes 2 m in still
+/// continues past its east gable, and nothing is told of that.
+#[test]
+fn the_change_list_of_walls_changed_in_place_tells_no_flag_that_stayed() {
+    let was = [
+        (0.0, 0.0),
+        (5.6, 0.0),
+        (14.0, 0.0),
+        (14.0, 5.0),
+        (8.0, 5.0),
+        (8.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let now = [
+        (0.0, -2.0),
+        (14.0, -2.0),
+        (14.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let job = |part: RoofPart| {
+        let mut p = Project::new("House");
+        p.parts.push(part);
+        p
+    };
+    let (a, b) = (plain_house(&was, &[2], &[2]), plain_house(&now, &[1], &[1]));
+    let told: Vec<_> = (diff(&job(a), &job(b)).into_iter())
+        .filter(|c| c.field == "roof_continues")
+        .collect();
+    assert_eq!(told, []);
 }
