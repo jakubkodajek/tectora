@@ -149,10 +149,10 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "A round dormer with fewer than 2 segments is refused, in the core if the bound belongs there",
-    "package": "DORM",
+    "status": "owner",
+    "decision": "owner",
+    "decision_text": "Same as FIELD-03 of section ui: the existing test input_checks.rs:278 asserts that 1 segment is accepted, so refusing it needs the owner. Recommended: refuse fewer than 2 segments (dormer_segments)",
+    "package": "",
     "oracle": []
   },
   {
@@ -209,11 +209,15 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-objects/tow.md",
     "repro": "python3 target/work/2026-12-31-whole-objects/tow/repro.py",
-    "status": "decided",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "A c line is also listed where the profile's tangent directions at a seam differ by more than 0.5 degrees; nothing listed today is dropped",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_kink_beside_a_curved_tier_is_a_pitch_break",
+      "the_fold_of_a_flat_ledge_is_a_pitch_break"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "TOW-02",
@@ -221,11 +225,13 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-objects/tow.md",
     "repro": "python3 target/work/2026-12-31-whole-objects/tow/repro.py",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
-    "decision_text": "A tier without area is no neighbour: the break belongs to the nearest tier below that has area; tower/job.rs here, export/list.rs and breakdown.rs by section export",
+    "decision_text": "A tier without area is no neighbour: the break belongs to the nearest tier below that has area; tower/job.rs here, export/list.rs and breakdown.rs by section export. Verifier: calc lines by material fixed; the text list and the breakdown item still use tier - 1 (section export wires tower::tier_below)",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_pitch_break_passes_over_a_tier_of_no_size"
+    ]
   },
   {
     "id": "TOW-03",
@@ -269,11 +275,14 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/tow.md",
     "repro": "python3 target/work/2026-12-31-whole-objects/tow/repro.py",
-    "status": "decided",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "Docs: the INP-007 table follows the code (tower_base / tower_overhang)",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_height_that_puts_a_tower_eave_below_ground_is_refused"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "TOW-07",
@@ -281,11 +290,15 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/tow.md",
     "repro": "python3 target/work/2026-12-31-whole-objects/tow/repro.py",
-    "status": "decided",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "Shaft cladding is measured from the roof under each side's own line; closed forms in verify/tow.md",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground",
+      "shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "TOW-08",
@@ -476,7 +489,10 @@
     "decision": "fix",
     "decision_text": "One defect with TOW-07: shaft cladding is measured from the roof under each side's own line, from the ground only where no roof lies under it; rule added with the tower rules",
     "package": "TOW",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_shaft_side_is_clad_from_the_roof_under_its_own_line"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   }
 ]
