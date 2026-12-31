@@ -1106,11 +1106,19 @@ of the job end with it; the user's save and Accept go on and leave the file alon
 baseline that is damaged or of another format is still taken as missing and
 blocks nothing (`DATA-004`).
 
+And for the job's attached files: only a job without a files folder has none.
+A folder that is there and cannot be listed is an error of the listing (the
+app's file list, MCP `list_files`), of an export of the job and of a copy with
+its files; none of them goes without the drawings, and nothing is left of a
+refused one. A copy without the files is made. MCP `get_project` still answers
+the job, with `files_unreadable` and a note.
+
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
   ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
-  than the user)
+  than the user); decision of hunt 2026-12-31-whole-jobs for the attached
+  files (ERRJ-02)
 - Oracle: `crates/tectora-cli/tests/export_job.rs::an_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
@@ -1122,6 +1130,9 @@ blocks nothing (`DATA-004`).
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_job_is_read_while_the_record_of_its_offer_cannot_be`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::the_history_and_an_export_need_the_record_of_the_offer`
+- Oracle: `crates/tectora-core/src/store/tests/files.rs::a_files_folder_that_cannot_be_read_is_an_error_and_not_an_empty_one`
+- Oracle: `crates/tectora-cli/tests/job_files.rs::an_unreadable_files_folder_stops_an_export_a_copy_and_the_listing`
+- Oracle: `crates/tectora-mcp/src/tests/job_files.rs::a_job_is_read_while_its_files_cannot_be_listed`
 
 ### DATA-011 A change of the settings waits a bounded time and checks folders first
 

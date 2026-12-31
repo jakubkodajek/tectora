@@ -11,6 +11,16 @@ pub struct Attachment {
     pub modified_ms: u64,
 }
 
+/// `fs::read_dir` of a job's files folder, with a way for tests to make it
+/// fail.
+fn list_files_folder(dir: &Path) -> std::io::Result<fs::ReadDir> {
+    #[cfg(test)]
+    if let Some(kind) = FAIL_FILES_LIST.with(|f| f.get()) {
+        return Err(kind.into());
+    }
+    fs::read_dir(dir)
+}
+
 impl Store {
     /// [`Store::files_dir`], created when missing; refused when it or
     /// `.files` is a link, so attached drawings never land outside the
@@ -93,8 +103,8 @@ impl Store {
         Ok(path)
     }
 
-    /// The files attached to job `id`, by name; none when `.files` or
-    /// its folder of the job is a link or a file (see
+    /// The files attached to job `id`, by name; none when they cannot be
+    /// listed, so only for callers that need no reason (the others ask
     /// [`Store::try_attachments`]).
     pub fn attachments(&self, id: &str) -> Vec<Attachment> {
         self.try_attachments(id).unwrap_or_default()
@@ -102,25 +112,45 @@ impl Store {
 
     /// [`Store::attachments`], refused with `foreign_entry` when `.files`
     /// or `.files/<id>` is a link or a file: files outside the library are
-    /// neither listed, packed into a bundle nor copied (ARCH-602).
+    /// neither listed, packed into a bundle nor copied (ARCH-602). Only a
+    /// missing folder holds no files: one that is there and cannot be read
+    /// now is the operating system's error, so no bundle and no copy goes
+    /// without the drawings in silence (`DATA-010`).
     pub fn try_attachments(&self, id: &str) -> Result<Vec<Attachment>, FileError> {
         let dir = self.files_dir(id)?;
         self.own_files_folders(id)
             .map_err(|e| FileError::io(&dir, e))?;
-        let mut out: Vec<Attachment> = fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-            .filter_map(|e| {
-                let name = e.file_name().into_string().ok()?;
-                (!name.starts_with('.')).then(|| Attachment {
-                    size: e.metadata().map_or(0, |m| m.len()),
-                    modified_ms: modified_ms(&e.path()),
-                    name,
-                })
-            })
-            .collect();
+        let entries = match list_files_folder(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(FileError::io(&dir, e)),
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            // A file removed since the folder was read is passed over.
+            let read = entry.and_then(|e| Ok((e.file_type()?, e)));
+            let (kind, entry) = match read {
+                Ok(read) => read,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(FileError::io(&dir, e)),
+            };
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if !kind.is_file() || name.starts_with('.') {
+                continue;
+            }
+            let size = match entry.metadata() {
+                Ok(m) => m.len(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(FileError::io(&entry.path(), e)),
+            };
+            out.push(Attachment {
+                size,
+                modified_ms: modified_ms(&entry.path()),
+                name,
+            });
+        }
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
     }

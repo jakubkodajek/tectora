@@ -53,3 +53,26 @@ fn two_clients_exporting_under_one_name_get_a_file_each() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// ERRJ-02: `get_project` still answers a job whose files cannot be listed,
+/// and says so (`DATA-010`).
+#[test]
+fn a_job_is_read_while_its_files_cannot_be_listed() {
+    let mut s = server();
+    let p = tectora_core::examples::find("gable").unwrap().project();
+    let id = s.store.save(None, &p).unwrap();
+    let args = json!({ "id": id });
+    let whole = s.call_tool("get_project", &args).unwrap();
+    assert!(whole.get("files_unreadable").is_none(), "{whole}");
+    let files = s.store.files_dir(&id).unwrap();
+    std::fs::create_dir_all(files.parent().unwrap()).unwrap();
+    std::fs::write(&files, "a file in the folder's place").unwrap();
+    let r = s.call_tool("get_project", &args).unwrap();
+    assert_eq!(r["files_unreadable"], true, "{r}");
+    assert!(r["note"].as_str().unwrap().contains("Tell the user"), "{r}");
+    assert_eq!(r["parts"], whole["parts"]);
+    s.call_tool("list_files", &args).unwrap_err();
+    std::fs::remove_file(&files).unwrap();
+    assert_eq!(s.call_tool("get_project", &args).unwrap(), whole);
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}

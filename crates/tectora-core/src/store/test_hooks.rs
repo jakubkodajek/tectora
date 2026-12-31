@@ -77,3 +77,10 @@ thread_local! {
     /// (`DATA-004`).
     pub(super) static FAIL_BASELINE_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+#[cfg(test)]
+thread_local! {
+    /// What listing a job's files folder fails with on this test thread, as
+    /// a missing permission makes it fail (`DATA-010`, ERRJ-02).
+    pub(super) static FAIL_FILES_LIST: std::cell::Cell<Option<std::io::ErrorKind>> = const { std::cell::Cell::new(None) };
+}

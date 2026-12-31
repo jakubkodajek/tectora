@@ -226,3 +226,76 @@ fn export_job_takes_a_file_name_as_long_as_the_file_system_does() {
     refused(export(256), "plain file name");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// ERRJ-02, LIB-03 on the command line and over MCP, with a folder the
+/// system refuses to list. Root reads every folder, so the program runs as
+/// "nobody" there.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_files_folder_stops_an_export_a_copy_and_the_listing() {
+    use std::os::unix::fs::{PermissionsExt, chown};
+    use std::os::unix::process::CommandExt;
+    const NOBODY: u32 = 65534;
+    let dir = folder("unread");
+    let store = Store::new(dir.join("lib")).unwrap();
+    let id = store.save(None, &project()).unwrap();
+    store.add_attachment(&id, "plan.pdf", b"%PDF").unwrap();
+    std::fs::create_dir_all(dir.join("config")).unwrap();
+    let files = store.files_dir(&id).unwrap();
+    let mode = |m| std::fs::set_permissions(&files, PermissionsExt::from_mode(m)).unwrap();
+    mode(0o000);
+    let root = std::fs::read_dir(&files).is_ok();
+    if root {
+        let mut folders = vec![dir.clone()];
+        while let Some(f) = folders.pop() {
+            chown(&f, Some(NOBODY), Some(NOBODY)).unwrap();
+            if f.is_dir() {
+                folders.extend(std::fs::read_dir(&f).unwrap().map(|e| e.unwrap().path()));
+            }
+        }
+    }
+    let run = || {
+        let mut c = tectora(&dir);
+        if root {
+            c.uid(NOBODY).gid(NOBODY);
+        }
+        c
+    };
+    let out = dir.join("out");
+    let export = run()
+        .args(["export-job", &id])
+        .arg(&out)
+        .arg("--dir")
+        .arg(dir.join("lib"))
+        .output()
+        .unwrap();
+    refused(export, "Permission denied");
+    let calls = [
+        ("export_job", json!({ "id": id, "summary": "Export" })),
+        (
+            "duplicate_project",
+            json!({ "id": id, "name": "Copy", "with_files": true, "summary": "Copy" }),
+        ),
+        ("list_files", json!({ "id": id })),
+        ("get_project", json!({ "id": id })),
+    ];
+    let mut answers = mcp(run(), &dir, &calls);
+    let job = answers.pop().unwrap().expect("the job is there to read");
+    assert_eq!(job["files_unreadable"], true, "{job}");
+    assert!(
+        job["note"].as_str().unwrap().contains("Permission denied"),
+        "{job}"
+    );
+    for ((tool, _), a) in calls.iter().zip(answers) {
+        match a {
+            Ok(v) => panic!("{tool} answers without a word: {v}"),
+            Err(e) => assert!(e.contains("Permission denied"), "{tool}: {e}"),
+        }
+    }
+    mode(0o755);
+    assert!(!dir.join("out.tectorajob").exists());
+    let bundles = std::fs::read_dir(dir.join("lib").join("exports")).map_or(0, |d| d.count());
+    assert_eq!(bundles, 0, "a bundle is left");
+    assert_eq!(store.list().len(), 1, "a refused copy left a job");
+    let _ = std::fs::remove_dir_all(dir);
+}
