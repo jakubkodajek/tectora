@@ -3,16 +3,22 @@
 
 use serde_json::{Value, json};
 use tectora_core::examples::{StandardRoof, standard_roof};
-use tectora_core::quantities::RoofCoverage;
+use tectora_core::quantities::{RoofCoverage, parts_without_roof};
 use tectora_core::settings::Settings;
+use tectora_core::store::StoreError;
 use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
-use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
-use crate::present::{describe_part, placements_with_facts, quantities_of, round};
-use crate::server::{ROOF_TOO_LONG, ToolResult};
+use crate::args::{
+    MAX_INDEX, arg, arg_f64, arg_str, not_used, not_used_into, parse_part, parse_status, req_f64,
+    text_arg, whole_arg, whole_numbers, without_nulls,
+};
+use crate::present::{
+    calc_error_in, coded, coded_file, describe_part, placements_with_facts, quantities_of, round,
+};
+use crate::server::{ROOF_TOO_LONG, SAVED_VISIBLE, ToolResult};
 use crate::tools::objects::describe_dormer;
-use crate::tools::walls::part_schema;
+use crate::tools::walls::{part_schema, standard_width};
 use crate::tools::{id_prop, schema, summary_prop};
 
 /// The job data and notes a creating tool takes (`job` {number, customer,
@@ -45,10 +51,60 @@ pub(crate) fn new_job_props() -> (Value, Value) {
     )
 }
 
+/// Whether the figures of `p` are those of the whole roof (RES-04):
+/// `partial` or `not_calculated`, and in one sentence what has no roof and
+/// why, as `calc` says it. `None` for a whole roof and for a job without a
+/// building.
+fn roof_gap(
+    geos: &[tectora_core::result::RoofGeometry],
+    p: &Project,
+) -> Option<(&'static str, String)> {
+    let failed = parts_without_roof(geos, p);
+    let (state, area) = match RoofCoverage::of(p, failed) {
+        RoofCoverage::Partial => ("partial", "the figures are of the rest of the job only"),
+        RoofCoverage::None => ("not_calculated", "the job has no roof area"),
+        _ => return None,
+    };
+    if failed == 0 {
+        return Some((
+            state,
+            "The calculation left out an object or a hand-drawn face, so the figures miss it; call calc, whose `problems` name it.".into(),
+        ));
+    }
+    let problems = p.problems();
+    let why = |i: usize, part: &tectora_core::RoofPart| {
+        let input = (problems.iter())
+            .find(|x| x.item == tectora_core::model::ProblemItem::Part && x.index == i);
+        let error = geos.get(i).and_then(|g| g.error.as_ref());
+        let why = match (input, error) {
+            (Some(x), _) => format!("its walls have the input problem `{}`", x.code),
+            (None, Some(e)) => {
+                let e = calc_error_in(e, Some(part));
+                e["message"].as_str().unwrap_or("no roof").to_string()
+            }
+            (None, None) => return None,
+        };
+        Some(format!("part {i} (\"{}\"): {why}", part.name))
+    };
+    let named: Vec<String> = (p.parts.iter().enumerate())
+        .filter_map(|(i, part)| why(i, part))
+        .take(3)
+        .collect();
+    let more = if failed > named.len() { "; …" } else { "" };
+    Some((
+        state,
+        format!(
+            "{failed} of {} buildings without a roof, so {area}; {}{more}",
+            p.parts.len(),
+            named.join("; ")
+        ),
+    ))
+}
+
 pub(crate) fn list_projects_tool() -> Value {
     json!({
         "name": "list_projects",
-        "description": "Search the user's library of roofs made so far (newest first by default): `projects` with id, name, job, roof area, pitch range, dormers, attached files, stored offer result, last change, `review_pending` (how many AI steps wait for the user's review, null when nothing waits), `review_unread` (true: the job's change log or review file cannot be read now, so it is not known whether anything waits), and `broken`: job files the library cannot read (code `unreadable`: damaged, `newer_format`: saved by a newer Tectora, or a file system error), which you cannot open; tell the user about them. As the library cards: `stored_area_m2` (the offer's area, which the library lists; null without a stored result), `result_differs` (the roof changed since the offer), `changed_by_ai` (the last AI change: ts_ms, actor, summary), `notes`. `foreign`: entries in the library folder that block saving (tell the user). Sorting by area uses the offer's area where one is stored, as the app does. Use it to find a past roof to start a new job from (duplicate_project with `job`).",
+        "description": "Search the user's library of roofs made so far (newest first by default): `projects` with id, name, job, roof area, pitch range, dormers, attached files (`files`, their number; null with `files_error` when they cannot be listed), stored offer result, last change, `review_pending` (how many AI steps wait for the user's review, null when nothing waits), `review_unread` (true: the job's change log or review file cannot be read now, so it is not known whether anything waits), and `broken`: job files the library cannot read (code `unreadable`: damaged, `newer_format`: saved by a newer Tectora, or a file system error), which you cannot open; tell the user about them. As the library cards: `stored_area_m2` (the offer's area, which the library lists; null without a stored result), `result_differs` (the roof changed since the offer), `changed_by_ai` (the last AI change: ts_ms, actor, summary), `notes`. `foreign`: entries in the library folder that block saving (tell the user). Sorting by area uses the offer's area where one is stored, as the app does. Use it to find a past roof to start a new job from (duplicate_project with `job`).",
         "inputSchema": schema(json!({
             "query": { "type": "string", "description": "Words that must all appear in the name, job number, customer, address or notes (case and accents ignored)." },
             "status": { "type": "string", "enum": ["draft", "offer", "ordered", "done"] },
@@ -68,7 +124,7 @@ pub(crate) fn list_projects_tool() -> Value {
 pub(crate) fn get_project_tool() -> Value {
     json!({
         "name": "get_project",
-        "description": "Full design: parts with an edge table (index, from, to, length, eave/gable, pitch, eave height, overhang, half-hip, breaks, priority, material, `clad` for a clad gable, `direction_change` + `direction_deg` for a stored direction change, a wall without length: none can be added or turned; its other values can be changed, it moves with its corner and is deleted with it or alone, `edit_walls` delete_point), job data and quantities. `dormers[].section`: the dormer's section as the dormer dialog shows it (roof height and pitch under it, wall height, depth, ridge length, top height). `placements`: for every dormer, chimney, roof opening and window (null when off the roof) what the object editor shows: `part`, `edge` (wall), `face` and `pitch_deg` of the face it stands on, `from_eave` (along the slope; `measured_from`: eave or pitch_break), `from_eave_plan`, `from_left`, `from_right`, the dimension lines, `plan_area` and `slope_area` (the plan area laid on its face), for chimneys and openings `deducted_m2` (what the calculated roof loses to it over every face it cuts; quote this one), for chimneys `above_roof` {upper, lower} (top above the roof on its upper and lower side) and `top_below_roof`, for chimneys and openings `box` {x, y, width, depth, rotation_deg} (as update_opening takes it), for windows `outline` in plan. `result_recalculation`: Tectora's recalculation the stored result is (its `entry_ts_ms` for restore_offer_result), or null; with `offer_record_unreadable: true` it is null because the record cannot be read now, and `note` says so. `load_warnings`: what reading the job left out or cut (`result_dropped`: a stored result with an impossible date or figure, left out; `labels_cut`: names of buildings, towers, lines, faces or materials over 200 characters, cut; the next save stores the cut names); tell the user.",
+        "description": "Full design: parts with an edge table (index, from, to, length, eave/gable, pitch, eave height, overhang, half-hip, breaks, priority, material, `clad` for a clad gable, `direction_change` + `direction_deg` for a stored direction change, a wall without length: none can be added or turned; its other values can be changed, it moves with its corner and is deleted with it or alone, `edit_walls` delete_point), job data and quantities. `dormers[].section`: the dormer's section as the dormer dialog shows it (roof height and pitch under it, wall height, depth, ridge length, top height). `placements`: for every dormer, chimney, roof opening and window (null when off the roof) what the object editor shows: `part`, `edge` (wall), `face` and `pitch_deg` of the face it stands on, `from_eave` (along the slope; `measured_from`: eave or pitch_break), `from_eave_plan`, `from_left`, `from_right`, the dimension lines, `plan_area` and `slope_area` (the plan area laid on its face), for chimneys and openings `deducted_m2` (what the calculated roof loses to it over every face it cuts; quote this one), for chimneys `above_roof` {upper, lower} (top above the roof on its upper and lower side) and `top_below_roof`, for chimneys and openings `box` {x, y, width, depth, rotation_deg} (as update_opening takes it), for windows `outline` in plan. `result_recalculation`: Tectora's recalculation the stored result is (its `entry_ts_ms` for restore_offer_result), or null; with `offer_record_unreadable: true` it is null because the record cannot be read now, and `note` says so. `load_warnings`: what reading the job left out or cut (`result_dropped`: a stored result with an impossible date or figure, left out; `labels_cut`: names of buildings, towers, lines, faces or materials over 200 characters, cut; the next save stores the cut names); tell the user. `quantities.roof`, only when the roof is not whole: `partial` (some of it is not calculated, the figures are of the rest) or `not_calculated` (no roof: `roof_area_m2` is null), with `quantities.roof_note` saying what and why; call calc for the details and never quote such an area as the roof's. `files` is null with `files_error` when the attached files cannot be listed.",
         "inputSchema": schema(json!({ "id": { "type": "string" } }), &["id"]),
     })
 }
@@ -81,14 +137,14 @@ pub(crate) fn create_standard_roof_tool() -> Value {
             "name": { "type": "string" },
             "type": { "type": "string", "enum": ["gable", "shed", "hip", "pyramid", "half_hip"] },
             "length": { "type": "number", "description": "Wall length along x, m." },
-            "width": { "type": "number", "description": "Wall width along y, m (ignored for pyramid)." },
+            "width": { "type": "number", "description": "Wall width along y, m; required for every type but pyramid, which does not read it." },
             "pitch_deg": { "type": "number" },
             "eave_height": { "type": "number" },
             "overhang": { "type": "number" },
             "job": new_job_props().0,
             "notes": new_job_props().1,
             "summary": summary_prop(),
-        }), &["name", "type", "length", "width", "pitch_deg", "summary"]),
+        }), &["name", "type", "length", "pitch_deg", "summary"]),
     })
 }
 
@@ -112,7 +168,7 @@ pub(crate) fn create_project_tool() -> Value {
 pub(crate) fn update_job_tool() -> Value {
     json!({
         "name": "update_job",
-        "description": "Change the design name, notes or job data (number, customer, address, status: draft | offer | ordered | done). When the status leaves draft, the current result is stored as the job's result (see store_result).",
+        "description": "Change the design name, notes or job data (number, customer, address, status: draft | offer | ordered | done). When the status leaves draft and the job has no stored result, the current result is stored as the job's result (the figures for the offer). A result stored earlier is kept, also when the roof was changed since: the answer then says that it differs. To store the current figures for a revised offer, call store_result.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "name": { "type": "string" }, "notes": { "type": "string" },
@@ -126,7 +182,7 @@ pub(crate) fn update_job_tool() -> Value {
 pub(crate) fn show_project_tool() -> Value {
     json!({
         "name": "show_project",
-        "description": "Bring a design to the front in the user's Tectora app.",
+        "description": "Bring a design to the front in the user's Tectora app. The answer has `shown: false` and the reason when the app does not look at this jobs folder or could not be told: then tell the user where the job is.",
         "inputSchema": schema(json!({ "id": { "type": "string" } }), &["id"]),
     })
 }
@@ -188,7 +244,7 @@ pub(crate) fn list_deleted_tool() -> Value {
 pub(crate) fn restore_project_tool() -> Value {
     json!({
         "name": "restore_project",
-        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id; returns the id, with `roof_trouble`, `warnings` and `input_notices` as calc would give them.",
+        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id, a file whose name is taken under a new name; returns the id (for a file also `file`, the name it has now), with `roof_trouble`, `warnings` and `input_notices` as calc would give them.",
         "inputSchema": schema(json!({ "entry": { "type": "string", "description": "`entry` from list_deleted or from the delete_project / remove_file reply." }, "summary": summary_prop() }), &["entry", "summary"]),
     })
 }
@@ -197,7 +253,7 @@ pub(crate) fn store_result_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "store_result",
-        "description": "Store the current result as the job's result (the figures for the offer), replacing the stored one. The result is stored by itself when the job leaves the draft status.",
+        "description": "Store the current result as the job's result (the figures for the offer), replacing the stored one. When a job without a stored result leaves the draft status, the result is stored by itself; one stored earlier is kept then, so call this tool to put the current figures in its place.",
         "inputSchema": schema(json!({ "id": id, "summary": summary_prop() }), &["id", "summary"]),
     })
 }
@@ -213,8 +269,11 @@ pub(crate) fn get_schema_tool() -> Value {
 impl Server {
     pub(crate) fn list_projects(&self, args: &Value) -> ToolResult {
         self.live("browsing", None, "Browsing the design library".into(), None);
+        let limit: Option<usize> = whole_arg(args, "limit", 0, MAX_INDEX)?;
         let mut q: tectora_core::library::Query =
-            serde_json::from_value(args.clone()).map_err(|e| format!("invalid search: {e}"))?;
+            serde_json::from_value(without_nulls(&whole_numbers(args)))
+                .map_err(|e| format!("invalid search: {e}"))?;
+        q.limit = limit;
         if let Some(text) = args.get("query").and_then(Value::as_str) {
             q.text = text.to_string();
         }
@@ -222,7 +281,11 @@ impl Server {
         let list: Vec<Value> = tectora_core::library::search(all, &q)?
             .into_iter()
             .map(|p| {
-                json!({
+                // The count is 0 also where the files cannot be listed.
+                let unlisted = (p.files == 0)
+                    .then(|| self.store.try_attachments(&p.id).err())
+                    .flatten();
+                let mut v = json!({
                     "id": p.id, "name": p.name, "job": p.job,
                     // A roof the core refused has no area, not 0 m² (ERRU-005).
                     // Hand-drawn faces are a roof too (ERR-202); a
@@ -245,7 +308,12 @@ impl Server {
                     "result_differs": p.has_result && p.result_differs,
                     "changed_by_ai": p.changed_by_ai,
                     "notes": p.notes,
-                })
+                });
+                if let Some(e) = unlisted {
+                    v["files"] = Value::Null;
+                    v["files_error"] = json!(coded_file(e));
+                }
+                v
             })
             .collect();
         // Files the library cannot read, as the app's library lists
@@ -309,7 +377,17 @@ impl Server {
                     }
                 },
                 json!(tectora_core::snapshot::status_of(&geos, &p)),
-                quantities_of(&geos, &p),
+                {
+                    let mut q = quantities_of(&geos, &p);
+                    if let Some((state, why)) = roof_gap(&geos, &p) {
+                        q["roof"] = json!(state);
+                        q["roof_note"] = json!(why);
+                        if state == "not_calculated" {
+                            q["roof_area_m2"] = Value::Null;
+                        }
+                    }
+                    q
+                },
                 tectora_core::notices::input_notices(&p, &geos),
             )
         });
@@ -336,6 +414,13 @@ impl Server {
             Ok(r) => (r, None),
             Err(e) => (None, Some(e)),
         };
+        let (files, unlisted) = match self.store.try_attachments(&id) {
+            Ok(list) => (
+                json!(list.iter().map(|a| &a.name).collect::<Vec<_>>()),
+                None,
+            ),
+            Err(e) => (Value::Null, Some(coded_file(e))),
+        };
         let mut v = json!({
             "id": id,
             "name": p.name,
@@ -355,7 +440,7 @@ impl Server {
             // What the builder read from the drawings (set_evidence).
             "evidence": p.evidence,
             "materials": (1..=tectora_core::model::DACAD_MATERIALS).map(|m| json!({ "material": m, "name": p.material_label(m) })).collect::<Vec<_>>(),
-            "files": self.store.attachments(&id).iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
+            "files": files,
             "stored_result": stored_result,
             "quantities": quantities,
             // The recalculation the stored result is (its entry
@@ -393,6 +478,12 @@ impl Server {
                 "The record of the offer's own figures (`.activity/{id}.result.json`) cannot be read now, so whether the stored result is Tectora's recalculation is not known ({e}). Tell the user before you quote the stored result."
             ));
         }
+        if let Some(e) = unlisted {
+            notes.push(format!(
+                "The files attached to the job cannot be listed ({e}), so it is not known whether it has any. Tell the user."
+            ));
+            v["files_error"] = json!(e);
+        }
         if !notes.is_empty() {
             v["note"] = json!(notes.join(" "));
         }
@@ -402,22 +493,15 @@ impl Server {
     pub(crate) fn create_standard_roof(&self, args: &Value) -> ToolResult {
         let kind: StandardRoof = serde_json::from_value(arg(args, "type")?.clone())
             .map_err(|_| "type must be gable, shed, hip, pyramid or half_hip".to_string())?;
-        let length = arg_f64(args, "length")?.ok_or("missing `length`")?;
-        let width = arg_f64(args, "width")?.unwrap_or(length);
-        let pitch = arg_f64(args, "pitch_deg")?.ok_or("missing `pitch_deg`")?;
+        let length = req_f64(args, "length")?;
+        let width = standard_width(args, kind, length)?;
+        let pitch = req_f64(args, "pitch_deg")?;
         let preset = Settings::load().roof_defaults;
-        // The pitch is checked with the other wall values below, with
-        // its real lower limit (HUNT-108).
-        if length <= 0.0 || width <= 0.0 {
-            return Err("length and width must be positive".into());
-        }
         let eave = arg_f64(args, "eave_height")?.unwrap_or(preset.eave_height);
         let overhang = arg_f64(args, "overhang")?.unwrap_or(preset.overhang);
-        // One check for every creating command (ARCH-007).
+        // One check for every creating command (ARCH-007), the pitch with its
+        // real lower limit (HUNT-108).
         tectora_core::edit::check_new_wall(pitch, eave, overhang)?;
-        // The standard-roof form's bounds (ARCH-001): 4 mm typed for
-        // 4 m gave a job without a roof.
-        tectora_core::edit::check_standard_size(length, width)?;
         tectora_core::edit::check_job_name(arg_str(args, "name")?)?;
         let empty = Project::new(arg_str(args, "name")?);
         let mut p = empty.clone();
@@ -426,7 +510,11 @@ impl Server {
         // The New job dialog's job data with the roof, in one change.
         apply_new_job_args(&mut p, args)?;
         tectora_core::edit::buildable::check_new_problems(&empty, &p)?;
-        self.commit(None, None, &p, arg_str(args, "summary")?)
+        let mut out = self.commit(None, None, &p, arg_str(args, "summary")?)?;
+        if kind == StandardRoof::Pyramid {
+            not_used_into(&mut out, &not_used(args, "", &["width"]), "`pyramid`");
+        }
+        Ok(out)
     }
 
     pub(crate) fn create_project(&self, args: &Value) -> ToolResult {
@@ -506,13 +594,45 @@ impl Server {
 
     pub(crate) fn show_project(&self, args: &Value) -> ToolResult {
         let (id, p) = self.load(args)?;
+        let asked = tectora_core::store::now_ms();
         self.live_follow(
             "showing",
             Some(&p.name),
             format!("Showing “{}”", p.name),
             &id,
         );
-        Ok(json!({ "id": id, "shown": true }))
+        Ok(match self.not_shown(&id, asked) {
+            None => json!({ "id": id, "shown": true }),
+            Some(why) => json!({ "id": id, "shown": false, "note": why }),
+        })
+    }
+
+    /// Why the app does not show job `id` though it was asked to at `asked`
+    /// (ERR-14): it looks at another jobs folder, as the note of a write
+    /// says ([`Server::saved_note`]), or the request could not be written.
+    fn not_shown(&self, id: &str, asked: u64) -> Option<String> {
+        let here = self.store.dir.display();
+        if self.saved_note() != SAVED_VISIBLE {
+            let (settings, error) = Settings::load_checked();
+            return Some(match error {
+                Some(e) => format!(
+                    "Not known to be shown: the Tectora settings file cannot be read now ({e}), so it is not known whether the app shows the jobs folder {here}; tell the user where the job is."
+                ),
+                None => format!(
+                    "Not shown: the job is in the jobs folder {here}, which is not the one of the Tectora app ({}), so the user does not see it in the app; tell the user where it is.",
+                    settings.projects_dir().display()
+                ),
+            });
+        }
+        // Ours, or what another program wrote after it.
+        let written = self.store.live().is_some_and(|l| {
+            l.ts_ms > asked || (l.ts_ms == asked && l.project_id.as_deref() == Some(id) && l.follow)
+        });
+        (!written).then(|| {
+            format!(
+                "Not shown: the app could not be told, because its status file in the `.activity` folder of {here} cannot be written; ask the user to open the job in the app."
+            )
+        })
     }
 
     pub(crate) fn create_from_example(&self, args: &Value) -> ToolResult {
@@ -577,7 +697,15 @@ impl Server {
         let id = arg_str(args, "id")?.to_string();
         let summary = arg_str(args, "summary")?;
         // A damaged job can be deleted too, so it is not loaded first.
-        let entry = self.store.delete(&id, &self.client, summary)?;
+        let entry = self.store.delete(&id, &self.client, summary).map_err(|e| match e {
+            StoreError::NotFound(_) if self.not_a_file(&id) => format!(
+                "`{id}` is not a job file but another entry of the library folder (list_projects lists it under `broken`), so it cannot be deleted here; ask the user to look at it in the jobs folder"
+            ),
+            StoreError::NotFound(_) | StoreError::InvalidId(_) => {
+                format!("no design with id `{id}`, so nothing was deleted; call list_projects to see the ids")
+            }
+            e => String::from(e),
+        })?;
         self.live(
             "deleted",
             Some(&entry.name),
@@ -590,13 +718,34 @@ impl Server {
         }))
     }
 
+    /// Whether the library folder has something under the name of job `id`
+    /// that is no file.
+    fn not_a_file(&self, id: &str) -> bool {
+        (self.store.path(id).ok())
+            .and_then(|path| std::fs::symlink_metadata(path).ok())
+            .is_some_and(|m| !m.is_file())
+    }
+
     pub(crate) fn restore_project(&self, args: &Value) -> ToolResult {
         let entry = arg_str(args, "entry")?;
         let summary = arg_str(args, "summary")?;
-        let id = self
-            .store
-            .restore_as(entry, &self.client)
-            .map_err(crate::present::coded)?;
+        let names = |id: &str| -> Vec<String> {
+            (self.store.attachments(id).into_iter())
+                .map(|a| a.name)
+                .collect()
+        };
+        // A removed file, with the names its job has now.
+        let trashed = self.store.trash().into_iter().find(|t| t.entry == entry);
+        let file = trashed.and_then(|t| Some((t.file?, names(&t.id))));
+        let id = self.store.restore_as(entry, &self.client).map_err(|e| match (e, &file) {
+            (StoreError::NotFound(job), Some((f, _))) => format!(
+                "the job `{job}` the file {f} was attached to is not in the library, so nothing was restored; if list_deleted has the job, restore it first, then the file"
+            ),
+            (StoreError::NotFound(_), None) => format!(
+                "no entry `{entry}` in the trash (restored already, or deleted for good after 30 days), so nothing was restored; call list_deleted to see the entries"
+            ),
+            (e, _) => coded(e),
+        })?;
         let name = self
             .store
             .load(&id)
@@ -609,6 +758,24 @@ impl Server {
             &id,
         );
         let mut out = json!({ "id": id, "restored": true });
+        if let Some((file, had)) = file {
+            // The file goes back under a free name (SES-09).
+            let new: Vec<String> = (names(&id).into_iter())
+                .filter(|n| !had.contains(n))
+                .collect();
+            let stem = file.rsplit_once('.').map_or(file.as_str(), |(s, _)| s);
+            let now = (new.iter().find(|n| **n == file))
+                .or_else(|| new.iter().find(|n| n.starts_with(stem)))
+                .or_else(|| new.first());
+            if let Some(now) = now {
+                out["file"] = json!(now);
+                if *now != file {
+                    out["note"] = json!(format!(
+                        "The job has another file named {file} by now, so the restored one is named {now}."
+                    ));
+                }
+            }
+        }
         self.stored_notes_into(&mut out, &id);
         Ok(out)
     }
