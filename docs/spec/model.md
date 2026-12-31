@@ -237,13 +237,35 @@ job), a corner that touches a wall between its ends, and rooms that meet at
 more than one point stay refused. The job is parted before the kernel, which
 itself takes one region only.
 
+The outline of a flat roof (`flat_roof`) is this eave outline too, of the same
+walls on their common lines (`MODEL-026`): its area is what the outline covers,
+and every side of it is an eave (`T`), a step and the sides round a courtyard
+included. At a joint in a straight wall between two overhangs the eave steps, by
+a piece square to the wall as long as the overhangs differ, and never slants. So
+its figures do not depend on the pose (`MODEL-012`), and what lies on it is
+judged by the same outline (`MODEL-019`). A 9 x 6 m house with 0.3 m of overhang,
+0.6 m on the front from the joint at 4 m on, has `9.6·6.6 + 5.3·0.3` = 64.95 m²
+and `2·(9.6 + 6.6) + 2·0.3` = 33.0 m of eave; a 12 x 8 m one with 0.5 m, 0.8 m
+from the joint at 6 m on, `13·9 + 6.5·0.3` = 118.95 m² and 44.6 m. No wall of a
+flat roof stands back: it lies at the highest eave. Walls that cross or touch
+are no outline to the kernel, but a flat roof is not refused for them: there each
+corner is where the lines of its two walls, moved out, meet, and a joint in line
+is the same step. (Decided 2026-12-31, WALLS-01 and WALLS-02: every corner had
+been found that way, with a slant at a joint in line and, turned by 30 degrees and
+stored to the millimetre, 295.11 m² and 4822.93 m for the first house.)
+
 DACAD's core instead keeps each wall upright to its own wall top
 (`DEV-001`); the own core does not follow it.
 
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry; roofing practice (the roof is set out on the eave line); Fable decision 2026-12-14; orchestrator decision 2026-12-19 (an overhang within `DRAWN_EPS` of a facing eave line or wall meets it)
+- Source: plane geometry; roofing practice (the roof is set out on the eave line); Fable decision 2026-12-14; orchestrator decision 2026-12-19 (an overhang within `DRAWN_EPS` of a facing eave line or wall meets it); orchestrator decision 2026-12-31 (the outline of a flat roof)
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mixed_overhangs_are_the_roof_of_the_eave_outline`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::the_eave_of_a_flat_roof_steps_at_a_joint_between_two_overhangs`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_with_a_joint_has_the_same_figures_in_every_pose`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_joint_typed_off_the_line_leaves_a_sane_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::overhangs_that_meet_close_a_flat_roof_as_they_close_a_pitched_one`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_of_walls_that_touch_steps_at_a_joint_too`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
@@ -4457,7 +4479,7 @@ its faces may then add up to less than the roof area (`GEO-009`, owner
 decision 2026-12-22).
 
 On a flat roof an object takes off what of its plan lies on the roof, its
-outline with the overhangs, and no place twice but for windows on each other,
+eave outline (`MODEL-002`), and no place twice but for windows on each other,
 each of which takes its own as on a pitched roof (decided 2026-12-29). A chimney
 or an opening that reaches past the outline is cut to it; those that overlap
 are cut out once, listed in their order. The chimneys' lines are `WV` along the
@@ -4515,6 +4537,7 @@ to C38).
 - Source: plane geometry; Fable decision 2026-12-14 (a window is deducted as far as it lies on its face); DACAD's results on its own cases as the second opinion; orchestrator instruction 2026-12-24 (a window in a chimney, an opening or under a dormer, partly or as a whole, is booked so that the list of a stored job stays as it is); orchestrator decision 2026-12-29 (objects on a flat roof, issues #104, #105 and #120)
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_in_a_plane_is_cut_out_with_abutments_all_round`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_takes_off_a_flat_roof_what_lies_on_it`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::objects_on_a_flat_roof_follow_the_step`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::objects_on_each_other_are_taken_off_a_flat_roof_once`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::an_object_past_the_edge_of_a_flat_roof_is_cut_to_it`
