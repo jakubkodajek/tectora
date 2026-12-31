@@ -501,3 +501,35 @@ fn a_cut_text_of_a_check_is_named() {
     let out = f.finish(3_000, &id, answers(), &p, false).unwrap();
     assert!(serde_json::to_value(&out).unwrap().get("cut").is_none());
 }
+
+#[test]
+fn missing_job_data_names_the_blank_fields() {
+    let detail = |number: &str, customer: &str, address: &str| {
+        let mut p = hip();
+        let mut e = Evidence::default();
+        e.sheets.push(
+            serde_json::from_value(serde_json::json!({ "file": "a.pdf", "role": "roof_plan" }))
+                .unwrap(),
+        );
+        p.evidence = Some(e);
+        p.job.number = number.into();
+        p.job.customer = customer.into();
+        p.job.address = address.into();
+        let roofs = Ok(tectora_core::calc::generate_project(&p));
+        let c = tectora_core::roofcheck::run(&p, &roofs, &[], &[]);
+        c.items
+            .into_iter()
+            .find(|i| i.code == "job_data_missing")
+            .map(|i| i.detail)
+    };
+    assert_eq!(detail("7", "Novak", "Brno 1"), None);
+    assert_eq!(
+        detail("", "Novak", " "),
+        Some(Some("number, address".into()))
+    );
+    assert_eq!(detail("7", "", "Brno 1"), Some(Some("customer".into())));
+    assert_eq!(
+        detail("", "", ""),
+        Some(Some("number, customer, address".into()))
+    );
+}

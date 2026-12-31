@@ -55,11 +55,21 @@ pub(super) fn items(
         }
     }
     let job = &project.job;
-    if [&job.number, &job.customer, &job.address]
-        .iter()
-        .any(|t| t.trim().is_empty())
-    {
-        out.push(CheckItem::new("job_data_missing", GROUP, Status::Warning));
+    // Which of them, by the names the job has them under.
+    let blank: Vec<&str> = [
+        ("number", &job.number),
+        ("customer", &job.customer),
+        ("address", &job.address),
+    ]
+    .into_iter()
+    .filter(|(_, t)| t.trim().is_empty())
+    .map(|(name, _)| name)
+    .collect();
+    if !blank.is_empty() {
+        out.push(CheckItem {
+            detail: Some(blank.join(", ")),
+            ..CheckItem::new("job_data_missing", GROUP, Status::Warning)
+        });
     }
     if project.notes.trim().is_empty() {
         out.push(CheckItem::new("notes_empty", GROUP, Status::Warning));

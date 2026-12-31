@@ -197,3 +197,31 @@ fn finish_check_refuses_an_item_answered_twice_and_stays_open() {
     assert_eq!(c["state"], "open", "{c}");
     assert!(s.call_tool("finish_check", &args(&list)).is_ok());
 }
+
+#[test]
+fn check_roof_names_the_blank_job_fields() {
+    let mut s = server();
+    let id = house(&mut s, "gable");
+    let mut p = s.store.load(&id).unwrap();
+    p.job.customer = "Novak".into();
+    p.evidence = Some(
+        serde_json::from_value(json!({ "sheets": [{ "file": "a.pdf", "role": "roof_plan" }] }))
+            .unwrap(),
+    );
+    s.store
+        .save_as(
+            Some(id.clone()),
+            &p,
+            tectora_core::store::USER_ACTOR,
+            "job data",
+        )
+        .unwrap();
+    let r = call(&mut s, &id, "check_roof", json!({})).unwrap();
+    let item = r["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["code"] == "job_data_missing")
+        .expect("told");
+    assert_eq!(item["detail"], "number, address", "{item}");
+}
