@@ -23,3 +23,19 @@ export function partLabel(name: string | null | undefined, index: number): strin
   const n = m?.[2] ?? (m?.[1] ? "1" : String(index + 1));
   return t("editor.partN", { n }) + (m?.[3] ?? "");
 }
+
+/** Longest title of a notice shown whole, characters: about three lines of it [no source: display]. */
+const TITLE_MAX = 120;
+
+/**
+ * `text` for a small box: one longer than `max` characters keeps its start
+ * and its end around "…", so a notice titled with a long job name still says
+ * both which job and what happened ("Rodinný dům s … varianta B: Zkrácené
+ * názvy", EDUI-10). Whole code points, so no emoji is cut in two.
+ */
+export function middleCut(text: string, max = TITLE_MAX): string {
+  const chars = [...text];
+  if (chars.length <= max) return text;
+  const tail = Math.floor((max - 1) / 2);
+  return `${chars.slice(0, max - 1 - tail).join("").trimEnd()}…${chars.slice(-tail).join("").trimStart()}`;
+}
