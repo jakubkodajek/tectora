@@ -107,7 +107,9 @@ function carryOver(view: AppSettingsView): Promise<AppSettingsView> {
 
 /** Each value by itself: one the settings refuse takes no other with it. */
 async function carryEach(view: AppSettingsView): Promise<AppSettingsView> {
-  if (!carry) return view;
+  // Not into a damaged file: a change writes a new one, which is the user's
+  // to decide in Settings (ERR-005, HOME-06). Their own change carries them.
+  if (!carry || view.effective?.settings_error) return view;
   if (view.settings.locale) delete carry.locale;
   write(CARRY, carry);
   for (let key; (key = (Object.keys(carry) as (keyof Carried)[])[0]); ) {
