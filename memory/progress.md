@@ -1337,6 +1337,7 @@ sessions that use it know where things stand.
 
 ## 2026-12-31 - continues-edge, review round 2
 - Done, on the local branch `feat/continues-edge` (`target/work/continues-edge/round2.md`, E1 to E8; tests in 562bc3ff and cd4379ff): PROD-013 amended. The edge of a continuing wall is cut at the corner itself and never runs along a next wall's line past that wall's end; the step between two continuing walls is left out whatever its code, T too; only an opening that cuts this roof there keeps its edge counted (the roof is calculated once more without openings to tell, only when an opening's side lies on such an edge). `set_outline` spreads no flag, a dropped corner leaves the flag of the stretched wall, the history names only a flag that is really lost. The Priority tick shows the stored value.
+- State at 0f151bce: `scripts/check.sh` exit 0 (Rust 3719 passed, 0 failed, 2 ignored; vitest 1380; check_spec 0 problems), `make sweeps` exit 0, E2E 1145 passed, 0 failed (the two dormer tests 11 of 11 each in this round), edit fuzzer with 300 cases and seeds 41, 42, 43 and the `roof_continues` properties with 5000 cases green.
 - Open:
   - The bound of 10 degrees for "in line" is a jump where the overhangs of the two walls differ (`r2_turn9.9` 5.90 m, `r2_turn10.1` 2.21 m uncounted).
   - A recess narrower than the overhang beside a continuing wall is unchecked.
