@@ -86,7 +86,9 @@ pub fn list_summary_of(
             pitch: f.pitch,
             area: f.area,
             deducted: f.holes.iter().map(|h| h.area).sum::<f64>()
-                + f.windows.iter().map(|(w, h)| w * h).sum::<f64>(),
+                + f.windows.iter().map(|(w, h)| w * h).sum::<f64>()
+                // The sums of no terms are -0.0.
+                + 0.0,
             rafter: f.rafter.map(sol_value),
         })
         .collect();

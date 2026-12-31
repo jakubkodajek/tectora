@@ -839,7 +839,8 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
                     .map(|(kind, index, area)| CutoutStep { kind, index, area })
                     .collect()
             }),
-            deducted: geo.faces.iter().map(|f| f.deducted).sum(),
+            // `+ 0.0`: the sum of no terms is -0.0.
+            deducted: geo.faces.iter().map(|f| f.deducted).sum::<f64>() + 0.0,
             openings: geo
                 .openings
                 .iter()

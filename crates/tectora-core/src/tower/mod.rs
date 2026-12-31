@@ -352,7 +352,9 @@ impl TowerResult {
             .iter()
             .filter(|t| t.kind == TierKind::Wall)
             .map(|t| t.area)
-            .sum()
+            .sum::<f64>()
+            // The sum of no terms is -0.0.
+            + 0.0
     }
 }
 

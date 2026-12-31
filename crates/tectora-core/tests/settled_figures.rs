@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tectora_core::Project;
 use tectora_core::calc::generate_project;
 use tectora_core::commands;
-use tectora_core::export::covering_lines_of;
+use tectora_core::export::{ListOptions, covering_lines_of, list_summary};
 use tectora_core::quantities::{
     area_by_pitch, dacad_line_totals, lines_by_material, part_quantities, roof_totals,
 };
@@ -604,4 +604,43 @@ fn an_empty_tier_beside_a_real_one_leaves_the_coverings_area() {
     assert_eq!(covering_areas(&p), covering_areas(&plain));
     let flat = covering_areas(&tower(&[(0.0, 4.0, 3)]));
     assert_eq!(flat, [(3, 16.0)]);
+}
+
+/// MATH-04: nothing deducted and no wall are 0, never "-0.0" (as audit r23
+/// MATH-2202 decided for the totals): the breakdown of a building without a
+/// roof.
+#[test]
+fn a_building_without_a_roof_deducts_no_negative_zero() {
+    let crossed = [
+        (0.0, 0.0, 40.0, 1),
+        (10.0, 0.0, 40.0, 1),
+        (0.0, 8.0, 40.0, 1),
+        (10.0, 8.0, 40.0, 1),
+    ];
+    let p = project(json!({ "name": "crossed", "parts": [walls("x", 0.0, &crossed)] }));
+    let b = commands::calc_breakdown(&p).unwrap();
+    assert_eq!(b["parts"][0]["calculated"], false);
+    assert_eq!(b["parts"][0]["deducted"].to_string(), "0.0");
+}
+
+/// MATH-04: a tower without a vertical tier has a wall area of 0.
+#[test]
+fn a_tower_without_walls_has_no_negative_zero() {
+    let p = tower(&[(1.0, 3.0, 1), (1.5, 0.0, 1)]);
+    let b = commands::calc_breakdown(&p).unwrap();
+    assert_eq!(b["towers"][0]["wall_area"].to_string(), "0.0");
+    let c = commands::calc(&p).unwrap();
+    assert_eq!(c["towers"][0]["wall_area"].to_string(), "0.0");
+}
+
+/// MATH-04: a face without a hole deducts 0 in the export's summary.
+#[test]
+fn a_face_without_a_hole_deducts_no_negative_zero() {
+    let p = project(json!({ "name": "g", "parts": [gable(10_000, 0.0, 1)] }));
+    let s = list_summary(&p, &ListOptions::new("g", "s"));
+    let v = serde_json::to_value(&s).unwrap();
+    assert_eq!(v["faces"].as_array().unwrap().len(), 2);
+    for f in v["faces"].as_array().unwrap() {
+        assert_eq!(f["deducted"].to_string(), "0.0", "{f}");
+    }
 }
