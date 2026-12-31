@@ -70,7 +70,8 @@ pub struct ProjectSummary {
     /// `parts_failed` equals `parts`.
     #[serde(default)]
     pub too_complex: bool,
-    /// Hand-drawn faces: with any, the roof is calculated (partly) even when
+    /// Hand-drawn faces that are a roof (three corners or more) and towers:
+    /// with any, the roof is calculated (partly) even when
     /// every building is without a roof (audit 2026-11-21 ERR-202).
     #[serde(default)]
     pub faces: usize,
@@ -83,6 +84,12 @@ pub struct ProjectSummary {
     /// roof (owner decision 7 of audit round 22, 2026-11-30).
     #[serde(default)]
     pub towers_failed: usize,
+    /// Something of the roof is left out of the figures for its input beside
+    /// the buildings without a roof: an object of `Project::problems` or a
+    /// hand-drawn face of fewer than three corners. The area is then not the
+    /// whole roof ([`crate::quantities::RoofCoverage::of`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_out: bool,
 }
 
 impl ProjectSummary {
@@ -110,7 +117,7 @@ impl ProjectSummary {
                     self.parts_failed,
                     self.faces,
                 ) {
-                    crate::quantities::RoofCoverage::Complete if self.towers_failed > 0 => {
+                    crate::quantities::RoofCoverage::Complete if self.left_out => {
                         crate::quantities::RoofCoverage::Partial
                     }
                     c => c,
@@ -384,6 +391,10 @@ impl Store {
                 .insert(id.to_string(), (stamp, summary.clone()));
             return Ok(summary);
         }
+        // By `calc`'s own rule, buildings without a roof aside
+        // (`parts_failed`). After the limits: it looks at every object.
+        summary.left_out = crate::quantities::RoofCoverage::of(&project, 0)
+            == crate::quantities::RoofCoverage::Partial;
         // A card whose review was not known is read again on every listing;
         // its roof figures are the file's and are not calculated again.
         if stamp[0].is_some()
@@ -517,7 +528,12 @@ impl Store {
             too_complex: false,
             refused: false,
             // Towers count like hand-drawn faces: a roof of their own.
-            faces: project.manual_faces.len() + project.towers.len(),
+            // A face of fewer than three corners is none (`RoofCoverage::of`).
+            faces: (project.manual_faces.iter())
+                .filter(|f| f.points.len() >= 3)
+                .count()
+                + project.towers.len(),
+            left_out: false,
             towers_failed: (project.towers.iter())
                 .filter(|t| !t.problems().is_empty())
                 .count(),
@@ -686,7 +702,10 @@ impl Store {
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().and_then(|e| e.to_str()) == Some(EXTENSION))
-            .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(str::to_string));
+            .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(str::to_string))
+            // Hidden files are no jobs: macOS writes `._house.tectora` beside
+            // a job on a network share or a USB disk.
+            .filter(|id| !id.starts_with('.'));
         for id in ids {
             // One bad design must not take the whole library down.
             let summary =

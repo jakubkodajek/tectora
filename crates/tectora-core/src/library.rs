@@ -318,6 +318,7 @@ mod tests {
             refused: false,
             faces: 0,
             towers_failed: 0,
+            left_out: false,
         }
     }
 
