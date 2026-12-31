@@ -44,7 +44,7 @@
   import { MCP_KIND, followRoof, itemCentre, itemExists, itemOf, moveItem, rotateItem, deleteItem, placementOf, transformItem, type ItemRef, type PlanTarget } from "./items";
   import { spotOffRings } from "./planlabels";
   import { linesOffRoofText, type ManualSel } from "./manual";
-  import { keptSelection } from "./selection";
+  import { keptSelection, movedWall, selectionAfterStep, type Selected } from "./selection";
   import { fitlabels } from "./fitlabels";
   import { badValueReason, badValueShort, badValueTitle, type BadValueInfo } from "./badvalues";
   import { deleteDormerQuestion, describeCalcError, describeError, describeProblem, describeRefusal, dialogRefusal, offRoofReason, offRoofShort, toAppError, towerNames, towerRefusal, transformRefusal, type AppError, type Described, type OffRoofInfo } from "./errors";
@@ -543,7 +543,11 @@
     const towerHold = towerSel !== null ? jobEdits.hold("towers", towerSel, true) : null;
     project = next;
     jobEdits.outside(base, remote, plain(before), next);
-    if (wall && selection) selection = wall.gone ? null : keptSelection(next, { part: wall.index, edge: selection.edge });
+    if (wall && selection) {
+      const walls = wall.gone ? undefined : next.parts[wall.index]?.edges;
+      const edge = walls ? movedWall(before.parts[selection.part]?.edges ?? [], walls, selection.edge) : null;
+      selection = edge === null ? null : { part: wall.index, edge };
+    }
     if (dormer) dormerSel = dormer.gone ? null : dormer.index;
     if (opening && openSel) openSel = opening.gone ? null : { kind: openSel.kind, index: opening.index };
     if (manual && manualSel) manualSel = manual.gone ? null : { kind: manualSel.kind, index: manual.index };
@@ -1312,6 +1316,12 @@
     }
   }
 
+  /** Selects what `selectionAfterStep` found. */
+  function showSelected(s: Selected) {
+    selectItem(s.item);
+    selection = s.wall;
+  }
+
   /** Goes to undo step `i`; false when it was refused (a core action is out). */
   function restore(i: number): boolean {
     drag.foreign("undo step");
@@ -1329,8 +1339,10 @@
     if (project && prev) jobEdits.own(() => JSON.parse(prev) as Project, project);
     // The remembered pitches stay: a redo brings the gable back, and Eave
     // then gives the wall its own pitch again (UX-202).
-    // The wall stays in the bar when the step kept it (UX-005).
-    selection = keptSelection(project, selection);
+    // The wall stays in the bar when the step kept it (UX-005), and so does
+    // an object, by itself and not by its number (SEQ-03).
+    if (project && prev) showSelected(selectionAfterStep(JSON.parse(prev) as Project, project, { wall: selection, item: selectedItem }));
+    else selection = keptSelection(project, selection);
     recalc();
     scheduleSave();
     return true;
@@ -1464,11 +1476,13 @@
       return;
     }
     coreStep = true;
+    let was: { job: Project; sel: Selected } | null = null;
     try {
       await reviewTransaction(
         what,
         async () => {
           const seen = seenTs ?? 0;
+          if (project) was = { job: plain(project), sel: { wall: selection, item: selectedItem } };
           try {
             const r = "take" in via ? await api.takeBackRevert(id, via.take, seen) : await api.revertAll(id, via.from, seen);
             entry = r.entry_ts_ms ?? null;
@@ -1493,7 +1507,8 @@
           }
           history[to] = snapshot();
           at = to;
-          selection = project ? keptSelection(project, selection) : null;
+          // `swapOutside` kept what is still there; else what the step brought back (SEQ-03).
+          if (project && was && !selection && !selectedItem) showSelected(selectionAfterStep(was.job, project, was.sel));
           if (to < from) {
             redoVia[to] = entry ?? undefined;
           } else {
