@@ -40,6 +40,7 @@ const CODES: &[&str] = &[
     "check_open",
     "fix_rounds_used",
     "check_file_limit",
+    "jobs_folder_missing",
     // FileError codes (store, bundles, outbox, bug reports)
     "file_not_found",
     "not_a_file",
@@ -261,7 +262,11 @@ impl Server {
                     }
                 })
             }
-            m if m.starts_with("notifications/") => return None,
+            // With an id it is a request like any other (JSON-RPC 2.0,
+            // section 4) and gets its answer below.
+            m if m.starts_with("notifications/") && id.as_ref().is_none_or(Value::is_null) => {
+                return None;
+            }
             _ => Err((-32601, format!("method not found: {method}"))),
         };
         let id = id?;
