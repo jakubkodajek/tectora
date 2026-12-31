@@ -20,6 +20,7 @@
 use std::fmt;
 
 mod analyze;
+mod ending;
 mod grid;
 mod overlay;
 mod text;
@@ -187,6 +188,10 @@ pub struct PageInfo {
     pub images: usize,
     /// ISO paper size name when the page matches one (either orientation).
     pub paper: Option<String>,
+    /// The file ends before its end: see [`Drawing::is_truncated`]. Written
+    /// only when it is so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub file_truncated: bool,
 }
 
 /// Direction tolerance of [`PageContent::lines_along`], degrees.
@@ -264,6 +269,7 @@ impl Rendered {
 /// An opened PDF drawing.
 pub struct Drawing {
     pdf: Pdf,
+    truncated: bool,
 }
 
 impl fmt::Debug for Drawing {
@@ -282,8 +288,17 @@ impl Drawing {
         if !bytes.starts_with(b"%PDF") && !bytes.windows(4).take(1024).any(|w| w == b"%PDF") {
             return Err(DrawingError::NotPdf);
         }
+        let truncated = ending::is_cut_off(&bytes);
         let pdf = Pdf::new(bytes).map_err(|_| DrawingError::NotPdf)?;
-        Ok(Self { pdf })
+        Ok(Self { pdf, truncated })
+    }
+
+    /// Whether the file was cut off before its end (a broken download or
+    /// copy). What is left of it is read all the same, but lines, texts and
+    /// whole pages can be missing and a text can be garbage because its font
+    /// is gone, so the caller has to say it.
+    pub fn is_truncated(&self) -> bool {
+        self.truncated
     }
 
     pub fn page_count(&self) -> usize {
@@ -357,6 +372,7 @@ impl Drawing {
             text_items: content.texts.len(),
             images: content.images,
             paper: paper_name(width_mm, height_mm),
+            file_truncated: self.truncated,
         })
     }
 
