@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** The card whose menu is open: one at a time (hunt 2026-12-31 HOME-18). */
+  let openCard = $state<symbol | null>(null);
+</script>
+
 <script lang="ts">
   import { tick } from "svelte";
   import Icon from "./Icon.svelte";
@@ -22,7 +27,8 @@
     ondelete: () => void;
   } = $props();
 
-  let menuOpen = $state(false);
+  const me = Symbol();
+  const menuOpen = $derived(openCard === me);
   let moreBtn: HTMLButtonElement | undefined = $state();
   let menuEl: HTMLDivElement | undefined = $state();
 
@@ -34,8 +40,21 @@
   });
 
   function closeMenu(refocus: boolean) {
-    menuOpen = false;
+    if (menuOpen) openCard = null;
     if (refocus) moreBtn?.focus();
+  }
+
+  /** A menu item: the menu closes and its button has the focus again before the action runs, so a dialog or a question gives it back there (HOME-15). */
+  function choose(action: () => void) {
+    closeMenu(true);
+    action();
+  }
+
+  /** A press elsewhere closes the menu; the focus goes back to the button unless the press gave it to something. */
+  function onwindowclick() {
+    if (!menuOpen) return;
+    const now = document.activeElement;
+    closeMenu(!now || now === document.body || !!menuEl?.contains(now));
   }
 
   function onmenukey(e: KeyboardEvent) {
@@ -63,10 +82,10 @@
   }
 </script>
 
-<svelte:window onclick={() => (menuOpen = false)} />
+<svelte:window onclick={onwindowclick} />
 
 <!-- A double click on the card opens the job, but not one on its menu button or menu (UI-010). -->
-<article class="card" ondblclick={(e) => !(e.target as Element | null)?.closest?.(".menu-wrap") && onopen()}>
+<article class="card" data-id={project.id} ondblclick={(e) => !(e.target as Element | null)?.closest?.(".menu-wrap") && onopen()}>
   <button class="thumb" onclick={onopen} aria-label="{t('card.open')} {project.name}">
     <PlanThumb outlines={project.outlines} lines={project.lines} />
   </button>
@@ -85,7 +104,7 @@
         onclick={(e) => {
           e.stopPropagation();
           // The second click of a double click keeps the menu open.
-          menuOpen = e.detail > 1 ? true : !menuOpen;
+          openCard = e.detail > 1 || !menuOpen ? me : null;
         }}
       >
         <Icon name="more" />
@@ -93,10 +112,10 @@
       {#if menuOpen}
         <!-- svelte-ignore a11y_interactive_supports_focus -->
         <div class="menu" role="menu" tabindex="-1" bind:this={menuEl} onkeydown={onmenukey}>
-          <button role="menuitem" onclick={onopen}><Icon name="open" size={16} />{t("card.open")}</button>
-          <button role="menuitem" onclick={onduplicate}><Icon name="copy" size={16} />{t("card.duplicate")}</button>
-          <button role="menuitem" onclick={onreuse}><Icon name="plus" size={16} />{t("card.reuse")}</button>
-          <button role="menuitem" class="danger" onclick={ondelete}><Icon name="trash" size={16} />{t("card.delete")}</button>
+          <button role="menuitem" onclick={() => choose(onopen)}><Icon name="open" size={16} />{t("card.open")}</button>
+          <button role="menuitem" onclick={() => choose(onduplicate)}><Icon name="copy" size={16} />{t("card.duplicate")}</button>
+          <button role="menuitem" onclick={() => choose(onreuse)}><Icon name="plus" size={16} />{t("card.reuse")}</button>
+          <button role="menuitem" class="danger" onclick={() => choose(ondelete)}><Icon name="trash" size={16} />{t("card.delete")}</button>
         </div>
       {/if}
     </div>
