@@ -1006,7 +1006,7 @@ export const GABLE_PITCH = 90;
 /** A vertical wall (pitch 90°, as the engine's GABLE_PITCH_DEG tolerance). */
 export const isGable = (e: EdgeDef) => Math.abs(e.pitch_deg - 90) <= 0.001;
 /** The roof goes on past this wall of a building (core `EdgeDef::continues_roof`, PROD-013). */
-export const continuesRoof = (e: EdgeDef) => !!e.roof_continues && isGable(e) && !e.half_hip && !e.clad;
+export const continuesRoof = (e: EdgeDef) => !!e.roof_continues && isGable(e) && !e.half_hip && !e.breaks?.length && !e.clad;
 /** A zero-length wall that only carries a roof direction (DACAD: Richtungswechsel). */
 export const isMarker = (e: EdgeDef) => e.direction_rad != null;
 

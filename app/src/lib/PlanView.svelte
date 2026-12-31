@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { roundTo } from "./format";
+  import { num, roundTo } from "./format";
   import { serializePlan } from "./bugreport";
   import { onDestroy, untrack } from "svelte";
   import { api } from "./api";
@@ -1242,6 +1242,11 @@
             onpointerleave={() => onlinehover?.(null)}
             onpointerdown={(ev) => press(ev, { on: "part", part: pi, line: li })} />
         {/each}
+        <!-- Past these edges the roof goes on (PROD-013): they say so with their length; the line card is for counted lines. -->
+        {#each rp.geometry.uncounted_lines ?? [] as l}
+          <line class="line-hit" x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])} role="button" tabindex="-1"
+            onpointerdown={(ev) => press(ev, { on: "part", part: pi })}><title>{t("res.uncounted")}: {num(Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]))} m</title></line>
+        {/each}
       {/each}
     {/if}
 
@@ -1264,10 +1269,10 @@
       {/each}
     {/each}
 
-    <!-- Past these edges the roof goes on: drawn, and in no length (PROD-013). -->
+    <!-- Drawn dashed, and in no length (PROD-013). -->
     {#each result?.parts ?? [] as rp}
       {#each rp.geometry.uncounted_lines ?? [] as l}
-        <line class="roofline uncounted" x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])}><title>{t("res.uncounted")}</title></line>
+        <line class="roofline uncounted" x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])} />
       {/each}
     {/each}
 

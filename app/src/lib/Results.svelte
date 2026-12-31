@@ -221,9 +221,11 @@
   /** "Napojení čelní 2,60 m · boční …": the W row split by kind, which matter for the flashing (UX-013). */
   const subRows = (code: string, of: { [code: string]: number } = codes) =>
     (SUB_CODES[code] ?? []).filter((c) => (of[c] ?? 0) >= 0.005).map((c) => ({ code: c, label: lineName(c), value: of[c] }));
+  /** The codes of the "Not counted" row: verges and the top edges of sheds (PROD-013). */
+  const uncountedRow = $derived(none ? [] : [...SUB_CODES.O, "P"].map((c) => ({ code: c, value: result?.uncounted?.codes[c] ?? 0 })).filter((u) => u.value >= 0.005));
   /** Every code on screen, the other coverings' too, for the legend. */
-  const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c))));
-  const legendCodes = $derived(legendLengths(codes, others));
+  const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c)) || uncountedRow.some((u) => u.code === c || SUB_CODES[c]?.includes(u.code))));
+  const legendCodes = $derived(legendLengths(codes, [...others, ...(result?.uncounted ? [{ codes: result.uncounted.codes }] : [])]));
 </script>
 
 <div class="results" class:pending={pending && !!result} aria-busy={pending}>
@@ -390,11 +392,13 @@
   {/each}
   <!-- The verges past which the roof goes on: in none of the rows above (PROD-013). -->
   {#if result?.uncounted && !none}
+    <!-- Beside another covering's table it is no part of that covering (UI-005). -->
+    {#if others.length}<h4>{t("res.uncountedTitle")}</h4>{/if}
     <table data-testid="res-uncounted">
       <tbody>
         <tr>
           <td>{t("res.uncounted")}
-            <small class="joined">{subRows("O", result.uncounted.codes).map((s) => `${s.code} ${m(s.value)}`).join(" · ")}</small></td>
+            <small class="joined">{uncountedRow.map((s) => `${s.code} ${m(s.value)}`).join(" · ")}</small></td>
           <td class="v">{m(result.uncounted.total)}</td>
         </tr>
       </tbody>

@@ -2,7 +2,7 @@
 // Eave / Gable buttons and the plan's context menu (UI-007).
 
 import type { EdgeDef } from "./types";
-import { GABLE_PITCH, isGable, isMarker } from "./types";
+import { GABLE_PITCH, continuesRoof, isGable, isMarker } from "./types";
 
 /**
  * What makes a wall a gable: pitch 90° and no pitch breaks. A break on a
@@ -28,6 +28,18 @@ export function eavePatch(pitch: number): Pick<EdgeDef, "pitch_deg" | "half_hip"
 /** What unticking a gable's half-hip changes: the half-hip and the breaks above it go (as `gablePatch`, UX-2301). */
 export function halfHipOffPatch(): Pick<EdgeDef, "half_hip" | "breaks"> {
   return { half_hip: null, breaks: [] };
+}
+
+/**
+ * Stores `values` on `wall`. A "Roof continues" that meant nothing (a file has it
+ * on a half-hip or a clad gable) does not come to life with another change: it
+ * goes, unless it is set in the same change (PROD-013; the core's
+ * `wallrules::no_flag_comes_alive`).
+ */
+export function changeWall(wall: EdgeDef, values: Partial<EdgeDef>): void {
+  const continued = continuesRoof(wall);
+  Object.assign(wall, values);
+  if (!continued && !("roof_continues" in values) && continuesRoof(wall)) wall.roof_continues = false;
 }
 
 /**

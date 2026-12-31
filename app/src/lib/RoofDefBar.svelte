@@ -11,6 +11,7 @@
   import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
   import { materialIds, materialName } from "./materials";
   import { numeric } from "./numeric.svelte";
+  import { settled, stored } from "./ticked";
   import { OVERHANG, PITCH, WALL_HEIGHT, within } from "./limits";
   import { hscroll } from "./hscroll";
   import { partLabel } from "./partname";
@@ -140,12 +141,12 @@
    */
   const covered = $derived(!!edge && (!gable || !!edge.clad || !!edge.half_hip));
   /**
-   * "Roof continues" belongs to a gable without a half-hip and cladding (core
+   * "Roof continues" belongs to a gable without a half-hip, pitch breaks and cladding (core
    * `wallrules`, PROD-013): each is off while the other is on. One that is on
    * can always be taken off, also where a stored job has both.
    */
   const continues = $derived(!!edge?.roof_continues);
-  const plainGable = $derived(gable && !edge?.clad && !edge?.half_hip);
+  const plainGable = $derived(gable && !edge?.clad && !edge?.half_hip && !breaks.length);
   /** What the selected wall has set in the "More" row, so a closed row hides nothing silently. */
   const moreSet = $derived.by(() => {
     if (!edge || marker) return [] as string[];
@@ -254,6 +255,12 @@
     if (!(v > 0 && v < GABLE_PITCH)) return false;
     // Refused by the core (an overlap, INP-005): its reason, for the field.
     return onchange({ pitch_deg: v }) ?? true;
+  }
+
+  /** A tick stores its change, and shows what is stored once that is decided (UI-001). */
+  function put(e: Event & { currentTarget: HTMLInputElement }, patch: (on: boolean) => Partial<EdgeDef>, now: () => boolean) {
+    const box = e.currentTarget;
+    void settled(box, onchange(patch(box.checked)), now);
   }
 
   /** Break `i` changed, on the wall's breaks as they are at the edit's turn: a height typed just before stays (audit r26 ERR-2501). */
@@ -441,8 +448,9 @@
             <div class="fields">
               {#if gable}
                 <label class="check" title={continues && !edge.half_hip ? t("edge.roofContinuesAlone") : undefined}>
-                  <input type="checkbox" checked={!!edge.half_hip} disabled={continues && !edge.half_hip}
-                    onchange={(e) => onchange((e.target as HTMLInputElement).checked ? { half_hip: { height: halfHipDefault(edge, ridge), pitch_deg: HALF_HIP_PITCH } } : halfHipOffPatch())} />
+                  <input type="checkbox" disabled={continues && !edge.half_hip} aria-describedby={continues && !edge.half_hip ? "def-alone-note" : undefined}
+                    use:stored={{ key: wallKey, value: !!edge.half_hip }}
+                    onchange={(e) => put(e, (on) => (on ? { half_hip: { height: halfHipDefault(edge, ridge), pitch_deg: HALF_HIP_PITCH } } : halfHipOffPatch()), () => !!edge?.half_hip)} />
                   {t("edge.halfHip")}
                 </label>
                 {#if edge.half_hip}
@@ -520,16 +528,19 @@
         {#if !marker}
           <section class="obj-grp" role="group" aria-labelledby="def-grp-cover">
             <span class="obj-cap" id="def-grp-cover">{t("edge.grpCover")}</span>
+            {#if gable}<span class="sr-only" id="def-alone-note">{t("edge.roofContinuesAlone")}</span>{/if}
             <div class="fields">
               {#if gable}
                 <label class="check" title={t(continues && !edge.clad ? "edge.roofContinuesAlone" : "edge.cladHint")}>
-                  <input type="checkbox" checked={!!edge.clad} disabled={continues && !edge.clad}
-                    onchange={(e) => onchange({ clad: (e.target as HTMLInputElement).checked })} />
+                  <input type="checkbox" disabled={continues && !edge.clad} aria-describedby={continues && !edge.clad ? "def-alone-note" : undefined}
+                    use:stored={{ key: wallKey, value: !!edge.clad }}
+                    onchange={(e) => put(e, (on) => ({ clad: on }), () => !!edge?.clad)} />
                   {t("edge.clad")}
                 </label>
-                <label class="check" title={t(flat ? "edge.flatOff" : plainGable || continues ? "edge.roofContinuesHint" : "edge.roofContinuesAlone")}>
-                  <input type="checkbox" checked={continues} disabled={!continues && (flat || !plainGable)}
-                    onchange={(e) => onchange({ roof_continues: (e.target as HTMLInputElement).checked })} />
+                <label class="check" title={t(flat ? "edge.flatOff" : plainGable ? "edge.roofContinuesHint" : "edge.roofContinuesAlone")}>
+                  <input type="checkbox" disabled={!continues && (flat || !plainGable)} aria-describedby={flat ? "def-flat-note" : plainGable ? undefined : "def-alone-note"}
+                    use:stored={{ key: wallKey, value: continues }}
+                    onchange={(e) => put(e, (on) => ({ roof_continues: on }), () => continues)} />
                   {t("edge.roofContinues")}
                 </label>
               {/if}

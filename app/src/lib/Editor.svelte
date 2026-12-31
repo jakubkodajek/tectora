@@ -89,7 +89,7 @@
   import type { ActivityItem, Arc, CheckSessionStatus, HelperRequest, Recalculation, RefreshedEntry, ReviewStatus, CalcBreakdown, CalcResult, Change, Chimney, Dormer, EdgeDef, ManualFace, ManualLine, Tower, LineRef, PlanLabel, PlanMark, Point2, Project, RoofPart, RoofWindow, Selection } from "./types";
   import { WALL_HEIGHT } from "./limits";
   import { buildingHeight, emptyProject, isAi, isGable, isMarker } from "./types";
-  import { eavePatch, eavePitchFor, pruneEavePitches, gablePatch, rememberEavePitch, useEavePitchJob } from "./walltype";
+  import { eavePatch, eavePitchFor, pruneEavePitches, changeWall, gablePatch, rememberEavePitch, useEavePitchJob } from "./walltype";
   import { pressKeepingFocus } from "./press";
 
   let {
@@ -2584,7 +2584,7 @@
       return edit;
     }
     freezeHeight(part, patch);
-    Object.assign(part.edges[selection.edge], patch);
+    changeWall(part.edges[selection.edge], patch);
     commit();
   }
   /**
@@ -2608,7 +2608,7 @@
             const values = typeof patch === "function" ? patch(part.edges[i]) : patch;
             if (!Object.keys(values).length) throw { nothing: true };
             freezeHeight(part, values);
-            Object.assign(part.edges[i], values);
+            changeWall(part.edges[i], values);
             // A check that fails lets it through: the save checks again.
             const wall = await checkWalls(before, next);
             if (wall) throw { wallRule: wall, keys: Object.keys(values) };
@@ -3004,7 +3004,8 @@
   function insertVertex(part: number, edge: number, x: number, y: number) {
     if (!project || inputClosed()) return;
     const es = project.parts[part].edges;
-    const copy: EdgeDef = { ...$state.snapshot(es[edge]), start: { x, y }, half_hip: null, direction_rad: null };
+    const copy: EdgeDef = { ...$state.snapshot(es[edge]), start: { x, y }, direction_rad: null };
+    changeWall(copy, { half_hip: null });
     es.splice(edge + 1, 0, copy);
     selection = { part, edge: edge + 1 };
     commit();
