@@ -47,7 +47,7 @@ pub(crate) fn set_outline_tool() -> Value {
     let part_schema = part_schema();
     json!({
         "name": "set_outline",
-        "description": "Replace the footprint points of a part. Each wall keeps its roof definition, and a stored direction change (`direction_change` in get_project) its corner, from whichever corner and whichever way round `points` starts, when the outline is the old one moved, turned, scaled, mirrored or corrected a little; the same corners change nothing. A rectangle turned by exactly 180° cannot be told from one that was moved: turn a building with `transform_part`. Any other outline (corners added or left out, walls in new directions) keeps the definition of each wall it still has: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way (an outline moved and changed in one call is matched as if changed in place and then moved; turn or scale it in a call of its own); stored direction changes are dropped and cannot be set again. A wall that is no old one is listed in the answer's `new_walls` (edge indices) and gets the building's most common eave, never a gable, or `defaults`: set its roof with `update_edges`. A wall keeps `roof_continues` only where all the old walls it is made of had it; a corner put into such a wall leaves both pieces as they were, with it. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
+        "description": "Replace the footprint points of a part. Each wall keeps its roof definition, and a stored direction change (`direction_change` in get_project) its corner, from whichever corner and whichever way round `points` starts, when the outline is the old one moved, turned, scaled, mirrored or corrected a little; the same corners change nothing. A rectangle turned by exactly 180° cannot be told from one that was moved: turn a building with `transform_part`. Any other outline (corners added or left out, walls in new directions) keeps the definition of each wall it still has: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way (an outline in which no wall keeps both its corners is taken as moved where a move puts at least two old corners on new ones, and matched as if changed in place and then moved; turn or scale it in a call of its own); stored direction changes are dropped and cannot be set again. A wall that is no old one is listed in the answer's `new_walls` (edge indices) and gets the building's most common eave, never a gable, or `defaults`: set its roof with `update_edges`. A wall keeps `roof_continues` only where all the old walls it is made of had it; a corner put into such a wall leaves both pieces as they were, with it. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer" },
@@ -263,7 +263,8 @@ impl Server {
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
         let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
-        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        let summary = arg_str(args, "summary")?;
+        let mut out = self.commit_outline(&id, &before, &p, pi, summary)?;
         if let Some(o) = out.as_object_mut() {
             if !gone.is_empty() {
                 o.insert("removed_with_outline".into(), json!({ "towers": gone }));

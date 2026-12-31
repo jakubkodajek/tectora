@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
-use crate::geom::Point2;
+use crate::geom::{Point2, signed_area};
 use crate::model::{EdgeDef, MARKER_LEN, MAX_PART_WALLS, RoofPart, taken_outline};
 
 /// Corners this near are one, m: a corner written to millimetres.
@@ -126,12 +126,15 @@ pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<us
 }
 
 /// `old` where `new` stands, if it was moved: by the shift that puts the most
-/// of its corners on corners of `new`. `None` where that is no shift, puts
-/// fewer than two there, or another one, none too, puts as many. A corner that
-/// lands is the new one to the last digit. O(n m).
+/// of its corners on corners of `new`. `None` where it still
+/// [`keeps_a_wall`], or where that is no shift or puts fewer than two there. A corner
+/// that lands is the new one to the last digit. O(n m).
 pub(crate) fn moved_onto(old: &RoofPart, new: &RoofPart) -> Option<RoofPart> {
-    let to = Walls::of(new).corners;
-    let by = shift(&Walls::of(old).corners, &to)?;
+    let (was, to) = (Walls::of(old).corners, Walls::of(new).corners);
+    if keeps_a_wall(&was, &to) {
+        return None;
+    }
+    let by = shift(&was, &to)?;
     crate::work::tick(old.edges.len() * to.len());
     let mut out = old.clone();
     for e in &mut out.edges {
@@ -147,8 +150,28 @@ pub(crate) fn moved_onto(old: &RoofPart, new: &RoofPart) -> Option<RoofPart> {
     Some(out)
 }
 
+/// Whether a wall of the outline `now` lies between the same two corners as one
+/// of `was`, the building on the same side: that building was changed where it
+/// stands. One moved by just its own width has such a wall too, but lies on its
+/// other side.
+fn keeps_a_wall(was: &[Point2], now: &[Point2]) -> bool {
+    crate::work::tick(was.len() * now.len());
+    // Either way round it may be given: the building on the left.
+    let around = |p: &[Point2]| -> Vec<Wall> {
+        let back = signed_area(p) < 0.0;
+        let turned = |(a, b): Wall| if back { (b, a) } else { (a, b) };
+        walls(p).into_iter().map(turned).collect()
+    };
+    let (was, now) = (around(was), around(now));
+    (now.iter().filter(|w| w.0.distance(w.1) > LANDS)).any(|w| {
+        was.iter()
+            .any(|o| o.0.distance(w.0) <= SAME_CORNER && o.1.distance(w.1) <= SAME_CORNER)
+    })
+}
+
 /// The shift of [`moved_onto`] between the corners `was` and `now`: every pair
-/// of an old and a new corner votes for the shift between them.
+/// of an old and a new corner votes for the shift between them. Of several with
+/// as many votes, none among them, it is the shortest, then the first by (x, y).
 fn shift(was: &[Point2], now: &[Point2]) -> Option<Point2> {
     // More corners than a building may have are refused later on.
     if now.len() > MAX_PART_WALLS || !was.iter().chain(now).all(finite) {
@@ -194,16 +217,21 @@ fn shift(was: &[Point2], now: &[Point2]) -> Option<Point2> {
         corners.dedup();
         counted.push((corners.len(), at));
     }
-    // The order of the votes in memory decides nothing.
-    let (most, by) = (counted.iter().copied()).min_by(|a, b| {
-        (b.0.cmp(&a.0))
-            .then(a.1.x.total_cmp(&b.1.x))
-            .then(a.1.y.total_cmp(&b.1.y))
-    })?;
-    let other = |v: Point2| v.distance(by) > 2.0 * LANDS;
-    let none = Point2::new(0.0, 0.0);
-    let rival = counted.iter().any(|&(n, v)| n == most && other(v));
-    (most >= 2 && !rival && other(none)).then_some(by)
+    let most = counted.iter().map(|c| c.0).max().filter(|&n| n >= 2)?;
+    let mut best: Vec<Point2> = (counted.iter().filter(|c| c.0 == most))
+        .map(|c| c.1)
+        .collect();
+    // Figures that differ by the rounding of the corners only are equal, and
+    // the order of the votes in memory decides nothing.
+    let long = |v: &Point2| v.x.hypot(v.y);
+    let keys: [&dyn Fn(&Point2) -> f64; 3] = [&long, &|v| v.x, &|v| v.y];
+    for key in keys {
+        let least = best.iter().map(key).fold(f64::INFINITY, f64::min);
+        best.retain(|v| key(v) <= least + SAME_CORNER);
+    }
+    let by = (best.into_iter()).min_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)))?;
+    // So near to none it is no move.
+    (long(&by) > 2.0 * LANDS).then_some(by)
 }
 
 /// Whether the outlines `a` and `b` are one line in the plan: the corners of

@@ -198,27 +198,8 @@ fn diff_part(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
         }
         return;
     }
-    let from = out.len();
-    edges_by_corner(pi, a, b, out);
-    // A building that was moved is told to continue no longer as it is where it
-    // was only changed (`PROD-013`): the corners it stood on are not its walls'.
-    let flagged = |p: &RoofPart| p.edges.iter().any(|e| e.roof_continues);
-    if let Some(moved) = (flagged(a) || flagged(b))
-        .then(|| moved_onto(a, b))
-        .flatten()
-    {
-        let of_flag = |c: &Change| c.field == "roof_continues";
-        let mut told = out.split_off(from);
-        told.retain(|c| !of_flag(c));
-        out.append(&mut told);
-        edges_by_corner(pi, &moved, b, &mut told);
-        out.extend(told.into_iter().filter(of_flag));
-    }
-}
-
-/// The changes of the walls of a building that has another count of them now.
-fn edges_by_corner(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
-    // Pair edges by their start point; the rest were inserted or deleted.
+    // Different vertex count: pair edges by their start point; the rest
+    // were inserted or deleted.
     let mut used = vec![false; a.edges.len()];
     let mut now: Vec<Option<usize>> = vec![None; a.edges.len()];
     for (j, eb) in b.edges.iter().enumerate() {
@@ -343,6 +324,19 @@ fn middle(part: &RoofPart) -> Point2 {
 }
 
 pub fn diff(before: &Project, after: &Project) -> Vec<Change> {
+    diff_parts(before, after, None)
+}
+
+/// [`diff`] after building `part` was given its outline anew (`set_outline`):
+/// where it was moved, the changes of `roof_continues` are told as if it had
+/// been changed in place and then moved (`INP-007`). Only for that edit: the
+/// corners alone do not say that a building was moved.
+pub fn diff_outline(before: &Project, after: &Project, part: usize) -> Vec<Change> {
+    diff_parts(before, after, Some(part))
+}
+
+/// [`diff`]; the outline of building `anew` was given anew.
+fn diff_parts(before: &Project, after: &Project, anew: Option<usize>) -> Vec<Change> {
     let mut out = Vec::new();
     let m = |field: &str, a: Value, b: Value| change(ChangeKind::Modified, field, None, None, a, b);
     if before.name != after.name {
@@ -445,7 +439,21 @@ pub fn diff(before: &Project, after: &Project) -> Vec<Change> {
     diff_items("tower", &before.towers, &after.towers, &mut out);
     let n = before.parts.len().min(after.parts.len());
     for i in 0..n {
-        diff_part(i, &before.parts[i], &after.parts[i], &mut out);
+        let (a, b) = (&before.parts[i], &after.parts[i]);
+        let from = out.len();
+        diff_part(i, a, b, &mut out);
+        if anew == Some(i)
+            && a.edges.len() != b.edges.len()
+            && let Some(moved) = moved_onto(a, b)
+        {
+            // The corners it stood on are not those of its walls (`PROD-013`).
+            let of_flag = |c: &Change| c.field == "roof_continues";
+            let mut told = out.split_off(from);
+            told.retain(|c| !of_flag(c));
+            out.append(&mut told);
+            diff_part(i, &moved, b, &mut told);
+            out.extend(told.into_iter().filter(of_flag));
+        }
     }
     for (i, p) in after.parts.iter().enumerate().skip(n) {
         out.push(change(

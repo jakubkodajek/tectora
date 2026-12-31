@@ -626,14 +626,21 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 left out of the figures and makes the job partial.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
-and whichever way round it goes (`edit::outline`). A building that was moved is
-taken where it stands now: the shift that puts the most old corners on new ones
-(within 2 mm in all, each written to millimetres) is taken off first, if at least
-two land and strictly more than under every other shift, none included. Else
-there is no shift. The old walls are then compared with the new ones as if they
-stood shifted, so an outline moved and changed in one call gives every wall the
-definition, and the answer the new walls (`new_walls`) and the changes of
-`roof_continues`, that the same outline changed in place gives. The windows,
+and whichever way round it goes (`edit::outline`). Where a new wall lies between the same two corners as an old
+one with the building on the same side, whichever way round the outlines are
+given, the building was changed where it stands and there is no shift. This only
+rules a shift out; which old wall each new one is, the list below says. (A
+building moved by just its own width has a wall between two old corners too, but
+lies on its other side.) Otherwise the building was moved by the shift that puts
+the most old corners on new ones (within 2 mm in all, each written to
+millimetres), at least two; of several with as many the shortest counts, then the
+first by x, then y. No shift takes part as one of length 0, and one of up to 4 mm
+counts as none. The shift is taken off first: the old walls are compared with
+the new ones as if they stood shifted, so an outline moved and changed in one
+call gives every wall the definition, and the answer the new walls (`new_walls`)
+and the changes of `roof_continues`, that the same outline changed in place
+gives. Only the answer of `set_outline` tells the changes so; every other list of
+changes, the stored log included, compares the corners as they are. The windows,
 chimneys and other objects stay where they are, as after `set_outline` with a move
 alone. Each wall is by the first of these that holds:
 
@@ -657,6 +664,13 @@ alone. Each wall is by the first of these that holds:
    is new. Direction changes are dropped.
 4. A wall that is no old one gets the eave most walls of the building have,
    never a gable, and is named in the answer (`new_walls`).
+
+Open, because the corners alone do not say what was meant: an outline changed in
+place so that no wall keeps both its corners can be read as moved; an outline
+moved and changed so that another shift puts as many or more corners on new ones
+is matched under that other shift; an outline turned or scaled and given other
+corners in the same call has no shift; and one moved by 1 to 3 mm with a corner
+changed may give the roof of a straight wall in two pieces to the other piece.
 
 A tower stands on a building when its centre lies within the walls or on them, a
 corner included, up to 5 cm beside them and however the building is turned
@@ -798,7 +812,19 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved`
-- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_more_or_less_tells_the_flags_as_in_place`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_z_changed_in_place_keeps_the_wall_that_stands_and_its_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::an_l_changed_in_place_continues_past_the_gable_that_stands`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_bay_put_into_a_terrace_leaves_the_other_bays_as_they_were`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_wall_that_keeps_its_two_corners_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_house_moved_by_its_own_width_that_drops_a_corner_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::of_two_moves_that_land_as_many_corners_the_shorter_counts`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::the_change_list_of_walls_changed_in_place_tells_no_flag_that_stayed`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_moved_and_changed_outline_tells_the_flags_as_in_place`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_wider_stem_in_place_leaves_the_west_gable_and_its_verge`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::walls_shifted_with_a_corner_deleted_tell_no_flag_that_stayed`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::an_edit_of_the_walls_tells_only_the_flags_it_changes`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_and_drops_a_corner_with_its_roofs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_that_drops_a_corner_treats_a_window_as_a_plain_move`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
@@ -1666,9 +1692,12 @@ side. The change list compares walls by their number where an edit keeps the
 count of walls (mirrored in place, one corner deleted and another added), so it
 can name `roof_continues` on walls that only moved up, as every other value of a
 wall. An outline that `set_outline` turns or scales and gives other corners in the
-same call has no shift that lays it on the old one (`INP-007`), so a wall may get
-the definition of another; after a turn the like gable of a building that looks the
-same turned may be the one that continues.
+same call has no shift that lays it on the old one (`INP-007`), one changed in
+place so that no wall keeps both its corners can be read as moved, and one moved
+and changed so that another shift lands as many or more corners is matched under
+that one, so a wall may get the definition of another, the flag included; after a
+turn the like gable of a building that looks the same turned may be the one that
+continues.
 
 - Status: enforced
 - Kind: decision
