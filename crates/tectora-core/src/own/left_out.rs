@@ -31,22 +31,19 @@ pub(crate) fn generate_or_say_why(project: &Project) -> Vec<RoofGeometry> {
     let (meant, notices) = wings_in_the_house_plane(project);
     let mut whole = meant.into_owned();
     whole.towers.clear();
+    let roofs_of = |job: &Project| {
+        // Buildings kilometres apart are calculated each where it stands.
+        let near = |p: &Project| (!super::far::spread(p)).then(|| generate_without_towers(p));
+        match covers(job).map(|()| near(job)) {
+            Ok(Some(Ok(geos))) if geos.len() == job.parts.len() => geos,
+            _ => Job::of(job).without_refused(),
+        }
+    };
     let mut geos = roofs_of(&whole);
     say(&mut geos, notices);
     // Last, on whole lines and by the walls they were made for.
     super::continues::uncount(&whole, &mut geos, roofs_of);
     geos
-}
-
-/// The roofs of `job`, whose towers are shafts and whose walls are straight, or
-/// why there is none.
-fn roofs_of(job: &Project) -> Vec<RoofGeometry> {
-    // Buildings kilometres apart are calculated each where it stands.
-    let near = |p: &Project| (!super::far::spread(p)).then(|| generate_without_towers(p));
-    match covers(job).map(|()| near(job)) {
-        Ok(Some(Ok(geos))) if geos.len() == job.parts.len() => geos,
-        _ => Job::of(job).without_refused(),
-    }
 }
 
 /// `[min x, min y, max x, max y]` in plan.
