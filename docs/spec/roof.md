@@ -336,17 +336,27 @@ disagrees with its polygons carries the matching warning
 the user something false is a defect as much as a missing one. This is the
 rule for what the core's own check (`MODEL-014`) lets through.
 
+`doubled_line` tells what is counted twice: two roof lines of joined roofs
+that run beside each other, up to 2.5 cm apart, for more than 5 cm. Two lines
+that meet at an angle (from a sine of 0.1, about 6 degrees) are two lines,
+however near they are at the size of a small box: a valley and the hip beside
+it. It is the same whichever building stands first in the job: a line between
+two roofs is booked to one of them by that order, so the warning is told on
+the buildings whose faces the two lines bound.
+
 - Status: partial (single buildings are enforced; `AreaMismatch` is off for
   joined roofs and `hidden_under_neighbour` over-reports: audit 2026-12-13
   MATH-001, MATH-104)
 - Kind: invariant
-- Source: owner decision 2026-11-02
+- Source: owner decision 2026-11-02; orchestrator decision 2026-12-31 (`doubled_line` in any order of the buildings, CORE-MATH-R1-05)
 - Oracle: `crates/tectora-core/tests/invariants.rs::roofs_leaving_their_outline_are_flagged`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_corner_outside_the_eave_outline_is_named_with_its_distance`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_face_given_twice_is_named_with_the_plan_it_doubles`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::an_area_that_is_not_the_faces_is_named_with_its_share`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_lying_on_another_line_is_named_with_its_length`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_two_buildings_both_report_is_named_on_both`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::a_box_in_a_house_counts_no_line_twice_whichever_is_listed_first`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::the_order_of_the_buildings_changes_no_doubled_line`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::plan_without_a_roof_is_named_with_its_area`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::roof_under_the_neighbours_roof_is_named_with_its_area`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_total_below_zero_is_named_with_its_code`
