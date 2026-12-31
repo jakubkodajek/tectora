@@ -9,7 +9,10 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
-use crate::present::{describe_part, placements_with_facts, quantities_of, round};
+use crate::present::{
+    TRASH_NOTE_NOT_WRITTEN, describe_part, not_written_into, placements_with_facts, quantities_of,
+    round,
+};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
@@ -577,38 +580,58 @@ impl Server {
         let id = arg_str(args, "id")?.to_string();
         let summary = arg_str(args, "summary")?;
         // A damaged job can be deleted too, so it is not loaded first.
-        let entry = self.store.delete(&id, &self.client, summary)?;
-        self.live(
-            "deleted",
-            Some(&entry.name),
-            format!("Deleted “{}”: {summary}", entry.name),
-            None,
-        );
-        Ok(json!({
+        let (entry, not_written) = self
+            .store
+            .delete_reported(&id, &self.client, summary)
+            .map_err(crate::present::coded)?;
+        // Else the store's own line says so, and this one would hide it.
+        if !not_written {
+            self.live(
+                "deleted",
+                Some(&entry.name),
+                format!("Deleted “{}”: {summary}", entry.name),
+                None,
+            );
+        }
+        let mut out = json!({
             "id": id, "deleted": true, "trash": entry,
             "note": "Moved to the library's trash for 30 days; restore_project with trash.entry brings it back.",
-        }))
+        });
+        not_written_into(
+            &mut out,
+            not_written,
+            "trash_note_not_written",
+            TRASH_NOTE_NOT_WRITTEN,
+        );
+        Ok(out)
     }
 
     pub(crate) fn restore_project(&self, args: &Value) -> ToolResult {
         let entry = arg_str(args, "entry")?;
         let summary = arg_str(args, "summary")?;
-        let id = self
+        let (id, not_written) = self
             .store
-            .restore_as(entry, &self.client)
+            .restore_reported(entry, &self.client)
             .map_err(crate::present::coded)?;
         let name = self
             .store
             .load(&id)
             .map(|p| p.name)
             .unwrap_or_else(|_| id.clone());
-        self.live_follow(
+        self.live_written(
+            not_written,
             "restored",
             Some(&name),
             format!("Restored “{name}”: {summary}"),
             &id,
         );
         let mut out = json!({ "id": id, "restored": true });
+        not_written_into(
+            &mut out,
+            not_written,
+            "trash_note_not_written",
+            TRASH_NOTE_NOT_WRITTEN,
+        );
         self.stored_notes_into(&mut out, &id);
         Ok(out)
     }

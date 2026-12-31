@@ -521,16 +521,17 @@ impl Server {
 
     /// [`Server::live_follow`] of a logged write. Where the review state
     /// beside the job could not be written the store's own line says so
-    /// (`baseline_not_written`), and this one would hide it (`DATA-004`).
+    /// (`baseline_not_written`), and this one would hide it (`DATA-004`); so
+    /// for the other files beside a job.
     pub(crate) fn live_written(
         &self,
-        review_not_written: bool,
+        not_written: bool,
         kind: &str,
         name: Option<&str>,
         message: String,
         project_id: &str,
     ) {
-        if !review_not_written {
+        if !not_written {
             self.live_follow(kind, name, message, project_id);
         }
     }
@@ -1051,7 +1052,9 @@ impl Server {
             "create_from_example" => self.create_from_example(args),
             "duplicate_project" => self.duplicate_project(args),
             "delete_project" => self.delete_project(args),
-            "list_deleted" => Ok(json!(self.store.trash())),
+            "list_deleted" => Ok(json!(
+                self.store.try_trash().map_err(crate::present::coded)?
+            )),
             "restore_project" => self.restore_project(args),
             "list_files" => self.list_files(args),
             "attach_file" => self.attach_file(args),

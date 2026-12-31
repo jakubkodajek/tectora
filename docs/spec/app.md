@@ -623,7 +623,8 @@ of each.
 A hand-drawn line with a negative typed length (`line_length`) and a face with a
 pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 (`Project::problems`): no write adds one, a stored one opens, stays editable, is
-left out of the figures and makes the job partial.
+left out of the figures and makes the job partial. The library card's
+`roof_state` is the one `calc` gives, for these and every other input left out.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
 and whichever way round it goes (`edit::outline`), by the first of these that
@@ -678,6 +679,8 @@ too complex to calculate the dormer goes alone.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo)
+- Oracle: `crates/tectora-core/src/store/tests/summary.rs::a_card_has_the_roof_state_calc_gives`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::the_list_has_the_roof_state_of_calc_and_no_hidden_files`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -860,7 +863,9 @@ a newer Tectora. There is no read-only opening.
 
 ### DATA-002 No edit is dropped silently
 
-Saves are compare-and-swap under the job's lock. A revert merges onto the
+Saves are compare-and-swap under the job's lock. A lock file that may only be
+read (another user of the computer made it) locks as well; only where it can be
+neither made nor opened does a save go on without a lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
@@ -876,18 +881,31 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
-  the file that cannot be read
+  the file that cannot be read; hunt 2026-12-31 ERRJ-01
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
 - Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
 
 ### DATA-003 A delete goes to the trash for 30 days
 
+Of two deletes of one job, or two restores of one entry, at the same moment the
+second is refused `not_found`, leaves no entry and takes no id. A removed file
+goes back only into the job it was removed from. While that job is in the trash
+too the refusal says to restore it first (`file_job_in_trash`), also when another
+job has the id by now; when it is no longer known which job it was, because the
+file's note could not be updated (`DATA-004`), the file stays in the trash and
+the refusal says where (`file_not_linked`). A trash folder that cannot be read,
+or a link or a file in its place, is an error, never an empty trash; a missing
+one is empty.
+
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-08
+- Source: owner decision 2026-11-08; hunt 2026-12-31 LIB-04, ERRJ-05, ERRJ-06,
+  SES-06
 - Oracle: `crates/tectora-core/src/store/tests/trash.rs`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs`
 
 ### DATA-004 A sidecar file never blocks the user's own act
 
@@ -904,6 +922,19 @@ baseline is caught up at the next read (ADR-0007, R1, R4, R10). One act is
 refused instead: a revert that puts back an AI change whose removal was accepted
 (R8) opens a review that only the baseline file knows, so while that file cannot
 be written the change is not put back and nothing is written.
+
+The record of an offer's own figures (`.activity/<id>.result.json`) that could
+not be written after a recalculation, or after the figures were put back, is told
+the same way: by the live line `offer_record_not_written`, and in the answer
+(`record_not_written`) of the recalculation and of MCP `restore_offer_result`. So
+is the trash note of a file removed from a job that is then deleted or restored:
+the live line `trash_note_not_written`, and `trash_note_not_written` in the answer
+of MCP `delete_project` and `restore_project`.
+
+The reader's limits hold for the job file as well: a job whose file would be
+larger than the 64 MB a reader takes is refused (`too_large`) by every save,
+import, copy and revert, and the file keeps the version before.
+
 Where the baseline that was caught up cannot be told from the user's own later
 edits, because he edited a value the AI had set, Revert all answers
 `revert_conflict` with those places and keeps the job; Accept still settles the
@@ -914,7 +945,13 @@ the library card, is kept in memory and has no file.
 - Status: enforced
 - Kind: decision
 - Source: lessons 2026-12-05; Fable decision 2026-12-29 (audit 2026-12-29,
-  GAP-TEST-001: the baseline write is reported)
+  GAP-TEST-001: the baseline write is reported); hunt 2026-12-31 ERRJ-05,
+  ERRJ-08, FILES-01
+- Oracle: `crates/tectora-core/src/store/tests/recalc.rs::a_recalculation_whose_record_cannot_be_written_says_so`
+- Oracle: `crates/tectora-core/src/store/tests/recalc.rs::a_put_back_whose_record_cannot_be_written_says_so`
+- Oracle: `crates/tectora-core/src/store/tests/trash.rs::a_removed_file_whose_note_was_not_updated_never_goes_into_another_job`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::a_delete_says_that_the_note_of_a_removed_file_was_not_updated`
+- Oracle: `crates/tectora-core/src/store/tests/save.rs::a_job_file_no_reader_would_open_is_never_written`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_the_save`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_is_written_tells_nothing`
