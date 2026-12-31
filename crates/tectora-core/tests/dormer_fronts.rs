@@ -161,5 +161,35 @@ fn a_stored_dormer_with_a_corner_under_the_roof_stays_editable() {
 
 /// DORM-01: a start in front of the eave, or beside a gable, takes the
 /// direction of the nearest eave wall, never a turn that brings the front onto
+/// the roof.
+#[test]
+fn a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall() {
+    let at = [(0., 0., 40.), (12., 0., 90.), (12., 8., 40.), (0., 8., 90.)];
+    for turn in [0.0_f64, 33.0, 137.0] {
+        let p = job(vec![building(&at, turn)]);
+        let geos = host_roof(&p);
+        let (sin, cos) = turn.to_radians().sin_cos();
+        for (x, y, deg) in [
+            (5.0, -0.02, 0.0),
+            (5.0, -0.1, 0.0),
+            (5.0, -0.5, 0.0),
+            (5.0, -0.9, 0.0),
+            (5.0, -3.0, 0.0),
+            (7.0, 8.5, 180.0),
+            (-0.5, 1.0, 0.0),
+            (12.3, 7.0, 180.0),
+        ] {
+            let start = Point2::new(x * cos - y * sin, x * sin + y * cos);
+            let d = default_params(DormerKind::Gable, start, 0.0, 4.0);
+            let got = default_angle((&p.parts, &geos), &d);
+            let off = got - f64::to_radians(turn + deg);
+            assert!(
+                off.sin().abs() < 1e-3 && off.cos() > 0.0,
+                "{turn} {x} {y}: {got}"
+            );
+        }
+    }
+}
+
 /// DORM-05: a round dormer of one segment a side has no break and would be
 /// DORM-06: another number of segments sets another cheek pitch; the front

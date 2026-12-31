@@ -248,14 +248,18 @@ pub fn parse_dormer(d: &Dormer) -> DormerParams {
 /// ([`host_roof`]). Where the middle of the front then lies on another face
 /// (its start stands by a hip or a valley), the direction of the first face that
 /// suits the middle of its own front, else the one between them that suits best.
-/// Along the nearest eave wall ([`nearest_wall_angle`]) off the roof and on a
-/// level one.
+/// Along the nearest eave wall ([`nearest_wall_angle`]) on a level roof, and for
+/// a start off the roof whatever lies under the front then: it is never turned
+/// to bring the front onto the roof.
 pub fn default_angle(
     (parts, geos): (&[RoofPart], &[crate::result::RoofGeometry]),
     p: &DormerParams,
 ) -> f64 {
     use crate::model::MAX_DORMER_TURN_DEG;
     let nearest = nearest_wall_angle(parts, p.start);
+    if super::probe::host_plane_at(geos, p.start).is_none() {
+        return nearest;
+    }
     let with = |angle: f64| DormerParams { angle, ..p.clone() };
     // Of the dormer as it is stored, its corners rounded.
     let turn = |angle: f64| {

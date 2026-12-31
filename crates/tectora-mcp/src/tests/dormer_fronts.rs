@@ -34,6 +34,20 @@ fn refused(s: &mut Server, id: &str, want: &str, tool: &str, args: Value) {
     assert_eq!(s.store.activity(id).unwrap().len(), log, "{tool} {args}");
 }
 
+/// DORM-01.
+#[test]
+fn a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction() {
+    let mut s = server();
+    let id = house(&mut s);
+    for y in [-0.1, -0.3, -0.5, -0.6] {
+        let at = json!({ "kind": "gable", "start": [5, y], "width": 2 });
+        let mut along = at.clone();
+        along["angle_deg"] = json!(0);
+        refused(&mut s, &id, "object_off_roof", "add_dormer", along);
+        refused(&mut s, &id, "object_off_roof", "add_dormer", at);
+    }
+}
+
 /// DORM-02: added, and moved there.
 #[test]
 fn a_dormer_across_a_valley_is_refused_and_saves_nothing() {
