@@ -10,7 +10,9 @@
 
 use serde::Serialize;
 
-use crate::{PageContent, RectMm, Segment, dist, round};
+use crate::{
+    PageContent, RectMm, Segment, clearly_wider, dist, round, same_line_end, sort_along_lines,
+};
 
 /// Shortest dimension line considered, sheet mm.
 const MIN_DIM_LINE_MM: f64 = 4.0;
@@ -23,6 +25,10 @@ const TOUCH_MM: f64 = 0.35;
 const SAME_MARK_MM: f64 = 0.4;
 /// Shortest dimension between two marks, sheet mm.
 const MIN_SPAN_MM: f64 = 1.0;
+/// Pieces of a line at most this far apart are the dashes of one, sheet mm.
+const DASH_GAP_MM: f64 = 3.0;
+/// So many pieces in a row make a dashed line.
+const MIN_DASHES: usize = 5;
 /// Most chains returned.
 pub const MAX_CHAINS: usize = 400;
 /// A traced edge counts as on a drawn line within this distance, mm.
@@ -51,6 +57,33 @@ pub struct DimensionChain {
     /// Total length from the first to the last mark, sheet mm.
     pub sheet_mm: f64,
     pub dimensions: Vec<Dimension>,
+}
+
+/// What [`PageContent::find_dimensions`] found and what it looked at, so an
+/// empty list can be explained.
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct DimensionSearch {
+    pub chains: Vec<DimensionChain>,
+    /// Lines long enough to be a dimension line (4 mm and more).
+    pub candidate_lines: usize,
+    /// Of the candidate lines, those with fewer than two marks: extension lines or ticks of
+    /// 1.2 to 25 mm that cross the line or end on it.
+    pub lines_without_marks: usize,
+    /// Of the candidate lines, those crossed by a hatch or tile pattern.
+    pub pattern_lines: usize,
+    /// Of the candidate lines, the sides of a closed box (a wall in section, a chimney).
+    pub box_sides: usize,
+    /// More than [`MAX_CHAINS`] chains were found, or the region has more
+    /// lines than are looked at (its shortest were left out).
+    pub truncated: bool,
+}
+
+/// Why a line carries no chain.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum NoChain {
+    TooFewMarks,
+    Pattern,
+    BoxSide,
 }
 
 /// A polygon snapped to the drawing.
@@ -86,18 +119,32 @@ impl PageContent {
     /// Dimension chains in `region`: lines with at least two marks
     /// (extension lines or ticks of one kind) touching or crossing them.
     pub fn dimensions(&self, region: Option<RectMm>) -> Vec<DimensionChain> {
+        self.find_dimensions(region).chains
+    }
+
+    /// [`PageContent::dimensions`] with the counts that tell why a list is
+    /// empty or short.
+    pub fn find_dimensions(&self, region: Option<RectMm>) -> DimensionSearch {
+        let mut search = DimensionSearch::default();
         let mut lines = self.lines(region, 0.0, MAX_LINES);
+        search.truncated = lines.len() >= MAX_LINES;
         lines.retain(|s| s.length() >= MARK_MIN_MM);
         let marks: Vec<&Segment> = lines
             .iter()
             .filter(|s| (MARK_MIN_MM..=MARK_MAX_MM).contains(&s.length()))
             .collect();
+        let marks = without_dashes(marks);
         let index = GridIndex::new(&marks, 5.0);
+        let ends = Ends::new(&lines);
 
         let mut chains: Vec<(DimensionChain, f64, usize)> = Vec::new();
         for l in lines.iter().filter(|s| s.length() >= MIN_DIM_LINE_MM) {
-            if let Some(c) = chain_on(l, &marks, &index) {
-                chains.push(c);
+            search.candidate_lines += 1;
+            match chain_on(l, &marks, &index, &ends) {
+                Ok(c) => chains.push(c),
+                Err(NoChain::TooFewMarks) => search.lines_without_marks += 1,
+                Err(NoChain::Pattern) => search.pattern_lines += 1,
+                Err(NoChain::BoxSide) => search.box_sides += 1,
             }
         }
         // A doubled line (or a line drawn twice) gives the same chain twice:
@@ -120,8 +167,10 @@ impl PageContent {
             let kb = (round(b.from[1].min(b.to[1]), 0), b.from[0].min(b.to[0]));
             ka.0.total_cmp(&kb.0).then(ka.1.total_cmp(&kb.1))
         });
+        search.truncated |= out.len() > MAX_CHAINS;
         out.truncate(MAX_CHAINS);
-        out
+        search.chains = out;
+        search
     }
 
     /// Snaps each of `points` (sheet mm) to the drawing within `snap_mm` and
@@ -196,7 +245,8 @@ fn chain_on(
     l: &Segment,
     marks: &[&Segment],
     index: &GridIndex,
-) -> Option<(DimensionChain, f64, usize)> {
+    ends: &Ends<'_>,
+) -> Result<(DimensionChain, f64, usize), NoChain> {
     let len = l.length();
     let (dx, dy) = ((l.b[0] - l.a[0]) / len, (l.b[1] - l.a[1]) / len);
     let (nx, ny) = (-dy, dx);
@@ -204,6 +254,8 @@ fn chain_on(
     // (position along the line, mark direction, side: 0 crossing, ±1 the
     // side the mark leaves the line to)
     let mut found: Vec<(f64, f64, i8)> = Vec::new();
+    // The far ends of the marks that make a corner with the line, by its end.
+    let mut corners: [Vec<[f64; 2]>; 2] = Default::default();
     for &mi in &index.near(l) {
         let m = marks[mi];
         if std::ptr::eq(m, l) {
@@ -238,10 +290,24 @@ fn chain_on(
         if t < -TOUCH_MM || t > len + TOUCH_MM {
             continue;
         }
+        // Extension lines start at the wall they measure: a mark that only
+        // ends on a line of a wider pen shows where it comes from, not a
+        // dimension.
+        if sa.abs().min(sb.abs()) <= TOUCH_MM && clearly_wider(l.width, m.width) {
+            continue;
+        }
         found.push((t, ma, side));
+        if sa.abs().min(sb.abs()) <= TOUCH_MM {
+            let far = if sa.abs() < sb.abs() { m.b } else { m.a };
+            for (at_end, far_ends) in [t, len - t].iter().zip(&mut corners) {
+                if at_end.abs() <= TOUCH_MM {
+                    far_ends.push(far);
+                }
+            }
+        }
     }
     if found.len() < 2 {
-        return None;
+        return Err(NoChain::TooFewMarks);
     }
     // Marks of one chain are all of one kind: extension lines coming from
     // one side, or ticks at one slant crossing the line. Strokes of the
@@ -261,7 +327,7 @@ fn chain_on(
     best.sort_by(f64::total_cmp);
     best.dedup_by(|a, b| (*a - *b).abs() < SAME_MARK_MM);
     if best.len() < 2 {
-        return None;
+        return Err(NoChain::TooFewMarks);
     }
     let at = |t: f64| [l.a[0] + t * dx, l.a[1] + t * dy];
     let mut dims = Vec::new();
@@ -278,12 +344,23 @@ fn chain_on(
             sheet_mm: round(span, 3),
         });
     }
-    if dims.is_empty() || is_pattern(&dims) {
-        return None;
+    if dims.is_empty() {
+        return Err(NoChain::TooFewMarks);
+    }
+    if is_pattern(&dims) {
+        return Err(NoChain::Pattern);
+    }
+    let [starts, stops] = &corners;
+    if best.len() == 2
+        && starts
+            .iter()
+            .any(|&p| stops.iter().any(|&q| ends.joined(p, q, l)))
+    {
+        return Err(NoChain::BoxSide);
     }
     let (f, t) = (at(best[0]), at(*best.last().unwrap_or(&best[0])));
     let offset = l.a[0] * nx + l.a[1] * ny;
-    Some((
+    Ok((
         DimensionChain {
             angle_deg: round(line_angle, 2),
             from: [round(f[0], 2), round(f[1], 2)],
@@ -311,6 +388,75 @@ fn is_pattern(dims: &[Dimension]) -> bool {
         .count();
     // Tiles drawn in plan give a dozen and more marks a few mm apart.
     alike * 10 >= spans.len() * 7 || (spans.len() >= 12 && median < 5.0)
+}
+
+/// The marks without the dashes of dashed lines: some programs write every
+/// dash as a line of its own, and a section line that crosses a dimension
+/// line does not divide it.
+fn without_dashes(mut marks: Vec<&Segment>) -> Vec<&Segment> {
+    sort_along_lines(&mut marks);
+    let mut kept = Vec::with_capacity(marks.len());
+    let mut i = 0;
+    while i < marks.len() {
+        let j = same_line_end(&marks, i);
+        let r = marks[i].angle_deg().to_radians();
+        let along = |p: [f64; 2]| p[0] * r.cos() + p[1] * r.sin();
+        let mut row: Vec<(f64, f64, &Segment)> = marks[i..j]
+            .iter()
+            .map(|m| {
+                let (from, to) = minmax(along(m.a), along(m.b));
+                (from, to, *m)
+            })
+            .collect();
+        row.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for dashes in row.chunk_by(|a, b| b.0 - a.1 <= DASH_GAP_MM) {
+            let length = dashes[dashes.len() - 1].1 - dashes[0].0;
+            if dashes.len() < MIN_DASHES || length <= MARK_MAX_MM {
+                kept.extend(dashes.iter().map(|d| d.2));
+            }
+        }
+        i = j;
+    }
+    kept
+}
+
+/// The ends of lines by the place they lie at.
+struct Ends<'a> {
+    lines: &'a [Segment],
+    map: std::collections::HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl<'a> Ends<'a> {
+    fn new(lines: &'a [Segment]) -> Self {
+        let mut map: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
+        for (i, l) in lines.iter().enumerate() {
+            for p in [l.a, l.b] {
+                map.entry(Self::cell(p)).or_default().push(i);
+            }
+        }
+        Ends { lines, map }
+    }
+
+    /// Millimetre cells: larger than [`TOUCH_MM`], so an end that touches a
+    /// point lies in its cell or next to it.
+    fn cell(p: [f64; 2]) -> (i64, i64) {
+        (p[0].floor() as i64, p[1].floor() as i64)
+    }
+
+    /// Whether a line from `p` to `q` is drawn with the pen of `like`.
+    fn joined(&self, p: [f64; 2], q: [f64; 2], like: &Segment) -> bool {
+        let (cx, cy) = Self::cell(p);
+        let near = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y)));
+        near.filter_map(|(x, y)| self.map.get(&(cx.saturating_add(x), cy.saturating_add(y))))
+            .flatten()
+            .map(|&i| &self.lines[i])
+            .any(|l| {
+                let touches = |a, b| dist(a, p) <= TOUCH_MM && dist(b, q) <= TOUCH_MM;
+                (touches(l.a, l.b) || touches(l.b, l.a))
+                    && !clearly_wider(l.width, like.width)
+                    && !clearly_wider(like.width, l.width)
+            })
+    }
 }
 
 /// Buckets segments by the grid cells their bounding boxes touch.

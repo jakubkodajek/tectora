@@ -20,15 +20,17 @@
 use std::fmt;
 
 mod analyze;
+mod ending;
 mod grid;
 mod overlay;
+mod text;
 
-pub use analyze::{Dimension, DimensionChain, MAX_CHAINS, Trace};
+pub use analyze::{Dimension, DimensionChain, DimensionSearch, MAX_CHAINS, Trace};
 pub use grid::auto_step as grid_auto_step;
 pub use overlay::{MAX_SHAPES as OVERLAY_MAX_SHAPES, Overlay, OverlayFill, OverlayLine};
+pub use text::join_text_runs;
 
 use hayro::hayro_interpret::font::GlyphRun;
-use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::hayro_syntax::Pdf;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
@@ -186,6 +188,10 @@ pub struct PageInfo {
     pub images: usize,
     /// ISO paper size name when the page matches one (either orientation).
     pub paper: Option<String>,
+    /// The file ends before its end: see [`Drawing::is_truncated`]. Written
+    /// only when it is so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub file_truncated: bool,
 }
 
 /// Direction tolerance of [`PageContent::lines_along`], degrees.
@@ -263,6 +269,7 @@ impl Rendered {
 /// An opened PDF drawing.
 pub struct Drawing {
     pdf: Pdf,
+    truncated: bool,
 }
 
 impl fmt::Debug for Drawing {
@@ -281,8 +288,17 @@ impl Drawing {
         if !bytes.starts_with(b"%PDF") && !bytes.windows(4).take(1024).any(|w| w == b"%PDF") {
             return Err(DrawingError::NotPdf);
         }
+        let truncated = ending::is_cut_off(&bytes);
         let pdf = Pdf::new(bytes).map_err(|_| DrawingError::NotPdf)?;
-        Ok(Self { pdf })
+        Ok(Self { pdf, truncated })
+    }
+
+    /// Whether the file was cut off before its end (a broken download or
+    /// copy). What is left of it is read all the same, but lines, texts and
+    /// whole pages can be missing and a text can be garbage because its font
+    /// is gone, so the caller has to say it.
+    pub fn is_truncated(&self) -> bool {
+        self.truncated
     }
 
     pub fn page_count(&self) -> usize {
@@ -356,6 +372,7 @@ impl Drawing {
             text_items: content.texts.len(),
             images: content.images,
             paper: paper_name(width_mm, height_mm),
+            file_truncated: self.truncated,
         })
     }
 
@@ -376,7 +393,7 @@ impl Drawing {
         let mut collector = Collector::new(w, h);
         interpret_page(page, &mut ctx, &mut collector);
         let mut content = collector.content;
-        content.texts = join_text_runs(std::mem::take(&mut content.texts));
+        content.texts = text::join(collector.runs);
         Ok(content)
     }
 
@@ -524,7 +541,9 @@ fn turn_pixmap(src: Pixmap, turn: Turn) -> Pixmap {
 
 /// Collects lines, text and image counts while a page is interpreted.
 struct Collector {
+    /// The lines and the image count; the texts are joined from `runs`.
     content: PageContent,
+    runs: Vec<text::Run>,
     /// The box lines are cut to: the page with [`SHEET_SLACK_MM`] around it.
     lo: [f64; 2],
     hi: [f64; 2],
@@ -535,6 +554,7 @@ impl Collector {
     fn new(width: f64, height: f64) -> Self {
         Self {
             content: PageContent::default(),
+            runs: Vec::new(),
             lo: [-SHEET_SLACK_MM; 2],
             hi: [width + SHEET_SLACK_MM, height + SHEET_SLACK_MM],
         }
@@ -611,39 +631,7 @@ impl<'a> Device<'a> for Collector {
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
 
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
-        let mut text = String::new();
-        let mut first: Option<Affine> = None;
-        let mut last: Option<Affine> = None;
-        for g in run.glyphs() {
-            match g.as_unicode() {
-                Some(BfString::Char(c)) => text.push(c),
-                Some(BfString::String(u)) => text.push_str(&u),
-                None => {}
-            }
-            let t = props.transform * g.transform();
-            if first.is_none() {
-                first = Some(t);
-            }
-            last = Some(t);
-        }
-        let text = text.trim().to_string();
-        let Some(t) = first else { return };
-        if text.is_empty() {
-            return;
-        }
-        let at = t * Point::ZERO;
-        let x_dir = t * Point::new(1.0, 0.0) - at;
-        let y_dir = t * Point::new(0.0, 1.0) - at;
-        // Glyph space is 1/1000 em in most fonts; the cap height is about 0.7 em.
-        let size = y_dir.hypot() * 700.0;
-        let end = last.map_or(at, |l| l * Point::ZERO);
-        self.content.texts.push(TextItem {
-            text,
-            at: [round(at.x, 2), round(at.y, 2)],
-            size: round(size, 2),
-            angle_deg: round(x_dir.y.atan2(x_dir.x).to_degrees(), 1),
-            end: [end.x, end.y],
-        });
+        self.runs.extend(text::Run::read(run, props.transform));
     }
 
     fn draw_image(&mut self, _image: Image<'a, '_>, _props: ImageDrawProps<'a>) {
@@ -857,110 +845,133 @@ impl PageContent {
     }
 }
 
-/// Merges overlapping or touching collinear segments.
-/// Joins glyph runs that continue one another on the same baseline into
-/// one text item. Many CAD exports write every glyph as its own run, so
-/// without this a label like `hřeben +11,885` comes out as twelve items.
-/// A gap clearly wider than a glyph becomes a space.
-pub fn join_text_runs(items: Vec<TextItem>) -> Vec<TextItem> {
-    let mut out: Vec<TextItem> = Vec::with_capacity(items.len());
-    for it in items {
-        if let Some(prev) = out.last_mut() {
-            let same_dir = {
-                let d = (it.angle_deg - prev.angle_deg).rem_euclid(360.0);
-                d.min(360.0 - d) <= 1.0
-            };
-            let size = prev.size.max(1e-6);
-            let same_size = it.size >= size * 0.8 && it.size <= size * 1.25;
-            if same_dir && same_size {
-                let a = prev.angle_deg.to_radians();
-                let (ux, uy) = (a.cos(), a.sin());
-                let (dx, dy) = (it.at[0] - prev.end[0], it.at[1] - prev.end[1]);
-                let along = dx * ux + dy * uy;
-                let across = (dx * uy - dy * ux).abs();
-                if across <= 0.25 * size && along > 0.1 * size && along <= 3.0 * size {
-                    // A wide last glyph advances further by itself.
-                    let wide = prev.text.ends_with(['M', 'W', 'm', 'w', '@', '%']);
-                    if along > if wide { 1.45 } else { 1.1 } * size {
-                        prev.text.push(' ');
+/// Whether a stroke `a` mm wide is clearly wider than one of `b` mm: by more
+/// than 15 % and 0.01 mm. Pens of a drawing differ by at least a quarter
+/// (0.13, 0.18, 0.25, 0.35, 0.5, 0.7 mm), pieces drawn with one pen only by
+/// rounding.
+pub(crate) fn clearly_wider(a: f64, b: f64) -> bool {
+    a > b * 1.15 + 0.01
+}
+
+/// Merges overlapping or touching collinear segments drawn with one pen: of
+/// one stroke width (see [`clearly_wider`]) and all solid or all dashed. So
+/// a wall ends where the wall ends, also when a thin extension line runs on
+/// from its corner. A piece that lies wholly under a wider line of its kind
+/// is part of that line.
+pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
+    sort_along_lines(&mut segs);
+    let mut out: Vec<Segment> = Vec::with_capacity(segs.len());
+    let mut i = 0;
+    while i < segs.len() {
+        let j = same_line_end(&segs, i);
+        let ang = segs[i].angle_deg();
+        // segs[i..j] lie on one line; project and merge intervals.
+        let r = ang.to_radians();
+        let (dx, dy) = (r.cos(), r.sin());
+        let base = segs[i].a;
+        let t0 = base[0] * dx + base[1] * dy;
+        let point_at = |t: f64| [base[0] + (t - t0) * dx, base[1] + (t - t0) * dy];
+        for dashed in [false, true] {
+            let pieces: Vec<Span> = segs[i..j]
+                .iter()
+                .filter(|s| s.dashed == dashed)
+                .map(|s| {
+                    let ta = s.a[0] * dx + s.a[1] * dy;
+                    let tb = s.b[0] * dx + s.b[1] * dy;
+                    Span {
+                        from: ta.min(tb),
+                        to: ta.max(tb),
+                        width: s.width,
                     }
-                    prev.text.push_str(&it.text);
-                    prev.end = it.end;
-                    continue;
-                }
-            }
+                })
+                .collect();
+            out.extend(merge_spans(pieces).into_iter().map(|s| Segment {
+                a: point_at(s.from),
+                b: point_at(s.to),
+                width: s.width,
+                dashed,
+            }));
         }
-        out.push(it);
+        i = j;
     }
     out
 }
 
-pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
-    const ANGLE_TOL: f64 = 0.15; // degrees
-    const OFFSET_TOL: f64 = 0.05; // mm
-    const GAP_TOL: f64 = 0.05; // mm
-    // Bucket by angle and by perpendicular offset, then merge along the line.
-    let key = |s: &Segment| {
-        let ang = s.angle_deg();
-        let r = ang.to_radians();
-        let (nx, ny) = (-r.sin(), r.cos());
-        let off = s.a[0] * nx + s.a[1] * ny;
-        (ang, off)
-    };
+/// The infinite line a segment lies on: its direction, degrees, and its
+/// offset from the origin, mm.
+fn line_key(s: &Segment) -> (f64, f64) {
+    let ang = s.angle_deg();
+    let r = ang.to_radians();
+    let (nx, ny) = (-r.sin(), r.cos());
+    (ang, s.a[0] * nx + s.a[1] * ny)
+}
+
+/// Sorts segments so that those of one straight line follow one another.
+pub(crate) fn sort_along_lines<S: std::borrow::Borrow<Segment>>(segs: &mut [S]) {
     segs.sort_by(|a, b| {
-        let (aa, ao) = key(a);
-        let (ba, bo) = key(b);
+        let (aa, ao) = line_key(a.borrow());
+        let (ba, bo) = line_key(b.borrow());
         aa.total_cmp(&ba).then(ao.total_cmp(&bo))
     });
-    let mut out: Vec<Segment> = Vec::with_capacity(segs.len());
-    let mut i = 0;
-    while i < segs.len() {
-        let (ang, off) = key(&segs[i]);
-        let mut j = i + 1;
-        while j < segs.len() {
-            let (a2, o2) = key(&segs[j]);
-            if (a2 - ang).abs() > ANGLE_TOL || (o2 - off).abs() > OFFSET_TOL {
-                break;
-            }
-            j += 1;
+}
+
+/// The end of the run of `segs` (see [`sort_along_lines`]) that lie on the
+/// line of the one at `i`.
+pub(crate) fn same_line_end<S: std::borrow::Borrow<Segment>>(segs: &[S], i: usize) -> usize {
+    const ANGLE_TOL: f64 = 0.15; // degrees
+    const OFFSET_TOL: f64 = 0.05; // mm
+    let (ang, off) = line_key(segs[i].borrow());
+    let more = segs[i + 1..].iter().take_while(|s| {
+        let (a2, o2) = line_key((*s).borrow());
+        (a2 - ang).abs() <= ANGLE_TOL && (o2 - off).abs() <= OFFSET_TOL
+    });
+    i + 1 + more.count()
+}
+
+/// A piece of one straight line: where it runs along it and its stroke width.
+#[derive(Clone, Copy)]
+struct Span {
+    from: f64,
+    to: f64,
+    width: f64,
+}
+
+/// [`merge_collinear`] for the pieces of one line.
+fn merge_spans(mut pieces: Vec<Span>) -> Vec<Span> {
+    const GAP_TOL: f64 = 0.05; // mm
+    pieces.sort_by(|a, b| a.width.total_cmp(&b.width));
+    // One pen after the other, each from its thinnest piece up.
+    let mut pens: Vec<Vec<Span>> = Vec::new();
+    for p in pieces {
+        match pens.last_mut() {
+            Some(pen) if !clearly_wider(p.width, pen[0].width) => pen.push(p),
+            _ => pens.push(vec![p]),
         }
-        // segs[i..j] lie on one line; project and merge intervals.
-        let r = ang.to_radians();
-        let (dx, dy) = (r.cos(), r.sin());
-        let mut iv: Vec<(f64, f64, &Segment)> = segs[i..j]
-            .iter()
-            .map(|s| {
-                let ta = s.a[0] * dx + s.a[1] * dy;
-                let tb = s.b[0] * dx + s.b[1] * dy;
-                (ta.min(tb), ta.max(tb), s)
+    }
+    for pen in &mut pens {
+        pen.sort_by(|a, b| a.from.total_cmp(&b.from));
+        let mut merged: Vec<Span> = Vec::with_capacity(pen.len());
+        for &p in pen.iter() {
+            match merged.last_mut() {
+                Some(cur) if p.from <= cur.to + GAP_TOL => {
+                    cur.to = cur.to.max(p.to);
+                    cur.width = cur.width.max(p.width);
+                }
+                _ => merged.push(p),
+            }
+        }
+        *pen = merged;
+    }
+    let mut out = Vec::new();
+    for (i, pen) in pens.iter().enumerate() {
+        out.extend(pen.iter().filter(|p| {
+            // The lines of one pen are apart and in order, so only the last
+            // one that starts before the piece can cover it.
+            !pens[i + 1..].iter().any(|wider| {
+                let n = wider.partition_point(|w| w.from <= p.from + GAP_TOL);
+                n > 0 && wider[n - 1].to >= p.to - GAP_TOL
             })
-            .collect();
-        iv.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let base = segs[i].a;
-        let t0 = base[0] * dx + base[1] * dy;
-        let point_at = |t: f64| [base[0] + (t - t0) * dx, base[1] + (t - t0) * dy];
-        let mut cur = (iv[0].0, iv[0].1, iv[0].2.width, iv[0].2.dashed);
-        for &(s, e, seg) in &iv[1..] {
-            if s <= cur.1 + GAP_TOL && seg.dashed == cur.3 {
-                cur.1 = cur.1.max(e);
-                cur.2 = cur.2.max(seg.width);
-            } else {
-                out.push(Segment {
-                    a: point_at(cur.0),
-                    b: point_at(cur.1),
-                    width: cur.2,
-                    dashed: cur.3,
-                });
-                cur = (s, e, seg.width, seg.dashed);
-            }
-        }
-        out.push(Segment {
-            a: point_at(cur.0),
-            b: point_at(cur.1),
-            width: cur.2,
-            dashed: cur.3,
-        });
-        i = j;
+        }));
     }
     out
 }
@@ -1091,5 +1102,7 @@ pub fn parse_scale(s: &str) -> Option<f64> {
     (v.is_finite() && v > 0.0 && v <= 10_000.0).then_some(v)
 }
 
+#[cfg(test)]
+mod hunt_whole_p6;
 #[cfg(test)]
 mod tests;
