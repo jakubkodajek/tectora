@@ -1522,14 +1522,11 @@ fn walls_that_only_share_a_point_leave_out_no_eave() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// A job of 1,496 walls near the work bound: a continuing house, a lower one
-/// beside it with an opening on the shared line over y -0.5 to 4, and three
-/// long houses of 122 bays each. It calculates without the flag, and with it
-/// too, where a second calculation without the opening no longer fits. The
-/// verge north of the ridge lies beside no opening, so it is left out either
-/// way: `4.5 / cos 40` (OL).
-#[test]
-fn a_job_near_the_work_bound_calculates_with_a_continuing_wall_too() {
+/// A continuing house, a lower one beside it with an opening on the shared line
+/// over y -0.5 to 4, and three long houses of `n` bays each: 12 `n` + 20 walls,
+/// whose work grows with the square of `n`.
+fn near_the_bound(n: u32) -> Project {
+    let width = f64::from(3 * n + 3);
     let row = |x0: f64, eave: f64| {
         RoofPart::new(
             format!("at {x0}"),
@@ -1544,8 +1541,8 @@ fn a_job_near_the_work_bound_calculates_with_a_continuing_wall_too() {
     let bays = |y: f64| {
         let e = |x: f64, y: f64, pitch: f64| edge(x, y, pitch, 3.0, 0.3);
         let mm = |x: f64| (x * 1000.0).round() / 1000.0;
-        let mut walls = vec![e(0.0, y, 35.0), e(372.0, y, G), e(372.0, y + 10.0, 35.0)];
-        for k in (0..123).rev() {
+        let mut walls = vec![e(0.0, y, 35.0), e(width, y, G), e(width, y + 10.0, 35.0)];
+        for k in (0..n).rev() {
             let x = 3.0 * f64::from(k) + 3.3;
             walls.push(e(mm(x + 1.5), y + 10.0, 35.0));
             walls.push(e(mm(x + 1.5), y + 12.0, G));
@@ -1562,7 +1559,24 @@ fn a_job_near_the_work_bound_calculates_with_a_continuing_wall_too() {
         bays(40.0),
         bays(60.0),
     ];
-    let plain = with_opening(&job(parts), (10.0, 12.0), (-0.5, 4.0));
+    with_opening(&job(parts), (10.0, 12.0), (-0.5, 4.0))
+}
+
+/// A job that calculates without the flag calculates with it, however near the
+/// work bound (`INP-004`) it is. With 110 bays, 1,340 walls, `calc` needs some
+/// 215 of its 250 million steps for the roof and for the roof without openings
+/// that the objects are measured on. The flag may not cost it another whole
+/// roof on top: the first version did, about 284 million, and the job was
+/// refused (`too_complex`).
+///
+/// The verge north of the ridge lies beside no opening, so it is left out
+/// whatever becomes of the one beside it: `4.5 / cos 40` (OL).
+#[test]
+fn a_job_near_the_work_bound_calculates_with_a_continuing_wall_too() {
+    let plain = near_the_bound(110);
+    if let Err(e) = tectora_core::commands::calc(&plain) {
+        panic!("too large a job for this test, refused without the flag: {e:?}");
+    }
     let r = tectora_core::commands::calc(&flagged(&plain, &[(0, 1)]));
     let r = r.unwrap_or_else(|e| panic!("the flag alone makes it: {e:?}"));
     let ol = r["uncounted"]["codes"]["OL"].as_f64().expect("a verge");
