@@ -1351,4 +1351,18 @@ sessions that use it know where things stand.
 - Open:
   - On a gable end of two or more walls bent out of line with unequal overhangs, all continuing, part of the verge can stay counted (random ends: over 0.5 m in 0.7 %, up to metres; with two walls up to 0.40 m), and walls flagged one by one can claim the same stretch. With equal overhangs or right-angled steps nothing stays counted. The error is to the counted side.
   - The change list compares walls by index when an edit keeps the wall count (mirror in place, a corner deleted and another added), so it can name `roof_continues` on shifted walls like every other wall field (older than this feature).
-  - `roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too` is red: its job is `too_complex` through `commands::calc` without the flag too (296 million steps against 250, of them 137 million for the roof the objects are measured on). The hunter's file `wk_near123x3_flag` calculates in the CLI.
+  - (superseded 2026-12-31: green since 83961e31, the test's job is smaller and asserts the plain job first) `roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too` is red: its job is `too_complex` through `commands::calc` without the flag too (296 million steps against 250, of them 137 million for the roof the objects are measured on). The hunter's file `wk_near123x3_flag` calculates in the CLI.
+
+## 2026-12-31 - continues-edge, final state
+- Done, on the local branch `feat/continues-edge` (868e88b6 to 83961e31, then the docs): a plain gable can say that the roof goes on past it (`roof_continues`, PROD-013). The verge or shed top edge along it, and the step between two such walls, is listed apart and in no total. Core, file format 7, MCP (`uncounted_lines_m`), CLI, wall bar tick, plan, 3D, Results, Calculation, history, guide and end-user skill.
+- Three rounds of review and fixes, ledger `memory/hunts/2026-12-31-continues-edge.json`. Fresh verifiers: round 1, 11 of 13 fixed; round 2, 9 of 12 fully fixed, code review clean; round 3, NOTICE-04 and NOTICE-06 fixed, `set_outline` partly (first open item). The fix loop ended there.
+- The release that carries format 7 must have a version above 1.0.0.
+- Gate: see PR
+- Open (status `owner` in the ledger):
+  - OUTLINE-01 (A): `set_outline` that moves an L, T or Z outline by 3 m or more and drops or adds a corner in the same call can put a wall's whole definition, the flag included, on another wall, sometimes with nothing told. `edit/outline.rs::wall_by_wall` (`Same::Moved`) does not take off the building's own shift first. Older than the flag.
+  - NOTICE-05: a bent gable end with unequal overhangs, all continuing, can keep part of its verge counted.
+  - GAP-MATH-004: the 10 degree bound of "in line" is a jump where the overhangs differ.
+  - UI-007: a third quick press on a tick while the core answers can be lost.
+  - LIST-01: the change list goes by wall index when the count of walls stays.
+- Open, E2E: `audit-r3-ed.e2e.ts:192`, `:270` and `audit-r15-b.e2e.ts:99` fail on a cold preview server and pass when repeated (the last fails on the first runs and passes on later ones with `--repeat-each 4 --workers=1`). Not from this feature: `app/` is unchanged since the full E2E run at 0f151bce passed. The tests are not changed.
+- Next: the pull request, with the labels `human-approved:tests` (`target/work/continues-edge/changed-tests.md`); then OUTLINE-01 in the matching of `set_outline`.

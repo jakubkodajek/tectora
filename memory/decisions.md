@@ -96,6 +96,8 @@ Entries before 2026-11-07 were recorded retroactively from the git history.
 - 2026-12-30: The MCP server itself tells every AI client to model a roof as buildings (instructions, tool descriptions, notices in the answers), as a client may have no skill; `set_manual` on a job without a building is told (`manual_only`), not refused, because a flat take-off may be meant - orchestrator (PAR-006, PROD-011)
 - 2026-12-30: A hand-drawn line round a face of another covering is told (`manual_line_material`) and still counts with its own `material`; it is not taken over from the face - orchestrator (PROD-012, PROD-008)
 - 2026-12-30: A gable wall may say that the roof goes on past it (`roof_continues`); its verge is then listed but not counted, for a building cut out of a bigger roof - owner (PROD-013, DEP-003, file format 7: Tectora 1.0.0 and older refuse every job a newer one saved)
+- 2026-12-31: `roof_continues` belongs only to a plain gable of a building (no half-hip, pitch break or cladding), and no edit takes a verge out of the totals unasked: walls made one continue only where both did - a flag that means nothing must not change an offer later (PROD-013, INP-002; b044c85e, cbddda97)
+- 2026-12-31: The second calculation, without openings, that tells an opening's edge at a continuing wall has a work bound of its own; where it does not finish, the edge stays counted - the flag must make no job `too_complex` (PROD-013, INP-004; ea82c1f4)
 
 Owner questions left open by the nonsense hunt (2026-12-27). "Label" means that an existing test would have to change (`human-approved:tests`):
 
