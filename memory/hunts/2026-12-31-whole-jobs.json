@@ -590,12 +590,13 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-jobs/files.md",
     "repro": "target/work/2026-12-31-whole-jobs/files/repro.sh (== 03)",
-    "decision": "other_thread",
-    "decision_text": "INP-003 is broken in model/evidence.rs (serde refuses before repair): section core.",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "Evidence numbers that fit a float but not their integer type are repaired on reading instead of refusing the job (INP-003).",
+    "package": "E",
     "oracle": [],
-    "status": "other_thread",
-    "round": 1
+    "status": "decided",
+    "round": 1,
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
   },
   {
     "id": "FILES-04",
@@ -603,12 +604,13 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-jobs/files.md",
     "repro": "target/work/2026-12-31-whole-jobs/files/repro.sh (== 04)",
-    "decision": "other_thread",
-    "decision_text": "A wrong-type refusal names no field (model/mod.rs:291): section core.",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "A wrong-type refusal names the field where that needs no new dependency.",
+    "package": "E",
     "oracle": [],
-    "status": "other_thread",
-    "round": 1
+    "status": "decided",
+    "round": 1,
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
   },
   {
     "id": "FILES-05",
@@ -616,12 +618,13 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-jobs/files.md",
     "repro": "target/work/2026-12-31-whole-jobs/files/repro.sh (== 05)",
-    "decision": "other_thread",
-    "decision_text": "material_names has no count limit (model/limits.rs:32): section core.",
-    "package": "",
+    "decision": "fix",
+    "decision_text": "material_names is limited to the 256 numbers a material can have.",
+    "package": "E",
     "oracle": [],
-    "status": "other_thread",
-    "round": 1
+    "status": "decided",
+    "round": 1,
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
   },
   {
     "id": "FILES-06",
@@ -629,12 +632,13 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-jobs/files.md",
     "repro": "target/work/2026-12-31-whole-jobs/files/repro.sh (== 06)",
-    "decision": "other_thread",
-    "decision_text": "Reading a 56 MB job file needs 5.4 GB (model/mod.rs:285-291): section core.",
+    "decision": "no_change",
+    "decision_text": "Bounded (about 100 times the file, at most 64 MB read) and only a hostile file gets there; a streaming reader is a rewrite of the migration path, not a fix for this run. Reported.",
     "package": "",
     "oracle": [],
-    "status": "other_thread",
-    "round": 1
+    "status": "no_change",
+    "round": 1,
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
   },
   {
     "id": "FILES-07",
@@ -745,5 +749,18 @@
     "status": "decided",
     "round": 1,
     "note": "found and verified by section mcp"
+  },
+  {
+    "id": "FILES-08",
+    "title": "schema_version 0 opens as format 1; no rule names the lowest format",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/files.md",
+    "repro": "target/work/2026-12-31-whole-jobs/verify-files/small.py",
+    "decision": "owner",
+    "decision_text": "Spec gap in DATA-001 / DATA-008: refusing 0 changes which files open. Recommended: refuse 0, keep a missing version as format 1.",
+    "package": "",
+    "oracle": [],
+    "status": "owner",
+    "round": 1
   }
 ]
