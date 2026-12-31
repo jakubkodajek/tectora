@@ -221,8 +221,8 @@
   /** "Napojení čelní 2,60 m · boční …": the W row split by kind, which matter for the flashing (UX-013). */
   const subRows = (code: string, of: { [code: string]: number } = codes) =>
     (SUB_CODES[code] ?? []).filter((c) => (of[c] ?? 0) >= 0.005).map((c) => ({ code: c, label: lineName(c), value: of[c] }));
-  /** The codes of the "Not counted" row: verges and the top edges of sheds (PROD-013). */
-  const uncountedRow = $derived(none ? [] : [...SUB_CODES.O, "P"].map((c) => ({ code: c, value: result?.uncounted?.codes[c] ?? 0 })).filter((u) => u.value >= 0.005));
+  /** The codes of the "Not counted" row: verges, the top edges of sheds and the steps between two walls, an eave (T) too (PROD-013). */
+  const uncountedRow = $derived(none ? [] : [...SUB_CODES.O, "P", "T"].map((c) => ({ code: c, value: result?.uncounted?.codes[c] ?? 0 })).filter((u) => u.value >= 0.005));
   /** Every code on screen, the other coverings' too, for the legend. */
   const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c)) || uncountedRow.some((u) => u.code === c || SUB_CODES[c]?.includes(u.code))));
   const legendCodes = $derived(legendLengths(codes, [...others, ...(result?.uncounted ? [{ codes: result.uncounted.codes }] : [])]));

@@ -468,8 +468,9 @@
               {/if}
               {#if !gable}
                 <label class="check" title={t("edge.priorityHint")}>
-                  <input type="checkbox" checked={!!edge.priority}
-                    onchange={(e) => onchange({ priority: (e.target as HTMLInputElement).checked ? 1 : 0 })} />
+                  <input type="checkbox"
+                    use:stored={{ key: wallKey, value: !!edge.priority }}
+                    onchange={(e) => put(e, (on) => ({ priority: on ? 1 : 0 }), () => !!edge?.priority)} />
                   {t("edge.priority")}
                 </label>
               {/if}
