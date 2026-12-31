@@ -195,6 +195,7 @@
     "lib/landings.ts": { "no_data": "where a refused dormer drop goes back to" },
     "lib/latest.ts": { "no_data": "request ordering for live figures" },
     "lib/leave.ts": { "no_data": "leaving the editor" },
+    "lib/libraryView.svelte.ts": { "no_data": "how the user left the library screen: search, filters, order, selection, scroll" },
     "lib/limits.ts": { "mcp": ["get_schema"], "note": "the input bounds; every write tool refuses the same values" },
     "lib/linecodes.ts": { "mcp": ["tectora_guide"], "note": "names of the line codes" },
     "lib/lineinfo.ts": { "mcp": ["line_details"] },

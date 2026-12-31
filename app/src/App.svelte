@@ -30,6 +30,8 @@
   let projects = $state<ProjectSummary[]>([]);
   let broken = $state<BrokenFile[]>([]);
   let foreign = $state<BrokenFile[]>([]);
+  /** Why the last listing failed: the library then shows that, not the old list (hunt 2026-12-31 HOME-07). */
+  let unread = $state<unknown>(null);
   let examples = $state<ExampleInfo[]>([]);
   let dir = $state("");
   let connect = $state(false);
@@ -48,6 +50,7 @@
       projects = lib.projects;
       broken = lib.broken;
       foreign = lib.foreign ?? [];
+      unread = null;
       // A roof over the listing's time budget comes without figures: ask
       // again until they are there (ARCH-001).
       clearTimeout(pendingTimer);
@@ -56,7 +59,10 @@
       pendingTries = pending ? pendingTries + 1 : 0;
       if (wait !== null) pendingTimer = setTimeout(refresh, wait);
     } catch (e) {
-      if (listings.current(k)) notifyError(e, "list");
+      if (!listings.current(k)) return;
+      unread = e;
+      // The library itself shows it, for as long as it lasts; over the editor a notice.
+      if (openId) notifyError(e, "list");
     }
   }
 
@@ -261,6 +267,7 @@
     onchanged={refresh}
     {broken}
     {foreign}
+    {unread}
     onconnect={() => (connect = true)}
     onsettings={() => (settingsOpen = true)}
   />
