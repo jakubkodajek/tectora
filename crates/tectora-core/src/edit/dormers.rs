@@ -1046,7 +1046,8 @@ pub fn above_in(geos: &[crate::result::RoofGeometry], count: usize) -> Vec<Optio
 /// [`check_params`] of an edit that made dormer `was` (`None`: a new one)
 /// into `d`, of the parameters `p`, on the buildings of `walls`, whose roof
 /// without dormers is `geos` ([`host_roof`]); with the direction of its front
-/// (`dormer_direction`) and its height (`dormer_too_high`). A rule the dormer
+/// (`dormer_direction`), its height (`dormer_too_high`) and the least segments of a
+/// round one (`dormer_segments`). A rule the dormer
 /// broke already refuses only an edit that breaks it further, so one a wall
 /// edit left under the roof keeps its material, its kind and its width
 /// editable (`INP-007`). It calculates the roof with the dormer and gives how
@@ -1056,6 +1057,15 @@ pub fn check_edit(
     was: Option<&Dormer>,
     (d, p): (&Dormer, &DormerParams),
 ) -> Result<Option<f64>, (&'static str, String)> {
+    // It would be stored as a gable dormer: [`parse_dormer`] knows a round one
+    // by the breaks between its segments.
+    if p.kind == DormerKind::Round && p.segments == 1 {
+        return Err((
+            "dormer_segments",
+            "segments 1: a round dormer has at least 2 on each side (0 takes the usual count)"
+                .into(),
+        ));
+    }
     let mut found = faults_on(geos, p);
     let (above, judged) = heights_of(walls, d);
     found.extend(too_high(judged));

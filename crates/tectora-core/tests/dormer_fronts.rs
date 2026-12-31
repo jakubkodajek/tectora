@@ -192,4 +192,22 @@ fn a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall() {
 }
 
 /// DORM-05: a round dormer of one segment a side has no break and would be
+/// stored as a gable dormer.
+#[test]
+fn a_round_dormer_of_one_segment_is_refused() {
+    let p = job(vec![house(90.0)]);
+    let geos = host_roof(&p);
+    let mut d = dormer(&p, DormerKind::Round, (5.0, 1.0), 0.0, 1.0);
+    let mut check = |segments| {
+        d.segments = segments;
+        check_edit((&p, &geos), None, (&build_dormer(&d), &d))
+    };
+    let (code, why) = check(1).unwrap_err();
+    assert_eq!(code, "dormer_segments");
+    assert!(why.contains("at least 2"), "{why}");
+    for segments in [0, 2, 8] {
+        check(segments).unwrap();
+    }
+}
+
 /// DORM-06: another number of segments sets another cheek pitch; the front

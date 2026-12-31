@@ -80,3 +80,15 @@ fn a_dormer_across_a_valley_is_refused_and_saves_nothing() {
         to_the_valley,
     );
 }
+
+/// DORM-05.
+#[test]
+fn a_round_dormer_of_one_segment_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    let round = |segments: u32| json!({ "kind": "round", "start": [5, 1], "width": 2, "segments": segments });
+    refused(&mut s, &id, "dormer_segments", "add_dormer", round(1));
+    call(&mut s, &id, "add_dormer", round(2)).unwrap();
+    let one = json!({ "index": 0, "segments": 1 });
+    refused(&mut s, &id, "dormer_segments", "update_dormer", one);
+}
