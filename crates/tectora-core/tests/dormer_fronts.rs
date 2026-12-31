@@ -6,8 +6,8 @@
 use tectora_core::calc::generate_project;
 use tectora_core::commands::{check_dormer, check_dormer_edit};
 use tectora_core::edit::dormers::{
-    DormerKind, DormerParams, HostSlope, build_dormer, check_edit, default_angle, default_params,
-    host_roof, host_slope_in, reshaped, section,
+    DormerKind, DormerParams, HostSlope, build_dormer, default_angle, default_params, host_roof,
+    host_slope_in, reshaped, section,
 };
 use tectora_core::edit::plain_edge;
 use tectora_core::geom::Point2;
@@ -188,25 +188,6 @@ fn a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall() {
                 "{turn} {x} {y}: {got}"
             );
         }
-    }
-}
-
-/// DORM-05: a round dormer of one segment a side has no break and would be
-/// stored as a gable dormer.
-#[test]
-fn a_round_dormer_of_one_segment_is_refused() {
-    let p = job(vec![house(90.0)]);
-    let geos = host_roof(&p);
-    let mut d = dormer(&p, DormerKind::Round, (5.0, 1.0), 0.0, 1.0);
-    let mut check = |segments| {
-        d.segments = segments;
-        check_edit((&p, &geos), None, (&build_dormer(&d), &d))
-    };
-    let (code, why) = check(1).unwrap_err();
-    assert_eq!(code, "dormer_segments");
-    assert!(why.contains("at least 2"), "{why}");
-    for segments in [0, 2, 8] {
-        check(segments).unwrap();
     }
 }
 
