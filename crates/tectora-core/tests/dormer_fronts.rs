@@ -1,0 +1,165 @@
+//! `INP-007`: where the front of a dormer stands. Without a direction one
+//! that starts off the roof looks straight out of the nearest eave wall; no
+//! edit puts a front corner under the roof, as across a valley. The roofs have
+//! 40 degrees, eaves at 3 m and no overhang.
+
+use tectora_core::calc::generate_project;
+use tectora_core::commands::{check_dormer, check_dormer_edit};
+use tectora_core::edit::dormers::{
+    DormerKind, DormerParams, HostSlope, build_dormer, check_edit, default_angle, default_params,
+    host_roof, host_slope_in, reshaped, section,
+};
+use tectora_core::edit::plain_edge;
+use tectora_core::geom::Point2;
+use tectora_core::model::{Project, RoofPart};
+use tectora_core::notices::input_notices;
+
+/// A building with the corners `at`, turned by `turn` degrees, each wall with
+/// its pitch.
+fn building(at: &[(f64, f64, f64)], turn: f64) -> RoofPart {
+    let (sin, cos) = turn.to_radians().sin_cos();
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let walls = at.iter().map(|&(x, y, pitch)| {
+        let q = Point2::new(mm(x * cos - y * sin), mm(x * sin + y * cos));
+        plain_edge(q, pitch, 3.0, 0.0)
+    });
+    RoofPart::new("House", walls.collect())
+}
+
+fn job(parts: Vec<RoofPart>) -> Project {
+    let mut p = Project::new("House");
+    p.parts = parts;
+    p
+}
+
+/// 12 x 8 m, its short walls of `ends` degrees: 90 a gable roof, 40 a hip one.
+fn house(ends: f64) -> RoofPart {
+    building(
+        &[
+            (0., 0., 40.),
+            (12., 0., ends),
+            (12., 8., 40.),
+            (0., 8., ends),
+        ],
+        0.0,
+    )
+}
+
+/// The house and a wing 5 m wide in front of it: its valley runs from (3, 0)
+/// to (5.5, 2.5).
+fn with_wing() -> Project {
+    let wing = [(3., -5., 90.), (8., -5., 40.), (8., 4., 90.), (3., 4., 40.)];
+    job(vec![house(90.0), building(&wing, 0.0)])
+}
+
+/// An L with a valley from its inner corner (6, 6) to (3, 3).
+fn angled() -> Project {
+    let at = [
+        (0., 0.),
+        (12., 0.),
+        (12., 6.),
+        (6., 6.),
+        (6., 12.),
+        (0., 12.),
+    ];
+    job(vec![building(&at.map(|(x, y)| (x, y, 40.0)), 0.0)])
+}
+
+/// A dormer 2 m wide whose front wall is `wall` m high at its middle.
+fn dormer(p: &Project, kind: DormerKind, at: (f64, f64), deg: f64, wall: f64) -> DormerParams {
+    let mut d = default_params(kind, Point2::new(at.0, at.1), deg.to_radians(), 0.0);
+    let host = host_slope_in(&host_roof(p), &d).expect("on the roof");
+    d.eave_height = ((host.height + wall) * 1000.0).round() / 1000.0;
+    d
+}
+
+fn with(p: &Project, d: &DormerParams) -> Project {
+    let mut p = p.clone();
+    p.dormers = vec![build_dormer(d)];
+    p
+}
+
+/// DORM-02: the front from x = 2.9 to 4.9 at 1 m from the eave has its middle
+/// on the house, at 3.839 m, and 0.9 m of it on the wing, whose roof is
+/// 3 + 1.9 tan 40° = 4.594 m high over the corner.
+#[test]
+fn a_dormer_with_a_front_corner_under_the_roof_is_refused() {
+    for kind in [DormerKind::Gable, DormerKind::Shed, DormerKind::Hip] {
+        let p = with_wing();
+        let d = dormer(&p, kind, (2.9, 1.0), 0.0, 0.1);
+        let e = check_dormer(&with(&p, &d), 0).unwrap_err();
+        assert_eq!(e.code, "dormer_below_roof", "{kind:?}");
+        assert!(e.detail.contains("4.594"), "{kind:?}: {}", e.detail);
+        // Clear of the valley it stands.
+        let d = dormer(&p, kind, (0.9, 1.0), 0.0, 0.1);
+        check_dormer(&with(&p, &d), 0).unwrap();
+        // The other corner, over the valley of one building: 3 + 1.5 tan 40°.
+        let p = angled();
+        let d = dormer(&p, kind, (6.5, 5.0), 180.0, 0.1);
+        let e = check_dormer(&with(&p, &d), 0).unwrap_err();
+        assert_eq!(e.code, "dormer_below_roof", "{kind:?}");
+        assert!(e.detail.contains("4.259"), "{kind:?}: {}", e.detail);
+    }
+}
+
+/// On one face both corners are as high over the roof as the middle, and past
+/// a hip or beside a gable the roof falls or ends: nothing is refused there.
+#[test]
+fn a_front_on_a_plain_face_or_across_a_hip_is_taken() {
+    for kind in [DormerKind::Gable, DormerKind::Shed, DormerKind::Hip] {
+        for wall in [0.0, 0.1, 1.0] {
+            let gable = job(vec![house(90.0)]);
+            for x in [0.0, 5.0, 10.0] {
+                let d = dormer(&gable, kind, (x, 1.0), 0.0, wall);
+                check_dormer(&with(&gable, &d), 0).unwrap();
+            }
+            // The hip runs from (0, 0) to (4, 4).
+            let hip = job(vec![house(40.0)]);
+            let d = dormer(&hip, kind, (1.5, 2.0), 0.0, wall);
+            check_dormer(&with(&hip, &d), 0).unwrap();
+        }
+    }
+}
+
+/// Turned on one face, its uphill corner goes under that same face: no valley,
+/// and taken as before (1 sin 15° tan 40° = 0.217 m over a wall of 0.1 m).
+#[test]
+fn a_front_turned_on_one_face_is_taken() {
+    let p = job(vec![house(90.0)]);
+    for deg in [-15.0, 15.0] {
+        let d = dormer(&p, DormerKind::Gable, (5.0, 1.5), deg, 0.1);
+        check_dormer(&with(&p, &d), 0).unwrap();
+    }
+}
+
+/// A stored dormer across a valley stays, is told and may be edited, only not
+/// further under the roof.
+#[test]
+fn a_stored_dormer_with_a_corner_under_the_roof_stays_editable() {
+    let p = with_wing();
+    let d = dormer(&p, DormerKind::Gable, (2.9, 1.0), 0.0, 0.1);
+    let stored = with(&p, &d);
+    let told: Vec<f64> = (input_notices(&stored, &generate_project(&stored)).iter())
+        .filter(|n| n.kind == "dormer_below_roof")
+        .map(|n| n.value)
+        .collect();
+    assert!(
+        matches!(told[..], [by] if (by - 0.655).abs() < 2e-3),
+        "{told:?}"
+    );
+    let edit = |change: fn(&mut DormerParams)| {
+        let mut d = d.clone();
+        change(&mut d);
+        check_dormer_edit(Some(&stored), &with(&p, &d), 0).map_err(|e| e.code)
+    };
+    assert_eq!(edit(|d| d.material = 2), Ok(()));
+    assert_eq!(edit(|d| d.eave_height += 0.2), Ok(()));
+    assert_eq!(edit(|d| d.start.x -= 0.2), Ok(()));
+    assert_eq!(edit(|d| d.width = 2.15), Err("dormer_below_roof"));
+    assert_eq!(edit(|d| d.eave_height -= 0.05), Err("dormer_below_roof"));
+}
+
+/// DORM-01: a start in front of the eave, or beside a gable, takes the
+/// direction of the nearest eave wall, never a turn that brings the front onto
+/// DORM-05: a round dormer of one segment a side has no break and would be
+/// DORM-06: another number of segments sets another cheek pitch; the front
