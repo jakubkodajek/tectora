@@ -1128,11 +1128,23 @@ of the job end with it; the user's save and Accept go on and leave the file alon
 baseline that is damaged or of another format is still taken as missing and
 blocks nothing (`DATA-004`).
 
+Nor is the user's Accept mark (`.activity/<id>.review.json`) that is there and
+cannot be read, a torn or damaged one included, "nothing was accepted". Where
+the review hangs on it, because the baseline file is missing or damaged and the
+log holds an AI's change, the review is not offered as open: it answers with
+the error, which names the file, and an MCP write, a revert and Revert all end with it
+and change nothing. The user's save goes on, and Accept writes a damaged mark
+anew. A baseline file that can be read needs no mark.
+
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
   ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
-  than the user)
+  than the user); decision 2026-12-31 for the Accept mark (hunt 2026-12-31,
+  ERRJ-07)
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_never_reopens_an_accepted_review`
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_stops_nothing_that_does_not_need_it`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_over_mcp_says_that_the_accept_cannot_be_read`
 - Oracle: `crates/tectora-cli/tests/export_job.rs::an_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`

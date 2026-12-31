@@ -616,7 +616,8 @@ impl Store {
             format: BASELINE_FORMAT,
             log_ts_ms,
             baseline: baseline.cloned(),
-            accepted_ms: Some(self.reviewed_at(id)),
+            // A mark that cannot be read is not compared later on.
+            accepted_ms: self.accept_mark(id).ok(),
         };
         let io = |e| StoreError::io(Some(id), e);
         own_folder(&self.activity_dir()).map_err(io)?;
@@ -715,13 +716,13 @@ impl Store {
         file: Option<&str>,
     ) -> Result<Option<Baseline>, StoreError> {
         let (b, newer_than, accepted_ms) = match self.stored_baseline(id)? {
-            Stored::Missing => return Ok(self.derived_baseline(id, log, now)),
+            Stored::Missing => return self.derived_baseline(id, log, now),
             Stored::Settled {
                 log_ts_ms,
                 accepted_ms,
             } => (None, log_ts_ms, accepted_ms),
             Stored::Open { baseline, .. } if stray(&baseline, log) => {
-                return Ok(self.derived_baseline(id, log, now));
+                return self.derived_baseline(id, log, now);
             }
             Stored::Open {
                 log_ts_ms,
@@ -811,18 +812,25 @@ impl Store {
     /// round-19 rule ([`review_of`]) says whether a review is open and
     /// where it starts; the baseline is what its Revert all wrote (the job
     /// without the entries from the start on, keeping the unlogged edits).
+    /// An error when it depends on an Accept mark that cannot be read
+    /// (`DATA-010`): without a baseline file only the mark says what the user
+    /// accepted.
     fn derived_baseline(
         &self,
         id: &str,
         log: &[ActivityEntry],
         now: Option<&Project>,
-    ) -> Option<Baseline> {
-        let review = review_of(log, self.reviewed_at(id));
+    ) -> Result<Option<Baseline>, StoreError> {
+        let mark = self.accept_mark(id);
+        let review = review_of(log, *mark.as_ref().unwrap_or(&0));
         if !review.open() {
-            return None;
+            return Ok(None);
         }
+        mark?;
         let first = &log[review.start];
-        let mut b = before_entry(first)?;
+        let Some(mut b) = before_entry(first) else {
+            return Ok(None);
+        };
         let from = if b.created {
             review.start + 1
         } else {
@@ -833,7 +841,7 @@ impl Store {
         {
             b.taken_from(id, log, from, now);
         }
-        Some(b)
+        Ok(Some(b))
     }
 
     /// The open review of `id`: its baseline, the job (`None` when the
@@ -1043,8 +1051,8 @@ impl Store {
         let Err(e) = missing_or_regular(&self.baseline_path(id)?) else {
             return Ok(());
         };
-        let open =
-            (self.activity(id)).is_ok_and(|log| review_of(&log, self.reviewed_at(id)).open());
+        let open = (self.activity(id))
+            .is_ok_and(|log| (self.accept_mark(id)).is_ok_and(|mark| review_of(&log, mark).open()));
         if open {
             Err(StoreError::io(Some(id), e))
         } else {
@@ -1289,7 +1297,7 @@ impl Store {
         if back.is_empty() {
             return Ok(());
         }
-        let accepted = self.reviewed_at(id);
+        let accepted = self.accept_mark(id)?;
         let k = log.partition_point(|e| e.ts_ms <= accepted);
         let by = undone_by(&log[..k], &revert_ranges(&log[..k]));
         let unaccepted = back
