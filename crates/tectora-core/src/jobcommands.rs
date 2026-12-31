@@ -262,23 +262,49 @@ fn write(path: &Path, bytes: &[u8]) -> Answer<()> {
     store::write_atomic_bytes(path, bytes).map_err(|e| FileError::io(path, e).into())
 }
 
-/// Writes the plan sheet to `path` as PDF or SVG, by its extension.
+impl From<crate::work::Refusal> for JobError {
+    fn from(r: crate::work::Refusal) -> Self {
+        let code = match r {
+            crate::work::Refusal::TooComplex => crate::work::CODE,
+            crate::work::Refusal::Failed(_) => "internal",
+        };
+        Self::new(code, r.to_string())
+    }
+}
+
+/// Writes the plan sheet to `path` as PDF or SVG, by its extension. A name
+/// with another ending is an `invalid_name`, as a bundle's is.
 pub fn export_plan_file(
     project: &Project,
     stamp: &str,
     path: &Path,
     line_names: &BTreeMap<String, String>,
 ) -> Answer<()> {
-    let bytes =
-        crate::export::checked_sheet_file_named(project, stamp, &extension(path), line_names)
-            .map_err(|d| JobError::new("out_of_range", d))?;
+    let format = crate::export::SheetFormat::of_ending(&extension(path)).ok_or_else(|| {
+        let name = path.display();
+        JobError::new(
+            "invalid_name",
+            format!("{name}: the file must be a plain file name ending in .pdf or .svg"),
+        )
+    })?;
+    crate::commands::check_input(project)?;
+    let bytes = crate::export::sheet_file_named(project, stamp, format, line_names)?;
     write(path, &bytes)
 }
 
+/// Largest picture [`save_png`] writes, bytes.
+const MAX_PNG: usize = 64 << 20;
+
 /// Writes the PNG the export dialog rendered to `path`; nothing else.
 pub fn save_png(path: &Path, bytes: &[u8]) -> Answer<()> {
-    if extension(path) != "png" || !bytes.starts_with(b"\x89PNG") || bytes.len() > 64 << 20 {
+    if extension(path) != "png" || !bytes.starts_with(b"\x89PNG") {
         return Err(JobError::new("invalid_input", "not a PNG image"));
+    }
+    if bytes.len() > MAX_PNG {
+        return Err(JobError::new(
+            "too_large",
+            format!("the picture is larger than {} MB", MAX_PNG >> 20),
+        ));
     }
     write(path, bytes)
 }
@@ -508,6 +534,46 @@ mod tests {
         } else {
             assert!(names(&dir).is_empty());
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_picture_that_is_too_large_says_so() {
+        let dir = folder("large");
+        let mut png = PNG.to_vec();
+        png.resize(MAX_PNG + 1, 0);
+        let e = save_png(&dir.join("a.png"), &png).unwrap_err();
+        assert_eq!(e.code, "too_large", "{e:?}");
+        assert!(names(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ERR-06, PLAN-08: every refusal of the plan was `out_of_range`, "over
+    /// 100 km".
+    #[test]
+    fn a_refused_plan_says_why_and_writes_nothing() {
+        let dir = folder("refused");
+        let code = |p: &Project, name: &str| plan(p, &dir.join(name)).unwrap_err().code;
+        for name in ["strecha.txt", "strecha", "Novák 12.5", "a.pdf.png", ".pdf"] {
+            let e = plan(&house(), &dir.join(name)).unwrap_err();
+            assert_eq!(e.code, "invalid_name", "{name}");
+            assert!(e.detail.contains(".pdf or .svg"), "{e:?}");
+        }
+        let mut far = house();
+        far.parts[0].edges[0].start.x = 1e9;
+        assert_eq!(code(&far, "a.pdf"), "out_of_range");
+        let mut many = house();
+        many.parts = vec![many.parts[0].clone(); 201];
+        assert_eq!(code(&many, "a.pdf"), "too_many");
+        for name in ["a.pdf", "a.svg"] {
+            let e = crate::work::with_limit(100, || code(&house(), name));
+            assert_eq!(e, crate::work::CODE, "{name}");
+        }
+        assert!(names(&dir).is_empty());
+        for name in ["a.PDF", "a.svg", "Novák 12.5.pdf"] {
+            assert_eq!(plan(&house(), &dir.join(name)), Ok(()), "{name}");
+        }
+        assert_eq!(names(&dir).len(), 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
