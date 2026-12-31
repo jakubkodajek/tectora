@@ -426,3 +426,78 @@ fn answers() -> FinishInput {
         rechecked: Vec::new(),
     }
 }
+
+#[test]
+fn an_item_answered_twice_is_refused_and_the_check_stays_open() {
+    let p = hip();
+    for (item, second) in [
+        (ChecklistItem::Counts, AnswerResult::CannotCheck),
+        (ChecklistItem::RoofForm, AnswerResult::Finding),
+        (ChecklistItem::Outline, AnswerResult::Ok),
+    ] {
+        let mut f = CheckFile::default();
+        let id = open_check(&mut f).check_id;
+        let before = f.clone();
+        let mut input = answers();
+        let mut twice = input
+            .checklist
+            .iter()
+            .find(|a| a.item == item)
+            .unwrap()
+            .clone();
+        twice.result = second;
+        input.checklist.push(twice);
+        let e = f.finish(2_000, &id, input, &p, false).unwrap_err();
+        assert_eq!(e.code, "checklist_mismatch");
+        assert!(e.detail.contains(&format!("`{}`", item.code())), "{e}");
+        assert!(e.detail.contains("once"), "{e}");
+        assert_eq!(f, before, "nothing finished");
+        assert!(f.finish(3_000, &id, answers(), &p, false).is_ok());
+    }
+}
+
+#[test]
+fn a_cut_text_of_a_check_is_named() {
+    let p = hip();
+    let mut f = CheckFile::default();
+    let id = open_check(&mut f).check_id;
+    let nf = |detail: String| NewFinding {
+        severity: Severity::Note,
+        checklist: ChecklistItem::Outline,
+        summary: "off".into(),
+        detail,
+        about: None,
+        target: FindingTarget::default(),
+        drawing: None,
+        expected: None,
+        actual: None,
+        unit: None,
+    };
+    assert!(nf("d".repeat(MAX_DETAIL_CHARS)).cuts().is_empty());
+    let long = nf("d".repeat(5000));
+    let cuts = long.cuts();
+    assert_eq!(cuts.len(), 1);
+    assert_eq!(cuts[0].field, "detail");
+    assert_eq!((cuts[0].kept, cuts[0].given), (MAX_DETAIL_CHARS, 5000));
+    let kept = f.report(1_500, &id, long, &p).unwrap();
+    assert_eq!(kept.detail.chars().count(), cuts[0].kept);
+    // Two bytes a character: the bytes of the file cut it sooner.
+    assert_eq!(nf("ž".repeat(1000)).cuts()[0].kept, 640);
+
+    let mut input = answers();
+    input.checklist[1].note = "n".repeat(30_000);
+    let out = f.finish(2_000, &id, input, &p, false).unwrap();
+    assert_eq!(out.cut.len(), 1);
+    assert_eq!(out.cut[0].field, "checklist.outline.note");
+    assert_eq!(
+        (out.cut[0].kept, out.cut[0].given),
+        (MAX_NOTE_CHARS, 30_000)
+    );
+    let v = serde_json::to_value(&out).unwrap();
+    assert_eq!(v["cut"][0]["kept"], MAX_NOTE_CHARS);
+
+    // Nothing cut: the answer is as it was.
+    let id = open_check(&mut f).check_id;
+    let out = f.finish(3_000, &id, answers(), &p, false).unwrap();
+    assert!(serde_json::to_value(&out).unwrap().get("cut").is_none());
+}

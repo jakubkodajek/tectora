@@ -168,3 +168,32 @@ fn round_roof_says_the_least_radius() {
     );
     assert!(e.contains("5.5 m") && e.contains("`value`"), "{e}");
 }
+
+#[test]
+fn finish_check_refuses_an_item_answered_twice_and_stays_open() {
+    let mut s = server();
+    let id = house(&mut s, "gable");
+    let started = call(&mut s, &id, "start_check", json!({})).unwrap();
+    let check = started["check_id"].as_str().unwrap().to_string();
+    let list: Vec<Value> = tectora_core::checksession::checklist_codes()
+        .iter()
+        .map(|c| {
+            let mut a = json!({ "item": c, "result": "ok", "note": "looked" });
+            if *c == "counts" {
+                a["counted"] = json!({ "dormers": 0, "windows": 0, "chimneys": 0 });
+            }
+            a
+        })
+        .collect();
+    let mut twice = list.clone();
+    twice.push(json!({ "item": "counts", "result": "cannot_check", "note": "no plan" }));
+    let args = |l: &[Value]| json!({ "check_id": check, "summary": "done", "checklist": l });
+    let e = s.call_tool("finish_check", &args(&twice)).unwrap_err();
+    assert!(
+        e.starts_with("checklist_mismatch") && e.contains("`counts`"),
+        "{e}"
+    );
+    let c = call(&mut s, &id, "get_check", json!({})).unwrap();
+    assert_eq!(c["state"], "open", "{c}");
+    assert!(s.call_tool("finish_check", &args(&list)).is_ok());
+}
