@@ -853,9 +853,17 @@ current format. A job file stamped above the format a Tectora reads is
 neither read nor overwritten by it (`newer_format`); it is listed as saved by
 a newer Tectora. There is no read-only opening.
 
+The versions kept beside the job, in its change log and in the review's
+baseline file, are read through the same migration before they are compared
+with the job or written back into it: a raised format is no difference, so a
+review that waited when Tectora was updated ends once the job is as before.
+
 - Status: enforced
 - Kind: invariant
-- Source: ADR-0004, ADR-0016
+- Source: ADR-0004, ADR-0016; ADR-0007 (a review is open only while the job
+  differs from its baseline; hunt 2026-12-31, WR-03)
+- Oracle: `crates/tectora-core/src/store/tests/review_formats.rs::a_review_an_older_tectora_began_closes_when_the_job_is_as_before_again`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_of_an_older_format_closes_with_the_revert_over_mcp`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_in_the_current_format`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_1_0_0_opens_and_is_saved_as_format_7`
 - Oracle: `crates/tectora-core/tests/schema.rs::every_model_change_has_a_format_version`
@@ -869,6 +877,16 @@ Saves are compare-and-swap under the job's lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
+A merge (of a revert, of the user's edit onto the review's baseline, of two
+writers) tells a wall, a building or a roof object by where it stands, not by
+its number in the list. The walls of a building the user mirrored or turned are
+followed to where they are now. Where the items of a list cannot be told apart
+without a guess (a building copied and another deleted, another one drawn in its
+place, a mirrored outline whose walls say nothing of which is which), the whole
+list is a conflict: the review stays open and the revert is refused
+(`revert_conflict`) and writes nothing. A revert that says it undid a change
+changed that and nothing else.
+
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
 of one writes over it. Each ends with the operating system's error and logs
@@ -881,8 +899,12 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
-  the file that cannot be read
+  the file that cannot be read; decision 2026-12-31 for the items of a list
+  (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3)
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
 - Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
@@ -1111,11 +1133,23 @@ of the job end with it; the user's save and Accept go on and leave the file alon
 baseline that is damaged or of another format is still taken as missing and
 blocks nothing (`DATA-004`).
 
+Nor is the user's Accept mark (`.activity/<id>.review.json`) that is there and
+cannot be read, a torn or damaged one included, "nothing was accepted". Where
+the review hangs on it, because the baseline file is missing or damaged and the
+log holds an AI's change, the review is not offered as open: it answers with
+the error, which names the file, and an MCP write, a revert and Revert all end with it
+and change nothing. The user's save goes on, and Accept writes a damaged mark
+anew. A baseline file that can be read needs no mark.
+
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
   ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
-  than the user)
+  than the user); decision 2026-12-31 for the Accept mark (hunt 2026-12-31,
+  ERRJ-07)
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_never_reopens_an_accepted_review`
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_stops_nothing_that_does_not_need_it`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_over_mcp_says_that_the_accept_cannot_be_read`
 - Oracle: `crates/tectora-cli/tests/export_job.rs::an_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
