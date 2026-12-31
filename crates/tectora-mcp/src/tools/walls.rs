@@ -18,7 +18,8 @@ use tectora_core::settings::Settings;
 use crate::Server;
 use crate::args::{
     apply_edge_fields, apply_edge_fields_with, arc_segments, arg, arg_f64, arg_str, default_edge,
-    edge_index, edge_indices, opt, parse_part, parse_points, part_arg, part_index, point, req,
+    edge_index, edge_indices, given, not_used, not_used_into, opt, parse_part, parse_points,
+    part_arg, part_index, point, req, req_f64,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -76,7 +77,7 @@ pub(crate) fn edit_walls_tool() -> Value {
     let part = part_prop();
     json!({
         "name": "edit_walls",
-        "description": "Edit the walls of a part step by step, as in the plan editor. Operations, applied in order: move_point {index, x, y}; insert_point {after, x, y} (new corner on wall `after`, which keeps its roof definition); delete_point {index} (a stored direction change on the corner goes with it; a part keeps at least 3 walls); set_length {index, length} (the angles stay: the end corner and the corners after it up to the next parallel wall move along the wall, so a rectangle stays a rectangle; with no parallel wall only the end corner moves); shift_wall {index, distance} (moves the wall parallel, + outward, its neighbours stretched; a rounded corner at its end goes along; refused with `shift_in_line` when the wall beside it runs in line with it, with `shift_arc` when it runs on into another arc); round_corner {index, radius, segments?} (rounds the corner at the start of wall `index` into an arc of short walls tangent to both walls; the arc walls carry the roof definition of the wall before the corner); bend_wall {index, bulge, segments?} (bends wall `index` into an arc whose middle stands `bulge` m off the wall, + outward, at most half the wall; the arc walls keep its roof definition, but a gable becomes eaves like its neighbour: an apse). Arcs get 11.25° steps, 15° where a step would be under 0.4 m, unless `segments` (2-64) is given; the roof is calculated on the walls as for any polygon. An arc is refused (the reason ends with its code) when its walls would be under 0.15 m (`arc_too_short`), its corners turn under 2° (`arc_flat`: too many walls or too slight a bend; a tangent arc meets its walls at half a step), it would touch another wall (`arc_touches`), the bend is under 0.005 m or over half the wall (`arc_bulge`) or the radius under 0.01 m or too large for the walls (`arc_radius_min`, `arc_radius_max`). Wall indices after an arc shift by the walls it added. straighten_arc {index} (the arc wall `index` belongs to, found by its shape: at least 3 consecutive walls of one length whose corners turn alike by 2° to 60°; a rounded corner, an arc meeting both walls beside it tangentially where those walls run on to meet, becomes that sharp corner again, each wall keeping its roof definition; any other arc becomes one straight wall from its start to its end with the roof definition of its first wall, so a gable bent into an apse comes back as that eave: set the gable again; refused with `arc_none` when the wall is no part of an arc; an arc of 2 walls is recognised only as a rounded corner); reshape_arc {index, bulge, segments?} (change an arc: straighten_arc, then bend_wall on the straight wall with the new bulge; the arc's first wall keeps its index; get_project's walls do not mark arcs); change_corner_radius {index, radius, segments?} (give the rounded corner wall `index` belongs to a new radius: the sharp corner restored, then round_corner with the new radius; refused with `arc_none` when the wall is no part of a rounded corner). rename {name}. No wall may be shorter than 1 cm (`zero_length_wall`). A point moved onto a neighbouring corner merges into it, as a corner dragged there in the plan (the walls after it move down by one index).",
+        "description": "Edit the walls of a part step by step, as in the plan editor. Operations, applied in order: move_point {index, x, y}; insert_point {after, x, y} (new corner on wall `after`: that wall, now up to the corner, keeps its whole roof definition; the new wall after the corner gets the same pitch or gable, eave height, overhang, priority, material, `clad` and `roof_continues`, and an eave's pitch breaks, but no half-hip: of a gable with a half-hip it becomes a gable without half-hip and pitch breaks); delete_point {index} (a stored direction change on the corner goes with it; a part keeps at least 3 walls); set_length {index, length} (the angles stay: the end corner and the corners after it up to the next parallel wall move along the wall, so a rectangle stays a rectangle; with no parallel wall only the end corner moves); shift_wall {index, distance} (moves the wall parallel, + outward, its neighbours stretched; a rounded corner at its end goes along; refused with `shift_in_line` when the wall beside it runs in line with it, with `shift_arc` when it runs on into another arc); round_corner {index, radius, segments?} (rounds the corner at the start of wall `index` into an arc of short walls tangent to both walls; the arc walls carry the roof definition of the wall before the corner, except when that wall is a gable and wall `index`, behind the corner, is not: then they carry that of wall `index`); bend_wall {index, bulge, segments?} (bends wall `index` into an arc whose middle stands `bulge` m off the wall, + outward, at most half the wall; the arc walls keep its roof definition, but a gable becomes eaves like its neighbour: an apse). Arcs get 11.25° steps, 15° where a step would be under 0.4 m, unless `segments` (2-64) is given; the roof is calculated on the walls as for any polygon. An arc is refused (the reason ends with its code) when its walls would be under 0.15 m (`arc_too_short`), its corners turn under 2° (`arc_flat`: too many walls or too slight a bend; a tangent arc meets its walls at half a step), it would touch another wall (`arc_touches`), the bend is under 0.005 m or over half the wall (`arc_bulge`) or the radius under 0.01 m or too large for the walls (`arc_radius_min`, `arc_radius_max`). Wall indices after an arc shift by the walls it added. straighten_arc {index} (the arc wall `index` belongs to, found by its shape: at least 3 consecutive walls of one length whose corners turn alike by 2° to 60°; a rounded corner, an arc meeting both walls beside it tangentially where those walls run on to meet, becomes that sharp corner again, each wall keeping its roof definition; any other arc becomes one straight wall from its start to its end with the roof definition of its first wall, so a gable bent into an apse comes back as that eave: set the gable again; refused with `arc_none` when the wall is no part of an arc; an arc of 2 walls is recognised only as a rounded corner); reshape_arc {index, bulge, segments?} (change an arc: straighten_arc, then bend_wall on the straight wall with the new bulge; the arc's first wall keeps its index; get_project's walls do not mark arcs); change_corner_radius {index, radius, segments?} (give the rounded corner wall `index` belongs to a new radius: the sharp corner restored, then round_corner with the new radius; refused with `arc_none` when the wall is no part of a rounded corner). rename {name}. No wall may be shorter than 1 cm (`zero_length_wall`). A point moved onto a neighbouring corner merges into it, as a corner dragged there in the plan (the walls after it move down by one index). An argument its operation does not take (as listed in the braces above) changes nothing and is named in `not_used`.",
         "inputSchema": schema(json!({
             "id": id, "part": part,
             "operations": { "type": "array", "items": { "type": "object", "properties": {
@@ -100,9 +101,10 @@ pub(crate) fn transform_part_tool() -> Value {
         "inputSchema": schema(json!({
             "id": id, "part": part,
             "op": { "type": "string", "enum": ["move", "rotate", "mirror"] },
-            "dx": { "type": "number" }, "dy": { "type": "number" },
+            "dx": { "type": "number", "description": "move only: metres along x (default 0). rotate and mirror do not read it: move the part in a second call." },
+            "dy": { "type": "number", "description": "move only: metres along y (default 0). rotate and mirror do not read it." },
             "centre": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "rotate/mirror: pivot or a point on the mirror line [x, y]; default the part's centre." },
-            "deg": { "type": "number", "description": "rotate: angle, counter-clockwise; mirror: direction of the mirror line." },
+            "deg": { "type": "number", "description": "rotate: angle, counter-clockwise; mirror: direction of the mirror line; both need it. move does not read it." },
             "copies": { "type": "integer", "minimum": 0, "maximum": 50, "description": "Copies to add (a mirror: 0 or 1)." },
             "summary": summary_prop(),
         }), &["id", "op", "summary"]),
@@ -117,10 +119,11 @@ pub(crate) fn add_shape_part_tool() -> Value {
         "inputSchema": schema(json!({
             "id": id,
             "shape": { "type": "string", "enum": ["gable", "shed", "hip", "pyramid", "half_hip", "regular_polygon"] },
-            "length": { "type": "number" }, "width": { "type": "number" },
-            "sides": { "type": "integer", "minimum": 3, "maximum": 64, "description": "regular_polygon: number of walls." },
-            "side": { "type": "number", "description": "regular_polygon: wall length, m." },
-            "rotation_deg": { "type": "number" },
+            "length": { "type": "number", "description": "Standard roof: wall length along x, m; required for every shape but regular_polygon, which does not read it." },
+            "width": { "type": "number", "description": "Standard roof: wall width along y, m; required for every shape but pyramid (a square of `length`) and regular_polygon, which do not read it." },
+            "sides": { "type": "integer", "minimum": 3, "maximum": 64, "description": "regular_polygon only, which needs it: number of walls." },
+            "side": { "type": "number", "description": "regular_polygon only, which needs it: wall length, m." },
+            "rotation_deg": { "type": "number", "description": "regular_polygon only: turn of the polygon, degrees counter-clockwise (default 0). A standard roof does not read it: turn it afterwards with transform_part." },
             "at": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "Standard roof: its first corner; polygon: its centre [x, y]. Default: 2 m right of the parts (a polygon: 0, 0); with `replace_part`, the replaced part's place." },
             "pitch_deg": { "type": "number" }, "eave_height": { "type": "number" }, "overhang": { "type": "number" },
             "name": { "type": "string" },
@@ -170,6 +173,51 @@ pub(crate) fn part_schema() -> Value {
 /// The most states of a building a list of operations is judged against.
 const MAX_STAGES: usize = 32;
 
+/// The arguments of an `edit_walls` operation that `op` does not read
+/// (PAR-010).
+fn unread_by(op: &str) -> Vec<&'static str> {
+    let reads: &[&str] = match op {
+        "move_point" => &["index", "x", "y"],
+        "insert_point" => &["after", "x", "y"],
+        "delete_point" | "straighten_arc" => &["index"],
+        "set_length" => &["index", "length"],
+        "shift_wall" => &["index", "distance"],
+        "round_corner" | "change_corner_radius" => &["index", "radius", "segments"],
+        "bend_wall" | "reshape_arc" => &["index", "bulge", "segments"],
+        "rename" => &["name"],
+        // Refused by the tool.
+        _ => return Vec::new(),
+    };
+    [
+        "index", "after", "x", "y", "radius", "bulge", "segments", "length", "distance", "name",
+    ]
+    .into_iter()
+    .filter(|k| !reads.contains(k))
+    .collect()
+}
+
+/// The `width` of a standard roof `length` long: required for every kind but
+/// the pyramid, a square that does not read it (PAR-009); both sides checked
+/// with the standard-roof form's bounds (ARCH-001).
+pub(crate) fn standard_width(args: &Value, kind: StandardRoof, length: f64) -> Result<f64, String> {
+    let pyramid = kind == StandardRoof::Pyramid;
+    let width = if pyramid {
+        length
+    } else {
+        req_f64(args, "width")?
+    };
+    if length <= 0.0 || width <= 0.0 {
+        let sides = if pyramid {
+            "length"
+        } else {
+            "length and width"
+        };
+        return Err(format!("{sides} must be positive"));
+    }
+    tectora_core::edit::check_standard_size(length, width)?;
+    Ok(width)
+}
+
 impl Server {
     pub(crate) fn update_edges(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
@@ -184,7 +232,7 @@ impl Server {
             .ok_or("`changes` must be a list")?;
         // A wall's eave is not the building height: the building
         // keeps the height it shows (RoofPart::freeze_height).
-        if changes.iter().any(|c| c.get("eave_height").is_some()) {
+        if changes.iter().any(|c| given(c, "eave_height").is_some()) {
             part.freeze_height();
         }
         for c in changes {
@@ -236,7 +284,7 @@ impl Server {
             },
             (None, None) => default_edge(&json!({}))?,
         };
-        if let Some(d) = args.get("defaults") {
+        if let Some(d) = given(args, "defaults") {
             apply_edge_fields(&mut template, d)?;
         }
         let edges = points
@@ -319,6 +367,7 @@ impl Server {
         // go through it (`INP-007`).
         let mut stages: Vec<RoofPart> = Vec::new();
         let mut shifting = false;
+        let mut unused = Vec::new();
         for (k, op) in ops.iter().enumerate() {
             let at = |m: String| format!("operation {k}: {m}");
             let part = &mut p.parts[pi];
@@ -335,7 +384,9 @@ impl Server {
                     arg_f64(op, "y")?.ok_or("missing `y`")?,
                 ))
             };
-            match arg_str(op, "op").map_err(at)? {
+            let kind = arg_str(op, "op").map_err(at)?;
+            unused.extend(not_used(op, &format!("operations[{k}]"), &unread_by(kind)));
+            match kind {
                 "move_point" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
                     let to = xy().map_err(at)?;
@@ -358,7 +409,11 @@ impl Server {
                     }
                     let mut e = part.edges[i].clone();
                     e.start = xy().map_err(at)?;
-                    e.half_hip = None;
+                    // The half-hip's pitch breaks go with it, or the new wall
+                    // is a gable no write may make (`break_on_gable`).
+                    if e.half_hip.is_some() {
+                        tectora_core::edit::wallrules::half_hip_off(&mut e);
+                    }
                     e.direction_rad = None;
                     e.source = None;
                     let continued = part.edges[i].continues_roof();
@@ -443,25 +498,30 @@ impl Server {
         if arcs && let Some(e) = tectora_core::edit::arcs::outline_spoiled(&before, &p) {
             return Err(format!("{e}; nothing was saved"));
         }
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        not_used_into(&mut out, &unused, "the operation");
+        Ok(out)
     }
 
     pub(crate) fn transform(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
         let pi = part_index(args, &p)?;
-        let centre = point(args, "centre")?.unwrap_or_else(|| part_centre(&p.parts[pi]));
-        let m = match arg_str(args, "op")? {
+        let centre = || -> Result<Point2, String> {
+            Ok(point(args, "centre")?.unwrap_or_else(|| part_centre(&p.parts[pi])))
+        };
+        let op = arg_str(args, "op")?;
+        let m = match op {
             "move" => PlanMap::Move {
                 dx: arg_f64(args, "dx")?.unwrap_or(0.0),
                 dy: arg_f64(args, "dy")?.unwrap_or(0.0),
             },
             "rotate" => PlanMap::Rotate {
-                centre,
+                centre: centre()?,
                 deg: arg_f64(args, "deg")?.ok_or("missing `deg`")?,
             },
             "mirror" => PlanMap::Mirror {
-                centre,
+                centre: centre()?,
                 deg: arg_f64(args, "deg")?.ok_or("missing `deg`")?,
             },
             other => return Err(format!("unknown op `{other}`")),
@@ -500,6 +560,11 @@ impl Server {
                 json!(crate::tools::BY_PLAN_TRANSFORM_NOTE),
             );
         }
+        let unread: &[&str] = match m {
+            PlanMap::Move { .. } => &["centre", "deg"],
+            _ => &["dx", "dy"],
+        };
+        not_used_into(&mut out, &not_used(args, "", unread), &format!("`{op}`"));
         Ok(out)
     }
 
@@ -545,15 +610,11 @@ impl Server {
             let kind: StandardRoof = serde_json::from_value(json!(shape))
                 .map_err(|_| format!("unknown shape `{shape}`"))?;
             let length = arg_f64(args, "length")?.ok_or("missing `length`")?;
-            let width = arg_f64(args, "width")?.unwrap_or(length);
-            if !(length > 0.0 && width > 0.0) {
-                return Err("length and width must be positive".into());
-            }
-            tectora_core::edit::check_standard_size(length, width)?;
+            let width = standard_width(args, kind, length)?;
             let mut part = standard_roof(kind, length, width, pitch, eave, overhang);
             let (dx, dy) = match at {
                 Some(q) => (q.x, q.y),
-                None if args.get("replace_part").is_none() => {
+                None if given(args, "replace_part").is_none() => {
                     let max_x = p
                         .parts
                         .iter()
@@ -594,6 +655,13 @@ impl Server {
         }
         // As every other creating tool: no new input problem (HUNTC-007).
         tectora_core::edit::buildable::check_new_problems(&before, &p)?;
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let unread: &[&str] = match shape {
+            "regular_polygon" => &["length", "width"],
+            "pyramid" => &["width", "sides", "side", "rotation_deg"],
+            _ => &["sides", "side", "rotation_deg"],
+        };
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        not_used_into(&mut out, &not_used(args, "", unread), &format!("`{shape}`"));
+        Ok(out)
     }
 }
