@@ -560,7 +560,7 @@ the item it is on, when it introduces one of these (`edit::special`):
 |---|---|
 | `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included. On every write (`edit::check_written`) |
 | `flat_roof_dormer` | a dormer added to a job whose roof is flat and stays so, on every write, a copy of a dormer too. A building is copied with its own; one the job has may be moved, changed and deleted |
-| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A chimney at height 0 (none given) or below goes down with its roof. A hand-drawn line moves whole, so that its length stays; an end at height 0 lies on no roof (`GEO-012`) and refuses nothing: `line_below_ground` says where it went |
+| `below_ground` | a building height that would put a dormer, chimney or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A tower that goes below the ground with its building is refused too, with the tower's own code: `tower_overhang` when the eave of its overhang does, else `tower_base`. A chimney at height 0 (none given) or below goes down with its roof. A hand-drawn line moves whole, so that its length stays; an end at height 0 lies on no roof (`GEO-012`) and refuses nothing: `line_below_ground` says where it went |
 
 A hip helper with a hip of 0 or less gives no pitch.
 

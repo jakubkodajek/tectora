@@ -123,7 +123,7 @@ pub fn line_totals(project: &crate::Project) -> Vec<(&'static str, f64)> {
 
 /// The towers' line lengths per material: a line counts for the material
 /// of the tier it belongs to and, for a pitch break, also for the one of
-/// the tier below.
+/// the tier below ([`tier_below`]).
 pub fn lines_by_material(project: &crate::Project) -> Vec<(u8, &'static str, f64)> {
     let mut out = Vec::new();
     for (t, r) in project.towers.iter().zip(results(project)) {
@@ -138,13 +138,24 @@ pub fn lines_by_material(project: &crate::Project) -> Vec<(u8, &'static str, f64
         for l in &r.lines {
             let own = m(l.tier);
             out.push((own, l.code, l.length));
-            if l.code == "c" && l.tier > 0 && l.at_bottom {
-                let below = m(l.tier - 1);
-                if below != own {
-                    out.push((below, l.code, l.length));
-                }
+            if l.code == "c"
+                && l.at_bottom
+                && let Some(below) = tier_below(t, l.tier).map(m)
+                && below != own
+            {
+                out.push((below, l.code, l.length));
             }
         }
     }
     out
+}
+
+/// The tier a line at the bottom of tier `tier` of `t` also bounds: the
+/// nearest one below it that has a size (`GEO-014`). A tier that neither
+/// rises nor changes the width is no neighbour, whatever its material.
+/// `None` when only the shaft is below.
+pub fn tier_below(t: &Tower, tier: usize) -> Option<usize> {
+    (0..tier.min(t.tiers.len()))
+        .rev()
+        .find(|&i| t.tier_has_size(i))
 }
