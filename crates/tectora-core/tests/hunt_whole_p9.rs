@@ -336,6 +336,60 @@ fn a_side_distance_of_0_does_not_change_what_an_eave_allows() {
     }
 }
 
+#[test]
+fn a_new_chimney_under_5_cm_is_refused_as_an_edited_one() {
+    let none = gable();
+    for (w, d, deg, ok) in [
+        (0.049, 1.0, 0.0, false),
+        (0.048, 1.0, 0.0, false),
+        (1.0, 0.049, 0.0, false),
+        (0.049, 1.0, 90.0, false),
+        (0.05, 1.0, 0.0, true),
+        (0.05, 0.05, 90.0, true),
+        (0.047, 0.1, 30.0, false),
+    ] {
+        for opening in [false, true] {
+            let mut p = gable();
+            let c = chimney_from_rect(3.0, 1.0, w, d, deg, 6.0);
+            if opening {
+                p.roof_openings.push(c);
+            } else {
+                p.chimneys.push(c);
+            }
+            let r = check_written(Some(&none), &p);
+            assert_eq!(r.is_ok(), ok, "{w} x {d} at {deg}: {r:?}");
+        }
+    }
+    // Beside a stored one of 5 cm too, which may itself be moved and copied,
+    // as may a smaller one from an older job.
+    for (side, new, ok) in [(0.05, 0.049, false), (0.05, 0.05, true), (0.03, 0.03, true)] {
+        let mut stored = gable();
+        (stored.chimneys).push(chimney_from_rect(3.0, 1.0, side, 0.6, 0.0, 6.0));
+        let mut more = stored.clone();
+        (more.chimneys).push(chimney_from_rect(8.0, 1.0, new, 0.6, 0.0, 6.0));
+        let r = check_written(Some(&stored), &more);
+        assert_eq!(r.is_ok(), ok, "{side} {new}: {r:?}");
+        let mut moved = stored.clone();
+        moved.chimneys[0] = chimney_from_rect(5.0, 1.0, side, 0.6, 40.0, 6.0);
+        let r = check_written(Some(&stored), &moved);
+        assert!(r.is_ok(), "{side}: {r:?}");
+    }
+    // The corners of a turned one are rounded to millimetres: no fault.
+    for deg in 0..360 {
+        let mut p = gable();
+        p.chimneys.push(chimney_from_rect(
+            3.217,
+            1.433,
+            0.05,
+            0.05,
+            f64::from(deg),
+            6.0,
+        ));
+        let r = check_written(Some(&none), &p);
+        assert!(r.is_ok(), "{deg}: {r:?}");
+    }
+}
+
 fn open_check(f: &mut CheckFile) -> OpenCheck {
     f.start(
         "job",

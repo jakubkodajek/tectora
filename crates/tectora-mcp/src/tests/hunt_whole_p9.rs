@@ -120,6 +120,43 @@ fn place_item_takes_a_distance_of_0_at_a_hip_and_get_project_shows_it() {
 }
 
 #[test]
+fn a_side_of_49_mm_is_refused_by_every_tool() {
+    let mut s = server();
+    let bare = house(&mut s, "gable");
+    let id = house(&mut s, "gable");
+    call(
+        &mut s,
+        &id,
+        "add_object",
+        json!({ "kind": "chimney", "x": 3, "y": 1, "width": 0.05, "depth": 0.6, "height": 7 }),
+    )
+    .unwrap();
+    for w in [0.048, 0.049] {
+        for (tool, args) in [
+            (
+                "add_object",
+                json!({ "kind": "chimney", "x": 8, "y": 1, "width": w, "depth": 0.6, "height": 7 }),
+            ),
+            (
+                "add_object",
+                json!({ "kind": "roof_opening", "x": 8, "y": 1, "width": 0.6, "depth": w }),
+            ),
+            (
+                "update_opening",
+                json!({ "kind": "chimney", "index": 0, "width": w }),
+            ),
+        ] {
+            let e = refused(&mut s, &id, tool, args);
+            assert!(e.contains("0.05"), "{tool} {w}: {e}");
+        }
+        let args =
+            json!({ "chimneys": [{ "x": 8, "y": 1, "width": w, "depth": 0.6, "height": 7 }] });
+        let e = refused(&mut s, &bare, "set_openings", args);
+        assert!(e.contains("object_too_small"), "{w}: {e}");
+    }
+}
+
+#[test]
 fn round_roof_says_the_least_radius() {
     let mut s = server();
     let id = house(&mut s, "gable");
