@@ -1,0 +1,232 @@
+//! `INP-002`, `MODEL-006`, `MODEL-007`: a pitch break a hair below its wall's
+//! eave or half-hip. No write introduces one; one a job was stored with is
+//! calculated as the break at that height, never with the two pitches
+//! swapped.
+
+use serde_json::json;
+use tectora_core::check::WarningKind;
+use tectora_core::edit::check_written;
+use tectora_core::model::{HalfHip, PitchBreak};
+use tectora_core::{EdgeDef, Project};
+
+mod support;
+
+use support::{G, Roof, calc, cos, kinds, rect, tan};
+
+/// Heights below 3.0 that a stored job may have, to the full 5 mm.
+const BELOW: [f64; 5] = [2.9999999, 2.999, 2.998, 2.996, 2.995];
+
+/// The hip house 10 x 8 m, 40 degrees, eaves at 3.0.
+fn house(overhang: f64) -> Project {
+    rect(10.0, 8.0, [(40.0, 3.0, overhang); 4])
+}
+
+fn to_60(height: f64) -> Vec<PitchBreak> {
+    vec![PitchBreak {
+        height,
+        pitch_deg: 60.0,
+    }]
+}
+
+/// `p` written to a job file and read back.
+fn stored(p: &Project) -> Project {
+    Project::from_json(&serde_json::to_string(p).unwrap()).expect("the job opens")
+}
+
+/// [`house`] with a break to 60 degrees at `height` on wall `wall`.
+fn broken(wall: usize, height: f64, overhang: f64) -> Project {
+    let mut p = house(overhang);
+    p.parts[0].edges[wall].breaks = to_60(height);
+    p
+}
+
+/// Everything the calculation gives, the 3D corners included.
+fn all_of(r: &Roof) -> String {
+    format!("{:?}", r.geos)
+}
+
+/// The end planes at 40 degrees meet 5 tan 40 up; there the plane at 60
+/// from the eave of a 10 m wall is 5 tan 40 / tan 60 in, a triangle.
+#[test]
+fn a_stored_break_a_hair_below_the_eave_is_the_break_at_the_eave() {
+    let at = calc(&broken(0, 3.0, 0.0));
+    let steep = 10.0 * (5.0 * tan(40.0) / tan(60.0)) / 2.0;
+    let want = steep / cos(60.0) + (80.0 - steep) / cos(40.0);
+    assert!((at.area - want).abs() < 1e-6, "{} {want}", at.area);
+    assert_eq!(at.line("c"), 0.0);
+    for overhang in [0.0, 0.5] {
+        for wall in 0..4 {
+            let at = calc(&broken(wall, 3.0, overhang));
+            for h in BELOW {
+                let got = calc(&stored(&broken(wall, h, overhang)));
+                let what = format!("wall {wall}, overhang {overhang}, break at {h}");
+                assert_eq!(got.area, at.area, "{what}");
+                assert_eq!(got.lines, at.lines, "{what}");
+                assert_eq!(all_of(&got), all_of(&at), "{what}");
+            }
+        }
+    }
+}
+
+/// The breaks above it stay, whatever their order in the job.
+#[test]
+fn the_breaks_above_a_stored_one_at_the_eave_stay() {
+    let roof = |h: f64, turned: bool| {
+        let mut p = broken(0, h, 0.5);
+        let breaks = &mut p.parts[0].edges[0].breaks;
+        breaks.push(PitchBreak {
+            height: 4.0,
+            pitch_deg: 30.0,
+        });
+        if turned {
+            breaks.reverse();
+        }
+        calc(&stored(&p))
+    };
+    let at = roof(3.0, false);
+    assert!(at.line("c") > 1.0);
+    for h in BELOW {
+        assert_eq!(all_of(&roof(h, false)), all_of(&at), "{h}");
+        assert_eq!(all_of(&roof(h, true)), all_of(&at), "{h} turned");
+    }
+}
+
+/// 40 degrees from the half-hip at 5.0, 60 from the break: one within 5 mm
+/// below the half-hip is the break at it, as `INP-002` counts them one
+/// height. The warning it has stays.
+#[test]
+fn a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it() {
+    let roof = |h: f64| {
+        let mut p = broken(1, h, 0.0);
+        let e = &mut p.parts[0].edges[1];
+        e.pitch_deg = G;
+        e.half_hip = Some(HalfHip {
+            height: 5.0,
+            pitch_deg: 40.0,
+        });
+        calc(&stored(&p))
+    };
+    let at = roof(5.0);
+    assert_eq!(at.line("c"), 0.0);
+    for h in [4.9999999, 4.999, 4.998, 4.996, 4.995] {
+        let got = roof(h);
+        assert_eq!(got.area, at.area, "{h}");
+        assert_eq!(got.lines, at.lines, "{h}");
+        assert_eq!(kinds(&got, 0), [WarningKind::BreakBelowHalfHip], "{h}");
+    }
+}
+
+/// A half-hip a hair below the eave needs no such rule: its roof goes over
+/// into the one at the eave, by no more than the height asks.
+#[test]
+fn a_stored_half_hip_a_hair_below_the_eave_is_nearly_the_one_at_the_eave() {
+    let roof = |h: f64| {
+        let mut p = house(0.0);
+        let e = &mut p.parts[0].edges[0];
+        e.pitch_deg = G;
+        e.half_hip = Some(HalfHip {
+            height: h,
+            pitch_deg: 60.0,
+        });
+        calc(&stored(&p))
+    };
+    let at = roof(3.0);
+    for h in BELOW {
+        let got = roof(h);
+        assert!((got.area - at.area).abs() < 0.03, "{h}: {}", got.area);
+        for code in ["F", "G", "T", "c"] {
+            let off = (got.line(code) - at.line(code)).abs();
+            assert!(off < 0.01, "{h}: {code} {}", got.line(code));
+        }
+    }
+}
+
+type Change = Box<dyn Fn(&mut EdgeDef)>;
+
+#[test]
+fn a_write_refuses_a_break_a_hair_below_the_eave() {
+    let before = house(0.0);
+    let write = |change: &dyn Fn(&mut EdgeDef)| {
+        let mut after = before.clone();
+        change(&mut after.parts[0].edges[0]);
+        (
+            check_written(Some(&before), &after),
+            check_written(None, &after),
+        )
+    };
+    let mut refused: Vec<(String, Change)> = (BELOW.iter())
+        .map(|&h| {
+            let set: Change = Box::new(move |e| e.breaks = to_60(h));
+            (format!("break at {h}"), set)
+        })
+        .collect();
+    refused.push((
+        "eave put above its break".into(),
+        Box::new(|e| {
+            e.breaks = to_60(3.0);
+            e.eave_height = 3.002;
+        }),
+    ));
+    for (what, change) in &refused {
+        let (edit, new) = write(change);
+        for (route, r) in [("edit", edit), ("new job", new)] {
+            let e = r.expect_err(&format!("{what}, {route}"));
+            assert_eq!(e.code, "wall_rule", "{what}, {route}");
+            assert!(
+                e.detail.starts_with("edge 0: break_below_eave: "),
+                "{what}, {route}: {}",
+                e.detail
+            );
+        }
+    }
+    // On the eave, by what the digits of a sum leave too, and above it.
+    for h in [3.0, 0.1 + 2.9, 3.0_f64.next_down(), 3.001] {
+        let (edit, new) = write(&|e: &mut EdgeDef| e.breaks = to_60(h));
+        assert!(edit.is_ok() && new.is_ok(), "{h}: {edit:?} {new:?}");
+    }
+}
+
+#[test]
+fn a_stored_break_a_hair_below_the_eave_stops_no_other_edit() {
+    let was = stored(&broken(0, 2.998, 0.5));
+    assert!(was.problems().is_empty());
+    let mut edit = was.clone();
+    edit.parts[0].edges[2].material = 2;
+    let mut moved = was.clone();
+    for e in &mut moved.parts[0].edges {
+        e.start.x += 20.0;
+    }
+    let mut copied = was.clone();
+    copied.parts.push(moved.parts[0].clone());
+    for (what, after) in [("edit", &edit), ("move", &moved), ("copy", &copied)] {
+        let r = check_written(Some(&was), after);
+        assert!(r.is_ok(), "{what}: {r:?}");
+    }
+    // Another wall's break there is new.
+    let mut worse = was.clone();
+    worse.parts[0].edges[1].breaks = to_60(2.998);
+    let e = check_written(Some(&was), &worse).unwrap_err();
+    assert!(e.detail.starts_with("edge 1: break_below_eave"), "{e:?}");
+}
+
+/// A dormer on such a wall stands on the plane of the wall's profile too.
+#[test]
+fn a_dormer_on_a_wall_with_a_stored_break_at_the_eave_keeps_its_host() {
+    let roof = |h: f64| {
+        let mut v = serde_json::to_value(broken(0, h, 0.5)).unwrap();
+        let wall = |x: f64, y: f64, pitch: f64| json!({ "start": { "x": x, "y": y }, "pitch_deg": pitch, "eave_height": 5.5, "overhang": 0.0 });
+        v["dormers"] = json!([{
+            "edges": [wall(4.0, 2.0, 35.0), wall(4.0, 0.5, G), wall(6.0, 0.5, 35.0)],
+            "end": { "x": 6.0, "y": 2.0 },
+            "host_wall": [{ "x": 0.0, "y": 0.0 }, { "x": 10.0, "y": 0.0 }],
+        }]);
+        calc(&Project::from_json(&v.to_string()).expect("the job opens"))
+    };
+    let at = roof(3.0);
+    assert_eq!(kinds(&at, 0), []);
+    let plain = calc(&broken(0, 3.0, 0.5));
+    assert!((at.area - plain.area).abs() > 0.1, "the dormer has a roof");
+    for h in BELOW {
+        assert_eq!(all_of(&roof(h)), all_of(&at), "{h}");
+    }
+}
