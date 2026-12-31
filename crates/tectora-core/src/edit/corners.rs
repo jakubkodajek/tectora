@@ -478,4 +478,42 @@ mod tests {
             assert_eq!(es[1].roof_continues, first && second, "{what}, marker");
         }
     }
+
+    /// `PROD-013`: a corner dragged onto its neighbour leaves one of its two
+    /// walls without a length. That wall is gone; the other, stretched to the
+    /// neighbour, keeps its whole definition, `roof_continues` with it.
+    #[test]
+    fn a_wall_stretched_over_a_dropped_corner_keeps_its_definition() {
+        let gable = |y: f64, overhang: f64, on: bool| EdgeDef {
+            pitch_deg: 90.0,
+            overhang,
+            roof_continues: on,
+            ..wall(10.0, y)
+        };
+        let mut bad = Vec::new();
+        for (first, second) in [(true, true), (true, false), (false, true), (false, false)] {
+            // The corner (10, 4) goes to (10, 8), then to (10, 0): wall 2 or
+            // wall 1 is left without a length.
+            for (to, overhang, on) in [(8.0, 0.4, first), (0.0, 0.2, second)] {
+                let mut es = vec![
+                    wall(0.0, 0.0),
+                    gable(0.0, 0.4, first),
+                    gable(4.0, 0.2, second),
+                    wall(10.0, 8.0),
+                    wall(0.0, 8.0),
+                ];
+                es[2].start.y = to;
+                assert!(merge_dropped_corner(&mut es, 2));
+                assert_eq!(es.len(), 4);
+                assert_eq!(es[1].start, Point2::new(10.0, 0.0));
+                let (got, want) = ((es[1].overhang, es[1].roof_continues), (overhang, on));
+                if got != want {
+                    bad.push(format!(
+                        "continue {first}, {second}, dropped at y = {to}: {got:?}, want {want:?}"
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "(overhang, continues):\n{}", bad.join("\n"));
+    }
 }

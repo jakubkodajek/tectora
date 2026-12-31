@@ -273,3 +273,33 @@ test.describe("review round 1 of the continuing roof", () => {
     await expect(uncountedRow(page)).toHaveCount(0);
   });
 });
+
+test.describe("review round 2 of the continuing roof", () => {
+  test("UI-006: the Priority tick of the next wall is its own, also when it is selected before the answer", async ({ app, page }) => {
+    // Two chimneys: with objects on the roof the core answers before the tick is stored.
+    const chimney = (x: number) => ({ height: 8, corners: [[x, 1.5], [x + 0.5, 1.5], [x + 0.5, 2], [x, 2]].map(([x, y]) => ({ x, y })) });
+    const id = await storedGable("Priorita", (_, p) => (p.chimneys = [chimney(3), chimney(8)]));
+    await openEditor(app, "Priorita");
+    await selectWall(page, 0);
+    const priority = bar(page, "def.title").getByLabel(cs("edge.priority"), { exact: true });
+    await expect(priority).not.toBeChecked();
+    const other = (await plan(page).locator("g.edge line.hit").nth(2).boundingBox())!;
+    await priority.click();
+    await page.mouse.click(other.x + other.width * 0.3, other.y + other.height / 2);
+    await expect(bar(page, "def.title").locator(".which strong")).toHaveText(cs("def.wall", { n: 3 }));
+    const p = await waitForProject(id, (p) => p.parts[0].edges[0].priority === 1);
+    expect(p.parts[0].edges.map((e: any) => e.priority ?? 0)).toEqual([1, 0, 0, 0]);
+    await expect(priority, "wall 3 has no priority in the file").not.toBeChecked();
+  });
+
+  test("a step along an eave between two continuing walls is named in the uncounted row", async ({ app, page }) => {
+    // The south half has no overhang, the north half 0.5 m: at y = 3 the edge steps by 0.5 m of eave (T).
+    await storedGable("Odskok", (w) => {
+      Object.assign(w[EAST], { roof_continues: true, overhang: 0 });
+      w.splice(2, 0, { ...w[EAST], start: { x: 12, y: 3 }, overhang: 0.5 });
+    });
+    await openEditor(app, "Odskok");
+    await near(uncountedRow(page).locator("td.v"), 2 * VERGE + 0.5);
+    await expect(uncountedRow(page)).toContainText(/\bT\s+0,50/);
+  });
+});

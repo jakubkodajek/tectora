@@ -13,7 +13,7 @@ use tectora_core::export::{
     ListOptions, Shape, SheetInfo, covering_lines_of, dacad_list_of, plan_sheet,
 };
 use tectora_core::geom::Point2;
-use tectora_core::roof::RoofGeometry;
+use tectora_core::roof::{RoofGeometry, RoofLine};
 use tectora_core::{Project, RoofPart};
 
 mod support;
@@ -115,9 +115,11 @@ fn uncounted(geos: &[RoofGeometry]) -> (Codes, usize) {
                 (Some("verge"), Some("left")) => "OL",
                 (Some("verge"), Some("right")) => "OR",
                 (Some("verge"), Some("oblique")) => "OS",
-                // The top edge of a shed plane has no side.
+                // The top edge of a shed plane has no side, nor has a step
+                // along the lower end of one.
                 (Some("pult"), None) => "P",
-                other => panic!("neither a verge nor a top edge ({other:?}): {l}"),
+                (Some("eave"), None) => "T",
+                other => panic!("no edge of a roof ({other:?}): {l}"),
             };
             let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
             *out.entry(code.into()).or_default() += dist(end("a"), end("b"));
@@ -1013,4 +1015,457 @@ fn a_gable_with_a_pitch_break_does_not_continue() {
     let e = tectora_core::commands::check_write(Some(&plain), &with);
     let text = format!("{:?}", e.expect_err("a new flag on such a gable"));
     assert!(text.contains("roof_continues_not_plain_gable"), "{text}");
+}
+
+// ------------------------------ where the edge ends (round 2, E1 and E6)
+
+/// A line that runs past the end of the continuing wall's edge is cut at the
+/// corner itself. Without overhang the wall ends the edge, so by hand:
+///
+/// - T house, 14 x 6 m with a stem over x 5 to 9: its south plane of 35
+///   degrees ends in a top edge at y = 6 through the whole 14 m. The two
+///   inner walls run from x = 14 to 9 and from 5 to 0: 5 m each, 4 m stay.
+/// - L house of 12 x 6 and 5 x 12 m, eaves of 40 degrees: past the inner
+///   gable along y = 6 (x 12 to 5) the south wing's verge rises from x = 12
+///   to the hips' point (6, 6), `6 / cos 40`, and falls towards x = 2.5; of
+///   that fall the wall has x 6 to 5, `1 / cos 40`.
+/// - The same L with the inner wall along x = 5 (y 6 to 12) a gable: the
+///   north hip reaches x = 5 at y = 7, so 12 to 7 is a verge of
+///   `5 / cos 40`, and the top edge from y = 7 on is the wall's to y = 6.
+#[test]
+fn an_edge_is_cut_at_the_corner_and_not_beside_it() {
+    let e = |x: f64, y: f64, pitch: f64| edge(x, y, pitch, 3.0, 0.0);
+    let c = cos(40.0);
+    let t_house = project(vec![
+        e(0.0, 0.0, 35.0),
+        e(14.0, 0.0, G),
+        e(14.0, 6.0, G),
+        e(9.0, 6.0, 35.0),
+        e(9.0, 11.0, G),
+        e(5.0, 11.0, 35.0),
+        e(5.0, 6.0, G),
+        e(0.0, 6.0, G),
+    ]);
+    let l_house = |along_y: f64, along_x: f64| {
+        project(vec![
+            e(0.0, 0.0, 40.0),
+            e(12.0, 0.0, 40.0),
+            e(12.0, 6.0, along_y),
+            e(5.0, 6.0, along_x),
+            e(5.0, 12.0, 40.0),
+            e(0.0, 12.0, 40.0),
+        ])
+    };
+    type Want<'a> = &'a [(&'a str, f64)];
+    type Case<'a> = (&'a str, Project, Vec<(usize, usize)>, Want<'a>);
+    let cases: [Case; 3] = [
+        ("T", t_house, vec![(0, 2), (0, 6)], &[("P", 10.0)]),
+        (
+            "L, wall along y = 6",
+            l_house(G, 40.0),
+            vec![(0, 2)],
+            &[("OR", 6.0 / c), ("OL", 1.0 / c)],
+        ),
+        (
+            "L, wall along x = 5",
+            l_house(40.0, G),
+            vec![(0, 3)],
+            &[("OL", 5.0 / c), ("P", 1.0)],
+        ),
+    ];
+    let mut bad = Vec::new();
+    for (what, plain, walls, want) in cases {
+        let whole = counted(&generate_project(&plain));
+        let geos = generate_project(&flagged(&plain, &walls));
+        let (u, left) = (uncounted(&geos).0, counted(&geos));
+        for code in ["OL", "OR", "OS", "P", "T"] {
+            let of = |m: &Codes| m.get(code).copied().unwrap_or(0.0);
+            let want = want.iter().find(|w| w.0 == code).map_or(0.0, |w| w.1);
+            if (of(&u) - want).abs() > 1e-4 || (of(&left) - (of(&whole) - want)).abs() > 1e-4 {
+                bad.push(format!(
+                    "{what}: {code} {:.4} left out, want {want:.4}",
+                    of(&u)
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// [`house`] with an overhang of 0.5 m whose east gable steps from x = 10 to
+/// `10 + jog` over a wall that starts at (10, `y`) and turns `turn` degrees
+/// off the gable's line: walls 1, 2 (the short one) and 3, with the
+/// overhangs `ovs`.
+fn stepped_gable(y: f64, jog: f64, turn: f64, ovs: [f64; 3]) -> Project {
+    let rise = if turn < 90.0 {
+        jog.abs() / tan(turn)
+    } else {
+        0.0
+    };
+    project(vec![
+        edge(0.0, 0.0, 40.0, 3.0, 0.5),
+        edge(10.0, 0.0, G, 3.0, ovs[0]),
+        edge(10.0, y, G, 3.0, ovs[1]),
+        edge(10.0 + jog, y + rise, G, 3.0, ovs[2]),
+        edge(10.0 + jog, 8.0, 40.0, 3.0, 0.5),
+        edge(0.0, 8.0, G, 3.0, 0.5),
+    ])
+}
+
+/// The gable steps out by 0.3 m at y = 4, the short wall square to it with
+/// 0.5 m of overhang, so the outline's corner lies at y = 3.5. The south
+/// part's verge runs from the eave's edge at y = -0.5 to there: `4 / cos 40`.
+/// Of the north part's, `4.5 / cos 40` lie past the ridge and `0.5 / cos 40`
+/// before it, whether its edge lies on the south part's line (0.2 m of
+/// overhang) or 0.3 m outside it (0.5 m); no sliver of the south part's
+/// verge goes with it.
+#[test]
+fn a_verge_beside_a_step_is_cut_at_the_corner_of_the_outline() {
+    let c = cos(40.0);
+    let north = [("OL", 4.5 / c), ("OR", 0.5 / c)];
+    let mut bad = Vec::new();
+    for ov in [0.2, 0.5] {
+        let plain = stepped_gable(4.0, 0.3, 90.0, [0.5, 0.5, ov]);
+        for (wall, want) in [(1, &[("OR", 4.0 / c)][..]), (3, &north[..])] {
+            let (u, n) = uncounted(&generate_project(&flagged(&plain, &[(0, wall)])));
+            let wants: Codes = want.iter().map(|w| (w.0.into(), w.1)).collect();
+            let same = u.len() == want.len()
+                && u.iter()
+                    .all(|(k, v)| (v - wants.get(k).unwrap_or(&0.0)).abs() < 1e-4);
+            if !same || n != want.len() {
+                bad.push(format!(
+                    "overhang {ov}, wall {wall}: {n} lines {u:?}, want {wants:?}"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The stretches of `lines` that are no eave of the house (3 m high), over
+/// its east end: `(from, to, code)` in y.
+fn at_the_east_end(lines: &[RoofLine]) -> Vec<(f64, f64, &'static str)> {
+    (lines.iter())
+        .filter(|l| l.a[0].min(l.b[0]) > 9.0 && l.a[2].max(l.b[2]) > 3.0 + 1e-6)
+        .map(|l| (l.a[1].min(l.b[1]), l.a[1].max(l.b[1]), l.dacad_code()))
+        .collect()
+}
+
+/// A wall 0.24 m long turned 12 degrees lies between two gables 5 cm apart,
+/// the south one to y = 3, the north one from y = 3.235; the core gives both
+/// one edge at first. The south gable's own stretch runs from the eave's edge
+/// at y = -0.5 to its corner: `3.5 / cos 40`, and at most to the short wall's
+/// far end, 0.235 m of plan more. The short wall's line meets the edge 0.5 m
+/// outside only at y = 3 + 0.5 / tan 12 = 5.35, 2.1 m past that wall's end:
+/// that is the north gable's.
+#[test]
+fn an_edge_does_not_run_along_a_short_walls_line_past_that_wall() {
+    let c = cos(40.0);
+    let plain = stepped_gable(3.0, 0.05, 12.0, [0.5, 0.0, 0.5]);
+    let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+    let u = verges(&uncounted(&geos).0);
+    let (least, most) = (3.5 / c, (3.5 + 0.05 / tan(12.0)) / c);
+    assert!(
+        least - 1e-3 <= u && u <= most + 1e-3,
+        "{u:.3} left out, want {least:.3} to {most:.3}"
+    );
+}
+
+/// `PROD-013` over gable ends stepped at y = 3 by 5 cm to 1 m, outward and
+/// inward, by a short wall square to them or turned by 12 to 45 degrees, with
+/// equal and unequal overhangs:
+///
+/// - a gable's edge reaches no farther past the whole short wall than the
+///   widest overhang: the corner of the outline lies that far off a corner of
+///   the walls at a wall square to it. Where exactly it ends beside the short
+///   wall is not asked here;
+/// - what two of the walls leave out is no stretch of both;
+/// - with all three continuing nothing of the end is counted, no verge and no
+///   step (E7), whatever its code.
+#[test]
+fn a_stepped_gable_end_is_parted_between_its_walls() {
+    let overhangs = [
+        [0.5, 0.5, 0.5],
+        [0.0, 0.5, 0.5],
+        [0.5, 0.5, 0.0],
+        [0.5, 0.0, 0.5],
+        [1.0, 0.3, 0.3],
+        [0.3, 0.3, 1.0],
+    ];
+    let (mut bad, mut seen) = (Vec::new(), 0);
+    for jog in [0.05, 0.2, 0.5, 1.0, -0.05, -0.2, -0.5, -1.0] {
+        for turn in [90.0, 45.0, 20.0, 12.0] {
+            let rise = if turn < 90.0 {
+                f64::abs(jog) / tan(turn)
+            } else {
+                0.0
+            };
+            if rise > 4.0 {
+                continue;
+            }
+            for ovs in overhangs {
+                let plain = stepped_gable(3.0, jog, turn, ovs);
+                let of = |walls: &[(usize, usize)]| {
+                    let mut geos = generate_project(&flagged(&plain, walls));
+                    geos.remove(0)
+                };
+                let whole = of(&[]);
+                if whole.error.is_some() {
+                    continue;
+                }
+                seen += 1;
+                let what = format!("step {jog} at {turn} degrees, overhangs {ovs:?}");
+                let widest = ovs[0].max(ovs[1]).max(ovs[2]);
+                let [south, short, north, all] = [
+                    &[(0, 1)][..],
+                    &[(0, 2)],
+                    &[(0, 3)],
+                    &[(0, 1), (0, 2), (0, 3)],
+                ]
+                .map(of);
+                let past = |g: &RoofGeometry, off: &dyn Fn(f64, f64) -> bool| {
+                    let mut at = at_the_east_end(&g.uncounted_lines);
+                    at.retain(|&(from, to, _)| off(from, to));
+                    at
+                };
+                let far = past(&south, &|_, to| to > 3.0 + rise + widest + 0.02);
+                if !far.is_empty() {
+                    bad.push(format!("{what}: the south gable has {far:.2?}"));
+                }
+                let far = past(&north, &|from, _| from < 3.0 - widest - 0.02);
+                if !far.is_empty() {
+                    bad.push(format!("{what}: the north gable has {far:.2?}"));
+                }
+                let sum = |g: &RoofGeometry| -> f64 {
+                    g.uncounted_lines.iter().map(|l| dist(l.a, l.b)).sum()
+                };
+                let (each, both) = (sum(&south) + sum(&short) + sum(&north), sum(&all));
+                if each > both + 0.02 {
+                    bad.push(format!(
+                        "{what}: {each:.3} left out apart, {both:.3} together"
+                    ));
+                }
+                let left = at_the_east_end(&all.lines);
+                if !left.is_empty() {
+                    bad.push(format!("{what}, all continuing: still counted {left:.2?}"));
+                }
+            }
+        }
+    }
+    assert!(seen > 120, "only {seen} roofs");
+    assert!(
+        bad.is_empty(),
+        "{} of {seen} roofs' checks:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
+// --------------------------- the step between continuing walls (round 2, E7)
+
+/// A gable end stepped by a short wall, all its walls continuing: the end
+/// counts nothing, whatever the core made of the corner. What stays is the
+/// west gable's `4.5 / cos 40` twice, the eaves from x = -0.5 to the outer
+/// edge of the wall they end at, and the ridge to the north wall's.
+///
+/// - 5 cm out, overhangs 0.5 / 0.5 / 0: edges at x = 10.5 and 10.05;
+/// - 20 cm in, overhangs 0 / 0.5 / 0.5: edges at x = 10 and 9.8 + 0.5 = 10.3,
+///   and a step of 0.3 m along the lower end of the plane.
+#[test]
+fn a_stepped_end_whose_walls_all_continue_counts_nothing() {
+    let v = 4.5 / cos(40.0);
+    for (jog, ovs, south, north) in [
+        (0.05, [0.5, 0.5, 0.0], 10.5, 10.05),
+        (-0.2, [0.0, 0.5, 0.5], 10.0, 10.3),
+    ] {
+        let plain = stepped_gable(3.0, jog, 90.0, ovs);
+        let geos = generate_project(&flagged(&plain, &[(0, 1), (0, 2), (0, 3)]));
+        let want = [
+            ("T", south + 0.5 + north + 0.5),
+            ("F", north + 0.5),
+            ("OL", v),
+            ("OR", v),
+        ];
+        same_codes(&format!("step {jog}"), &counted(&geos), &want, 1e-3);
+    }
+}
+
+/// Where the north half has the overhang and the south half none, the step
+/// under the ridge lies along the lower end of the north half's piece of
+/// plane: an eave (T) of 0.5 m, where the mirror image has a top edge (P).
+/// With both halves continuing it is left out like that, in the report too;
+/// with one of them it is counted.
+#[test]
+fn a_step_along_an_eave_is_left_out_like_one_along_a_top_edge() {
+    let c = cos(40.0);
+    for (ovs, code, eaves) in [
+        // South eave to the south half's edge, north eave to the north's.
+        ((0.0, 0.5), "T", 10.5 + 11.0),
+        ((0.5, 0.0), "P", 11.0 + 10.5),
+    ] {
+        let what = format!("overhangs {ovs:?}");
+        let plain = two_wall_gable((10.0, ovs.0), (10.0, 3.0, ovs.1), 10.0, 0.5);
+        let step = |t: &Codes| {
+            let t = t.get(code).copied().unwrap_or(0.0);
+            if code == "T" { t - eaves } else { t }
+        };
+        for walls in [&[][..], &[(0, 1)], &[(0, 2)]] {
+            let whole = counted(&generate_project(&flagged(&plain, walls)));
+            assert!(
+                (step(&whole) - 0.5).abs() < 1e-4,
+                "{what} {walls:?}: {whole:?}"
+            );
+        }
+        let with = flagged(&plain, &[(0, 1), (0, 2)]);
+        let geos = generate_project(&with);
+        let want = [("OL", 4.5 / c), ("OR", 4.5 / c), (code, 0.5)];
+        same_codes(&what, &uncounted(&geos).0, &want, 1e-4);
+        let left = counted(&geos);
+        assert!(step(&left).abs() < 1e-4, "{what}, counted: {left:?}");
+        let report = tectora_core::commands::calc(&with).unwrap();
+        assert_eq!(
+            report["uncounted"]["codes"][code], 0.5,
+            "{what}: {report:#}"
+        );
+    }
+}
+
+/// On a shed's top wall, 9 x 5 m at 12 degrees, the step between two
+/// continuing halves of 0.5 m and no overhang runs up the slope, so it is a
+/// verge: `0.5 / cos 12`. It is left out with their top edges, from x = 9.2 to
+/// 4 and from 4 to -0.2 (the sides have 0.2 m of overhang).
+#[test]
+fn a_step_along_a_verge_is_left_out_too() {
+    let plain = project(vec![
+        edge(0.0, 0.0, 12.0, 3.0, 0.5),
+        edge(9.0, 0.0, G, 3.0, 0.2),
+        edge(9.0, 5.0, G, 3.0, 0.5),
+        edge(4.0, 5.0, G, 3.0, 0.0),
+        edge(0.0, 5.0, G, 3.0, 0.2),
+    ]);
+    let geos = generate_project(&flagged(&plain, &[(0, 2), (0, 3)]));
+    let u = uncounted(&geos).0;
+    assert!((u["P"] - 9.4).abs() < 1e-4, "{u:?}");
+    assert!((verges(&u) - 0.5 / cos(12.0)).abs() < 1e-4, "{u:?}");
+}
+
+/// A generated end of four gable walls, each turned a little from the last,
+/// with overhangs of 0.5, 1, 0 and 0 m; every gable of the house continues,
+/// so its eaves, at 3 m, and its ridge are all that is counted.
+#[test]
+fn a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues() {
+    let plain = project(vec![
+        edge(0.0, 0.0, 40.0, 3.0, 1.0),
+        edge(7.648421872844885, 6.44217687237691, G, 3.0, 0.5),
+        edge(5.706803293070958, 8.74734767231891, G, 3.0, 1.0),
+        edge(5.334168940160115, 9.403114985695703, G, 3.0, 0.0),
+        edge(3.8618914199857803, 11.151064446146405, G, 3.0, 0.0),
+        edge(2.8775199010067443, 12.883375655038002, 40.0, 3.0, 0.2),
+        edge(-5.153741497901528, 6.118737498275908, G, 3.0, 0.2),
+    ]);
+    let geos = generate_project(&flagged(&plain, &[1, 2, 3, 4, 6].map(|w| (0, w))));
+    let left: Vec<_> = (geos[0].lines.iter())
+        .filter(|l| l.dacad_code() != "F" && l.a[2].max(l.b[2]) > 3.0 + 1e-6)
+        .map(|l| (l.dacad_code(), dist(l.a, l.b)))
+        .collect();
+    assert!(left.is_empty(), "still counted: {left:.2?}");
+}
+
+// ----------------------------------- another roof's opening (round 2, E5)
+
+/// `p` with a roof opening over `x` by `y`.
+fn with_opening(p: &Project, x: (f64, f64), y: (f64, f64)) -> Project {
+    let mut v = serde_json::to_value(p).unwrap();
+    v["roof_openings"] = serde_json::json!([{ "height": 9, "corners": [
+        { "x": x.0, "y": y.0 }, { "x": x.1, "y": y.0 },
+        { "x": x.1, "y": y.1 }, { "x": x.0, "y": y.1 }
+    ]}]);
+    Project::from_json(&v.to_string()).unwrap()
+}
+
+/// An opening whose side lies on the continuing gable's edge, but outside the
+/// building: in the lower or higher house beside it, or in no roof at all. It
+/// cuts nothing of this roof, so the gable leaves out its whole verge, `4 /
+/// cos 40` twice, or `4.5 / cos 40` with 0.5 m of overhang at the eaves or
+/// all round.
+///
+/// Beside a house of the same height the two are one roof with no verge
+/// between them. An opening in that house over y 0 to 4 ends this roof there:
+/// `4 / cos 40` of verge that is this building's own outer edge.
+#[test]
+fn an_opening_that_does_not_cut_this_roof_changes_nothing() {
+    let c = cos(40.0);
+    // Overhang at the eaves only: the houses stand wall to wall.
+    let beside = |eave: f64, ov: f64| {
+        let part = |x0: f64, x1: f64, eave: f64| {
+            RoofPart::new(
+                format!("at {x0}"),
+                vec![
+                    edge(x0, 0.0, 40.0, eave, ov),
+                    edge(x1, 0.0, G, eave, 0.0),
+                    edge(x1, 8.0, 40.0, eave, ov),
+                    edge(x0, 8.0, G, eave, 0.0),
+                ],
+            )
+        };
+        job(vec![part(0.0, 10.0, 3.0), part(10.0, 20.0, eave)])
+    };
+    let next = (10.0, 12.0);
+    let cases = [
+        ("lower house, none", beside(2.0, 0.5), 9.0),
+        (
+            "lower, half",
+            with_opening(&beside(2.0, 0.5), next, (-0.5, 4.0)),
+            9.0,
+        ),
+        (
+            "lower, all",
+            with_opening(&beside(2.0, 0.5), next, (-0.5, 8.5)),
+            9.0,
+        ),
+        (
+            "higher, half",
+            with_opening(&beside(3.5, 0.0), next, (0.0, 4.0)),
+            8.0,
+        ),
+        (
+            "higher, y 0 to 3",
+            with_opening(&beside(3.5, 0.0), next, (0.0, 3.0)),
+            8.0,
+        ),
+        (
+            "higher, y 1 to 3",
+            with_opening(&beside(3.5, 0.0), next, (1.0, 3.0)),
+            8.0,
+        ),
+        (
+            "higher, all",
+            with_opening(&beside(3.5, 0.0), next, (0.0, 8.0)),
+            8.0,
+        ),
+        (
+            "one roof, half",
+            with_opening(&beside(3.0, 0.0), next, (0.0, 4.0)),
+            4.0,
+        ),
+        (
+            "no roof, flush",
+            with_opening(&house(0.0), next, (-1.0, 9.0)),
+            8.0,
+        ),
+        (
+            "no roof, at the overhang",
+            with_opening(&house(0.5), (10.5, 12.0), (-1.0, 9.0)),
+            9.0,
+        ),
+    ];
+    let mut bad = Vec::new();
+    for (what, plain, metres) in cases {
+        let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+        let (u, want) = (verges(&uncounted(&geos).0), metres / c);
+        if (u - want).abs() > 1e-3 {
+            bad.push(format!("{what}: {u:.3} left out, want {want:.3}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

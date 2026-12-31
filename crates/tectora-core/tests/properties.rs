@@ -2178,7 +2178,7 @@ fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
 
 /// `PROD-013` on every example and 200 generated roofs, with
 /// `roof_continues` on a random choice of their plain gables: faces, areas
-/// and every code but the verges' and a shed's top edge's are those of the roof without it; code by
+/// and every code but the verges', a shed's top edge's and a step's are those of the roof without it; code by
 /// code, the counted and the uncounted lines add up to that roof's; and a
 /// roof that passes the check of its own geometry still does, though its
 /// faces' sides now lie on lines of two lists.
@@ -2202,6 +2202,7 @@ fn roof_continues_only_moves_verges_out_of_the_totals() {
                 (Some("verge"), Some("right")) => "OR",
                 (Some("verge"), _) => "OS",
                 (Some("pult"), _) => "P",
+                (Some("eave"), _) => "T",
                 other => panic!("{other:?} left out: {l}"),
             };
             let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
@@ -2268,8 +2269,9 @@ fn roof_continues_only_moves_verges_out_of_the_totals() {
                 of(&both)
             );
             // Of the others only the top edge of a shed plane along such a wall
-            // (code P) may be left out; the sum above holds it.
-            if !code.starts_with('O') && code != "P" {
+            // (P) and the step between two of them (P or T) may be left out;
+            // the sum above holds them.
+            if !code.starts_with('O') && code != "P" && code != "T" {
                 assert_eq!(of(&was), of(&is), "{at}: {code}");
             }
         }
@@ -2295,8 +2297,8 @@ proptest! {
     /// straight walls, pitches at the borders and overhangs past its other
     /// walls, far off the origin, or of any building with openings. No
     /// panic, finite lines, the faces of the roof without the flag, and no
-    /// length lost or made: only verges and top edges of shed planes move from
-    /// one list to the other.
+    /// length lost or made: only verges, top edges of shed planes and the steps
+    /// between continuing walls move from one list to the other.
     #[test]
     fn roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length(
         plain in prop_oneof![degenerate_project(), any_project()],
@@ -2314,7 +2316,7 @@ proptest! {
         for g in &mut all {
             for l in &g.uncounted_lines {
                 let code = l.dacad_code();
-                prop_assert!(code.starts_with('O') || code == "P", "{l:?}\n{}", describe(&with));
+                prop_assert!(code.starts_with('O') || code == "P" || code == "T", "{l:?}\n{}", describe(&with));
             }
             let left_out = std::mem::take(&mut g.uncounted_lines);
             g.lines.extend(left_out);

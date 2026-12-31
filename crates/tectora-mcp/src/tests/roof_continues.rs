@@ -372,3 +372,142 @@ fn deleting_the_corner_beside_a_continuing_wall_says_it_no_longer_continues() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// The house with its east gable in two walls that meet at `y`, `first` and
+/// `second` continuing or not.
+fn two_halves(s: &mut Server, y: f64, first: bool, second: bool) -> String {
+    let gable = |on: bool| json!({ "gable": true, "roof_continues": on });
+    create(
+        s,
+        json!({
+            "name": "a",
+            "points": [[0, 0], [10, 0], [10, y], [10, 8], [0, 8]],
+            "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0 },
+            "edges": [{}, gable(first), gable(second), {}, { "gable": true }],
+        }),
+    )
+}
+
+/// `before` and `after` of the changes of `roof_continues` a write's answer
+/// lists.
+fn told(answer: &Value) -> Vec<(Value, Value)> {
+    let changes = answer["changes"].as_array().expect("changes");
+    (changes.iter())
+        .filter(|c| c["field"] == "roof_continues")
+        .map(|c| (c["before"].clone(), c["after"].clone()))
+        .collect()
+}
+
+/// An outline given anew without the corner between the two halves makes them
+/// one wall, as deleting the corner does: it continues only where both did,
+/// the answer names a flag that is lost, and no half gives its flag to the
+/// whole, whichever half is the longer. Also where the outline grows by a
+/// metre on that side.
+#[test]
+fn an_outline_without_the_corner_between_two_halves_spreads_no_flag() {
+    let mut s = server();
+    let mut bad = Vec::new();
+    let halves = [(true, true), (true, false), (false, true), (false, false)];
+    for (x, y) in [(10, 3.0), (10, 4.0), (10, 5.0), (11, 3.0), (11, 5.0)] {
+        for (first, second) in halves {
+            let id = two_halves(&mut s, y, first, second);
+            let points = json!([[0, 0], [x, 0], [x, 8], [0, 8]]);
+            let r = call(&mut s, "set_outline", json!({ "id": id, "points": points }));
+            let on = flag(&mut s, &id, 0, 1) == true;
+            let lost = (json!(true), json!(false));
+            let want = if first != second { vec![lost] } else { vec![] };
+            if on != (first && second) || told(&r) != want {
+                bad.push(format!(
+                    "x = {x}, parted at {y}, halves {first}, {second}: continues {on}, told {:?}, want {} and {want:?}",
+                    told(&r),
+                    first && second
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A corner moved onto its neighbour (`move_point`), as dragged there in the
+/// plan: the half that is stretched to the whole gable keeps its flag.
+#[test]
+fn a_half_stretched_over_the_other_keeps_its_own_flag() {
+    let mut s = server();
+    let mut bad = Vec::new();
+    for (first, second) in [(true, false), (false, true), (true, true)] {
+        for (y, on) in [(8, first), (0, second)] {
+            let id = two_halves(&mut s, 4.0, first, second);
+            let op = json!({ "op": "move_point", "index": 2, "x": 10, "y": y });
+            let args = json!({ "id": id, "part": 0, "operations": [op] });
+            call(&mut s, "edit_walls", args);
+            assert_eq!(file(&s, &id).parts[0].edges.len(), 4);
+            let got = flag(&mut s, &id, 0, 1) == true;
+            if got != on {
+                bad.push(format!(
+                    "halves {first}, {second}, corner to y = {y}: {got}, want {on}"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The answer says that the roof no longer continues only where it does not:
+/// edits that move the gable's corner or add walls elsewhere, and leave the
+/// flag on the gable, say nothing of it.
+#[test]
+fn an_edit_that_leaves_the_flag_says_nothing_of_it() {
+    let mut s = server();
+    let mut bad = Vec::new();
+    let mut step = |s: &mut Server, id: &str, what: &str, ops: Value| {
+        let args = json!({ "id": id, "part": 0, "operations": ops });
+        let r = call(s, "edit_walls", args);
+        let edges = file(s, id).parts[0].edges.clone();
+        let on: Vec<_> = edges.iter().filter(|e| e.continues_roof()).collect();
+        assert_eq!(on.len(), 1, "{what}: the gable alone continues");
+        if !told(&r).is_empty() {
+            bad.push(format!("{what}: told {:?}", told(&r)));
+        }
+    };
+    let on = || house("a", json!({ "roof_continues": true }));
+    let id = create(&mut s, on());
+    let ops = json!([
+        { "op": "move_point", "index": 1, "x": 11, "y": 0 },
+        { "op": "insert_point", "after": 3, "x": 0, "y": 4 },
+    ]);
+    step(&mut s, &id, "a corner moved, one put in elsewhere", ops);
+
+    let id = create(&mut s, on());
+    let ops = json!([{ "op": "round_corner", "index": 1, "radius": 1, "segments": 4 }]);
+    step(&mut s, &id, "the corner before the gable rounded", ops);
+    let ops = json!([{ "op": "straighten_arc", "index": 2 }]);
+    step(&mut s, &id, "and made sharp again", ops);
+    assert_eq!(file(&s, &id).parts[0].edges.len(), 4);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The step between two continuing halves that meet at y = 3, the north one with 0.5 m of
+/// overhang, runs along the lower end of its plane: 0.5 m of eave (T), in no
+/// total and named apart. The tools that give it say that a step is there too.
+#[test]
+fn the_step_between_two_continuing_halves_is_given_apart() {
+    let mut s = server();
+    let id = two_halves(&mut s, 3.0, true, true);
+    let args = json!({ "index": 2, "overhang": 0.5 });
+    let r = change(&mut s, &id, args).unwrap();
+    let q = &r["quantities"];
+    assert_eq!(q["uncounted_lines_m"]["codes"]["T"], 0.5, "{q:#}");
+    // The eaves: 10 m on the south, 10.5 m on the north.
+    assert_eq!(q["lines_by_dacad_code_m"]["T"], 20.5, "{q:#}");
+
+    let tools = crate::tools::tools();
+    for name in ["calc", "calc_breakdown"] {
+        let tool = tools.as_array().unwrap().iter().find(|t| t["name"] == name);
+        let text = tool.expect(name)["description"].as_str().unwrap();
+        let mut said = text.split(['.', ';']).filter(|s| s.contains("uncounted"));
+        assert!(
+            said.any(|s| s.contains("step")),
+            "{name}: no word of a step beside `uncounted`"
+        );
+    }
+}
