@@ -1332,5 +1332,14 @@ sessions that use it know where things stand.
   - Display rounding: 5.87 counted and 5.87 uncounted against 11.75 without the flag (5.8743 each).
   - A flat roof with a cut edge has no way to say so.
   - The E2E race of the two dormer tests above: wait for the plan to settle before the dormer's place is read.
-  - A step at the lower side of a stretch with more overhang is an eave (T) and stays counted, also between two continuing walls.
+  - (Superseded by round 2.) A step at the lower side of a stretch with more overhang is an eave (T).
 - Next: a check of the fixes in a fresh context, then the pull request.
+
+## 2026-12-31 - continues-edge, review round 2
+- Done, on the local branch `feat/continues-edge` (`target/work/continues-edge/round2.md`, E1 to E8; tests in 562bc3ff and cd4379ff): PROD-013 amended. The edge of a continuing wall is cut at the corner itself and never runs along a next wall's line past that wall's end; the step between two continuing walls is left out whatever its code, T too; only an opening that cuts this roof there keeps its edge counted (the roof is calculated once more without openings to tell, only when an opening's side lies on such an edge). `set_outline` spreads no flag, a dropped corner leaves the flag of the stretched wall, the history names only a flag that is really lost. The Priority tick shows the stored value.
+- Open:
+  - The bound of 10 degrees for "in line" is a jump where the overhangs of the two walls differ (`r2_turn9.9` 5.90 m, `r2_turn10.1` 2.21 m uncounted).
+  - A recess narrower than the overhang beside a continuing wall is unchecked.
+  - Gable ends of three to five randomly bent walls, all continuing: 32 of 1499 still count a stretch at the eave or give two walls the same stretch (112 of 999 before this round).
+  - UI-007 (S4): a third quick press on a tick while the core answers can be lost; shown and stored agree.
+  - The E2E race of the two dormer tests (`audit-r3-ed.e2e.ts:192`, `:270`) stays.
