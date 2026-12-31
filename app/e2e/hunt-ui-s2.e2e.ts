@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { bridge, createExample, expect, loadProject, scratchFile, test, waitForProject, type App } from "./fixtures";
+import { bridge, createExample, expect, loadProject, scratchFile, test, unzip, waitForProject, type App } from "./fixtures";
 import { CONFIG_DIR, FILES_DIR, LIBRARY_DIR } from "./env";
 import { openEditor } from "./editor";
 import { cs, tr } from "./i18n";
@@ -68,6 +68,26 @@ test.describe("files of the job", () => {
     await unread.getByRole("button", { name: cs("err.retry") }).click();
     await expect(job.locator("ul.files li")).toHaveText(/plan\.pdf/);
     await expect(unread).toHaveCount(0);
+  });
+
+  test("a bug report says that the job's files cannot be read and holds none of them (ERRUI-10)", async ({ app, page }) => {
+    const id = await createExample("gable", "S2 hlášení");
+    await bridge("attach_files", { id, paths: [scratchFile("cena.pdf", "%PDF")] });
+    // The dialog's listing fails, the core could read the files.
+    await page.route("**/list_attachments", (r) =>
+      r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: JSON.stringify({ err: { code: "io" } }) }),
+    );
+    await openEditor(app, "S2 hlášení");
+    await page.getByRole("button", { name: cs("report.button") }).click();
+    const dialog = page.getByRole("dialog", { name: cs("report.title") });
+    await expect(dialog).toContainText(cs("report.filesUnread"));
+    const out = path.join(FILES_DIR, "hlaseni.zip");
+    await app.answerFileDialog(out);
+    await dialog.getByRole("button", { name: cs("report.saveAs") }).click();
+    await expect(dialog).toHaveCount(0);
+    const names = [...unzip(fs.readFileSync(out)).keys()];
+    expect(names.length).toBeGreaterThan(1);
+    expect(names.filter((n) => n.startsWith("job/files/"))).toEqual([]);
   });
 
   test("an exported job says Saved with its file (ERRUI-13)", async ({ app }) => {

@@ -9,7 +9,7 @@
   import { onMount, untrack } from "svelte";
   import Modal from "./Modal.svelte";
   import { api } from "./api";
-  import { buildRequest, cleanReporterName, dialogLayout, loadReporterName, MAX_REPORTER_NAME, reportFailure, reportStamp, reportToast, saveReporterName, sendingToast, type Include, type PendingReport } from "./bugreport";
+  import { buildRequest, cleanReporterName, dialogLayout, loadReporterName, MAX_REPORTER_NAME, reportFailure, reportStamp, reportToast, saveReporterName, sendingToast, shownInclude, type Include, type PendingReport } from "./bugreport";
   import { describeError } from "./errors";
   import { fileSize } from "./format";
   import { t } from "./i18n.svelte";
@@ -27,6 +27,10 @@
   // The customer's name and address only when ticked, as over MCP (round 22, owner decision 3).
   let include = $state<Include>({ job: hasJob, customer: false, files: hasJob, history: hasJob, snapshot: hasJob, log: true });
   let files = $state<{ count: number; size: number } | null>(null);
+  /** The job's files could not be listed: the dialog says so and the report has none (ERRUI-10). */
+  let filesUnread = $state(false);
+  /** Settles once the files are listed or could not be. */
+  let listing: Promise<void> = Promise.resolve();
   let busy = $state(false);
   /** Why the last try failed, when the reason needs a line of its own. */
   let hint = $state<string | null>(null);
@@ -51,12 +55,14 @@
     // Whether this build can send is read again: the dialog must not guess.
     refreshOutbox();
     if (!capture.jobId) return;
-    api.listAttachments(capture.jobId).then(
+    listing = api.listAttachments(capture.jobId).then(
       (list) => {
         files = { count: list.length, size: list.reduce((n, a) => n + a.size, 0) };
         if (!list.length) include.files = false;
       },
-      () => (files = { count: 0, size: 0 }),
+      () => {
+        filesUnread = true;
+      },
     );
   });
 
@@ -73,10 +79,11 @@
         if (typeof chosen !== "string") return;
         path = chosen;
       }
+      await listing;
       const request = buildRequest({
         description: report.draft,
         jobId: capture.jobId,
-        include: $state.snapshot(include) as Include,
+        include: shownInclude($state.snapshot(include) as Include, files),
         planSvg: capture.planSvg,
         modelPng: capture.modelPng,
         editorProject: capture.editorProject,
@@ -151,6 +158,8 @@
       {#if include.job}<small class="hint">{t("report.inc.customerHint")}</small>{/if}
       {#if files && files.count > 0}
         <label class="check sub"><input type="checkbox" bind:checked={include.files} disabled={busy || !include.job} />{t("report.inc.files", { count: files.count, size: fileSize(files.size) })}</label>
+      {:else if filesUnread}
+        <small class="hint" role="status">{t("report.filesUnread")}</small>
       {/if}
       <label class="check sub"><input type="checkbox" bind:checked={include.history} disabled={busy || !include.job} />{t("report.inc.history")}</label>
     {:else}
