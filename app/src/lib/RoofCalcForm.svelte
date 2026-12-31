@@ -75,17 +75,54 @@
   // The dialog opens with "plan width incl. overhang" on.
   let parWithOv = $state(true);
   let parEdits = $state<[ParallelField, number][]>([]);
+  /** Values typed whose answer is still out: OK waits for them. */
+  let parOut = $state(0);
+  let parTurn: Promise<unknown> = Promise.resolve();
+  /** Counts the fresh starts: a value typed before one is not part of the next. */
+  let parRound = 0;
   $effect(() => {
     void edge;
     void target;
     void parWithOv;
+    parRound++;
     parEdits = [];
   });
   /** Every value typed: the others follow from it, an emptied field too. */
   const parStamp = $derived(String(parEdits.length));
-  const parSet = (f: ParallelField, v: number) => {
-    parEdits = [...parEdits, [f, v]];
-  };
+  const parReq = (edits: [ParallelField, number][]): HelperRequest => ({
+    tool: "parallel",
+    target: target as Target,
+    steps: edits.map(([field, value]) => ({ field, value })),
+    width_includes_overhang: parWithOv,
+  });
+  /**
+   * A value typed counts once the core has a result with it. One that gives
+   * none is refused on its field and leaves the calculation, so the next
+   * value is worked out without it (FIELD-01). One after the other, as each
+   * starts from what the ones before made.
+   */
+  function parSet(f: ParallelField, v: number): Promise<string | undefined> {
+    const round = parRound;
+    parOut++;
+    const turn = parTurn.then(async () => {
+      try {
+        if (round !== parRound) return;
+        const edits: [ParallelField, number][] = [...$state.snapshot(parEdits), [f, v]];
+        const answer = await preview(parReq(edits), $state.snapshot(project.parts[partIndex]) as RoofPart);
+        if (round !== parRound) return;
+        if (!answer.res) return t("calc.noResult");
+        parEdits = edits;
+        answered = answer;
+      } catch (err) {
+        failed(err);
+        return t("num.refused");
+      } finally {
+        parOut--;
+      }
+    });
+    parTurn = turn;
+    return turn;
+  }
 
   // Punkt im Raum: a computed roof point or one typed in.
   const points = $derived(ctx?.roof_points ?? []);
@@ -126,7 +163,7 @@
     }
     if (tool === "parallel") {
       if (opp === null || !current || parBreaks) return null;
-      return { tool: "parallel", target, steps: parEdits.map(([field, value]) => ({ field, value })), width_includes_overhang: parWithOv };
+      return parReq(parEdits);
     }
     if (tool === "point") return point ? { tool: "point", target, point: [point.x, point.y, point.z] } : null;
     if (tool === "merge") return target === "pitch" ? null : { tool: "merge", target, walls: [...chosen] };
@@ -139,8 +176,9 @@
 
   // The core's answer to a request; null: no solution for the values.
   let answered = $state<{ req: HelperRequest; res: HelperPreview | null } | null>(null);
+  const preview = (r: HelperRequest, part: RoofPart) => api.roofHelperPreview(only(part), 0, edge, r).then((res) => ({ req: r, res }));
   const askPreview = latest(
-    (r: HelperRequest, part: RoofPart) => api.roofHelperPreview(only(part), 0, edge, r).then((res) => ({ req: r, res })),
+    preview,
     (a) => (answered = a),
     (err) => {
       answered = null;
@@ -180,10 +218,10 @@
     return null;
   });
   $effect(() => {
-    request = settled?.res && typed && !settled.res.refused && settled.res.patches.size && !outside ? settled.req : null;
+    request = settled?.res && typed && !parOut && !settled.res.refused && settled.res.patches.size && !outside ? settled.req : null;
   });
   /** The values on screen have no answer yet. */
-  const pending = $derived(!!req && !settled);
+  const pending = $derived(!!req && (!settled || parOut > 0));
   /** Whether the inputs are complete enough to say there is no result. */
   const touched = $derived(
     (tool === "point") ||
