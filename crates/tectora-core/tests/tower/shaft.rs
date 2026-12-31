@@ -762,7 +762,7 @@ fn shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding() {
                 t.width = [0.2, 0.6, 1.3, 3.0][(i + j) % 4];
                 t.rotation_deg = rot;
                 let (got, want) = (cladding(&t), cladding_on_gable_45(&t));
-                if !((got - want).abs() < 1e-3) {
+                if !got.is_finite() || (got - want).abs() >= 1e-3 {
                     bad.push(format!("{x} {y} {} m {rot} deg: {got} vs {want}", t.width));
                 }
             }
