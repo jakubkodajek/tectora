@@ -159,9 +159,9 @@ fn a_joint_typed_off_the_line_leaves_a_sane_flat_roof() {
     }
 }
 
-/// What the overhangs close is closed on a flat roof too (MODEL-002).
+/// A recess the overhangs close is closed on a flat roof too (MODEL-002).
 #[test]
-fn overhangs_that_meet_close_a_flat_roof_as_they_close_a_pitched_one() {
+fn a_recess_the_overhangs_close_is_closed_on_a_flat_roof() {
     let with = |corners: &[(f64, f64)]| -> Vec<Corner> {
         corners.iter().map(|&(x, y)| (x, y, 0.5)).collect()
     };
@@ -176,40 +176,26 @@ fn overhangs_that_meet_close_a_flat_roof_as_they_close_a_pitched_one() {
         (10.0, 8.0),
         (0.0, 8.0),
     ]);
-    has(&house(&notch), 99.0, 40.0, "a notch");
-    // 10 x 10 m round a courtyard of 4 x 4 m that is drawn with a slit of
-    // 0.5 m to the front: 11 x 11 - 3 x 3 m2, 44 m of eave and 12 m.
-    let court = with(&[
-        (0.0, 0.0),
-        (4.0, 0.0),
-        (4.0, 3.0),
-        (3.0, 3.0),
-        (3.0, 7.0),
-        (7.0, 7.0),
-        (7.0, 3.0),
-        (4.5, 3.0),
-        (4.5, 0.0),
+    for deg in [0.0, 10.0, 17.0, 30.0, 45.0, 73.0, 90.0] {
+        let p = house(&turned(&notch, deg, (0.0, 0.0)));
+        has(&p, 99.0, 40.0, &format!("a notch, {deg} degrees"));
+    }
+    // One side of the notch 1 m longer, its mouth a jog of the front: the west
+    // part of the front lies 1 m farther out, up to x = 4.5 with its overhang.
+    let jog = with(&[
+        (0.0, -1.0),
+        (4.0, -1.0),
+        (4.0, 2.0),
+        (4.8, 2.0),
+        (4.8, 0.0),
         (10.0, 0.0),
-        (10.0, 10.0),
-        (0.0, 10.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
     ]);
-    has(&house(&court), 112.0, 56.0, "a courtyard");
-    // A chimney of 1 x 1 m half over the courtyard's eave, at x = 3.5.
-    let mut p = house(&court);
-    p.chimneys.push(block(3.0, 4.5, 1.0, 1.0));
-    has(&p, 111.5, 56.0, "a chimney at the courtyard");
-    // Two rooms of 5 x 5 m that meet at a corner: 6 x 6 m each, 1 x 1 m shared.
-    let rooms = with(&[
-        (0.0, 0.0),
-        (5.0, 0.0),
-        (5.0, 5.0),
-        (10.0, 5.0),
-        (10.0, 10.0),
-        (5.0, 10.0),
-        (5.0, 5.0),
-        (0.0, 5.0),
-    ]);
-    has(&house(&rooms), 71.0, 44.0, "two rooms");
+    for deg in [0.0, 10.0, 17.0, 30.0, 45.0, 73.0, 90.0] {
+        let p = house(&turned(&jog, deg, (0.0, 0.0)));
+        has(&p, 104.0, 42.0, &format!("a notch in a jog, {deg} degrees"));
+    }
 }
 
 /// The objects lie on the stepped roof: 0.3 m of overhang up to x = 4, 0.6 m

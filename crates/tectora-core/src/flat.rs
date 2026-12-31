@@ -10,13 +10,11 @@
 //! outline takes nothing off, and what two of them share is taken off once.
 
 use geo::{Area, MultiPolygon};
-use tectora_roof::predicates::{POINT_EPS, parallel};
-use tectora_roof::{Knot, Profile, V2, Wall};
 
 use crate::check::{boxes_apart, clip, plan_box};
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, EdgeDef, Project, RoofPart, RoofWindow};
-use crate::own::DRAWN_EPS;
+use crate::own::{DRAWN_EPS, LEVEL_SLACK};
 use crate::planar::{near_boundary, to_geo, window_outline};
 use crate::result::{LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, WindowCut};
 
@@ -106,165 +104,152 @@ fn with_outline<T>(part: &RoofPart, ask: impl Fn(&[Point2]) -> T) -> T {
     })
 }
 
-/// The outline moved out by the overhangs, counter-clockwise: the eave outline
-/// the kernel gives the pitched roof on these walls (`MODEL-002`), `part` with
-/// its walls on common lines (`MODEL-026`). Zero-length walls (direction
-/// markers) are left out. A courtyard the overhangs close is joined to the
-/// outline by a cut without width, there and back ([`is_cut`]).
+/// Two walls whose directions turn by no more than this run in one direction:
+/// `PARALLEL_EPS` of `MODEL-013`, by which the kernel tells it.
+const PARALLEL_EPS: f64 = 1e-9;
+
+/// A wall that moves out to its overhang.
+#[derive(Clone, Copy)]
+struct Moving {
+    /// A point of the wall, and the direction it runs in.
+    at: Point2,
+    u: Point2,
+    overhang: f64,
+    /// Where it begins at the wall before it: the corner of the two, or the
+    /// place where the last wall between them went.
+    joint: Point2,
+}
+
+impl Moving {
+    /// The line of the wall after the part `t` of its way: `q` moved onto it.
+    fn line(&self, q: Point2, t: f64) -> Point2 {
+        let (n, by) = (Point2::new(self.u.y, -self.u.x), self.overhang * t);
+        let off = (q.x - self.at.x) * n.x + (q.y - self.at.y) * n.y;
+        Point2::new(q.x + n.x * (by - off), q.y + n.y * (by - off))
+    }
+
+    /// Where the wall ends and `next` begins after the part `t` of their way:
+    /// where their lines meet; at a joint in line each square out from it.
+    fn corner(&self, next: &Moving, t: f64) -> [Point2; 2] {
+        let turn = cross(self.u, next.u);
+        let (p, q) = (self.line(next.joint, t), next.line(next.joint, t));
+        if turn.abs() <= PARALLEL_EPS {
+            return [p, q];
+        }
+        let s = cross(Point2::new(q.x - p.x, q.y - p.y), next.u) / turn;
+        [Point2::new(p.x + self.u.x * s, p.y + self.u.y * s); 2]
+    }
+}
+
+fn cross(a: Point2, b: Point2) -> f64 {
+    a.x * b.y - a.y * b.x
+}
+
+/// The outline moved out by the overhangs, counter-clockwise, by the rule of the
+/// pitched roof (`MODEL-002`), `part` with its walls on common lines
+/// (`MODEL-026`): all walls move out together, one that has shrunk to a point
+/// between its neighbours is gone, and a joint in line is a step. Zero-length
+/// walls (direction markers) are left out.
 fn eave_outline(part: &RoofPart) -> Vec<Point2> {
     let mut p = part.clone();
     p.normalize_ccw();
-    let Some(loops) = eave_loops(&p) else {
-        return corner_by_corner(&p);
-    };
-    let mut loops = loops.into_iter();
-    let mut ring = loops.next().unwrap_or_default();
-    // It starts where the drawing does.
-    if let Some(first) = p.edges.first().map(|e| e.start) {
-        let at = nearest(&ring, first);
-        ring.rotate_left(at);
-    }
-    for mut yard in loops {
-        crate::work::tick(ring.len() * yard.len());
-        let ends = (yard.iter().enumerate())
-            .map(|(k, &q)| (nearest(&ring, q), k))
-            .min_by(|a, b| {
-                let len = |&(i, k): &(usize, usize)| ring[i].distance(yard[k]);
-                len(a).total_cmp(&len(b))
-            });
-        let Some((at, k)) = ends else { continue };
-        yard.rotate_left(k);
-        yard.extend([yard[0], ring[at]]);
-        ring.splice(at + 1..at + 1, yard);
-    }
-    ring
-}
-
-/// The corner of `ring` nearest to `q`.
-fn nearest(ring: &[Point2], q: Point2) -> usize {
-    let off = |i: &usize| ring[*i].distance(q);
-    (0..ring.len())
-        .min_by(|a, b| off(a).total_cmp(&off(b)))
-        .unwrap_or(0)
-}
-
-/// Whether the side of `ring` from its corner `i` is a cut to a courtyard, no
-/// eave: the ring comes back along it.
-fn is_cut(ring: &[Point2], i: usize) -> bool {
-    let n = ring.len();
-    let (a, b) = (ring[i], ring[(i + 1) % n]);
-    crate::work::tick(n);
-    (0..n).any(|k| ring[k] == b && ring[(k + 1) % n] == a)
-}
-
-/// The loops of the eave outline, the outer one first. Of two rooms that meet
-/// at a corner it is what the outlines of the two cover together. `None` where
-/// the kernel takes the walls for no outline.
-fn eave_loops(part: &RoofPart) -> Option<Vec<Vec<Point2>>> {
-    // Two gables are apart exactly where they are of two rooms.
-    let mut gables = part.clone();
-    for e in &mut gables.edges {
-        (e.pitch_deg, e.half_hip) = (90.0, None);
-        e.breaks.clear();
-    }
-    let Some(rooms) = crate::own::rooms::room_eaves(&gables) else {
-        return kernel_loops(&part.edges);
-    };
-    let of = |second: bool| {
-        let walls = part.edges.iter().zip(&rooms);
-        let its: Vec<EdgeDef> = (walls.filter(|(_, r)| r.apart(&rooms[0]) == second))
-            .map(|(e, _)| e.clone())
-            .collect();
-        kernel_loops(&its).map(|l| plan_of(&l))
-    };
-    let both = clip::union(&of(false)?, &of(true)?);
-    let rings = both.iter().map(|p| (p.exterior(), true));
-    let holes = both.iter().flat_map(|p| p.interiors()).map(|r| (r, false));
-    let loops = rings.chain(holes).map(|(r, outer)| {
-        let mut ring = open_ring(r);
-        if (signed_area(&ring) > 0.0) != outer {
-            ring.reverse();
-        }
-        ring
-    });
-    Some(loops.collect())
-}
-
-/// What the outline `loops[0]` covers without its courtyards, the others.
-fn plan_of(loops: &[Vec<Point2>]) -> MultiPolygon<f64> {
-    let (outer, yards) = loops.split_at(loops.len().min(1));
-    let of = |l: &[Vec<Point2>]| MultiPolygon::new(l.iter().map(|r| to_geo(r)).collect());
-    match yards {
-        [] => of(outer),
-        _ => clip::difference(&of(outer), &of(yards)),
-    }
-}
-
-/// The kernel's eave outline of `walls`, counter-clockwise, and the eaves round
-/// the courtyards, clockwise: all walls with one eave and one pitch, so that no
-/// wall stands back and the outline is that of the overhangs alone.
-fn kernel_loops(walls: &[EdgeDef]) -> Option<Vec<Vec<Point2>>> {
-    let v = |q: Point2| V2::new(q.x, q.y);
-    let profile = Profile::new(vec![Knot { z: 0.0, slope: 1.0 }])?;
-    let ends = walls.iter().skip(1).chain(walls.first());
-    let walls: Vec<Wall> = (walls.iter().zip(ends))
-        .map(|(e, next)| Wall {
-            a: v(e.start),
-            b: v(next.start),
-            overhang: e.overhang,
-            profile: profile.clone(),
-            yields: false,
-            eave_wall: true,
-            direction: None,
-        })
-        .collect();
-    let roof = tectora_roof::work::metered(crate::work::charge, || tectora_roof::roof(&walls));
-    let roof = roof.ok().filter(|r| r.outline.len() >= 3)?;
-    let ring = |l: Vec<V2>| l.into_iter().map(|q| Point2::new(q.x, q.y)).collect();
-    let loops = std::iter::once(roof.outline).chain(roof.courtyards);
-    Some(loops.map(ring).collect())
-}
-
-/// The outline of walls the kernel does not take (some cross or touch each
-/// other, which a flat roof does not refuse): each corner where the lines of
-/// its two walls, moved out, meet; a step where they run in one direction.
-fn corner_by_corner(p: &RoofPart) -> Vec<Point2> {
-    let n = p.edges.len();
-    // Each wall as a line moved out (to the right of a counter-clockwise wall).
-    let lines: Vec<(Point2, V2, f64)> = (0..n)
-        .filter_map(|i| {
-            let a = p.edges[i].start;
-            let b = p.edges[(i + 1) % n].start;
+    let ends = p.edges.iter().skip(1).chain(p.edges.first());
+    let mut walls: Vec<Moving> = (p.edges.iter().zip(ends))
+        .filter_map(|(e, next)| {
+            let (a, b) = (e.start, next.start);
             let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
-            let u = V2::new((b.x - a.x) / len, (b.y - a.y) / len);
-            (len > 1e-9).then_some((a, u, p.edges[i].overhang))
+            (len > 1e-9).then(|| Moving {
+                at: a,
+                u: Point2::new((b.x - a.x) / len, (b.y - a.y) / len),
+                overhang: e.overhang,
+                joint: a,
+            })
         })
         .collect();
-    let m = lines.len();
-    let mut out = Vec::with_capacity(m);
-    for i in 0..m {
-        let (a0, u0, over0) = lines[(i + m - 1) % m];
-        let (a1, u1, over1) = lines[i];
-        let moved = |a: Point2, u: V2, by: f64| Point2::new(a.x + u.y * by, a.y - u.x * by);
-        let (p0, p1) = (moved(a0, u0, over0), moved(a1, u1, over1));
-        if parallel(u0, u1) {
-            if (over0 - over1).abs() > POINT_EPS {
-                out.push(moved(a1, u0, over0));
-            }
-            out.push(p1);
-            continue;
+    let mut now = 0.0;
+    while let Some((k, t, place)) = next_gone(&walls, now) {
+        take_out(&mut walls, k, place);
+        shut(&mut walls, k, t);
+        now = t;
+    }
+    let mut out = Vec::with_capacity(walls.len());
+    for (i, w) in walls.iter().enumerate() {
+        let before = &walls[(i + walls.len() - 1) % walls.len()];
+        let [end, start] = before.corner(w, 1.0);
+        if end.distance(start) > LEVEL_SLACK {
+            out.push(end);
         }
-        let t = ((p1.x - p0.x) * u1.y - (p1.y - p0.y) * u1.x) / u0.cross(u1);
-        out.push(Point2::new(p0.x + u0.x * t, p0.y + u0.y * t));
+        out.push(start);
     }
     out
 }
 
-/// The corners of `ring`, each once.
-fn open_ring(ring: &geo::LineString<f64>) -> Vec<Point2> {
-    let mut ring: Vec<Point2> = ring.0.iter().map(|c| Point2::new(c.x, c.y)).collect();
-    ring.pop();
-    ring
+/// Takes out the wall `k`, which ended at `place`: its neighbours meet there.
+fn take_out(walls: &mut Vec<Moving>, k: usize, place: Point2) {
+    walls.remove(k);
+    let after = k % walls.len();
+    walls[after].joint = place;
+}
+
+/// Whether two walls run against each other, side by side.
+fn against(a: &Moving, b: &Moving) -> bool {
+    cross(a.u, b.u).abs() <= PARALLEL_EPS && a.u.x * b.u.x + a.u.y * b.u.y < 0.0
+}
+
+/// The back of a recess, the wall `k` until now, is gone after the part `t` of
+/// the way. Where its sides ran against each other they lie on each other now
+/// and close it (`MODEL-002`): the shorter is gone too, both where they are
+/// equally long, and the outline goes on where it began.
+fn shut(walls: &mut Vec<Moving>, k: usize, t: f64) {
+    let mut k = k;
+    while walls.len() > 4 {
+        let n = walls.len();
+        let (one, other) = ((k + n - 1) % n, k % n);
+        if !against(&walls[one], &walls[other]) {
+            return;
+        }
+        crate::work::tick(1);
+        let place = walls[other].joint;
+        let from = walls[(one + n - 1) % n].corner(&walls[one], t)[1];
+        let to = walls[other].corner(&walls[(other + 1) % n], t)[0];
+        let longer = to.distance(place) - from.distance(place);
+        if longer.abs() <= DRAWN_EPS {
+            take_out(walls, other, to);
+            let one = if other < one { one - 1 } else { one };
+            take_out(walls, one, to);
+            k = one;
+        } else if longer > 0.0 {
+            take_out(walls, one, from);
+            k = one;
+        } else {
+            take_out(walls, other, to);
+            k = other;
+        }
+    }
+}
+
+/// The first of `walls` to shrink to a point after the part `now` of their way,
+/// with the part it does at and the place.
+fn next_gone(walls: &[Moving], now: f64) -> Option<(usize, f64, Point2)> {
+    let n = walls.len();
+    crate::work::tick(n);
+    if n <= 3 {
+        return None;
+    }
+    let gone = (0..n).filter_map(|i| {
+        let (before, w, next) = (&walls[(i + n - 1) % n], &walls[i], &walls[(i + 1) % n]);
+        let long = |t: f64| {
+            let (a, b) = (before.corner(w, t)[1], w.corner(next, t)[0]);
+            (b.x - a.x) * w.u.x + (b.y - a.y) * w.u.y
+        };
+        // Both its ends move evenly, so its length changes evenly.
+        let (is, last) = (long(now).max(0.0), long(1.0));
+        (last < -LEVEL_SLACK).then(|| {
+            let t = now + (1.0 - now) * is / (is - last);
+            (i, t, before.corner(w, t)[1])
+        })
+    });
+    gone.min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 fn inside(poly: &[Point2], q: Point2) -> bool {
@@ -380,7 +365,11 @@ fn chimney_sides(cuts: &[Cut], poly: &[Point2]) -> Vec<(Point2, Point2)> {
 fn sides_on_roof(blocks: &MultiPolygon<f64>, poly: &[Point2]) -> Vec<(Point2, Point2)> {
     let rings: Vec<Vec<Point2>> = (blocks.iter())
         .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors()))
-        .map(open_ring)
+        .map(|r| {
+            let mut ring: Vec<Point2> = r.0.iter().map(|c| Point2::new(c.x, c.y)).collect();
+            ring.pop();
+            ring
+        })
         .collect();
     let corners: Vec<Point2> = rings.iter().flatten().chain(poly).copied().collect();
     let on_roof = |q: Point2| {
@@ -438,7 +427,7 @@ fn part(part: &RoofPart, poly: &[Point2], holes: &[Hole], windows: &[RoofWindow]
     }
     let p3 = |p: Point2| [p.x, p.y, z];
     let n = poly.len();
-    for i in (0..n).filter(|&i| !is_cut(poly, i)) {
+    for i in 0..n {
         geo.lines.push(RoofLine {
             kind: LineKind::Eave,
             a: p3(poly[i]),

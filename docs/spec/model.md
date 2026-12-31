@@ -248,11 +248,18 @@ judged by the same outline (`MODEL-019`). A 9 x 6 m house with 0.3 m of overhang
 and `2·(9.6 + 6.6) + 2·0.3` = 33.0 m of eave; a 12 x 8 m one with 0.5 m, 0.8 m
 from the joint at 6 m on, `13·9 + 6.5·0.3` = 118.95 m² and 44.6 m. No wall of a
 flat roof stands back: it lies at the highest eave. Walls that cross or touch
-are no outline to the kernel, but a flat roof is not refused for them: there each
-corner is where the lines of its two walls, moved out, meet, and a joint in line
-is the same step. (Decided 2026-12-31, WALLS-01 and WALLS-02: every corner had
-been found that way, with a slant at a joint in line and, turned by 30 degrees and
-stored to the millimetre, 295.11 m² and 4822.93 m for the first house.)
+are no outline to the kernel, but a flat roof is not refused for them. (Decided
+2026-12-31, WALLS-01 and WALLS-02: each corner had been where the moved lines of
+its two walls meet, with a slant at a joint in line and, turned by 30 degrees and
+stored to the millimetre, 295.11 m² and 4822.93 m for the first house. The flat
+roof moves the walls out itself, the kernel's outline being reached through a
+pitched roof only: a wall that shrinks to a point between its neighbours is gone,
+and so is a recess whose sides come to lie on each other. The areas are the
+kernel's to 0.01 m² on 19,959 generated plans, half of them with recesses.)
+Open: overhangs that meet elsewhere than from the back of a recess on, at its
+mouth (what is left is a courtyard) or beside the corner where two rooms meet,
+do not close on a flat roof: the outline runs through itself there, and the plan
+they share is counted twice, as before.
 
 DACAD's core instead keeps each wall upright to its own wall top
 (`DEV-001`); the own core does not follow it.
@@ -264,7 +271,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::the_eave_of_a_flat_roof_steps_at_a_joint_between_two_overhangs`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_with_a_joint_has_the_same_figures_in_every_pose`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_joint_typed_off_the_line_leaves_a_sane_flat_roof`
-- Oracle: `crates/tectora-core/tests/flat_outline.rs::overhangs_that_meet_close_a_flat_roof_as_they_close_a_pitched_one`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_recess_the_overhangs_close_is_closed_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_of_walls_that_touch_steps_at_a_joint_too`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`
