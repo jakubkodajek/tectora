@@ -2,6 +2,7 @@
 //! zero on every surface, whichever way it was calculated: the tiles' line
 //! rows like every other row, and areas as lengths are. `PROD-007`: a
 //! tower's pitch break counts for the coverings it really lies between.
+//! `MODEL-025`: counts of hips and valleys count straight lines.
 //!
 //! The expected figures are closed forms in whole millimetres, never read
 //! back from the core.
@@ -13,7 +14,9 @@ use tectora_core::Project;
 use tectora_core::calc::generate_project;
 use tectora_core::commands;
 use tectora_core::export::covering_lines_of;
-use tectora_core::quantities::{area_by_pitch, dacad_line_totals, lines_by_material, roof_totals};
+use tectora_core::quantities::{
+    area_by_pitch, dacad_line_totals, lines_by_material, part_quantities, roof_totals,
+};
 use tectora_core::snapshot;
 
 fn project(v: Value) -> Project {
@@ -297,6 +300,190 @@ fn an_area_beside_a_half_is_not_moved() {
             assert!((t.roof_area - 3.5 * depth).abs() < 1e-11, "{t:?}");
         }
     }
+}
+
+fn square(x: f64, y: f64, s: f64) -> Value {
+    json!([{ "x": x, "y": y }, { "x": x + s, "y": y },
+           { "x": x + s, "y": y + s }, { "x": x, "y": y + s }])
+}
+
+fn turned(mut p: Project, deg: f64, dx: f64, dy: f64) -> Project {
+    let (s, c) = deg.to_radians().sin_cos();
+    let at = |q: &mut tectora_core::geom::Point2| {
+        (q.x, q.y) = (q.x * c - q.y * s + dx, q.x * s + q.y * c + dy);
+    };
+    for part in &mut p.parts {
+        part.edges.iter_mut().for_each(|e| at(&mut e.start));
+    }
+    for o in p.chimneys.iter_mut().chain(&mut p.roof_openings) {
+        o.corners.iter_mut().for_each(&at);
+    }
+    p
+}
+
+/// `(hips, valleys)` of the job, and of its buildings added up.
+fn counts(p: &Project) -> [(usize, usize); 2] {
+    let t = roof_totals(p);
+    let parts = (generate_project(p).iter())
+        .map(part_quantities)
+        .fold((0, 0), |(h, v), q| (h + q.hip_count, v + q.valley_count));
+    [(t.hip_count, t.valley_count), parts]
+}
+
+/// A job of `part` with squares of 0.6 m at `(a, a)` as its `kind`.
+fn on(kind: &str, at: &[f64], part: Value) -> Project {
+    let list: Vec<Value> = (at.iter())
+        .map(|&a| json!({ "corners": square(a, a, 0.6), "height": 9 }))
+        .collect();
+    let mut v = json!({ "name": "j", "parts": [part] });
+    v[kind] = json!(list);
+    project(v)
+}
+
+/// MATH-02: a chimney or an opening on a hip or a valley leaves two pieces
+/// of one line, which is one hip or valley; the lengths are the pieces'.
+#[test]
+fn a_hip_or_valley_parted_by_an_object_counts_once() {
+    let hip = || {
+        walls(
+            "hip",
+            0.5,
+            &[
+                (0.0, 0.0, 40.0, 1),
+                (10.0, 0.0, 40.0, 1),
+                (10.0, 8.0, 40.0, 1),
+                (0.0, 8.0, 40.0, 1),
+            ],
+        )
+    };
+    let l = || {
+        let c = [
+            (0.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 12.0),
+            (0.0, 12.0),
+        ];
+        walls("l", 0.5, &c.map(|(x, y)| (x, y, 40.0, 1)))
+    };
+    // The L's outer hips are five, its valley one.
+    for (what, p, want) in [
+        ("hip", on("chimneys", &[], hip()), (4, 0)),
+        ("a chimney", on("chimneys", &[1.2], hip()), (4, 0)),
+        ("an opening", on("roof_openings", &[1.2], hip()), (4, 0)),
+        ("two chimneys", on("chimneys", &[0.7, 2.2], hip()), (4, 0)),
+        ("L", on("chimneys", &[], l()), (5, 1)),
+        ("L, chimney", on("chimneys", &[4.2], l()), (5, 1)),
+        ("L, opening", on("roof_openings", &[4.2], l()), (5, 1)),
+    ] {
+        for (deg, dx, dy) in [(0.0, 0.0, 0.0), (0.0, 3.3, 7.1), (37.0, 100.0, -50.0)] {
+            let q = turned(p.clone(), deg, dx, dy);
+            assert_eq!(counts(&q), [want; 2], "{what}, {deg} at ({dx}, {dy})");
+        }
+    }
+    // 0.6 m of the hip's plan diagonal is gone, 0.99 m on the slope.
+    let whole = roof_totals(&on("chimneys", &[], hip())).hip_length;
+    let cut = roof_totals(&on("chimneys", &[1.2], hip())).hip_length;
+    let t = 40f64.to_radians().tan();
+    let gone = 0.6 * (2.0 + t * t).sqrt();
+    assert!((whole - cut - gone).abs() < 1e-6, "{whole} {cut} {gone}");
+}
+
+/// The same on hip roofs of many sizes and pitches at any turn, a chimney far
+/// down one hip and a small opening near its top.
+#[test]
+fn a_parted_hip_counts_once_at_any_size_pitch_and_turn() {
+    for i in 0..120_u32 {
+        let k = f64::from(i);
+        let (a, b) = (8.0 + 0.137 * k, 6.0 + 0.0913 * (k * 7.0 % 60.0));
+        let pitch = 12.0 + k * 11.0 % 62.0;
+        let w = [(0.0, 0.0), (a, 0.0), (a, b), (0.0, b)].map(|(x, y)| (x, y, pitch, 1));
+        let mut p = on("chimneys", &[0.4], walls("hip", 0.3, &w));
+        let top = b / 2.0 - 1.0;
+        p.roof_openings.push(tectora_core::Chimney {
+            corners: [(0.0, 0.0), (0.3, 0.0), (0.3, 0.3), (0.0, 0.3)]
+                .map(|(x, y)| tectora_core::geom::Point2::new(top + x, top + y))
+                .to_vec(),
+            height: 0.0,
+        });
+        let q = turned(p, 7.3 * k, 31.7 - k, 0.77 * k);
+        assert_eq!(counts(&q), [(4, 0); 2], "{i}: {a} x {b} at {pitch}");
+    }
+}
+
+/// Two hips on one line in plan are two: the pyramid's opposite hips; and
+/// two houses side by side keep their own.
+#[test]
+fn hips_of_other_faces_are_counted_apart() {
+    assert_eq!(counts(&pyramid(0.0, 0.0)), [(4, 0); 2]);
+    // A second house whose first hip runs on the line in space of the first
+    // one's: of its own two faces, so a hip of its own.
+    let mut two = pyramid(0.0, 0.0);
+    let mut other = pyramid(30.0, 30.0);
+    for e in &mut other.parts[0].edges {
+        e.eave_height = 3.0 + 30.0 * 60f64.to_radians().tan();
+    }
+    two.parts.extend(other.parts);
+    assert_eq!(counts(&two), [(8, 0); 2]);
+    // A roof of 10 cm, smaller than the reach a face is asked for a point.
+    let tiny = [
+        (0.0, 0.0, 40.0, 1),
+        (0.1, 0.0, 40.0, 1),
+        (0.1, 0.08, 40.0, 1),
+        (0.0, 0.08, 40.0, 1),
+    ];
+    let tiny = project(json!({ "name": "tiny", "parts": [walls("t", 0.0, &tiny)] }));
+    assert_eq!(counts(&tiny), [(4, 0); 2]);
+}
+
+/// A wing's valley into a house, with a chimney on it: its faces are of two
+/// buildings.
+#[test]
+fn a_valley_between_two_buildings_parted_by_a_chimney_counts_once() {
+    let house = walls(
+        "house",
+        0.0,
+        &[
+            (0.0, 0.0, 45.0, 1),
+            (10.0, 0.0, 90.0, 1),
+            (10.0, 8.0, 45.0, 1),
+            (0.0, 8.0, 90.0, 1),
+        ],
+    );
+    let wing = walls(
+        "wing",
+        0.0,
+        &[
+            (3.0, -6.0, 90.0, 1),
+            (7.0, -6.0, 45.0, 1),
+            (7.0, 2.0, 90.0, 1),
+            (3.0, 2.0, 45.0, 1),
+        ],
+    );
+    // The west valley runs from (3, 0) to (5, 2).
+    for chimneys in [
+        json!([]),
+        json!([{ "corners": square(3.8, 0.8, 0.4), "height": 9 }]),
+    ] {
+        let p = project(json!({ "name": "wing", "parts": [house, wing], "chimneys": chimneys }));
+        assert_eq!(counts(&p), [(0, 2); 2], "{chimneys}");
+    }
+}
+
+/// MATH-02: a hand-drawn hip or valley without a length is no line.
+#[test]
+fn a_hand_drawn_line_of_no_length_is_not_counted() {
+    let line = |code: &str, b: [f64; 3], length: Value| json!({ "a": [0, 0, 3], "b": b, "code": code, "length": length });
+    let p = project(json!({ "name": "hand", "parts": [], "manual_lines": [
+        line("K", [1.0, 1.0, 4.0], json!(0)),
+        line("G", [0.0, 0.0, 3.0], Value::Null),
+        line("G", [1.0, 1.0, 4.0], Value::Null),
+        line("K", [0.0, 0.0, 3.0], json!(2.5)),
+    ]}));
+    let t = roof_totals(&p);
+    assert_eq!((t.hip_count, t.valley_count), (1, 1));
+    assert_eq!(t.valley_length, 2.5);
 }
 
 /// A square tower 4 m wide of `(rise, top width, material)` tiers.

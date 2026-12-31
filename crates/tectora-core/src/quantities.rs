@@ -134,13 +134,16 @@ pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) ->
 ///
 /// [`RoofGeometry::minus_lines`]: crate::result::RoofGeometry::minus_lines
 pub fn part_quantities(geo: &crate::result::RoofGeometry) -> crate::result::RoofQuantities {
-    net_quantities(geo).settled()
+    net_quantities(geo, std::slice::from_ref(geo)).settled()
 }
 
 /// [`part_quantities`] as calculated, to add up: a total is settled once, at
-/// the end.
-fn net_quantities(geo: &crate::result::RoofGeometry) -> crate::result::RoofQuantities {
-    let mut q = geo.quantities();
+/// the end. `geos`: the roofs of the job, or `geo` alone.
+fn net_quantities(
+    geo: &crate::result::RoofGeometry,
+    geos: &[crate::result::RoofGeometry],
+) -> crate::result::RoofQuantities {
+    let mut q = geo.quantities_among(geos);
     subtract_minus_lines(&mut q, &geo.minus_lines);
     q
 }
@@ -169,7 +172,7 @@ pub(crate) fn totals_with(
 ) -> crate::result::RoofQuantities {
     let mut total = crate::result::RoofQuantities::default();
     for geo in geos {
-        total.add(&net_quantities(geo));
+        total.add(&net_quantities(geo, geos));
     }
     total.add(&manual_quantities(project));
     let mut towers = towers.clone();
@@ -754,16 +757,18 @@ pub fn manual_quantities(project: &Project) -> crate::result::RoofQuantities {
     }
     for line in project.manual_lines.iter().filter(|l| l.counted()) {
         let len = line.length();
+        // A line of no length is no hip and no valley (`MODEL-025`).
+        let one = usize::from(len > 0.0);
         match line.code.as_str() {
             "T" => q.eave_length += len,
             "F" => q.ridge_length += len,
             "G" => {
                 q.hip_length += len;
-                q.hip_count += 1;
+                q.hip_count += one;
             }
             "K" => {
                 q.valley_length += len;
-                q.valley_count += 1;
+                q.valley_count += one;
             }
             "OL" | "OR" | "OS" => q.verge_length += len,
             "P" => q.pult_length += len,
