@@ -157,6 +157,9 @@ notice and shows the state in Settings; the user repairs it by changing
 any setting there (the damaged file is kept beside it as
 `settings.json.bad`, `effective.settings_backup`). A language or theme the
 build does not know is not an error: it reads as the default.
+The command-line `tectora import-job` and `tectora export-job` are refused
+too (exit 1, the message names the settings file) unless `--dir` or
+`TECTORA_PROJECTS_DIR` names the library.
 
 **Settings changes.** `update_settings` applies the language, theme, follow
 mode and the defaults for new roofs at once, and records each call that
