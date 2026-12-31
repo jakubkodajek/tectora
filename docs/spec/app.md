@@ -831,12 +831,17 @@ whose roof failed has no roof to judge against: an object within its walls or
 its overhang is not judged, while the objects of the other buildings are. A
 window across a ridge, hip or valley lies on the roof and is not refused
 (owner decision 2026-12-22: the text export counts it whole).
+A window whose foot lies up to 2 cm past the edge of a face, on whichever side of
+the roof, is drawn, judged and deducted on that face (`MODEL-019`); the strip past
+the edge is the sliver above, and nothing is deducted for it.
 
 - Status: enforced
 - Kind: decision
 - Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_farther_past_an_eave_is_refused_on_both_sides`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `app/e2e/no-overlap.e2e.ts`
 

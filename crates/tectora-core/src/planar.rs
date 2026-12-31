@@ -120,7 +120,11 @@ pub fn turns_one_way(corners: &[Point2]) -> bool {
 
 /// Distance from `q` to the walls of `part` in plan.
 pub(crate) fn outline_distance(part: &RoofPart, q: Point2) -> f64 {
-    let o = part.outline();
+    outline_away(&part.outline(), q)
+}
+
+/// Distance from `q` to the sides of the outline `o`.
+fn outline_away(o: &[Point2], q: Point2) -> f64 {
     let n = o.len();
     (0..n)
         .map(|i| {
@@ -212,42 +216,90 @@ pub(crate) fn window_laid_on(face: Option<&RoofFace>, w: &RoofWindow) -> Vec<Poi
     vec![at(0.0, 0.0), at(w.width, 0.0), at(w.width, h), at(0.0, h)]
 }
 
-/// The face a window sits on: (geometry, face) of the first face that
-/// holds a point just inside the window's corner or, where the corner lies
-/// exactly on a ridge, hip or valley so that no face does, of the first
-/// face whose outline holds the corner itself.
-///
-/// DACAD keeps each window under the wall whose face it was placed on and
-/// always takes its full width × height off that face, also where the
-/// window lies across a line or on another face in plan (DACAD runs P2b and
-/// a window record moved onto the opposite face, 2026-11-10). So a window
-/// on the roof is never left out just because its corner is on a line.
+/// A window's corner this much nearer to one face than to another lies on the
+/// line between them, m: `MM_ALIGNED` of the core (`MODEL-019`).
+const ON_LINE: f64 = 1.5e-3;
+
+/// The face a window sits on as (geometry, face), chosen as the calculation
+/// chooses it (`tectora_roof::Joined::window_plan`, `MODEL-019`; the two are
+/// held together by `tests/window_edges.rs`): of the faces its corner lies on,
+/// or of those nearest to it no farther than an object may lie past the roof
+/// (`INP-006`), the one that holds most of the window. A dormer's face only
+/// where the buildings' hold nothing of it. One with its foot on a ridge has a
+/// face too, though nothing of it lies there.
 pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usize, usize)> {
+    let corner = Point2::new(w.x, w.y);
+    // By dormer or not: the faces near the corner with their distances.
+    let mut near: [Vec<((usize, usize), f64)>; 2] = Default::default();
     for (g, geo) in geos.iter().enumerate() {
-        let hit = geo.faces.iter().position(|face| {
-            let (up, _) = slope(face);
-            let along = Point2::new(up.y, -up.x);
-            let probe = |s: f64| {
-                Point2::new(
-                    w.x + 1e-4 * up.x + s * 1e-4 * along.x,
-                    w.y + 1e-4 * up.y + s * 1e-4 * along.y,
-                )
-            };
-            let poly = plan(face);
-            crate::work::tick(poly.len());
-            inside(&poly, probe(1.0)) || inside(&poly, probe(-1.0))
-        });
-        if let Some(k) = hit {
-            return Some((g, k));
+        for (k, face) in geo.faces.iter().enumerate() {
+            if let Some(away) = window_reaches(face, corner) {
+                near[usize::from(face.edge == usize::MAX)].push(((g, k), away));
+            }
         }
     }
-    let corner = Point2::new(w.x, w.y);
-    geos.iter().enumerate().find_map(|(g, geo)| {
-        geo.faces
-            .iter()
-            .position(|face| on_or_inside(&plan(face), corner, 1e-4))
-            .map(|k| (g, k))
-    })
+    let [house, dormers] = near;
+    let all = house.iter().chain(&dormers).copied().collect();
+    let house = holds_most(geos, house, w);
+    if dormers.is_empty() || house.is_some_and(|(_, held)| held > 0.0) {
+        return house.map(|(at, _)| at);
+    }
+    let any = holds_most(geos, all, w);
+    (any.filter(|(_, held)| *held > 0.0).or(house).or(any)).map(|(at, _)| at)
+}
+
+/// How far a window's corner `p` lies from `face`, 0 on it; `None` where it is
+/// too far off to stand on it. A level face reaches no farther than its edge.
+fn window_reaches(face: &RoofFace, p: Point2) -> Option<f64> {
+    use crate::edit::onroof::MIN_WIDTH;
+    let poly = plan(face);
+    crate::work::tick(poly.len());
+    // The limit with its end in every pose: 1e-7 m is one point to the core.
+    let by = MIN_WIDTH + 1e-7;
+    let beyond = |of: fn(&Point2) -> f64| {
+        poly.iter().all(|q| of(q) - of(&p) > by) || poly.iter().all(|q| of(&p) - of(q) > by)
+    };
+    if beyond(|q| q.x) || beyond(|q| q.y) {
+        return None;
+    }
+    let away = if inside(&poly, p) {
+        0.0
+    } else {
+        outline_away(&poly, p)
+    };
+    let reach = if slope(face).1 > 0.0 { by } else { 1e-4 };
+    (away <= reach).then_some(away)
+}
+
+/// Of the faces `near` a window's corner those it lies on, or as near to as to
+/// the nearest: the one that holds most of the window, the first of equal ones,
+/// and how much that is in the roof plane, m².
+fn holds_most(
+    geos: &[RoofGeometry],
+    near: Vec<((usize, usize), f64)>,
+    w: &RoofWindow,
+) -> Option<((usize, usize), f64)> {
+    use crate::check::clip;
+    use geo::Area;
+    let least = near.iter().map(|(_, d)| *d).fold(f64::INFINITY, f64::min);
+    let sized = w.width > 0.0 && w.height > 0.0;
+    let mut best: Option<((usize, usize), f64)> = None;
+    for (at, _) in near.into_iter().filter(|(_, d)| *d <= least + ON_LINE) {
+        let face = &geos[at.0].faces[at.1];
+        let laid = window_laid_on(Some(face), w);
+        let tan = slope(face).1;
+        let rise = tan.hypot(1.0);
+        let held = if sized && tan > 0.0 {
+            let (face, laid) = (clip::one(to_geo(&plan(face))), clip::one(to_geo(&laid)));
+            clip::intersection(&face, &laid).unsigned_area() * rise
+        } else {
+            0.0
+        };
+        if best.is_none_or(|(_, most)| held > most) {
+            best = Some((at, held));
+        }
+    }
+    best
 }
 
 #[cfg(test)]

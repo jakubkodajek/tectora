@@ -19,6 +19,10 @@ const WINDOW: f64 = 0.78 * 1.18;
 /// What rounding the corners of a turned house to millimetres may change of
 /// its area (`MODEL-012`), m².
 const POSE: f64 = 1e-3;
+/// The same with the window's corner on a corner of its face: stored up to
+/// `√½` mm aside, past both edges, it loses up to `√½ mm · (1.18 + 0.78·√2)`
+/// = 1.6e-3 m².
+const POSE_AT_A_CORNER: f64 = 2e-3;
 
 fn part(pitches: [f64; 4]) -> RoofPart {
     let corners = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
@@ -85,7 +89,7 @@ fn middle(p: &Project) -> Point2 {
 /// As drawn and turned by every 5 degrees the roof has `area` and the warnings
 /// it has as drawn, and the window is drawn on the same face. All that is
 /// wrong, in one message.
-fn the_same_in_every_pose(what: &str, p: &Project, area: f64) {
+fn the_same_in_every_pose(what: &str, p: &Project, area: f64, pose: f64) {
     let (drawn, kinds) = figures(p);
     assert!((drawn - area).abs() < 1e-6, "{what}: {drawn}, want {area}");
     let mid = middle(p);
@@ -94,7 +98,7 @@ fn the_same_in_every_pose(what: &str, p: &Project, area: f64) {
         let q = turned(p, deg);
         let (got, told) = figures(&q);
         let off = middle(&q).distance(turn(mid, deg));
-        if (got - area).abs() >= POSE || told != kinds || off > 3e-3 {
+        if (got - area).abs() >= pose || told != kinds || off > 3e-3 {
             wrong.push(format!("{deg}: {got:.4} {told:?}, drawn {off:.3} m off"));
         }
     }
@@ -110,16 +114,16 @@ fn the_same_in_every_pose(what: &str, p: &Project, area: f64) {
 /// north slope its eastern one.
 #[test]
 fn a_window_on_an_eave_or_a_verge_is_deducted_in_every_pose() {
-    for (what, at) in [
-        ("south eave", (3.0, -0.5)),
-        ("north eave", (3.0, 8.5)),
-        ("west verge", (-0.5, 2.0)),
-        ("east verge", (12.5, 6.0)),
-        ("foot of the west verge", (-0.5, -0.5)),
+    for (what, at, pose) in [
+        ("south eave", (3.0, -0.5), POSE),
+        ("north eave", (3.0, 8.5), POSE),
+        ("west verge", (-0.5, 2.0), POSE),
+        ("east verge", (12.5, 6.0), POSE),
+        ("foot of the west verge", (-0.5, -0.5), POSE_AT_A_CORNER),
     ] {
         let p = gable(Some(at));
         assert_eq!(figures(&p).1, [], "{what}");
-        the_same_in_every_pose(what, &p, BARE - WINDOW);
+        the_same_in_every_pose(what, &p, BARE - WINDOW, pose);
     }
 }
 
@@ -150,12 +154,13 @@ fn a_window_on_a_pitch_break_is_deducted_from_the_upper_plane_in_every_pose() {
         // As drawn exactly on the break, which is no whole millimetre.
         p.windows[0].y = y;
         assert_eq!(figures(&p).1, [], "wall {wall}");
-        the_same_in_every_pose(&format!("break of wall {wall}"), &p, area - WINDOW);
+        the_same_in_every_pose(&format!("break of wall {wall}"), &p, area - WINDOW, POSE);
         p.windows[0].x = if wall == 0 { -0.5 } else { 12.5 };
         the_same_in_every_pose(
             &format!("break of wall {wall} at the verge"),
             &p,
             area - WINDOW,
+            POSE_AT_A_CORNER,
         );
     }
 }
@@ -227,4 +232,102 @@ fn a_window_farther_past_an_eave_is_refused_on_both_sides() {
         assert!(misplaced(Some(&before), &p).is_some(), "{at:?}");
         assert!((figures(&p).0 - BARE).abs() < 1e-6, "{at:?}");
     }
+}
+
+/// The editor, the warnings and the plan sheet lay a window on the face the
+/// calculation takes it off, round every corner of every face and on every
+/// side, as drawn and turned: at each distance that decides (`ON_LINE`, 1.5 mm,
+/// and `REACH`, 2 cm) on both sides of it.
+#[test]
+fn a_window_is_drawn_on_the_face_it_is_deducted_from() {
+    use tectora_roof::WindowPlan;
+    assert_eq!(tectora_core::edit::onroof::MIN_WIDTH, WindowPlan::REACH);
+    let mut mansard = gable(None);
+    for i in [0, 2] {
+        mansard.parts[0].edges[i].pitch_deg = 60.0;
+        mansard.parts[0].edges[i].breaks = vec![PitchBreak {
+            height: 6.0,
+            pitch_deg: 30.0,
+        }];
+    }
+    let corners = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 11.0),
+        (0.0, 11.0),
+    ];
+    let mut ell = Project::new("L");
+    let edges = (corners.iter())
+        .map(|&(x, y)| plain_edge(Point2::new(x, y), 40.0, 3.0, 0.4))
+        .collect();
+    ell.parts.push(RoofPart::new("L", edges));
+    let (mut taken, mut wrong) = (0, Vec::new());
+    for (name, base) in [
+        ("gable", gable(None)),
+        ("hip", job([45.0, 60.0, 45.0, 30.0], None)),
+        ("mansard", mansard),
+        ("L", ell),
+    ] {
+        for deg in [0.0, 20.0, 137.0] {
+            let base = turned(&base, deg);
+            let bare = bare_roof(&base);
+            let mut places = Vec::new();
+            for f in bare.iter().flat_map(|g| &g.faces) {
+                let n = f.polygon.len();
+                for i in 0..n {
+                    let (a, b) = (f.polygon[i], f.polygon[(i + 1) % n]);
+                    places.push((a[0], a[1]));
+                    places.push((0.6 * a[0] + 0.4 * b[0], 0.6 * a[1] + 0.4 * b[1]));
+                }
+            }
+            for (x, y) in places {
+                for d in [0.0, 5e-4, 1.4e-3, 1.7e-3, 5e-3, 0.0195, 0.0205] {
+                    for way in 0..4 {
+                        let q = turn(Point2::new(d, 0.0), 7.0 + 90.0 * f64::from(way));
+                        let mut p = base.clone();
+                        p.windows.push(RoofWindow {
+                            x: x + q.x,
+                            y: y + q.y,
+                            width: 0.78,
+                            height: 1.18,
+                        });
+                        let geos = generate_project(&p);
+                        let cuts: Vec<_> = (geos.iter())
+                            .flat_map(|g| g.window_cuts.iter().map(move |c| &g.faces[c.face]))
+                            .collect();
+                        let [face] = cuts[..] else { continue };
+                        taken += 1;
+                        // Up the slope of the face, from its outline in space.
+                        let o = window_outline(&bare, &p.windows[0]);
+                        let (vx, vy) = (o[3].x - o[0].x, o[3].y - o[0].y);
+                        let z = plane(&face.polygon);
+                        let (len, cross) = (z.0.hypot(z.1), vx * z.1 - vy * z.0);
+                        let along = (vx * z.0 + vy * z.1) / len;
+                        let high = 1.18 / len.hypot(1.0);
+                        if cross.abs() > 1e-6 || (along - high).abs() > 1e-6 {
+                            wrong.push(format!("{name} {deg}: ({x:.3}, {y:.3}) + {d} way {way}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(taken > 2000, "{taken} windows with a cut");
+    let n = wrong.len();
+    assert!(n == 0, "{n} of {taken}: {}", wrong[..n.min(5)].join("; "));
+}
+
+/// How a face rises along x and y.
+fn plane(poly: &[[f64; 3]]) -> (f64, f64) {
+    let mut n = [0.0; 3];
+    for (i, a) in poly.iter().enumerate() {
+        let b = poly[(i + 1) % poly.len()];
+        for (k, n) in n.iter_mut().enumerate() {
+            let (u, v) = ((k + 1) % 3, (k + 2) % 3);
+            *n += a[u] * b[v] - a[v] * b[u];
+        }
+    }
+    (-n[0] / n[2], -n[1] / n[2])
 }
