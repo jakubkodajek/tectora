@@ -707,8 +707,14 @@
       if (seq === calcSeq) (result = r), (calcFailure = null);
       if (seq === calcSeq) checkPlaced(r, seq);
     } catch (e) {
-      if (seq === calcSeq) (result = null), (calcFailure = describeError(e, "calc"));
-      notifyError(e, "calc");
+      // Said only for the newest calculation of the job still open, and gone
+      // with the job: a failure a later edit overtook is no news (ERRUI-12,
+      // ERR-09).
+      if (seq === calcSeq && !destroyed) {
+        result = null;
+        calcFailure = describeError(e, "calc");
+        ownToasts.add(notifyError(e, "calc"));
+      }
     } finally {
       if (seq === calcSeq) {
         clearTimeout(pendingTimer);
