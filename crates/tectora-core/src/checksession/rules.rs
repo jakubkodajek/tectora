@@ -99,6 +99,74 @@ pub struct FinishInput {
     pub rechecked: Vec<RecheckAnswer>,
 }
 
+/// A text of a call that was too long for the check file and is kept cut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CutText {
+    /// Which text: `detail`, `checklist.counts.note`,
+    /// `rechecked.3.note` (the id of the finding), ….
+    pub field: String,
+    /// The characters kept, and those given (control and invisible
+    /// characters, which are dropped anyway, not counted).
+    pub kept: usize,
+    pub given: usize,
+}
+
+/// `field` when `keep` (`line` or `notes`) cuts `text` to `limit`.
+fn cut_text(
+    field: impl Into<String>,
+    text: &str,
+    limit: TextLimit,
+    keep: fn(&str, TextLimit) -> String,
+) -> Option<CutText> {
+    let whole = TextLimit {
+        chars: usize::MAX,
+        bytes: usize::MAX,
+    };
+    let given = keep(text, whole).chars().count();
+    let kept = keep(text, limit).chars().count();
+    (kept < given).then(|| CutText {
+        field: field.into(),
+        kept,
+        given,
+    })
+}
+
+impl NewFinding {
+    /// The texts [`CheckFile::report`] keeps cut; ask before it takes the
+    /// finding.
+    pub fn cuts(&self) -> Vec<CutText> {
+        [
+            cut_text("summary", &self.summary, SUMMARY, line),
+            cut_text("detail", &self.detail, DETAIL, notes),
+            (self.about.as_deref()).and_then(|a| cut_text("about", a, CODE, line)),
+            (self.drawing.as_ref())
+                .and_then(|d| cut_text("drawing.file", &d.file, FILE_NAME, line)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+impl FinishInput {
+    /// The texts [`CheckFile::finish`] keeps cut ([`FinishOutcome::cut`]).
+    /// Not a reading's `text`, which is not kept.
+    pub fn cuts(&self) -> Vec<CutText> {
+        let note = |field: String, text: &str| cut_text(field, text, NOTE, notes);
+        cut_text("summary", &self.summary, SUMMARY, line)
+            .into_iter()
+            .chain(
+                (self.checklist.iter())
+                    .filter_map(|a| note(format!("checklist.{}.note", a.item.code()), &a.note)),
+            )
+            .chain(
+                (self.rechecked.iter())
+                    .filter_map(|r| note(format!("rechecked.{}.note", r.finding), &r.note)),
+            )
+            .collect()
+    }
+}
+
 /// What the checker passes on to the user after a finished check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Next {
@@ -121,6 +189,9 @@ pub struct FinishOutcome {
     /// it); 0 normally.
     #[serde(skip_serializing_if = "is_zero")]
     pub derived_left_out: usize,
+    /// The texts of the answers that were too long and are kept cut.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutText>,
     pub cycle: CycleView,
     pub next: Next,
 }
@@ -572,7 +643,8 @@ impl CheckFile {
         let Some(open) = self.open.clone() else {
             return Err(unknown_check(check_id));
         };
-        let input = validated(input)?;
+        // The counts of its lists are checked first, then which texts are cut.
+        let (input, cut) = validated(input)?;
         let answer = |item: ChecklistItem| input.checklist.iter().find(|a| a.item == item);
         // Every item answered with a note.
         let missing: Vec<&str> = CHECKLIST
@@ -1123,6 +1195,7 @@ impl CheckFile {
             findings_open: open_now,
             derived,
             derived_left_out,
+            cut,
             cycle,
             next,
         })
@@ -1732,9 +1805,10 @@ fn scale_mismatch(a: &ChecklistAnswer, sheets: &[crate::model::EvidenceSheet]) -
     Some(f)
 }
 
-/// The input with every number checked (`out_of_range`) and every text
-/// cleaned and cut.
-fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
+/// The input with every number checked (`out_of_range`), no checklist item
+/// answered twice (`checklist_mismatch`) and every text cleaned and cut, with
+/// the texts that were cut.
+fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), CheckError> {
     let range = |what: String| {
         refusal(
             "out_of_range",
@@ -1744,17 +1818,29 @@ fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
             ),
         )
     };
-    input.summary = line(&input.summary, SUMMARY);
     if input.checklist.len() > 4 * CHECKLIST.len() {
         return Err(refusal("out_of_range", "too many checklist answers"));
     }
-    // One answer per item: the first counts.
-    let mut seen = Vec::new();
-    input.checklist.retain(|a| {
-        let first = !seen.contains(&a.item);
-        seen.push(a.item);
-        first
-    });
+    // One answer per item: which of two counts is not guessed (RES-03).
+    let twice: Vec<String> = CHECKLIST
+        .iter()
+        .filter(|&&i| input.checklist.iter().filter(|a| a.item == i).count() > 1)
+        .map(|i| format!("`{}`", i.code()))
+        .collect();
+    if !twice.is_empty() {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!(
+                "the checklist answers {} more than once; answer every item once",
+                twice.join(", ")
+            ),
+        ));
+    }
+    if input.rechecked.len() > MAX_FINDINGS_KEPT * 2 {
+        return Err(refusal("out_of_range", "too many rechecked answers"));
+    }
+    let cut = input.cuts();
+    input.summary = line(&input.summary, SUMMARY);
     for a in &mut input.checklist {
         a.note = notes(&a.note, NOTE);
         if a.dimensions.len() > MAX_DIMENSIONS {
@@ -1796,11 +1882,8 @@ fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
         r.note = notes(&r.note, NOTE);
         r.text = line(&r.text, READING_TEXT);
     }
-    if input.rechecked.len() > MAX_FINDINGS_KEPT * 2 {
-        return Err(refusal("out_of_range", "too many rechecked answers"));
-    }
     for r in &mut input.rechecked {
         r.note = notes(&r.note, NOTE);
     }
-    Ok(input)
+    Ok((input, cut))
 }

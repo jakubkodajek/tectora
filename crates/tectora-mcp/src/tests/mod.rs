@@ -19,6 +19,7 @@ mod hunt_whole_p3;
 mod hunt_whole_p4;
 mod hunt_whole_p5;
 mod hunt_whole_p8;
+mod hunt_whole_p9;
 mod input;
 mod job_answers;
 mod material_names;
