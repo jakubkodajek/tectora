@@ -1124,7 +1124,7 @@ Every geometric decision of the own core's kernel is made in
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves, and never to more than `GRID_PART` of the square of the step (`MODEL-026`) |
 | `GRID_PART` | 0.02 | the most a product of two walls may be off a whole number of `g²`, of `g²`: from 50 m of walls on `GRID_EPS` times their length is half of the square of 0.1 mm, and every product would pass (decided 2026-12-30, math review whole-centimetres-r2, MATH-003; `MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that; a window's corner this much nearer to one face than to another lies on the line between them (`MODEL-019`) |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within half a step of its grid of them in each direction of that grid (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
@@ -1146,6 +1146,7 @@ each for one step it takes outside the kernel:
 
 | name | value | decides |
 | --- | --- | --- |
+| `WindowPlan::REACH` | 2e-2 m | a roof window whose corner lies on no face stands on the one it is this near to (`MODEL-019`): the 2 cm of `INP-006`, `edit::onroof::MIN_WIDTH`; a test holds the two equal |
 | `TOGETHER` | 2e-2 m | buildings whose boxes in plan are this near, or that stand this near once √2 times the two largest overhangs of the two buildings are taken off the distance, are put on common lines together: two corners rounded to centimetres that were one are up to 1.42 cm apart (`MODEL-026`) |
 | `IN_LINE` (`check::planes`) | 1e-2 m + `LEVEL_SLACK` | two walls lie on one line, and two parallel walls are not two planes one before the other (`MODEL-027`): a step of a whole centimetre is on this limit in every pose |
 | `MARKER_EPS` | 1e-7 m | a wall of a dormer, or a record of the wall it was placed on, has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
@@ -4408,10 +4409,23 @@ side is the ridge leaves the top edge of the other plane there, a shed top.
 A roof window cuts nothing and has no lines. It lies on the face that holds
 its lower corner at the start of the eave, `width` along the eave and
 `height` up the slope, both in the roof plane, and what of that rectangle
-lies on the face is taken off the face's area. Where the corner lies on a
-line of the roof, the face is the one of those meeting there that holds
-most of the window, so the corner a building is drawn from changes nothing
-(`MODEL-012`). A window without a size, or of which nothing lies on a
+lies on the face is taken off the face's area. A corner that lies on no face,
+but no farther than 2 cm past the edge of one (`WindowPlan::REACH`, the distance
+of `INP-006` up to which it is on the roof), stands on the nearest: the window is
+laid on that face's plane, and the part past the edge is no roof and takes
+nothing. Farther off it is on no face. Where the corner lies on a line of the
+roof, a ridge, a hip, a valley or a pitch break, the face is the one of those
+meeting there that holds most of the window, so the corner a building is drawn
+from changes nothing (`MODEL-012`); it lies on the line where it is no more than
+`MM_ALIGNED` farther from the one face than from the other, for a turned building
+is stored to the millimetre. So a window with its foot on an eave, a verge or a
+pitch break is deducted in every pose: on a gable house of 12 x 8 m at 45 degrees
+with 0.5 m of overhang one of 0.78 x 1.18 m on the eave leaves
+`117·√2 - 0.9204` = 164.5426 m² turned by any angle, to 0.001 m² (0.002 m² where
+its foot is on a corner of the face), and as well past the south eave as past the
+north one. The editing rules, the warnings and the plan sheet lay it on
+that same face (`planar::window_face`). A level face reaches no farther
+than its edge. A window without a size, or of which nothing lies on a
 face, is no window. No face loses more to its windows than it has beside its
 other cuts; what a face is short of stays on the roof and is told (`GEO-005`). The face is taken as it is without the dormers, chimneys
 and openings: a window that lies in a chimney or an opening, partly or as a
@@ -4529,6 +4543,13 @@ to C38).
 - Oracle: `crates/tectora-roof/tests/objects.rs::an_opening_is_cut_out_with_roof_edges_all_round`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_roof_window_takes_what_lies_on_its_face`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_with_its_corner_on_a_hip_does_not_depend_on_the_start_corner`
+- Oracle: `crates/tectora-roof/tests/objects.rs::a_window_a_hair_past_the_edge_stands_on_the_face_behind_it`
+- Oracle: `crates/tectora-roof/tests/objects.rs::a_window_a_hair_beside_a_hip_lies_on_the_same_plane`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_on_an_eave_or_a_verge_is_deducted_in_every_pose`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_on_a_pitch_break_is_deducted_from_the_upper_plane_in_every_pose`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_on_a_hip_is_deducted_from_one_plane_in_every_pose`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_is_drawn_on_the_face_it_is_deducted_from`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_without_a_size_is_no_window`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_lies_on_every_face_under_its_place`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`

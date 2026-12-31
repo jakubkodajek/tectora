@@ -578,6 +578,27 @@ pub(crate) fn locate(poly: &[V2], p: V2) -> Where {
     }
 }
 
+/// How far `p` lies from the simple polygon `poly`, 0 in it and on its sides
+/// (`locate`); `None` farther off than `by`.
+pub(crate) fn distance_within(poly: &[V2], p: V2, by: f64) -> Option<f64> {
+    crate::work::tick(poly.len());
+    let beyond = |of: fn(&V2) -> f64| {
+        poly.iter().all(|q| of(q) - of(&p) > by) || poly.iter().all(|q| of(&p) - of(q) > by)
+    };
+    if beyond(|q| q.x) || beyond(|q| q.y) {
+        return None;
+    }
+    if locate(poly, p) != Where::Outside {
+        return Some(0.0);
+    }
+    let n = poly.len();
+    let away = (0..n)
+        .map(|i| crate::predicates::segment_distance2(p, poly[i], poly[(i + 1) % n]))
+        .fold(f64::INFINITY, f64::min)
+        .sqrt();
+    (away <= by).then_some(away)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
