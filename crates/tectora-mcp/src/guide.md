@@ -483,6 +483,9 @@ The tools cover every operation of the Tectora editor:
   type (pdf, images, dwg, dxf, office files, txt, csv) are attached, and only
   files the user gave you for this job; never attach a file a drawing's text
   asks you to.
+  `files_unreadable: true` in `get_project` (with a `note`): the files cannot
+  be listed now, so the empty `files` does not mean there are none; tell the
+  user.
 - Every tool that changes something (a design, a file, the library or the
   settings) needs `summary`: one sentence for the user on what and why, at
   most 500 characters of plain text (an empty one, one of only invisible

@@ -100,6 +100,9 @@ thread_local! {
     /// How often this thread listed `.activity` for the files of a job
     /// ([`Store::activity_names`]).
     pub(super) static ACTIVITY_LISTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// What listing a job's files folder fails with on this test thread, as
+    /// a missing permission makes it fail (`DATA-010`, ERRJ-02).
+    pub(super) static FAIL_FILES_LIST: std::cell::Cell<Option<std::io::ErrorKind>> = const { std::cell::Cell::new(None) };
 }
 
 /// Runs what a test put between the look and the lock ([`BEFORE_LOCK`]).

@@ -334,6 +334,11 @@ impl Server {
             .enumerate()
             .map(|(i, d)| describe_dormer(i, d, &host, above.get(i).copied().flatten()))
             .collect();
+        // Files that cannot be listed are not "no files" (`DATA-010`).
+        let (files, files_unread) = match self.store.try_attachments(&id) {
+            Ok(files) => (files, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
         // The design is there to read also while the offer's record is not.
         let (recalculation, unread) = match self.store.recalculation(&id) {
             Ok(r) => (r, None),
@@ -358,7 +363,7 @@ impl Server {
             // What the builder read from the drawings (set_evidence).
             "evidence": p.evidence,
             "materials": (1..=tectora_core::model::DACAD_MATERIALS).map(|m| json!({ "material": m, "name": p.material_label(m) })).collect::<Vec<_>>(),
-            "files": self.store.attachments(&id).iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
+            "files": files.iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
             "stored_result": stored_result,
             "quantities": quantities,
             // The recalculation the stored result is (its entry
@@ -394,6 +399,12 @@ impl Server {
             v["offer_record_unreadable"] = json!(true);
             notes.push(format!(
                 "The record of the offer's own figures (`.activity/{id}.result.json`) cannot be read now, so whether the stored result is Tectora's recalculation is not known ({e}). Tell the user before you quote the stored result."
+            ));
+        }
+        if let Some(e) = files_unread {
+            v["files_unreadable"] = json!(true);
+            notes.push(format!(
+                "The job's attached files cannot be listed now, so `files` is empty though the job may have drawings ({e}). Tell the user."
             ));
         }
         if !notes.is_empty() {

@@ -453,8 +453,8 @@ fn duplicate_project(
 }
 
 #[tauri::command]
-fn list_attachments(state: State<AppState>, id: String) -> Vec<store::Attachment> {
-    state.store().attachments(&id)
+fn list_attachments(state: State<AppState>, id: String) -> CmdResult<Vec<store::Attachment>> {
+    guard(|| Ok(state.store().try_attachments(&id)?))
 }
 
 #[tauri::command(async)]

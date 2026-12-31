@@ -520,7 +520,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             arg(a, "job")?,
             arg(a, "withFiles")?,
         )?),
-        "list_attachments" => to_json(store.attachments(&id()?)),
+        "list_attachments" => to_json(store.try_attachments(&id()?)?),
         // The app's roof check: the editor's project, the job's files.
         "roof_check" => {
             let job: String = arg(a, "id")?;
