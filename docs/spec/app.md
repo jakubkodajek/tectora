@@ -864,6 +864,16 @@ Saves are compare-and-swap under the job's lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
+A merge (of a revert, of the user's edit onto the review's baseline, of two
+writers) tells a wall, a building or a roof object by where it stands, not by
+its number in the list. The walls of a building the user mirrored or turned are
+followed to where they are now. Where the items of a list cannot be told apart
+without a guess (a building copied and another deleted, another one drawn in its
+place, a mirrored outline whose walls say nothing of which is which), the whole
+list is a conflict: the review stays open and the revert is refused
+(`revert_conflict`) and writes nothing. A revert that says it undid a change
+changed that and nothing else.
+
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
 of one writes over it. Each ends with the operating system's error and logs
@@ -876,8 +886,12 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
-  the file that cannot be read
+  the file that cannot be read; decision 2026-12-31 for the items of a list
+  (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3)
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
 - Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`

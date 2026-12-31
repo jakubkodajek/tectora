@@ -15,7 +15,7 @@
 //! | --- | --- | --- |
 //! | R1 | an AI's logged write, no baseline | the job before it (`created` for an AI's new job), `since_ts_ms` its entry |
 //! | R2 | any later AI write | unchanged |
-//! | R3 | the editor's unlogged save, the user's put-back of the offer's figures | the user's edit is applied to the baseline too (3-way merge); a value the AI had changed keeps the baseline's value and is remembered (`conflicts`: Revert all refuses) |
+//! | R3 | the editor's unlogged save, the user's put-back of the offer's figures | the user's edit is applied to the baseline too (3-way merge); a value the AI had changed keeps the baseline's value and is remembered (`conflicts`: Revert all refuses); a wall is known through a mirror or a turn, and a list whose items cannot be told apart is one such place |
 //! | R4 | the user's own other logged change, the engine's recalculation | settled: no baseline |
 //! | R5 | the user's revert from an entry at or after `since_ts_ms` | unchanged |
 //! | R6 | the user's revert from before `since_ts_ms` | the job it writes is the baseline; the old one is kept for the take-back (`replaced`) |
@@ -235,28 +235,54 @@ pub(super) fn steps_stand(log: &[ActivityEntry], b: &Baseline, steps: &[usize]) 
 
 /// `ours` with the edit from `old` to `new` applied ([`crate::merge`]):
 /// where the edit touches a value `ours` changed too, `ours` keeps its
-/// value and the place is named. `None` when a side cannot be merged.
-fn rebased(old: &Project, ours: &Project, new: &Project) -> Option<(Project, Vec<String>)> {
+/// value and the place is named, and the lists the edit put in another order.
+/// `None` when a side cannot be merged.
+fn rebased(
+    old: &Project,
+    ours: &Project,
+    new: &Project,
+) -> Option<(Project, crate::merge::Merged)> {
     let v = |p: &Project| serde_json::to_value(p).ok();
-    let (vo, vb, vn) = (v(old)?, v(ours)?, v(new)?);
-    let (merged, conflicts) = crate::merge::merge3_keep_ours(&vo, &vb, &vn);
-    let p: Project = serde_json::from_value(merged).ok()?;
-    Some((p, conflicts))
+    let mut m = crate::merge::merge3_moved(&v(old)?, &v(ours)?, &v(new)?);
+    let p: Project = serde_json::from_value(m.value.take()).ok()?;
+    Some((p, m))
+}
+
+/// Where `path` leads once the lists of `moved` are in their new order: the
+/// whole list where the item's new number is not known.
+fn moved_path(path: &str, moved: &[crate::merge::Moved]) -> Option<String> {
+    moved.iter().find_map(|(list, to)| {
+        let (i, rest) = path
+            .strip_prefix(list)?
+            .strip_prefix('[')?
+            .split_once(']')?;
+        let at = (i.parse::<usize>().ok()).and_then(|i| to.get(i).copied().flatten());
+        Some(at.map_or_else(|| list.clone(), |at| format!("{list}[{at}]{rest}")))
+    })
 }
 
 impl Baseline {
     /// R3: the user's edit from `old` to `new` applied to the baseline,
     /// and to the one a take-back would bring back. A remembered conflict
     /// ends when the edit puts the AI's value back or makes the place the
-    /// baseline's (ERR-2002); a place whose value cannot be found stays a
-    /// conflict.
+    /// baseline's (ERR-2002); a place whose value cannot be found, or whose
+    /// path leads to another wall or building in the job than in the baseline,
+    /// stays a conflict. An edit that gives a wall another number (a mirror)
+    /// takes its conflict along.
     fn rebase(&mut self, old: &Project, new: &Project) {
         if old == new {
             return;
         }
         let v = |p: &Project| serde_json::to_value(p).ok();
-        if let Some((p, conflicts)) = rebased(old, &self.project, new) {
+        if let Some((
+            p,
+            crate::merge::Merged {
+                conflicts, moved, ..
+            },
+        )) = rebased(old, &self.project, new)
+        {
             self.project = p;
+            self.renumber(&moved);
             let (vo, vn, vb) = (v(old), v(new), v(&self.project));
             for c in conflicts {
                 if self.conflicts.len() < MAX_CONFLICTS && !self.conflicts.contains(&c) {
@@ -274,6 +300,9 @@ impl Baseline {
                     let Some(now) = crate::merge::value_at(vn, c) else {
                         return false;
                     };
+                    if !crate::merge::same_path(vb, vn, c) {
+                        return false;
+                    }
                     was.get(c).is_some_and(|w| crate::merge::same_value(now, w))
                         || crate::merge::value_at(vb, c)
                             .is_some_and(|b| crate::merge::same_value(now, b))
@@ -295,6 +324,30 @@ impl Baseline {
         {
             *r.project = p;
         }
+    }
+
+    /// The remembered conflicts after the lists of `moved` took a new order. A
+    /// corner or a direction is another value now: the AI's is forgotten, and
+    /// its conflict ends only with the baseline's.
+    fn renumber(&mut self, moved: &[crate::merge::Moved]) {
+        let mut was = std::mem::take(&mut self.conflict_was);
+        let mut kept: Vec<String> = Vec::with_capacity(self.conflicts.len());
+        for c in std::mem::take(&mut self.conflicts) {
+            let value = was.remove(&c);
+            let to = moved_path(&c, moved);
+            let place = [".start", ".direction_rad"].iter().any(|k| c.contains(k));
+            let list = |to: &String| moved.iter().any(|(l, _)| l == to);
+            let gone = to.as_ref().is_some_and(|to| place || list(to));
+            let c = to.unwrap_or(c);
+            if kept.contains(&c) {
+                continue;
+            }
+            if let Some(value) = value.filter(|_| !gone) {
+                self.conflict_was.insert(c.clone(), value);
+            }
+            kept.push(c);
+        }
+        self.conflicts = kept;
     }
 
     /// Sets the settled job to `now` without the entries `log[from..]`,

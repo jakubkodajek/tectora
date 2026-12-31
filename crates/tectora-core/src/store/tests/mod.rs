@@ -15,6 +15,7 @@ mod revert;
 mod revert_special;
 mod review;
 mod review_baseline;
+mod review_moved;
 mod review_outside;
 mod review_versions;
 mod save;
