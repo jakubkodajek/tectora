@@ -440,3 +440,19 @@ fn a_tower_in_a_dormer_is_told_exactly_when_it_is_refused() {
     }
     assert_eq!(seen, [2, 14]);
 }
+
+/// The comparison is for an edit of the object: in a write that moves its
+/// building too, an object that does not go along is judged as a new one.
+#[test]
+fn an_object_off_the_roof_is_no_nearer_on_other_walls() {
+    let stored = with_chimneys(&[sq(13.6)]);
+    let mut after = stored.clone();
+    for e in &mut after.parts[0].edges {
+        e.start.x += 1.0;
+    }
+    for (x, ok) in [(14.6, true), (14.55, false), (14.0, true)] {
+        after.chimneys = vec![sq(x)];
+        let why = refusal(&stored, &after);
+        assert_eq!(why.is_none(), ok, "{x}: {why:?}");
+    }
+}

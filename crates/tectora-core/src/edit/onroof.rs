@@ -787,11 +787,15 @@ fn objects_off<'s>(
     }
     let cover_before = std::cell::OnceCell::new();
     // How much of the object lay off the roof already, m²: only of one that
-    // lay on it in part. One wholly beside it is healed by putting it on.
+    // lay on it in part (one wholly beside it is healed by putting it on), and
+    // on the same walls: how far off another roof it lay says nothing here.
     let had = |item: ItemRef| -> f64 {
         let Some((b, was)) = was_of(item) else {
             return 0.0;
         };
+        if b.p.parts != a.p.parts || b.p.flat_roof != a.p.flat_roof {
+            return 0.0;
+        }
         b.measured(|| {
             let cover = cover_before.get_or_init(|| Cover::of(b)).as_ref()?;
             cover.beside(b, was, &cover.roof)
