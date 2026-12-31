@@ -14,6 +14,7 @@ mod export_lock;
 mod guide;
 mod hunt_whole_p1;
 mod hunt_whole_p1_readers;
+mod hunt_whole_p5;
 mod input;
 mod job_answers;
 mod material_names;
