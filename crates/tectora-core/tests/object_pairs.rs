@@ -1,9 +1,12 @@
-//! `INP-005` for a dormer where two buildings meet.
+//! `INP-005` and `INP-006` for a dormer where two buildings meet, for a
+//! stored fault that is healed or repeated, and for a tower at a dormer.
 //!
 //! The house is 14 x 9 m with a gable roof of 42 degrees over the long
 //! walls, eaves at 3 m, no overhang. Its south slope rises from `y = 0` to the
 //! ridge at `y = 4.5`.
 
+use tectora_core::calc::generate_project;
+use tectora_core::check::WarningKind;
 use tectora_core::commands;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::plain_edge;
@@ -410,4 +413,30 @@ fn undo_brings_back_two_equal_objects_beside_the_roof() {
     let mut three = stored.clone();
     three.windows.push(window(16.0, 2.0));
     commands::check_write_restoring(Some(&file), &three, &back).expect_err("one more");
+}
+
+fn warned(p: &Project) -> bool {
+    (generate_project(p).iter().flat_map(|g| &g.warnings))
+        .any(|w| w.kind == WarningKind::ObjectsOverlap)
+}
+
+/// PAIR-06: a shaft reaching `k` into the dormer from its right, or with its
+/// corner from the front: the calculation tells what the edit refuses. The
+/// cheek stands out of the roof for more than the metre behind the front.
+#[test]
+fn a_tower_in_a_dormer_is_told_exactly_when_it_is_refused() {
+    let mut before = house();
+    before.dormers.push(dormer(5.0));
+    let mut seen = [0, 0];
+    for k in [0.004, 0.006, 0.011, 0.013, 0.05, 0.099, 0.101, 0.2] {
+        for (x, y) in [(7.4 - k, 2.1), (7.4 - k, 1.2 + k)] {
+            let mut p = before.clone();
+            p.towers.push(tower(x, y));
+            let refused = refusal(&before, &p);
+            assert_eq!(refused.is_some(), k > 0.005, "{k} at {y}: {refused:?}");
+            assert_eq!(warned(&p), refused.is_some(), "{k} at {y}");
+            seen[usize::from(refused.is_some())] += 1;
+        }
+    }
+    assert_eq!(seen, [2, 14]);
 }

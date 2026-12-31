@@ -244,7 +244,8 @@ others, chimneys and openings that overlap once), with the warning `objects_over
 pair (`check::overlapping_objects`; on a flat roof as well). It counts
 the pairs and names the first two objects as the refusal does. Warning and
 refusal use one definition (`check::same_place`), which asks every dormer by
-itself, also one that runs into another dormer or is hidden in it; beyond it the warning keeps
+itself, also one that runs into another dormer or is hidden in it, and a shaft
+in a dormer from the same 5 mm on; beyond it the warning keeps
 two dormers whose front walls lie on each other (`OPEN-009`; no edit is refused
 for two dormers), a dormer whose
 roof with its overhang meets a shaft (owner decision 2026-11-30), and windows
@@ -262,12 +263,13 @@ roof after the turn; the turn is then refused, and only then.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself); orchestrator decision 2026-12-31, hunt whole-objects PAIR-01, PAIR-03
+- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself); orchestrator decision 2026-12-31, hunt whole-objects PAIR-01, PAIR-03, PAIR-06
 - Oracle: `crates/tectora-core/tests/same_place.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_pair_comes_apart_while_another_object_is_deleted`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_deletion_excuses_no_deeper_and_no_other_pair`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_tower_in_a_dormer_is_told_exactly_when_it_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_deletion_lets_a_stored_pair_come_apart_and_go_no_deeper`
 - Oracle: `crates/tectora-core/src/edit/onroof.rs::the_box_a_dormer_is_looked_for_in_holds_its_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing`
