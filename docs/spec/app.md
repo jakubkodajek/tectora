@@ -1702,6 +1702,7 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_of_swapped_overhangs_is_left_out_in_every_pose`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::equal_overhangs_at_an_inside_corner_have_no_step`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_eave_of_a_jog_that_does_not_continue_stays_counted_in_every_pose`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_that_does_not_cut_this_roof_changes_nothing`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::walls_that_only_share_a_point_leave_out_no_eave`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too`

@@ -1393,7 +1393,7 @@ fn t_house(ovs: [f64; 2], west: f64) -> Project {
 
 /// `p`, walls and flags, as it is drawn elsewhere, corners on the millimetre:
 /// turned, moved, mirrored, the other way round and from each corner on.
-fn t_house_poses(p: &Project) -> Vec<(String, Project)> {
+fn in_every_pose(p: &Project) -> Vec<(String, Project)> {
     let mut out = Vec::new();
     let mirror = moved(p, |c| Point2::new(-c.x, c.y));
     let drawn = [
@@ -1428,7 +1428,7 @@ fn t_house_poses(p: &Project) -> Vec<(String, Project)> {
 #[track_caller]
 fn t_house_in_every_pose(ovs: [f64; 2], west: f64, eaves: f64, left_out: [(&'static str, f64); 4]) {
     let drawn = flagged(&t_house(ovs, west), &[(0, 2), (0, 3)]);
-    let poses = t_house_poses(&drawn);
+    let poses = in_every_pose(&drawn);
     let mut bad = Vec::new();
     for (what, p) in &poses {
         let mut plain = p.clone();
@@ -1506,6 +1506,30 @@ fn a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose() {
     let c = cos(35.0);
     let left_out = [("OL", 4.7 / c), ("OR", 4.7 / c), ("P", 1.3), ("T", 0.3)];
     t_house_in_every_pose([0.5, 0.5], 0.8, 37.2, left_out);
+}
+
+/// A jog of 5 cm in a gable end is an eave wall that does not continue, between
+/// two gable walls that do: its eave, from the edge of the one at x = 10.8 to
+/// that of the other at 11.05, is no step and stays counted with the south eave
+/// of 11.1 m. The two edges run on to the shed's top at y = 9, where another
+/// chain of edges leads back to that eave.
+#[test]
+fn the_eave_of_a_jog_that_does_not_continue_stays_counted_in_every_pose() {
+    let plain = project(vec![
+        edge(0.0, 0.0, 25.0, 3.0, 0.3),
+        edge(10.0, 0.0, G, 3.0, 0.8),
+        edge(10.0, 3.0, 25.0, 3.0, 0.5),
+        edge(10.05, 3.0, G, 3.0, 1.0),
+        edge(10.05, 8.0, G, 3.0, 1.0),
+        edge(0.0, 8.0, G, 3.0, 0.3),
+    ]);
+    let drawn = flagged(&plain, &[(0, 1), (0, 3), (0, 4)]);
+    for (what, p) in in_every_pose(&drawn) {
+        let geos = generate_project(&p);
+        let t = counted(&geos)["T"];
+        assert!((t - 11.35).abs() < 4e-3, "{what}: T {t}");
+        assert!(!uncounted(&geos).0.contains_key("T"), "{what}");
+    }
 }
 
 // ----------------------------------- another roof's opening (round 2, E5)
