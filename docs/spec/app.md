@@ -40,7 +40,10 @@ warns, and Undo or a revert back to it is never refused.
 Fields that are not roof input (evidence, stored results, timestamps) have
 limits on their counts only (of a stored result: its line codes, their text
 together, its materials, and its further figures, at most 1024, `DATA-009`).
-Their values never stop a job from opening or calculating. A stored result
+Their values never stop a job from opening or calculating. A number an integer
+field of the evidence cannot hold (-1, 1.5, 4294967296) is read as one that is
+wrong there: a reading gets a new id, a page is out of range, a sheet, part or
+wall is one the job does not have, and the roof check says so. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`), an
@@ -61,6 +64,7 @@ damaged file, which does not open.
 - Kind: decision
 - Source: lessons 2026-11-03 and 2026-12-05
 - Oracle: `crates/tectora-core/tests/evidence_cases.rs`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_number_no_evidence_field_holds_does_not_stop_the_job`
 - Oracle: `crates/tectora-core/tests/stored_result_values.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`

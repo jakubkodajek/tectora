@@ -1,0 +1,134 @@
+//! What a job file's reader does with numbers of the evidence that no job
+//! has, with too many material names, and what it says about a value of a
+//! wrong type (`INP-001`, `INP-003`; hunt 2026-12-31-whole-jobs FILES-03,
+//! FILES-04, FILES-05).
+
+use serde_json::{Value, json};
+use tectora_core::Project;
+
+fn gable() -> Project {
+    tectora_core::examples::find("gable").unwrap().project()
+}
+
+/// The gable's file with evidence, `field` (a pointer into the evidence)
+/// written as the JSON text `number`.
+fn file_with(field: &str, number: &str) -> String {
+    let mut v = serde_json::to_value(gable()).unwrap();
+    v["evidence"] = json!({
+        "sheets": [{ "file": "a.pdf", "page": 0, "role": "roof_plan" }],
+        "readings": [
+            { "id": 1, "kind": "wall_length", "value": 3.0, "sheet": 0, "part": 0, "wall": 0 },
+            { "id": 2, "kind": "wall_length", "value": 4.0, "sheet": 0, "part": 0, "wall": 1 },
+        ],
+        "next_reading_id": 3,
+    });
+    *v["evidence"].pointer_mut(field).expect(field) = json!("@@");
+    v.to_string().replace("\"@@\"", number)
+}
+
+const FIELDS: [&str; 6] = [
+    "/sheets/0/page",
+    "/next_reading_id",
+    "/readings/0/id",
+    "/readings/0/sheet",
+    "/readings/0/part",
+    "/readings/0/wall",
+];
+
+#[test]
+fn a_number_no_evidence_field_holds_does_not_stop_the_job() {
+    let roof = tectora_core::commands::calc(&gable()).unwrap();
+    let roof = serde_json::to_value(roof).unwrap();
+    for field in FIELDS {
+        for number in [
+            "-1",
+            "-0.5",
+            "1.5",
+            "4294967295",
+            "4294967296",
+            "18446744073709551615",
+            "1e15",
+            "1e300",
+            "-1e300",
+        ] {
+            let what = format!("{field} = {number}");
+            let p = Project::from_json(&file_with(field, number))
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(p.check_input(), Ok(()), "{what}");
+            let got = tectora_core::commands::calc(&p).unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(serde_json::to_value(got).unwrap(), roof, "{what}");
+            // Only the evidence differs from the job without it.
+            let mut bare = p.clone();
+            bare.evidence = None;
+            assert_eq!(bare, gable(), "{what}");
+            // The ids are fresh and distinct, the counter above them.
+            let e = p.evidence.as_ref().unwrap();
+            let ids: Vec<u32> = e.readings.iter().map(|r| r.id).collect();
+            assert!(ids[0] != ids[1] && !ids.contains(&0), "{what}: {ids:?}");
+            assert!(ids.iter().all(|&id| id < e.next_reading_id), "{what}");
+            // The check says what it cannot compare, as for any reading
+            // that points at nothing.
+            let items = tectora_core::commands::roof_check(&p, &[]);
+            let missing = items["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["reason"] == "target_missing");
+            let target = ["/readings/0/sheet", "/readings/0/part", "/readings/0/wall"];
+            assert_eq!(missing, target.contains(&field), "{what}: {items:#}");
+            // Saved, also through the app's JavaScript numbers (f64), it
+            // opens again as the same job.
+            let saved = p.to_json().unwrap();
+            assert_eq!(Project::from_json(&saved).unwrap(), p, "{what}");
+            let js = through_f64(serde_json::from_str(&saved).unwrap());
+            assert_eq!(Project::from_json(&js.to_string()).unwrap(), p, "{what}");
+        }
+    }
+}
+
+/// Every number as JavaScript holds it.
+fn through_f64(v: Value) -> Value {
+    match v {
+        Value::Number(n) => json!(n.as_f64().unwrap()),
+        Value::Array(a) => a.into_iter().map(through_f64).collect(),
+        // The format version is read by its own rule.
+        Value::Object(o) => (o.into_iter())
+            .map(|(k, v)| {
+                let v = if k == "material" || k == "priority" || k == "schema_version" {
+                    v
+                } else {
+                    through_f64(v)
+                };
+                (k, v)
+            })
+            .collect(),
+        v => v,
+    }
+}
+
+#[test]
+fn a_page_no_sheet_has_is_kept_out_of_range_and_not_read_as_a_page() {
+    let page = |number: &str| {
+        let p = Project::from_json(&file_with("/sheets/0/page", number)).unwrap();
+        let s = p.evidence.unwrap().sheets.remove(0);
+        (s.in_range(), s.page)
+    };
+    for number in ["-1", "-0.5", "1.5", "4294967296", "1e300"] {
+        assert!(!page(number).0, "{number}: {}", page(number).1);
+    }
+    // A whole number written as a float is that number.
+    assert_eq!(page("2.0"), (true, 2));
+    assert_eq!(page("-0.0"), (true, 0));
+}
+
+#[test]
+fn an_evidence_number_of_another_type_is_still_a_damaged_file() {
+    for field in FIELDS {
+        for value in ["\"1\"", "true", "[]", "{}", "1e400"] {
+            assert!(
+                Project::from_json(&file_with(field, value)).is_err(),
+                "{field} = {value}"
+            );
+        }
+    }
+}
