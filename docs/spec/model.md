@@ -1017,7 +1017,11 @@ puts the lines of the walls:
 
 A drawing on whole centimetres, turned and stored once to the millimetre, is
 given back whole (`MODEL-026`, whole centimetres): it has the figures it has
-as drawn, to 1e-6. But where storing leaves an outline exactly square and of whole
+as drawn, to 1e-6. A drawing without right angles is not given back whole: it
+stays as stored and changes by what its moved corners change (two of its lines
+that cross at an angle `a` meet up to `1 / sin a` times as far off as they are),
+but a joint in a straight wall of it is one (`MODEL-026`, joints), so it has the
+same codes. But where storing leaves an outline exactly square and of whole
 steps to a micrometre (`SURFACE_EPS`) along each side, it is an exact drawing
 and stays as stored: a corner is then up to `q = √2` µm off, the area up to
 `q · L / cos p` and a line up to `2·√2·q / cos p` (the pyramid C06, stored to
@@ -1049,6 +1053,9 @@ first may change with a millimetre. The port keeps both.
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_turned_house_has_the_lines_it_has_as_drawn`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_in_a_straight_wall_adds_no_hip_when_the_house_is_turned`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_between_two_overhangs_is_one_in_every_pose`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_between_two_kinds_of_wall_is_one_in_every_pose`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_turned_and_stored_to_a_millimetre_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/properties.rs::a_house_on_whole_centimetres_turned_and_stored_keeps_its_figures`
 - Oracle: `crates/tectora-core/tests/properties.rs::a_house_on_whole_millimetres_turned_and_stored_stays_within_its_bounds`
@@ -1125,6 +1132,7 @@ Every geometric decision of the own core's kernel is made in
 | `GRID_PART` | 0.02 | the most a product of two walls may be off a whole number of `g²`, of `g²`: from 50 m of walls on `GRID_EPS` times their length is half of the square of 0.1 mm, and every product would pass (decided 2026-12-30, math review whole-centimetres-r2, MATH-003; `MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
 | `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that |
+| `JOINT_REACH` | √2 · 1 mm + `EXACT_EPS` | a corner this near the line through its two neighbours is a joint in a straight wall: `2r` of a drawing stored to the millimetre, which moves each of the three by up to `r` = 0.71 mm; a wall no longer than this says no direction there (`MODEL-026`, joints) |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within half a step of its grid of them in each direction of that grid (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
@@ -5476,7 +5484,7 @@ everything after it is exact.
 
 - **Frame.** The walls are sorted into frames: two directions square to
   each other, begun by the longest wall not yet in one. A wall that is in
-  no frame stays as it is drawn, and so does one no longer than rounding
+  no frame stays as it is drawn, but for its joints (below), and so does one no longer than rounding
   makes askew (`MM_ALIGNED`, `CM_SPREAD`): it says no direction.
 - **How coarse the frame is.** This is read from its walls and never from
   where the drawing lies, so a drawing that is moved, turned, mirrored or
@@ -5563,7 +5571,7 @@ everything after it is exact.
     grid and with more of them it is a centimetre drawing of a step of 1 cm.
     A step of 5 mm comes from a grid of 5 mm alone.
   - Where neither holds nothing says that the walls are meant along each
-    other: a general outline is as drawn.
+    other: a general outline is as drawn, but for its joints (below).
 
   The millimetre class is the floor: a drawing on 0.25 mm, on a micrometre,
   or with the digits single precision leaves lies on no grid of the list, and
@@ -5696,6 +5704,43 @@ everything after it is exact.
   the most: each of its ends as typed and on its whole centimetre lie in one
   square, so up to a step from each other in x and in y, the two together
   `2√2` steps along the wall, 2.8 mm, and both lengths are whole millimetres.
+- **Joints in a straight wall.** Three corners drawn on one line and stored to
+  the millimetre are each moved by up to `r = g·√2/2`, so the middle one comes to
+  lie up to `2r = √2` mm beside the line through the two others, and no farther.
+  So a corner that is no farther than that (`JOINT_REACH`) from the line through
+  its two neighbours, between them, is a joint in a straight wall, in every pose:
+  its two walls are one line, whatever the number of walls in a frame and however
+  the two are defined (overhang, pitch, gable, `roof_continues`). It goes square
+  onto the line between the ends of the straight wall, where the frames have put
+  these; the ends and every other corner stay. This is what holds a joint in line
+  in an outline without right angles and in a wall drawn at an angle to a frame,
+  which no frame says.
+  - Of corners that follow each other, each a joint by itself, all are joints
+    that are that near the line between the corners at the two ends of them. Else
+    the one farthest off it is a corner, and the same is asked on either side of
+    it. A ring with no two corners that are none, and an outline that would be
+    left with fewer than three, stays as drawn.
+  - What is drawn at the joint goes with it: a wall without length, the corner of
+    the building beside it. Where straight walls of two buildings cross at one
+    joint it is that of the longer; where another building has a corner of a wall
+    there that shares its line with others in a rounded frame, the joint stays
+    with that.
+  - Its cost: a kink that small cannot be drawn on purpose in a job stored to the
+    millimetre, also in one on whole centimetres along the axes, where nothing
+    was rounded (49 of 40,000 random free outlines of 3 to 9 corners on
+    centimetres have one). Storing hides this limit as it hides every step: a
+    corner drawn 2 mm beside the line is one as drawn, and a joint in 3.5 % of
+    the turns once it is stored turned; 5 mm and 1 cm are a corner in every turn.
+    (An arc of the editor turns by 2 degrees at each corner at the least, with
+    walls of 0.15 m or more: 2.6 mm.)
+  - Before 2026-12-31 18 of 24 random outlines without right angles with a joint
+    in one wall gained 3.9 to 6.5 m of hip and ridge when they were turned
+    (WALLS-03).
+  - Open: a drawing turned and stored again moves its corners again, and a joint
+    may come to lie farther off than `JOINT_REACH`: in 0.2 % of the drawings
+    after two turns, 1.3 % after three, 11 % after seven (40,000 each). Two
+    straight walls that cross at one joint and do not end at the same corners
+    cannot both be straight while their ends stay.
 - **Buildings turned one after the other.** Two buildings turned each about
   its own centre, and one of them moved back to the other, are stored each on
   its own: each lies in the squares of its whole centimetres, and one lattice
@@ -5921,8 +5966,16 @@ Two walls in one line are not two walls that cross: a corner within
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof); review 2026-12-27 (HUNT-001, HUNT-002); measured 2026-12-29, 61,132 turns of the fixtures; orchestrator decision 2026-12-29 (whole centimetres, a direction that is said)
+- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof); review 2026-12-27 (HUNT-001, HUNT-002); measured 2026-12-29, 61,132 turns of the fixtures; orchestrator decision 2026-12-29 (whole centimetres, a direction that is said); orchestrator decision 2026-12-31 (joints in a straight wall, WALLS-03)
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_turned_drawing_on_whole_centimetres_gets_its_distances_back`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_joint_goes_back_onto_its_wall_where_no_frame_says_so`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_corner_farther_off_than_rounding_puts_a_joint_stays`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_bow_keeps_its_shape_and_a_ring_and_a_sliver_stay`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_joint_in_a_wall_at_an_angle_to_the_frame_is_one`
+- Oracle: `crates/tectora-roof/tests/joints.rs::what_is_drawn_at_a_joint_goes_with_it`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_free_outline_with_a_joint_has_the_roof_it_has_without`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_garage_at_the_joint_leaves_it_in_line_in_every_pose`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_corner_drawn_beside_the_line_stays_a_corner`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_in_line_goes_to_its_whole_centimetre`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_off_the_whole_centimetres_stays_where_it_is_drawn_along_its_line`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::two_outlines_turned_together_keep_the_distance_between_their_lines`
