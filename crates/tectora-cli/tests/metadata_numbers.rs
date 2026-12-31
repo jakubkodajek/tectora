@@ -40,3 +40,20 @@ fn calc_takes_a_job_whose_evidence_has_a_number_out_of_its_type() {
         String::from_utf8_lossy(&plain.stdout)
     );
 }
+
+#[test]
+fn calc_refuses_more_material_names_than_material_numbers() {
+    let out = calc("names", |v| {
+        v["material_names"] = serde_json::json!(vec![""; 256]);
+    });
+    assert!(!out.status.success(), "{out:?}");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        said.contains("too many material names: 256 (at most 255)"),
+        "{said}"
+    );
+}

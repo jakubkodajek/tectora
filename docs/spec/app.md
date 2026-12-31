@@ -16,6 +16,7 @@ checked first; everything after runs inside `model::guarded`.
 - Oracle: `crates/tectora-core/tests/invariants.rs::huge_coordinates_are_rejected`
 - Oracle: `crates/tectora-core/tests/schema.rs::unknown_keys_are_bounded_and_never_reach_the_calculation`
 - Oracle: `crates/tectora-core/tests/input_checks.rs`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::more_material_names_than_there_are_material_numbers_are_refused`
 
 ### INP-002 The wall rules run on every write
 

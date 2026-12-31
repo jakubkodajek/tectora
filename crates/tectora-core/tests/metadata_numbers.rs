@@ -5,6 +5,7 @@
 
 use serde_json::{Value, json};
 use tectora_core::Project;
+use tectora_core::model::MAX_MATERIAL_NAMES;
 
 fn gable() -> Project {
     tectora_core::examples::find("gable").unwrap().project()
@@ -131,4 +132,21 @@ fn an_evidence_number_of_another_type_is_still_a_damaged_file() {
             );
         }
     }
+}
+
+#[test]
+fn more_material_names_than_there_are_material_numbers_are_refused() {
+    // A material is a `u8` from 1, so the last name is that of 255.
+    assert_eq!(MAX_MATERIAL_NAMES, usize::from(u8::MAX));
+    let mut p = gable();
+    p.material_names = vec![String::new(); MAX_MATERIAL_NAMES - 1];
+    p.material_names.push("Zinc".into());
+    assert_eq!(p.material_name(u8::MAX), "Zinc");
+    assert_eq!(p.check_input(), Ok(()));
+    p.material_names.push(String::new());
+    let e = p.check_input().unwrap_err();
+    assert_eq!(e.code, "too_many");
+    assert_eq!(e.message, "too many material names: 256 (at most 255)");
+    let e = tectora_core::commands::calc(&p).unwrap_err();
+    assert_eq!(e.code, "too_many");
 }
