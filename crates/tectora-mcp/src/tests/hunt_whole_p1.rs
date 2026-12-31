@@ -482,3 +482,70 @@ fn a_merged_order_keeps_the_figures_of_its_offer() {
     assert_eq!(saved.job.status, tectora_core::JobStatus::Ordered);
     assert_eq!(saved.result_snapshot, loaded.result_snapshot);
 }
+
+/// HALFHIP-BOUND: a half-hip and a pitch break are at most as high as an
+/// eave, in every tool that takes them. A higher one the job already holds
+/// stays, also when the list it is in is sent again (`INP-002`).
+#[test]
+fn a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is() {
+    let mut s = server();
+    let id = house(&mut s);
+    let points = json!([[20, 0], [26, 0], [26, 5], [20, 5]]);
+    let half_hip = |h: f64| json!({ "gable": true, "half_hip": { "height": h, "pitch_deg": 40 } });
+    let breaks = |h: f64| json!({ "gable": false, "breaks": [{ "height": h, "pitch_deg": 30 }] });
+    let shapes: [(&dyn Fn(f64) -> Value, &str); 2] = [
+        (&half_hip, "a half-hip height is at most 1000 m, not 1000.1"),
+        (
+            &breaks,
+            "a pitch break height is at most 1000 m, not 1000.1",
+        ),
+    ];
+    for (fields, says) in shapes {
+        let calls = |h: f64| {
+            let mut change = fields(h);
+            change["index"] = json!(1);
+            let whole = json!({ "points": points, "defaults": fields(h) });
+            let wall = json!({ "points": points, "edges": [{}, fields(h), {}, {}] });
+            let mut calls = vec![(
+                "update_edges",
+                json!({ "id": id, "part": 0, "changes": [change], "summary": "x" }),
+            )];
+            for part in [whole, wall] {
+                calls.push((
+                    "add_part",
+                    json!({ "id": id, "part": part, "summary": "x" }),
+                ));
+                calls.push((
+                    "create_project",
+                    json!({ "name": "New", "parts": [part], "summary": "x" }),
+                ));
+            }
+            calls
+        };
+        let jobs = s.store.scan().unwrap().0.len();
+        for (tool, args) in calls(1000.1) {
+            let e = refused(&mut s, &id, tool, &args);
+            assert!(e.contains(says), "{tool}: {e}");
+        }
+        assert_eq!(s.store.scan().unwrap().0.len(), jobs, "a job was made");
+        for (tool, args) in calls(1000.0) {
+            s.call_tool(tool, &args)
+                .unwrap_or_else(|e| panic!("{tool} {args}: {e}"));
+        }
+    }
+
+    let id = house(&mut s);
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges[0].breaks = vec![tectora_core::PitchBreak {
+        height: 1200.0,
+        pitch_deg: 20.0,
+    }];
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let list = |more: f64| {
+        json!({ "index": 0, "breaks": [{ "height": more, "pitch_deg": 30 },
+            { "height": 1200, "pitch_deg": 20 }] })
+    };
+    edges(&mut s, &id, &list(5.0)).unwrap();
+    let e = edges(&mut s, &id, &list(1100.0)).unwrap_err();
+    assert!(e.contains("at most 1000 m, not 1100"), "{e}");
+}

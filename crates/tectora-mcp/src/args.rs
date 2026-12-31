@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use tectora_core::geom::Point2;
-use tectora_core::model::MIN_PITCH_DEG;
+use tectora_core::model::{MAX_HEIGHT, MIN_PITCH_DEG};
 use tectora_core::settings::Settings;
 use tectora_core::{EdgeDef, HalfHip, JobStatus, PitchBreak, Project, RoofPart};
 
@@ -371,6 +371,10 @@ pub(crate) fn apply_edge_fields_with(
             if !edge.is_gable() {
                 return Err("half_hip applies only to a gable wall; set `gable` first".into());
             }
+            let stored = edge.half_hip.iter().any(|h| h.height == height);
+            if !stored {
+                not_too_high("a half-hip", height).map_err(|e| format!("half_hip: {e}"))?;
+            }
             edge.half_hip = Some(HalfHip { height, pitch_deg });
             // The core's own limits (pitch 2..90, not below the eave).
             if let Some((code, why)) = edge
@@ -420,6 +424,12 @@ pub(crate) fn apply_edge_fields_with(
                     bad.pitch_deg
                 ));
             }
+            for (i, b) in breaks.iter().enumerate() {
+                if !edge.breaks.iter().any(|s| s.height == b.height) {
+                    not_too_high("a pitch break", b.height)
+                        .map_err(|e| format!("breaks[{i}]: {e}"))?;
+                }
+            }
             // A break on a gable is calculated as a half-hip; given here
             // it is refused (owner decision 1 of audit r24, UX-2301). One a
             // stored job already has stays, with a `break_on_gable` warning.
@@ -457,6 +467,17 @@ pub(crate) fn apply_edge_fields_with(
 /// `height` and `pitch_deg` of a half-hip or a pitch break, both needed.
 fn height_and_pitch(v: &Value) -> Result<(f64, f64), String> {
     Ok((req_f64(v, "height")?, req_f64(v, "pitch_deg")?))
+}
+
+/// The bound of an eave height (`eave_range`, `INP-007`) for the height
+/// `h` a call sets for `what`; one the wall already has is not asked.
+fn not_too_high(what: &str, h: f64) -> Result<(), String> {
+    if h <= MAX_HEIGHT {
+        return Ok(());
+    }
+    Err(format!(
+        "{what} height is at most {MAX_HEIGHT} m, not {h}; check m against cm or mm"
+    ))
 }
 
 pub(crate) fn parse_points(v: &Value) -> Result<Vec<Point2>, String> {
