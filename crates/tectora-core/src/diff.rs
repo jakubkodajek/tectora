@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::edit::outline::shared;
 use crate::model::{EdgeDef, Project, RoofPart};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -240,7 +241,7 @@ fn diff_part(pi: usize, a: &RoofPart, b: &RoofPart, out: &mut Vec<Change>) {
 /// The walls of `b` that took over one past which the roof went on and do not
 /// continue themselves (`PROD-013`): its verge is counted again, and the wall that
 /// had the flag is gone, so its own change cannot say so. `now` has of each wall
-/// of `a` the wall of `b` it is; a removed one is part of the wall before it.
+/// of `a` the wall of `b` with its start.
 fn no_longer_continues(
     pi: usize,
     a: &RoofPart,
@@ -248,20 +249,20 @@ fn no_longer_continues(
     now: &[Option<usize>],
     out: &mut Vec<Change>,
 ) {
-    let n = a.edges.len();
     let mut told = vec![false; b.edges.len()];
-    // The wall before the first one is the last that is still there.
-    let mut kept = (0..n).rev().find(|&i| now[i].is_some());
+    for (ea, &j) in a.edges.iter().zip(now) {
+        if let Some((j, eb)) = j.and_then(|j| Some((j, b.edges.get(j)?))) {
+            told[j] = ea.roof_continues && !eb.roof_continues;
+        }
+    }
     for (i, ea) in a.edges.iter().enumerate() {
-        if now[i].is_some() {
-            kept = Some(i);
+        if now[i].is_some() || !ea.continues_roof() {
             continue;
         }
-        let Some((k, j)) = kept.and_then(|k| Some((k, now[k]?))) else {
-            return;
+        let Some(j) = successor(a, i, b, now) else {
+            continue;
         };
-        let silent = !a.edges[k].roof_continues && !b.edges[j].roof_continues;
-        if ea.continues_roof() && silent && !std::mem::replace(&mut told[j], true) {
+        if !b.edges[j].roof_continues && !std::mem::replace(&mut told[j], true) {
             out.push(change(
                 ChangeKind::Modified,
                 "roof_continues",
@@ -272,6 +273,34 @@ fn no_longer_continues(
             ));
         }
     }
+}
+
+/// The wall of `b` that stands where the wall `i` of `a` stood, whose start is
+/// gone: the wall before it, where that ends now at the end of `i`, else the one
+/// that runs beside it the longest and nearest the same way.
+fn successor(a: &RoofPart, i: usize, b: &RoofPart, now: &[Option<usize>]) -> Option<usize> {
+    let wall = |p: &RoofPart, i: usize| {
+        let end = &p.edges[(i + 1) % p.edges.len()];
+        (p.edges[i].start, end.start)
+    };
+    let (n, m) = (a.edges.len(), b.edges.len());
+    crate::work::tick(n + m);
+    let before = (1..n).find_map(|k| now[(i + n - k) % n]);
+    let same_end = |&j: &usize| same_point(&b.edges[(j + 1) % m], &a.edges[(i + 1) % n]);
+    if let Some(j) = before.filter(same_end) {
+        return Some(j);
+    }
+    let gone = wall(a, i);
+    let long = gone.0.distance(gone.1);
+    (0..m)
+        .filter_map(|j| {
+            let w = wall(b, j);
+            let s = shared(&w, &gone)?;
+            let beside = s.way >= 0.5 && s.length > EPS && s.off <= long.max(w.0.distance(w.1));
+            beside.then_some((j, s.length - s.off))
+        })
+        .max_by(|x, y| x.1.total_cmp(&y.1).then(y.0.cmp(&x.0)))
+        .map(|(j, _)| j)
 }
 
 pub fn diff(before: &Project, after: &Project) -> Vec<Change> {

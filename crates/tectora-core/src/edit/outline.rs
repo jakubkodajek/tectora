@@ -25,7 +25,8 @@ const SMALL_TURN: f64 = 0.0873;
 /// How far the end of a short wall may be corrected sideways, m.
 const STEP: f64 = 0.1;
 
-type Wall = (Point2, Point2);
+/// A wall from its start to its end.
+pub(crate) type Wall = (Point2, Point2);
 
 /// How a new wall may be an old one, the surest first.
 #[derive(Clone, Copy)]
@@ -84,7 +85,8 @@ pub fn default_wall(part: &RoofPart) -> Option<EdgeDef> {
 /// the one with one of its corners, else the nearest that runs the same way.
 /// An old wall is one new wall, so of a wall cut in two the longer piece keeps
 /// the roof; in an outline of as many walls one that is left over is the old
-/// one after the wall before it. Neither the first corner nor the way round
+/// one after the wall before it. Of old walls that are one now it continues the
+/// roof only where all did (`PROD-013`). Neither the first corner nor the way round
 /// the outline is given changes any of this.
 pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usize> {
     let mut old = old.clone();
@@ -466,8 +468,66 @@ fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usiz
             direction_rad: None,
             ..e.clone()
         };
+        if let Some(j) = one.filter(|_| e.roof_continues) {
+            let with = |i: usize| old.edges[kept.index[i]].roof_continues;
+            new.edges[k].roof_continues = made_one(&was, &used, j, &now[k]).all(with);
+        }
     }
     (0..n).filter(|&k| from[k].is_none()).collect()
+}
+
+/// The old walls that are gone into the new wall `w`, which is the old wall
+/// `j`: of those left over beside `j` the ones that run its way beside it. They
+/// are one wall with it, as after a corner between them is deleted (`PROD-013`).
+fn made_one<'a>(
+    was: &'a [Wall],
+    used: &'a [bool],
+    j: usize,
+    w: &'a Wall,
+) -> impl Iterator<Item = usize> + 'a {
+    let m = was.len();
+    crate::work::tick(2 * m);
+    [1, m - 1]
+        .into_iter()
+        .flat_map(move |step| {
+            (1..m)
+                .map(move |k| (j + k * step) % m)
+                .take_while(|&i| !used[i])
+        })
+        .filter(move |&i| {
+            let beside = shared(w, &was[i]).filter(|s| s.way > ONE_WAY);
+            beside.is_some_and(|s| s.length > 2.0 * SAME_CORNER)
+        })
+}
+
+/// What two walls have in common.
+pub(crate) struct Shared {
+    /// The cosine of the turn between them.
+    pub way: f64,
+    /// How long they run beside each other, m; below 0 the gap between them.
+    pub length: f64,
+    /// How far the middle of the second lies beside the first, m.
+    pub off: f64,
+}
+
+/// What the wall `w` has in common with the wall `o`; `None` where one has no
+/// length.
+pub(crate) fn shared(w: &Wall, o: &Wall) -> Option<Shared> {
+    let (long, other) = (w.0.distance(w.1), o.0.distance(o.1));
+    if !(long > 2.0 * SAME_CORNER && other > 2.0 * SAME_CORNER) {
+        return None;
+    }
+    let u = [(w.1.x - w.0.x) / long, (w.1.y - w.0.y) / long];
+    let at = |p: Point2| {
+        let (x, y) = (p.x - w.0.x, p.y - w.0.y);
+        (x * u[0] + y * u[1], y * u[0] - x * u[1])
+    };
+    let ((s, off_s), (e, off_e)) = (at(o.0), at(o.1));
+    Some(Shared {
+        way: (e - s) / other,
+        length: s.max(e).min(long) - s.min(e).max(0.0),
+        off: ((off_s + off_e) / 2.0).abs(),
+    })
 }
 
 /// How far the new wall `w` is from being the old wall `o` in the way `how`,

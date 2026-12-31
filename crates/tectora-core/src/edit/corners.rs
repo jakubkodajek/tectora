@@ -69,7 +69,10 @@ pub fn corner_group(es: &[EdgeDef], v: usize) -> Vec<usize> {
 
 /// After a drag: when corner `v` lies on the next or previous wall corner
 /// (within 5 mm) it is removed with its direction changes, as long as three
-/// walls remain. Returns whether it was merged.
+/// walls remain. Returns whether it was merged. One of its two walls has no
+/// length then and goes with its `roof_continues`; the one that stays keeps the
+/// definition of the wall before the corner, and continues where the stretched
+/// one did, if it is a plain gable (`PROD-013`).
 pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
     let n = es.len();
     if v >= n || is_marker(&es[v]) || es.iter().filter(|e| !is_marker(e)).count() <= 3 {
@@ -82,14 +85,19 @@ pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
             (!is_marker(&es[j])).then_some(j)
         })
     };
-    let hit = [wall_at(1), wall_at(-1)]
-        .into_iter()
-        .flatten()
-        .any(|j| at(es[j].start, p, 0.005));
-    if hit {
-        delete_corner(es, v);
-    }
-    hit
+    let on = |j: Option<usize>| j.filter(|&j| at(es[j].start, p, 0.005));
+    let (next, before) = (on(wall_at(1)), wall_at(-1));
+    let Some(before) = before.filter(|_| next.is_some() || on(before).is_some()) else {
+        return false;
+    };
+    // On the next corner the wall before is the stretched one, else wall `v`.
+    let stretched = if next.is_some() { before } else { v };
+    let continues = es[stretched].continues_roof();
+    let stays = &mut es[before];
+    stays.roof_continues = true;
+    stays.roof_continues = continues && stays.continues_roof();
+    remove_corner(es, v);
+    true
 }
 
 /// Deletes corner `v` with the direction changes on it, so none of them gets
@@ -110,7 +118,12 @@ pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
     if let Some(j) = before {
         es[j].roof_continues &= es[v].roof_continues;
     }
-    for j in group.into_iter().rev() {
+    remove_corner(es, v);
+}
+
+/// Takes corner `v` out with the direction changes on it.
+fn remove_corner(es: &mut Vec<EdgeDef>, v: usize) {
+    for j in corner_group(es, v).into_iter().rev() {
         es.remove(j);
     }
 }
