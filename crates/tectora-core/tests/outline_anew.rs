@@ -3,6 +3,8 @@
 //! whichever corner the outline starts at and whichever way round it goes,
 //! and a wall that is no old one gets an eave.
 
+use tectora_core::calc::generate_project;
+use tectora_core::diff::diff;
 use tectora_core::edit::outline::{default_wall, keep_walls};
 use tectora_core::edit::plain_edge;
 use tectora_core::geom::Point2;
@@ -510,4 +512,472 @@ fn an_odd_outline_is_no_trouble() {
     }
     let empty = RoofPart::new("House", Vec::new());
     assert_eq!(given(&empty, RECT).0.edges.len(), 4);
+}
+
+// ------------------------------- moved and changed in one call (OUTLINE-01)
+
+/// The Z house of OUTLINE-01, two wings of 8 x 8 m that overlap from (6,4) to
+/// (8,8), with the corner (4,0) inside its south wall.
+const Z_CUT: &[Xy] = &[
+    (0.0, 0.0),
+    (4.0, 0.0),
+    (8.0, 0.0),
+    (8.0, 4.0),
+    (14.0, 4.0),
+    (14.0, 12.0),
+    (6.0, 12.0),
+    (6.0, 8.0),
+    (0.0, 8.0),
+];
+/// The same footprint without that corner.
+const Z: &[Xy] = &[
+    (0.0, 0.0),
+    (8.0, 0.0),
+    (8.0, 4.0),
+    (14.0, 4.0),
+    (14.0, 12.0),
+    (6.0, 12.0),
+    (6.0, 8.0),
+    (0.0, 8.0),
+];
+/// The L house of OUTLINE-01, with the corner (14,2.5) inside its east gable.
+const L_CUT: &[Xy] = &[
+    (0.0, 0.0),
+    (14.0, 0.0),
+    (14.0, 2.5),
+    (14.0, 5.0),
+    (8.0, 5.0),
+    (8.0, 12.0),
+    (0.0, 12.0),
+];
+
+fn moved(points: &[Xy], by: Xy) -> Vec<Xy> {
+    turned(points, 0.0, by)
+}
+
+/// A building on `points`: 40 degrees from 3 m with 0.5 m of overhang, the
+/// walls `gables` gables, past those of `continuing` the roof goes on.
+fn plain_house(points: &[Xy], gables: &[usize], continuing: &[usize]) -> RoofPart {
+    let edges = (points.iter().enumerate())
+        .map(|(i, &p)| {
+            let pitch = if gables.contains(&i) { 90.0 } else { 40.0 };
+            let mut e = plain_edge(at(p), pitch, 3.0, 0.5);
+            e.roof_continues = continuing.contains(&i);
+            e
+        })
+        .collect();
+    RoofPart::new("House", edges)
+}
+
+/// The walls of `part` that are so, from corner to corner.
+fn walls_that(part: &RoofPart, are: impl Fn(&EdgeDef) -> bool) -> Vec<(Xy, Xy)> {
+    let c = corners(part);
+    (0..c.len())
+        .filter(|&i| are(&part.edges[i]))
+        .map(|i| (c[i], c[(i + 1) % c.len()]))
+        .collect()
+}
+
+/// What is left out of the totals and the eaves (T) that count, m.
+fn uncounted_and_eaves(part: &RoofPart) -> (f64, f64) {
+    let long = |a: [f64; 3], b: [f64; 3]| {
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    };
+    let mut p = Project::new("House");
+    p.parts.push(part.clone());
+    let geos = generate_project(&p);
+    let left_out = (geos.iter().flat_map(|g| &g.uncounted_lines))
+        .map(|l| long(l.a, l.b))
+        .sum();
+    let eaves = (geos.iter().flat_map(|g| &g.lines))
+        .filter(|l| l.dacad_code() == "T")
+        .map(|l| long(l.a, l.b))
+        .sum();
+    (left_out, eaves)
+}
+
+/// The definitions of the walls in their order, without where they stand.
+fn definitions(part: &RoofPart) -> Vec<EdgeDef> {
+    (part.edges.iter())
+        .map(|e| EdgeDef {
+            start: at((0.0, 0.0)),
+            ..e.clone()
+        })
+        .collect()
+}
+
+/// OUTLINE-01, the Z: moved by (5,2) and its corner (4,0) left out in one
+/// call, the roof still goes on past the wall it went on past, (6,12)-(6,8),
+/// which is (11,14)-(11,10) now, and every wall has its own roof.
+#[test]
+fn a_moved_z_that_loses_a_corner_continues_past_the_same_wall() {
+    let old = plain_house(Z_CUT, &[2, 4, 6, 8], &[6]);
+    let (new, told) = given(&old, &moved(Z, (5.0, 2.0)));
+    assert_eq!(
+        walls_that(&new, |e| e.roof_continues),
+        [((11.0, 14.0), (11.0, 10.0))]
+    );
+    // The walls that run north or south, and no other.
+    assert_eq!(
+        walls_that(&new, EdgeDef::is_gable),
+        walls_that(&new, |e| [1, 3, 5, 7]
+            .iter()
+            .any(|&i| new.edges[i].start == e.start)),
+    );
+    assert_eq!(told, Vec::<usize>::new());
+    assert_eq!(definitions(&new), definitions(&given(&old, Z).0));
+    // By hand: the north wing is 8 m wide (y 6 to 14), so its ridge is at
+    // y = 10, where the wall ends. Its verge runs from the eave, 0.5 m past
+    // y = 14, up to that ridge: 4.5 m in plan, 4.5 / cos 40 = 5.874 m.
+    let want = 4.5 / 40f64.to_radians().cos();
+    let (got, _) = uncounted_and_eaves(&new);
+    assert!((got - want).abs() < 1e-3, "{got} m uncounted, want {want}");
+}
+
+/// OUTLINE-01, the L: moved by (5,2) and the corner inside its continuing
+/// east gable left out in one call, the inner wall (8,5)-(8,12), which is
+/// (13,7)-(13,14) now, stays the eave it was.
+#[test]
+fn a_moved_l_that_loses_a_corner_keeps_its_inner_eave() {
+    let old = plain_house(L_CUT, &[1, 2, 6], &[1, 2]);
+    let whole: Vec<Xy> = (L_CUT.iter().copied())
+        .filter(|&p| p != (14.0, 2.5))
+        .collect();
+    let (new, told) = given(&old, &moved(&whole, (5.0, 2.0)));
+    let (east, west) = (((19.0, 2.0), (19.0, 7.0)), ((5.0, 14.0), (5.0, 2.0)));
+    assert_eq!(walls_that(&new, EdgeDef::is_gable), [east, west]);
+    assert_eq!(walls_that(&new, |e| e.roof_continues), [east]);
+    assert_eq!(told, Vec::<usize>::new());
+    let here = given(&old, &whole).0;
+    assert_eq!(definitions(&new), definitions(&here));
+    // By hand, in the old place. Left out: the verges of the 5 m gable with
+    // 0.5 m of overhang at both ends, 6 / cos 40 = 7.832 m. The eaves: south
+    // from x = -0.5 to 14.5 (15 m), north of the wing from 14.5 to the valley
+    // at 8.5 (6 m), east from y = 5.5 to 12.5 (7 m), north from x = 8.5 to
+    // -0.5 (9 m): 37 m.
+    let want = (6.0 / 40f64.to_radians().cos(), 37.0);
+    for (what, part) in [("in place", &here), ("moved", &new)] {
+        let got = uncounted_and_eaves(part);
+        let near = (got.0 - want.0).abs() < 1e-3 && (got.1 - want.1).abs() < 1e-3;
+        assert!(
+            near,
+            "{what}: {got:?} m uncounted and of eaves, want {want:?}"
+        );
+    }
+}
+
+/// The shifts of the sweep, m.
+const SHIFTS: [Xy; 6] = [
+    (3.0, 0.0),
+    (0.0, 3.0),
+    (5.0, 2.0),
+    (30.0, 5.0),
+    (-7.0, -4.0),
+    (0.5, 0.0),
+];
+
+/// One outline given anew: the old building and the new corners in the place
+/// of the old ones.
+struct Given {
+    what: String,
+    old: RoofPart,
+    points: Vec<Xy>,
+}
+
+/// How the new outline of the sweep differs from the old one, but for the move.
+#[derive(Clone, Copy, Debug)]
+enum Changed {
+    /// A corner inside a wall is left out.
+    Dropped,
+    /// A corner is put inside a wall.
+    Put,
+    /// A corner is put 1 m before a wall, which makes two walls of it.
+    Bent,
+    /// A corner of the house is cut off, by a wall that is new.
+    CutOff,
+}
+
+/// `points` as a building in which no two walls have the same roof: gables at
+/// `gables`, past those of `continuing` the roof goes on.
+fn unlike_walls(points: &[Xy], gables: &[usize], continuing: &[usize]) -> RoofPart {
+    let mut part = building(points, gables, false);
+    for (i, e) in part.edges.iter_mut().enumerate() {
+        if !gables.contains(&i) {
+            e.pitch_deg = 30.0 + i as f64;
+        }
+        e.material = 1 + (i % 5) as u8;
+        e.roof_continues = continuing.contains(&i);
+    }
+    part
+}
+
+/// `points` with `more` after corner `k`.
+fn with_corner(points: &[Xy], k: usize, more: Xy) -> Vec<Xy> {
+    let mut out = points.to_vec();
+    out.insert(k + 1, more);
+    out
+}
+
+/// The outlines of the sweep: a rectangle, an L, a T and a Z, changed so at
+/// each of their walls (corners), with each gable in turn continuing.
+fn changed_outlines(how: Changed) -> Vec<Given> {
+    let shapes: [(&str, &[Xy], &[usize]); 4] = [
+        ("rectangle", RECT, &[1, 3]),
+        ("L", L, &[1, 4]),
+        ("T", T, &[1, 4, 7]),
+        ("Z", Z, &[1, 3, 5, 7]),
+    ];
+    let mut out = Vec::new();
+    for (name, shape, gables) in shapes {
+        for k in 0..shape.len() {
+            let (a, b) = (shape[k], shape[(k + 1) % shape.len()]);
+            let long = (b.0 - a.0).hypot(b.1 - a.1);
+            let (ux, uy) = ((b.0 - a.0) / long, (b.1 - a.1) / long);
+            // Not halfway, so that one piece is the longer one; `out` to the
+            // outside of the wall.
+            let on = |along: f64, out: f64| {
+                (
+                    mm(a.0 + along * ux + out * uy),
+                    mm(a.1 + along * uy - out * ux),
+                )
+            };
+            let inside = with_corner(shape, k, on(0.4 * long, 0.0));
+            // The gables of the old outline, and which of them continue.
+            let split: Vec<usize> = (0..inside.len())
+                .filter(|&i| gables.contains(&if i > k { i - 1 } else { i }))
+                .collect();
+            let (points, was, gables) = match how {
+                Changed::Dropped => (shape.to_vec(), &inside[..], &split[..]),
+                Changed::Put => (inside.clone(), shape, gables),
+                Changed::Bent => (with_corner(shape, k, on(0.4 * long, 1.0)), shape, gables),
+                Changed::CutOff => {
+                    let before = shape[(k + shape.len() - 1) % shape.len()];
+                    let back = (before.0 - a.0).hypot(before.1 - a.1);
+                    let mut points = with_corner(shape, k, on(1.3, 0.0));
+                    points[k] = (
+                        mm(a.0 + 0.9 * (before.0 - a.0) / back),
+                        mm(a.1 + 0.9 * (before.1 - a.1) / back),
+                    );
+                    (points, shape, gables)
+                }
+            };
+            let mut flags: Vec<Vec<usize>> = gables.iter().map(|&g| vec![g]).collect();
+            if was.len() > shape.len() && gables.contains(&k) {
+                // Both pieces of the wall that is made one.
+                flags.push(vec![k, k + 1]);
+            }
+            for on in flags {
+                out.push(Given {
+                    what: format!("{name}, {how:?} at {k}, {on:?} continuing"),
+                    old: unlike_walls(was, gables, &on),
+                    points: points.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// How many corners of `old` land on one of `new` when it is moved by `by`.
+fn landing(old: &[Xy], new: &[Xy], by: Xy) -> usize {
+    let on = |o: &Xy| {
+        new.iter()
+            .any(|n| (o.0 + by.0 - n.0).hypot(o.1 + by.1 - n.1) <= 1e-3)
+    };
+    old.iter().filter(|o| on(o)).count()
+}
+
+/// Whether `by` is the shift of the building: at least two corners land, and
+/// more than after any other move.
+fn is_the_shift(old: &[Xy], new: &[Xy], by: Xy) -> bool {
+    let most = landing(old, new, by);
+    let others = old
+        .iter()
+        .flat_map(|o| new.iter().map(|n| (n.0 - o.0, n.1 - o.1)))
+        .filter(|d| (d.0 - by.0).hypot(d.1 - by.1) > 2e-3);
+    most >= 2 && others.into_iter().all(|d| landing(old, new, d) < most)
+}
+
+/// Asks `wrong` of every outline of the sweep in every order: the building,
+/// what is given in its place and what is given moved (each with the walls
+/// told as new), and the move.
+type Answer = (RoofPart, Vec<usize>);
+fn moved_is_as_in_place(
+    how: Changed,
+    wrong: impl Fn(&RoofPart, &Answer, &Answer, Xy) -> Option<String>,
+) {
+    let (mut bad, mut all) = (Vec::new(), 0);
+    for Given { what, old, points } in changed_outlines(how) {
+        for by in SHIFTS {
+            let there = moved(&points, by);
+            assert!(is_the_shift(&corners(&old), &there, by), "{what} by {by:?}");
+            for first in 0..points.len() {
+                for back in [false, true] {
+                    let here = given(&old, &from_corner(&points, first, back));
+                    let gone = given(&old, &from_corner(&there, first, back));
+                    all += 1;
+                    if let Some(w) = wrong(&old, &here, &gone, by) {
+                        bad.push(format!("{what}, by {by:?}, from {first}, back {back}: {w}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(all > 0);
+    let some = bad.iter().take(5).cloned().collect::<Vec<_>>().join("\n");
+    assert!(bad.is_empty(), "{} of {all} wrong:\n{some}", bad.len());
+}
+
+/// Each wall of the outline given moved has the roof (every field), the place
+/// but for the move, and the word whether it is new, of the one given in place.
+fn walls_as_in_place(_: &RoofPart, here: &Answer, gone: &Answer, by: Xy) -> Option<String> {
+    let (want, got) = (definitions(&here.0), definitions(&gone.0));
+    let name = |e: &EdgeDef| (e.pitch_deg, e.overhang, e.roof_continues);
+    if got != want {
+        let names = |w: &[EdgeDef]| w.iter().map(name).collect::<Vec<_>>();
+        return Some(format!(
+            "(pitch, overhang, continues) {:?}, in place {:?}",
+            names(&got),
+            names(&want)
+        ));
+    }
+    if gone.1 != here.1 {
+        return Some(format!("new walls {:?}, in place {:?}", gone.1, here.1));
+    }
+    let place = moved(&corners(&here.0), by);
+    (corners(&gone.0) != place).then(|| format!("corners {:?}, want {place:?}", corners(&gone.0)))
+}
+
+/// The changes of `roof_continues` told from `old` to `new`.
+fn flags_told(old: &RoofPart, new: &RoofPart) -> Vec<(Option<usize>, String)> {
+    let job = |part: &RoofPart| {
+        let mut p = Project::new("House");
+        p.parts.push(part.clone());
+        p
+    };
+    (diff(&job(old), &job(new)).into_iter())
+        .filter(|c| c.field == "roof_continues")
+        .map(|c| (c.edge, format!("{} to {}", c.before, c.after)))
+        .collect()
+}
+
+fn flags_told_as_in_place(old: &RoofPart, here: &Answer, gone: &Answer, _: Xy) -> Option<String> {
+    let (want, got) = (flags_told(old, &here.0), flags_told(old, &gone.0));
+    (got != want).then(|| format!("told {got:?}, in place {want:?}"))
+}
+
+/// OUTLINE-01: moved and a corner inside a wall left out is that corner left
+/// out, then moved.
+#[test]
+fn a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved() {
+    moved_is_as_in_place(Changed::Dropped, walls_as_in_place);
+}
+
+/// OUTLINE-01: moved and a corner put inside a wall.
+#[test]
+fn a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved() {
+    moved_is_as_in_place(Changed::Put, walls_as_in_place);
+}
+
+/// OUTLINE-01: moved and a wall bent outward at a new corner.
+#[test]
+fn a_moved_outline_with_a_wall_bent_is_the_one_in_place_moved() {
+    moved_is_as_in_place(Changed::Bent, walls_as_in_place);
+}
+
+/// OUTLINE-01: moved and a corner of the house cut off by a new wall.
+#[test]
+fn a_moved_outline_with_a_corner_cut_off_is_the_one_in_place_moved() {
+    moved_is_as_in_place(Changed::CutOff, walls_as_in_place);
+}
+
+/// OUTLINE-01: a flag that is lost is told of the same wall, and no other, as
+/// in place.
+#[test]
+fn a_moved_outline_with_a_corner_more_or_less_tells_the_flags_as_in_place() {
+    for how in [
+        Changed::Dropped,
+        Changed::Put,
+        Changed::Bent,
+        Changed::CutOff,
+    ] {
+        moved_is_as_in_place(how, flags_told_as_in_place);
+    }
+}
+
+// What the shift of the building must not change.
+
+/// A corner left out where the house stands: the longer piece of the wall it
+/// was in gives the roof, every other wall keeps its own.
+#[test]
+fn a_corner_dropped_in_place_leaves_every_other_wall_as_it_was() {
+    // The corner (4,0) parts a wall of 8 m in 3 and 5 m here.
+    let mut cut = Z_CUT.to_vec();
+    cut[1] = (3.0, 0.0);
+    let old = unlike_walls(&cut, &[2, 4, 6, 8], &[6]);
+    let mut want = old.clone();
+    let first = want.edges.remove(0);
+    want.edges[0].start = first.start;
+    every_order(&old, Z, |new, what| same_walls(new, &want, what));
+}
+
+/// The outline as it was, in its place, from any corner: each wall as it was,
+/// the flag included.
+#[test]
+fn an_outline_given_where_it_stands_leaves_every_wall_as_it_was() {
+    for (shape, gables) in [(Z, [1, 3, 5, 7]), (T, [1, 4, 7, 7])] {
+        let old = unlike_walls(shape, &gables, &[gables[1]]);
+        every_order(&old, shape, |new, what| same_walls(new, &old, what));
+    }
+}
+
+/// A house that is only moved: each wall as it was, the flag included.
+#[test]
+fn a_house_only_moved_keeps_every_wall_and_its_flag() {
+    for (shape, gables) in [(Z, [1, 3, 5, 7]), (T, [1, 4, 7, 7])] {
+        let old = unlike_walls(shape, &gables, &[gables[1]]);
+        for by in SHIFTS {
+            let points = moved(shape, by);
+            let want = placed(&old, &points);
+            every_order(&old, &points, |new, what| same_walls(new, &want, what));
+        }
+    }
+}
+
+/// No move lands two corners, as the house is larger too: the walls are found
+/// as before, each the nearest one that runs its way. Of the two pieces of the
+/// south wall, on one line, that is the one that starts nearer: from (3,2) it
+/// is 3.6 m to (0,0) and 2.7 m to (4.8,0).
+#[test]
+fn a_larger_moved_outline_that_drops_a_corner_goes_by_the_nearest_walls() {
+    let old = unlike_walls(&with_corner(RECT, 0, (4.8, 0.0)), &[2, 4], &[]);
+    let points: Vec<Xy> = (RECT.iter())
+        .map(|&(x, y)| (1.25 * x + 3.0, 1.25 * y + 2.0))
+        .collect();
+    let was = corners(&old);
+    for o in &was {
+        for n in &points {
+            assert_eq!(landing(&was, &points, (n.0 - o.0, n.1 - o.1)), 1);
+        }
+    }
+    let mut want = old.clone();
+    want.edges.remove(0);
+    let want = placed(&want, &points);
+    every_order(&old, &points, |new, what| same_walls(new, &want, what));
+}
+
+/// As many corners land after a move as where the house stands (two and two,
+/// its east side 3 m farther out): it stands where it stood, each wall its own.
+#[test]
+fn a_house_made_longer_that_drops_a_corner_stands_where_it_stood() {
+    let old = unlike_walls(&with_corner(RECT, 0, (4.8, 0.0)), &[2, 4], &[4]);
+    let points = [(0.0, 0.0), (15.0, 0.0), (15.0, 8.0), (0.0, 8.0)];
+    let was = corners(&old);
+    assert_eq!(landing(&was, &points, (0.0, 0.0)), 2);
+    assert_eq!(landing(&was, &points, (3.0, 0.0)), 2);
+    // The south wall is the longer piece of the two, 7.2 m of 12.
+    let mut want = old.clone();
+    want.edges.remove(0);
+    let want = placed(&want, &points);
+    every_order(&old, &points, |new, what| same_walls(new, &want, what));
 }

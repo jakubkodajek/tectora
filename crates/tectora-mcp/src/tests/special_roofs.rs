@@ -711,3 +711,94 @@ fn a_copied_house_takes_the_lines_on_its_eaves() {
     assert!(r["lines_off_roof"].is_null(), "{r}");
     assert_eq!(counted(&mut s), 24.0);
 }
+
+/// The Z house of OUTLINE-01: north-south walls gables, past (6,12)-(6,8) the
+/// roof goes on; a corner inside its south wall.
+const Z_HOUSE: [[f64; 2]; 9] = [
+    [0.0, 0.0],
+    [4.0, 0.0],
+    [8.0, 0.0],
+    [8.0, 4.0],
+    [14.0, 4.0],
+    [14.0, 12.0],
+    [6.0, 12.0],
+    [6.0, 8.0],
+    [0.0, 8.0],
+];
+
+fn z_house(s: &mut Server) -> String {
+    let gable = json!({ "gable": true });
+    let on = json!({ "gable": true, "roof_continues": true });
+    let edges = json!([{}, {}, gable, {}, gable, {}, on, {}, gable]);
+    let r = s
+        .call_tool(
+            "create_project",
+            &json!({ "name": "Z", "summary": "x", "parts": [{ "points": Z_HOUSE, "edges": edges,
+                "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0.5 } }] }),
+        )
+        .unwrap();
+    r["id"].as_str().unwrap().to_string()
+}
+
+/// The corners of the Z house moved by `by`, without (4,0) where `dropped`.
+fn z_points(by: [f64; 2], dropped: bool) -> Value {
+    let points: Vec<_> = (Z_HOUSE.iter())
+        .filter(|&&p| !(dropped && p == [4.0, 0.0]))
+        .map(|p| [p[0] + by[0], p[1] + by[1]])
+        .collect();
+    json!(points)
+}
+
+/// OUTLINE-01: an outline moved by (5,2) that leaves a corner out gives every
+/// wall the roof that it has where only the corner is left out. The roof goes
+/// on past the same wall, and nothing is told of it or as a new wall.
+#[test]
+fn set_outline_moves_a_house_and_drops_a_corner_with_its_roofs() {
+    let mut s = server();
+    let (here, gone) = (z_house(&mut s), z_house(&mut s));
+    for (id, by) in [(&here, [0.0, 0.0]), (&gone, [5.0, 2.0])] {
+        let r = ok(
+            &mut s,
+            id,
+            "set_outline",
+            json!({ "points": z_points(by, true) }),
+        );
+        assert!(r.get("new_walls").is_none(), "{by:?}: {r}");
+        let changes = r["changes"].as_array().unwrap();
+        assert!(
+            changes.iter().all(|c| c["field"] != "roof_continues"),
+            "{by:?}: {r}"
+        );
+        // 4.5 m in plan from the eave up to the ridge at 40 degrees.
+        let left_out = &r["quantities"]["uncounted_lines_m"]["total"];
+        assert_eq!(left_out, 5.87, "{by:?}: m uncounted");
+    }
+    let mut want = s.store.load(&here).unwrap().parts[0].clone();
+    for e in &mut want.edges {
+        e.start.x += 5.0;
+        e.start.y += 2.0;
+    }
+    assert_eq!(s.store.load(&gone).unwrap().parts[0], want);
+}
+
+/// A roof window is where a plain move by `set_outline` leaves it, also when
+/// the same call leaves a corner out.
+#[test]
+fn set_outline_that_drops_a_corner_treats_a_window_as_a_plain_move() {
+    let mut s = server();
+    let windows = [false, true].map(|dropped| {
+        let id = z_house(&mut s);
+        // On the south plane of the west wing, before and after the move.
+        ok(
+            &mut s,
+            &id,
+            "add_object",
+            json!({ "kind": "window", "x": 6.5, "y": 3, "width": 0.6, "height": 0.8 }),
+        );
+        let points = z_points([5.0, 2.0], dropped);
+        ok(&mut s, &id, "set_outline", json!({ "points": points }));
+        s.store.load(&id).unwrap().windows
+    });
+    assert_eq!(windows[0].len(), 1);
+    assert_eq!(windows[1], windows[0]);
+}
