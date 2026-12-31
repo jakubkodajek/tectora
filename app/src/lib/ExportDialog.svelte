@@ -10,7 +10,7 @@
   import { safeFileName } from "./filename";
   import Icon from "./Icon.svelte";
   import { api, type ListSummary } from "./api";
-  import { exportPreview, listsTilesOnly, stampNow } from "./exportlist";
+  import { exportOfNow, exportPreview, listsTilesOnly, roofGone, stampNow } from "./exportlist";
   import { sequence } from "./latest";
   import { numberLocale, t } from "./i18n.svelte";
   import { lineName, sheetNames } from "./linecodes";
@@ -76,7 +76,10 @@
     );
   const deg = (v: number) => `${new Intl.NumberFormat(numberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(roundTo(v, 2))}°`;
 
-  const svgUrl = $derived(svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : "");
+  const sheetUrl = (sheet: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet)}`;
+  const svgUrl = $derived(svg ? sheetUrl(svg) : "");
+  /** The sheet the browser could not draw, said in place of an empty preview. */
+  let undrawn = $state("");
   const baseName = $derived(safeFileName(project.name || title, "roof"));
 
   function flash(what: "list" | "image") {
@@ -96,9 +99,9 @@
   }
 
   /** The sheet as PNG at 2× its A4 size in points (about 1684 × 1190 px). */
-  async function png(): Promise<Blob> {
+  async function png(url: string): Promise<Blob> {
     const img = new Image();
-    img.src = svgUrl;
+    img.src = url;
     await img.decode();
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(img.naturalWidth * 2);
@@ -114,35 +117,50 @@
     try {
       // The ClipboardItem gets the promise so Safari (WKWebView) keeps the
       // user gesture while the PNG is rendered.
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": png() })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png(svgUrl) })]);
       flash("image");
     } catch (e) {
       notifyError(e, "export");
     }
   }
 
+  /**
+   * The job as it is now, also once this dialog closed behind the save
+   * dialog (an AI cleared the roof): the prop still reads the editor's job.
+   */
+  const now = () => $state.snapshot(project) as Project;
+
+  function saveFailed(e: unknown) {
+    if (!roofGone(e)) return notifyError(e, "export");
+    notify({ kind: "warning", title: t("export.notSaved"), message: t("export.roofChanged"), code: (e as { code: string }).code });
+  }
+
   async function savePng() {
     if (pending) return;
-    const path = await save({ defaultPath: `${baseName}.png`, filters: [{ name: "PNG", extensions: ["png"] }] });
-    if (!path) return;
+    const heading = title; // Only the list carries it; not readable once the dialog closed.
     try {
-      const bytes = new Uint8Array(await (await png()).arrayBuffer());
-      await api.savePng(path, Array.from(bytes));
+      const path = await save({ defaultPath: `${baseName}.png`, filters: [{ name: "PNG", extensions: ["png"] }] });
+      if (!path) return;
+      const blob = await exportOfNow(now, heading, stamp, (_, sheet) => png(sheetUrl(sheet)));
+      await api.savePng(path, Array.from(new Uint8Array(await blob.arrayBuffer())));
       notify({ kind: "info", title: t("export.saved"), message: path });
     } catch (e) {
-      notifyError(e, "export");
+      saveFailed(e);
     }
   }
 
   async function savePdf() {
     if (pending) return;
-    const path = await save({ defaultPath: `${baseName}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
-    if (!path) return;
+    const heading = title; // Only the list carries it; not readable once the dialog closed.
     try {
-      await api.exportPlanFile($state.snapshot(project) as Project, stamp, path, sheetNames());
+      const path = await save({ defaultPath: `${baseName}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+      if (!path) return;
+      // The core writes a sheet of an unfinished job too: only the preview refuses it (ERR-03).
+      const job = await exportOfNow(now, heading, stamp, async (p) => p);
+      await api.exportPlanFile(job, stamp, path, sheetNames());
       notify({ kind: "info", title: t("export.saved"), message: path });
     } catch (e) {
-      notifyError(e, "export");
+      saveFailed(e);
     }
   }
 </script>
@@ -233,8 +251,10 @@
       </div>
     </div>
     <div class="paper">
-      {#if svgUrl}
-        <img src={svgUrl} alt={t("export.plan")} />
+      {#if svgUrl && undrawn === svgUrl}
+        <span class="muted" role="status" data-testid="export-no-preview">{t("export.noPreview")} <code class="mono">svg</code></span>
+      {:else if svgUrl}
+        <img src={svgUrl} alt={t("export.plan")} onerror={(e) => (undrawn = e.currentTarget.getAttribute("src") ?? "")} />
       {:else}
         <span class="muted">{failed ? t("export.failed") : "…"}</span>
       {/if}
