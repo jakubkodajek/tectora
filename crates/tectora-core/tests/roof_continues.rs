@@ -1371,6 +1371,167 @@ fn a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues() {
     assert!(left.is_empty(), "still counted: {left:.2?}");
 }
 
+// ------------- the step beside another edge that starts at its end (MATH-R1-03)
+
+/// A T house at 35 degrees, eaves at 3 m: a body of 14 x 5 m and on it a wing
+/// from x = 5 to 9 that goes on to y = 11. The three walls at y = 5 and the
+/// wing's east wall are gables; walls 2 and 3 are the two at the inside corner
+/// (9, 5), with the overhangs `ovs`, and `west` is that of the wall beyond the
+/// wing.
+fn t_house(ovs: [f64; 2], west: f64) -> Project {
+    project(vec![
+        edge(0.0, 0.0, 35.0, 3.0, 0.5),
+        edge(14.0, 0.0, 35.0, 3.0, 0.2),
+        edge(14.0, 5.0, G, 3.0, ovs[0]),
+        edge(9.0, 5.0, G, 3.0, ovs[1]),
+        edge(9.0, 11.0, 35.0, 3.0, 0.8),
+        edge(5.0, 11.0, 35.0, 3.0, 0.2),
+        edge(5.0, 5.0, G, 3.0, west),
+        edge(0.0, 5.0, 35.0, 3.0, 0.0),
+    ])
+}
+
+/// `p`, walls and flags, as it is drawn elsewhere, corners on the millimetre:
+/// turned, moved, mirrored, the other way round and from each corner on.
+fn in_every_pose(p: &Project) -> Vec<(String, Project)> {
+    let mut out = Vec::new();
+    let mirror = moved(p, |c| Point2::new(-c.x, c.y));
+    let drawn = [
+        ("", p.clone()),
+        ("clockwise, ", turned_round(p)),
+        ("mirrored, ", turned_round(&mirror)),
+        ("mirrored, clockwise, ", mirror),
+    ];
+    for (how, p) in &drawn {
+        for deg in [0.0, 0.37, 10.0, 37.0, 45.0, 89.9, 90.0, 123.4, 180.0] {
+            let (s, c) = f64::to_radians(deg).sin_cos();
+            for (dx, dy) in [(0.0, 0.0), (1234.567, -987.654)] {
+                let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+                let posed = moved(p, |q| {
+                    Point2::new(mm(q.x * c - q.y * s + dx), mm(q.x * s + q.y * c + dy))
+                });
+                for first in 0..posed.parts[0].edges.len() {
+                    let mut q = posed.clone();
+                    q.parts[0].edges.rotate_left(first);
+                    let what = format!("{how}turned {deg}, moved {dx}, from corner {first}");
+                    out.push((what, q));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The T house with the overhangs `ovs` and `west`, walls 2 and 3 continuing,
+/// has `eaves` counted and `left_out` uncounted in every pose, and no length is
+/// lost. All poses that fail are told.
+#[track_caller]
+fn t_house_in_every_pose(ovs: [f64; 2], west: f64, eaves: f64, left_out: [(&'static str, f64); 4]) {
+    let drawn = flagged(&t_house(ovs, west), &[(0, 2), (0, 3)]);
+    let poses = in_every_pose(&drawn);
+    let mut bad = Vec::new();
+    for (what, p) in &poses {
+        let mut plain = p.clone();
+        for e in &mut plain.parts[0].edges {
+            e.roof_continues = false;
+        }
+        let geos = generate_project(p);
+        let (counted, whole) = (counted(&geos), counted(&generate_project(&plain)));
+        let u = uncounted(&geos).0;
+        let of = |m: &Codes, code: &str| m.get(code).copied().unwrap_or(0.0);
+        // Mirrored a left verge is a right one.
+        let swap = what.starts_with("mirrored");
+        let name = |code: &'static str| match code {
+            "OL" if swap => "OR",
+            "OR" if swap => "OL",
+            c => c,
+        };
+        // Corners on the millimetre move a line's end by a few of them.
+        let off = |a: f64, b: f64| (a - b).abs() > 4e-3;
+        let wrong = left_out.iter().any(|(c, v)| off(of(&u, name(c)), *v))
+            || off(u.values().sum(), left_out.iter().map(|(_, v)| v).sum())
+            || off(of(&counted, "T"), eaves);
+        let lost = (whole.keys().chain(counted.keys()).chain(u.keys()))
+            .any(|c| (of(&counted, c) + of(&u, c) - of(&whole, c)).abs() > TOL);
+        if wrong || lost {
+            bad.push(format!(
+                "{what}: T {:.3}, uncounted {u:.3?}",
+                of(&counted, "T")
+            ));
+        }
+    }
+    let (n, all) = (bad.len(), poses.len());
+    bad.truncate(6);
+    assert!(n == 0, "{ovs:?}, {n} of {all} poses:\n{}", bad.join("\n"));
+}
+
+/// Overhangs of 0.5 and 0.2 m: the body's edge runs along y = 5.5 from
+/// x = 14.2 to 9.2, the wing's along x = 9.2 from y = 11.8, up the slope to 7.4
+/// and level to 5.8, where the verge of the wall beyond the wing (0.8 m) meets
+/// it. The step between them, from y = 5.5 to 5.8, is the body's lower end
+/// there. The verge that starts at the same corner goes back over the wing's
+/// roof and joins nothing. The eaves are 4.4 + 6 + 6.3 + 14.2 + 6 m.
+#[test]
+fn a_step_beside_a_verge_at_its_end_is_left_out_in_every_pose() {
+    let c = cos(35.0);
+    let left_out = [("OL", 4.4 / c), ("OR", 5.0 / c), ("P", 1.6), ("T", 0.3)];
+    t_house_in_every_pose([0.5, 0.2], 0.8, 36.9, left_out);
+}
+
+/// The same with the two overhangs swapped: edges along y = 5.2, from 14.2 to
+/// 9.5, and x = 9.5, from 11.8 to 7.1 and on to 5.8; the step is 0.6 m, the
+/// eaves 4.7 + 6 + 6.3 + 14.2 + 5.7 m.
+#[test]
+fn a_step_of_swapped_overhangs_is_left_out_in_every_pose() {
+    let c = cos(35.0);
+    let left_out = [("OL", 4.7 / c), ("OR", 4.7 / c), ("P", 1.3), ("T", 0.6)];
+    t_house_in_every_pose([0.2, 0.5], 0.8, 36.9, left_out);
+}
+
+/// With 0.5 m on both walls and beyond the wing the edges meet at (9.5, 5.5):
+/// no step, and every eave counted, 4.7 + 6.3 + 6 + 14.2 + 6 m.
+/// The body's verge goes on over the wing's roof, as far as wall 3 at x = 9.
+#[test]
+fn equal_overhangs_at_an_inside_corner_have_no_step() {
+    let c = cos(35.0);
+    let left_out = [("OL", 4.7 / c), ("OR", 5.2 / c), ("P", 1.6), ("T", 0.0)];
+    t_house_in_every_pose([0.5, 0.5], 0.5, 37.2, left_out);
+}
+
+/// Equal overhangs with the 0.8 m beyond the wing: the body's edge still ends
+/// 0.3 m short of the wing's, and that step is left out: 4.7 + 6 + 6.3 + 14.2 +
+/// 6 m of eaves are counted.
+#[test]
+fn a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose() {
+    let c = cos(35.0);
+    let left_out = [("OL", 4.7 / c), ("OR", 4.7 / c), ("P", 1.3), ("T", 0.3)];
+    t_house_in_every_pose([0.5, 0.5], 0.8, 37.2, left_out);
+}
+
+/// A jog of 5 cm in a gable end is an eave wall that does not continue, between
+/// two gable walls that do: its eave, from the edge of the one at x = 10.8 to
+/// that of the other at 11.05, is no step and stays counted with the south eave
+/// of 11.1 m. The two edges run on to the shed's top at y = 9, where another
+/// chain of edges leads back to that eave.
+#[test]
+fn the_eave_of_a_jog_that_does_not_continue_stays_counted_in_every_pose() {
+    let plain = project(vec![
+        edge(0.0, 0.0, 25.0, 3.0, 0.3),
+        edge(10.0, 0.0, G, 3.0, 0.8),
+        edge(10.0, 3.0, 25.0, 3.0, 0.5),
+        edge(10.05, 3.0, G, 3.0, 1.0),
+        edge(10.05, 8.0, G, 3.0, 1.0),
+        edge(0.0, 8.0, G, 3.0, 0.3),
+    ]);
+    let drawn = flagged(&plain, &[(0, 1), (0, 3), (0, 4)]);
+    for (what, p) in in_every_pose(&drawn) {
+        let geos = generate_project(&p);
+        let t = counted(&geos)["T"];
+        assert!((t - 11.35).abs() < 4e-3, "{what}: T {t}");
+        assert!(!uncounted(&geos).0.contains_key("T"), "{what}");
+    }
+}
+
 // ----------------------------------- another roof's opening (round 2, E5)
 
 /// `p` with a roof opening over `x` by `y`.
