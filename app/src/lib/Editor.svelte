@@ -68,9 +68,10 @@
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
   import { wallNotes } from "./wallnotes";
   import { merge3, sameJob } from "./merge";
+  import { rebaseSteps } from "./outsidesteps";
   import { wallRefusalOf, wallRuleReason, wallRuleText, type WallRefusal } from "./wallrules";
   import { keepMissedNotice, takeMissedNotice } from "./missed";
-  import { JobEdits, TRIES, heldName, notMade, type Hold, type ListName, type Outcome } from "./jobedits";
+  import { JobEdits, TRIES, afterOutside, heldName, notMade, type Hold, type ListName, type Outcome } from "./jobedits";
   import { deleteQuestion, named, sameNamed } from "./deletion";
   import { hasRoofWarning, offRoofWarning, roofState, warningText } from "./results";
   import LineInfo from "./LineInfo.svelte";
@@ -1073,40 +1074,48 @@
             if (!project) return false;
             const base = JSON.parse(lastSaved) as Project;
             const mine = JSON.stringify(project);
-            const merged = merge3(base, JSON.parse(mine) as Project, r.current);
+            const taken = objWinTaken(base, r.current);
+            const merged = merge3(base, taken ? withoutWindow(base) : (JSON.parse(mine) as Project), r.current);
             const onto = mergedOnto(base, r.current);
             // The merged job must pass the rules the save checks, else every
             // save after it fails (audit r25 ERR-2403, owner decision 5).
-            const why = await mergeRefusal(r.current, merged, saveSteps.pending(mine).map(onto));
+            const why = await mergeRefusal(r.current, merged, taken ? [] : saveSteps.pending(mine).map(onto));
+            // The log with that save's entry (written before its file), so
+            // its Undo is a logged revert as after a reload (SEQ-04); the
+            // review's figures come when they are in.
+            await refreshActivity(() => destroyed, { reviewLater: () => {} });
             if (!project) return false;
             // The job changed or a drag began while the core answered: merge again.
             if (drag.active || snapshot() !== mine) continue;
             if (why) {
               // The saved (outside) version wins; the user's edit is not made and he is told why.
               swapOutside(base, r.current, r.current);
+              const file = lastSaved;
               lastSaved = JSON.stringify(r.current);
               storedStates.mark(lastSaved);
               saveSteps.reset();
               mergedOutside = true;
               closeStaleDialogs();
-              pushHistory();
+              pushOutside(file, r.current, freshAi(), false);
+              seenTs = newestRead() ?? seenTs;
               recalc();
-              refreshActivity();
               clearFailedSave();
               saveState = edits === seq ? "saved" : "dirty";
               mergeNotMade(why);
               return true;
             }
             swapOutside(base, r.current, merged);
+            const file = lastSaved;
             lastSaved = JSON.stringify(r.current);
             storedStates.mark(lastSaved);
-            saveSteps.rewrite(onto);
+            if (taken) saveSteps.reset();
+            else saveSteps.rewrite(onto);
             // The outside save's entries are in the job now (TEST-1905).
             mergedOutside = true;
             closeStaleDialogs();
-            pushHistory();
+            pushOutside(file, r.current, freshAi());
+            seenTs = newestRead() ?? seenTs;
             recalc();
-            refreshActivity();
             continue;
           }
           repaired = !!r.repaired;
@@ -1228,6 +1237,43 @@
     at = history.length - 1;
     historyLen = history.length;
     return true;
+  }
+
+  /** The AI's entries in the history just read that the editor's job did not have yet (`seenTs`), newest first. */
+  function freshAi(): ActivityItem[] {
+    const seen = seenTs;
+    return seen !== null && activityOk ? activity.filter((a) => a.ts_ms > seen && isAi(a.actor) && !a.undone && !a.created) : [];
+  }
+
+  /**
+   * The outside save just taken in (`swapOutside`) as an undo step: the file
+   * was `file` and is `remote` now, `fresh` are the AI's entries it came
+   * with. Undo of an AI's save is the banner's Revert from its oldest new
+   * entry, logged, never an unlogged save of the job before it (UX-1601,
+   * design A3; SEQ-04). With an object's window open the save goes under the
+   * window's own steps (`rebaseSteps`), so Cancel leaves it (SEQ-01); `keep`
+   * false: the edits not saved yet were not taken.
+   */
+  function pushOutside(file: string, remote: Project, fresh: ActivityItem[], keep = true) {
+    const via: CoreUndo | undefined = fresh.length ? { from: fresh[fresh.length - 1].ts_ms } : undefined;
+    if (!objWin || !file) {
+      if (pushHistory() && via) undoVia[at] = via;
+      return;
+    }
+    const opened = objDlgAt;
+    const now = snapshot();
+    const r = rebaseSteps(history.slice(0, at + 1), opened, JSON.parse(file) as Project, remote, now, keep);
+    steps++;
+    saveSteps.note(now);
+    history = r.history;
+    at = history.length - 1;
+    historyLen = history.length;
+    undoVia = [...undoVia.slice(0, opened + 1), ...history.slice(opened + 1).map(() => undefined)];
+    redoVia = [...redoVia.slice(0, opened), ...history.slice(opened).map(() => undefined)];
+    if (r.from > opened) undoVia[r.from] = via;
+    objDlgAt = r.from;
+    objWin.outside = true;
+    if (objWin.file === file) objWin.file = lastSaved;
   }
 
   /** Records the current state as an undo step, recalculates and saves. */
@@ -1618,7 +1664,9 @@
       // where both changed the same value). The state stays "dirty" or
       // "failed", so the merged edits are still to be saved (ERR-002).
       const merged = !initial && (saveState === "dirty" || saveState === "failed") && project && lastSaved;
-      let next = merged ? merge3(JSON.parse(lastSaved), $state.snapshot(project) as Project, p) : p;
+      // Nor are the edits of an open object window whose object that save changed or removed (SEQ-01).
+      const taken = !initial && !!lastSaved && objWinTaken(JSON.parse(lastSaved) as Project, p);
+      let next = merged ? merge3(JSON.parse(lastSaved) as Project, taken ? withoutWindow(JSON.parse(lastSaved) as Project) : plain(project!), p) : p;
       // The merged job must pass the save's rules (audit r25 ERR-2403): if
       // not, the outside version wins and the user's unsaved edit is not
       // made (owner decision 5).
@@ -1626,7 +1674,7 @@
       const onto = merged ? mergedOnto(JSON.parse(lastSaved) as Project, p) : null;
       if (onto) {
         const mine = snapshot();
-        refusedMerge = await mergeRefusal(p, next, saveSteps.pending(mine).map(onto));
+        refusedMerge = await mergeRefusal(p, next, taken ? [] : saveSteps.pending(mine).map(onto));
         if (destroyed) return;
         // The job, the save or a drag moved on while the core answered: read again.
         if (!project || drag.active || reviewing.active || inFlight || gen !== saveGen || snapshot() !== mine) {
@@ -1638,10 +1686,11 @@
       // Edits under way, dialogs and the selection follow their items (jobedits.ts).
       if (initial) project = next;
       else swapOutside(lastSaved ? (JSON.parse(lastSaved) as Project) : null, p, next);
+      const file = lastSaved;
       lastSaved = json;
       storedStates.mark(json);
       // Merged edits are still to be saved, with the steps they were made in.
-      if (onto && !refusedMerge) saveSteps.rewrite(onto);
+      if (onto && !refusedMerge && !taken) saveSteps.rewrite(onto);
       else saveSteps.reset();
       if (refusedMerge) {
         // Nothing of the user's edit is left to save.
@@ -1651,7 +1700,7 @@
         mergeNotMade(refusedMerge);
       }
       // The AI's entries the editor had not applied before this read (UX-1601, ERR-1702).
-      const seenBefore = seenTs;
+      const fresh = freshAi();
       seenTs = newestRead() ?? seenTs;
       heldFor = null;
       mergedOutside = false;
@@ -1684,11 +1733,7 @@
       } else {
         // External change (AI agent, CLI): keep it undoable and show it.
         // Merged local edits are still to be saved (the timer is running).
-        // Undo of an AI's save is the banner's Revert from its oldest new
-        // entry, logged, never an unlogged save of the job before it
-        // (UX-1601, design A3).
-        const fresh = seenBefore !== null && activityOk ? activity.filter((a) => a.ts_ms > seenBefore && isAi(a.actor) && !a.undone && !a.created) : [];
-        if (pushHistory() && fresh.length) undoVia[at] = { from: fresh[fresh.length - 1].ts_ms };
+        pushOutside(file, p, fresh, !refusedMerge);
         // Not while the user types in the dock: switching the tab would
         // remove the field and the typed text with it (UI-002).
         if (pending && !typingInDock()) {
@@ -2281,7 +2326,9 @@
    * Closes the dialogs whose part or dormer an outside save removed or
    * changed (ERRU-010), and moves the others with their part when an earlier
    * one was removed. A dialog whose OK is under way is closed without a
-   * second note: its edit says that it was not made.
+   * second note: its edit says that it was not made. The window of a
+   * chimney, roof window or opening has stored its values already: its notice
+   * says that the outside change stands (EDUI-09).
    */
   function closeStaleDialogs() {
     let closed = false;
@@ -2297,6 +2344,11 @@
     if (towerDlg && towerDlg.index !== null) gone(dialogHolds.tower, acting.tower) ? (towerDlg = null) : (towerDlg.index = dialogHolds.tower!.index);
     if (arcDlg) gone(dialogHolds.arc, acting.arc) ? (arcDlg = null) : (arcDlg.part = dialogHolds.arc!.index);
     if (closed) info(t("editor.dialogStale"));
+    if (objWin?.hold.gone && !objWin.hold.removed) {
+      info(t("editor.objectWindowStale", { name: heldName(objWin.hold, project) }));
+      objDlg = false;
+      objWin = null;
+    }
   }
 
   /** Opens the calculation helper for wall `edge` of part `part`. */
@@ -3950,6 +4002,9 @@
 
   function deleteOpening() {
     if (!project || !openSel) return;
+    // From its window too: the window closes with it, and there is nothing to cancel.
+    objDlg = false;
+    objWin = null;
     if (openSel.kind === "chimney") project.chimneys.splice(openSel.index, 1);
     else if (openSel.kind === "hole") project.roof_openings?.splice(openSel.index, 1);
     else project.windows?.splice(openSel.index, 1);
@@ -3990,9 +4045,32 @@
   let objDlg = $state(false);
   /** The undo step when the object dialog opened: Cancel goes back to it. */
   let objDlgAt = 0;
+  /**
+   * The object window from its opening until its OK or Cancel is done: the
+   * object in it (held), `file` the file when it opened while no save of the
+   * editor came since, and whether an outside save came in meanwhile, which
+   * moved `objDlgAt` on (`pushOutside`).
+   */
+  let objWin: { hold: Hold; file: string; outside: boolean } | null = null;
   $effect(() => {
-    if (!openSel) objDlg = false;
+    if (!openSel && objDlg) {
+      objDlg = false;
+      objWin = null;
+    }
   });
+  // PageDown shows the next object in the same window.
+  $effect(() => {
+    const s = openSel;
+    if (s && objDlg) untrack(() => objWin && (objWin.hold = jobEdits.hold(SEL_LIST[s.kind], s.index)));
+  });
+  /** The outside save that turned the file from `base` into `remote` changed or removed the object in the open window. */
+  function objWinTaken(base: Project, remote: Project): boolean {
+    if (!project || !objWin || objWin.hold.gone) return false;
+    const { list, index } = objWin.hold;
+    return afterOutside(base[list] ?? [], remote[list] ?? [], project[list] ?? [], index) === null;
+  }
+  /** The user's job without the edits made in the open window that the file `base` does not have. */
+  const withoutWindow = (base: Project) => (objWin?.file === lastSaved && history[objDlgAt] ? (JSON.parse(history[objDlgAt]) as Project) : base);
 
   /** The object dialog's fields, for OK to see a refusal. */
   let objDlgEl = $state<HTMLDivElement>();
@@ -4023,12 +4101,31 @@
         return;
       }
       objDlg = false;
+      objWin = null;
       return;
     }
     objDlg = false;
+    const win = objWin;
     // A typed value commits on blur and a placement comes back from the core.
     await tick();
     await pendingEdits.settled();
+    // The window is over another way: an outside save took the object (it
+    // stands, the notice said so), or it was deleted or opened again since.
+    if (objWin !== win) return;
+    // With an outside save in it, the job before the window's edits may be one
+    // no save takes (the AI put a window where the chimney stood): the edits
+    // stay then, with the reason, as a merge that cannot be made (SEQ-01).
+    while (win?.outside && project && at > objDlgAt) {
+      const now = snapshot();
+      const why = await pendingEdits.track(mergeRefusal(plain(project), JSON.parse(history[objDlgAt]) as Project, []));
+      if (objWin !== win) return;
+      if (snapshot() !== now) continue;
+      if (!why) break;
+      objWin = null;
+      notify({ kind: "warning", title: t("editor.notMade"), message: why });
+      return;
+    }
+    objWin = null;
     if (!project || at <= objDlgAt || !history[objDlgAt]) return;
     const sel = openSel;
     // Back to the step the dialog opened on, and the cancelled edits out of
@@ -4052,6 +4149,7 @@
     else if (it.kind === "tower") editTower(it.index);
     else if (it.kind === "chimney" || it.kind === "window" || it.kind === "hole") {
       objDlgAt = at;
+      objWin = { hold: jobEdits.hold(ITEM_LIST[it.kind], it.index), file: lastSaved, outside: false };
       objDlgRefusalSeen = false;
       objDlgShownAtPress = null;
       objDlg = true;
@@ -5723,13 +5821,13 @@
 {#if objDlg && openSel && project}
   <Modal title={itemTitle(openSel)} width={760} onclose={() => closeObjDlg(false)}>
     <div class="obj-dlg" data-testid="object-dialog" bind:this={objDlgEl} oninput={() => (objDlgRefusalSeen = false)}>
-      <OpeningBar {project} {result} dialog bind:sel={openSel} onchimney={setChimney} onwindow={setWindow} ondelete={() => { objDlg = false; deleteOpening(); }} edit={barEdit}
+      <OpeningBar {project} {result} dialog bind:sel={openSel} onchimney={setChimney} onwindow={setWindow} ondelete={deleteOpening} edit={barEdit}
         placement={placementOf(result, openSel)}
         onplace={(e, l, r) => (openSel ? placeItem({ kind: openSel.kind, index: openSel.index }, e, l, r) : undefined)} />
     </div>
     {#snippet footer()}
       {@const del = t(openSel?.kind === "chimney" ? "opening.deleteChimney" : openSel?.kind === "window" ? "opening.deleteWindow" : "opening.deleteHole")}
-      <button class="btn ghost danger dlg-del" data-testid="object-dialog-delete" onclick={() => { objDlg = false; deleteOpening(); }}><Icon name="trash" size={15} />{del}</button>
+      <button class="btn ghost danger dlg-del" data-testid="object-dialog-delete" onclick={deleteOpening}><Icon name="trash" size={15} />{del}</button>
       <button class="btn" onclick={() => closeObjDlg(false)}>{t("common.cancel")}</button>
       <button class="btn primary" data-testid="object-dialog-ok" disabled={dialogFieldEmpty()} onpointerdown={() => (objDlgShownAtPress = objDlgRefused())} onclick={() => closeObjDlg(true)}>{t("common.ok")}</button>
     {/snippet}

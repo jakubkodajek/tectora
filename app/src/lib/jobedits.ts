@@ -75,6 +75,18 @@ export function follow(from: readonly unknown[] | null | undefined, to: readonly
 }
 
 /**
+ * Where item `index` of the editor's list `mine` is after an outside save
+ * turned that list of the file from `base` into `remote`; null when the save
+ * changed or removed it, or when an unsaved edit of the user changed the
+ * list's length, so its indices are not the file's and nothing can be followed.
+ */
+export function afterOutside(base: readonly unknown[], remote: readonly unknown[], mine: readonly unknown[], index: number): number | null {
+  // The save left the whole list alone: the editor's list stays as it is.
+  if (key(base) === key(remote)) return index;
+  return mine.length === base.length ? follow(base, remote, index) : null;
+}
+
+/**
  * A held item: `index` is where it is now; `gone` once an outside save
  * changed or removed it, or the user's own step removed it (then also
  * `removed`).
@@ -231,11 +243,7 @@ export class JobEdits {
       const b = base[h.list] ?? [];
       const r = remote[h.list] ?? [];
       const mine = before[h.list] ?? [];
-      // The save left the whole list alone: the editor's list stays as it is.
-      if (key(b) === key(r)) return;
-      // An unsaved edit of the user changed the list's length: its indices
-      // are not the file's, so the item cannot be followed.
-      const at = mine.length === b.length ? follow(b, r, h.index) : null;
+      const at = afterOutside(b, r, mine, h.index);
       if (at !== null) h.index = at;
       else if (h.loose && mine.length === b.length && r.length === b.length) return;
       else h.gone = true;
