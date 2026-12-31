@@ -957,17 +957,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
             let mut step = line_step(None, a, b, l.length, false);
             step.tower = Some([ti, l.tier]);
             if covering.is_some() {
-                // As `tower::lines_by_material`: a pitch break at the bottom
-                // of a tier also bounds the tier below.
-                let tier = |i: usize| {
-                    t.tiers
-                        .get(i)
-                        .map_or(crate::tower::DEFAULT_TOWER_MATERIAL, |x| x.material)
-                };
-                let mut m = vec![tier(l.tier)];
-                if l.code == "c" && l.tier > 0 && l.at_bottom {
-                    m.push(tier(l.tier - 1));
-                }
+                let m = crate::quantities::tower_line_coverings(t, &r, l);
                 step.coverings = coverings_of(m.into_iter().map(|m| (m, l.length)));
             }
             add_line(&mut lines, l.code, step, l.length);

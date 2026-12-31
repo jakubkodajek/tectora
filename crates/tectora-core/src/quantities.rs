@@ -485,7 +485,17 @@ pub(crate) fn lines_by_covering_in(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
 ) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
-    let mut extra: Vec<(u8, &str, f64)> = crate::tower::lines_by_material(project);
+    lines_by_covering_with(geos, project, &crate::linecover::of_project(project, geos))
+}
+
+/// [`lines_by_covering_in`] with the stretches of the lines
+/// (`linecover::of_project`) already told.
+pub(crate) fn lines_by_covering_with(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+    stretches: &[Vec<Vec<crate::linecover::Stretch>>],
+) -> Vec<(u8, std::collections::BTreeMap<String, f64>)> {
+    let mut extra: Vec<(u8, &str, f64)> = tower_lines_by_covering(project);
     extra.extend(
         (project.manual_lines.iter())
             .filter(|l| l.counted() && l.length() > 0.0)
@@ -494,7 +504,47 @@ pub(crate) fn lines_by_covering_in(
                 (material, l.code.as_str(), l.length())
             }),
     );
-    lines_by_material_with(geos, &crate::linecover::of_project(project, geos), extra)
+    lines_by_material_with(geos, stretches, extra)
+}
+
+/// A tier with less roof than this, m² (a square millimetre), is none: the
+/// tier of no rise and the width of the one below that a stored job may have.
+const NO_TIER_AREA: f64 = 1e-6;
+
+/// The coverings (material 0 counted as the tiles) the line `l` of the tower
+/// `t` counts for, each once: its tier's and, for a pitch break at the bottom
+/// of the tier, that of the nearest tier below that has area (`PROD-007`). A
+/// tier of no size between two coverings has no roof the break lies along.
+pub(crate) fn tower_line_coverings(
+    t: &crate::tower::Tower,
+    r: &crate::tower::TowerResult,
+    l: &crate::tower::TowerLine,
+) -> Vec<u8> {
+    let material = |i: usize| {
+        let tier = t.tiers.get(i);
+        crate::result::counted_material(
+            tier.map_or(crate::tower::DEFAULT_TOWER_MATERIAL, |x| x.material),
+        )
+    };
+    let mut out = vec![material(l.tier)];
+    if l.code == "c" && l.at_bottom {
+        let below = (r.tiers.iter().take(l.tier)).rposition(|x| x.area > NO_TIER_AREA);
+        out.extend(below.map(material).filter(|m| *m != out[0]));
+    }
+    out
+}
+
+/// The towers' line lengths per covering ([`tower_line_coverings`]).
+pub(crate) fn tower_lines_by_covering(project: &Project) -> Vec<(u8, &'static str, f64)> {
+    let mut out = Vec::new();
+    for (t, r) in project.towers.iter().zip(crate::tower::results(project)) {
+        let Some(r) = r else { continue };
+        for l in &r.lines {
+            let of = tower_line_coverings(t, &r, l);
+            out.extend(of.into_iter().map(|m| (m, l.code, l.length)));
+        }
+    }
+    out
 }
 
 /// The lines of the calculated roofs alone per material (no towers), as

@@ -424,8 +424,9 @@ fn tiles_only(c: &mut Collected, other_by_hand: bool) {
 /// `calc` and the CLI show beside the totals of every line.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CoveringLines {
-    /// The tiles' lines: the list's LÍNIE ([`tiles_only`]), hand-drawn
-    /// lines of the tiles included.
+    /// The tiles' lines, as the list's LÍNIE ([`tiles_only`]) but of the
+    /// exact lengths ([`tile_lines`]), hand-drawn lines of the tiles
+    /// included.
     pub tiles: LineSums,
     /// Every other covering's lines, by material number
     /// ([`crate::quantities::lines_by_material_in`]), with the hand-drawn
@@ -472,18 +473,12 @@ impl LineSums {
 /// covering, whose totals are its lines (bug report 2026-12-29: the Results
 /// panel counted the metal lean-to's eave and verges with the tiles').
 pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<CoveringLines> {
-    let c = collect(project, geos);
-    if !c.mixed {
+    if !collect(project, geos).mixed {
         return None;
     }
-    let mut tiles: BTreeMap<String, f64> = BTreeMap::new();
-    for l in c.lines.iter().filter(|l| l.code != "n" && l.code != "z") {
-        *tiles.entry(l.code.clone()).or_default() += l.length;
-    }
-    for v in tiles.values_mut() {
-        *v = (crate::quantities::settled(*v) * 100.0).round() / 100.0 + 0.0;
-    }
-    let other = crate::quantities::lines_by_covering_in(geos, project)
+    let stretches = crate::linecover::of_project(project, geos);
+    let tiles = tile_lines(project, geos, &stretches);
+    let other = crate::quantities::lines_by_covering_with(geos, project, &stretches)
         .into_iter()
         .filter(|(m, _)| crate::result::counted_material(*m) != 1)
         .map(|(material, codes)| OtherCovering {
@@ -495,6 +490,49 @@ pub fn covering_lines_of(project: &Project, geos: &[RoofGeometry]) -> Option<Cov
         tiles: LineSums::new(tiles),
         other,
     })
+}
+
+/// The tiles' line totals of a roof of tiles and another covering, rounded to
+/// centimetres: the lines the list's LÍNIE have, of their lengths as
+/// calculated. The list's own are printed to five decimals in single
+/// precision first ([`sol_value`]), which leaves 3.495 m under the half and
+/// made the tiles' row 1 cm shorter than the other covering's (`GEO-009`).
+/// A line beside no face at all is the tiles', as in the list.
+fn tile_lines(
+    project: &Project,
+    geos: &[RoofGeometry],
+    stretches: &[Vec<Vec<crate::linecover::Stretch>>],
+) -> BTreeMap<String, f64> {
+    let tiles = |m: u8| crate::result::counted_material(m) == 1;
+    let mut out: BTreeMap<String, f64> = BTreeMap::new();
+    let mut add = |code: &str, length: f64| {
+        if code != "n" && code != "z" {
+            *out.entry(code.to_string()).or_default() += length;
+        }
+    };
+    for (geo, of) in geos.iter().zip(stretches) {
+        for (l, of) in geo.lines.iter().zip(of) {
+            for s in of {
+                if s.materials.is_empty() || s.materials.iter().any(|m| tiles(*m)) {
+                    add(l.dacad_code(), s.counted);
+                }
+            }
+        }
+    }
+    for l in project.manual_lines.iter().filter(|l| l.counted()) {
+        if tiles(l.material) {
+            add(&l.code, l.length());
+        }
+    }
+    for (material, code, length) in crate::quantities::tower_lines_by_covering(project) {
+        if tiles(material) {
+            add(code, length);
+        }
+    }
+    for v in out.values_mut() {
+        *v = (crate::quantities::settled(*v) * 100.0).round() / 100.0 + 0.0;
+    }
+    out
 }
 
 pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {

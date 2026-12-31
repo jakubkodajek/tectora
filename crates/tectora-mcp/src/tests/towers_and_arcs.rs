@@ -236,6 +236,30 @@ fn calc_gives_the_apps_line_rows_by_covering() {
     assert_eq!(by["other"][0]["codes"]["T"], json!(8.0), "{c}");
 }
 
+/// `GEO-009` (hunt 2026-12-31, MATH-01): MCP `calc` gives a ridge of 3.495 m
+/// between tiles and sheet metal as 3.50 m for both.
+#[test]
+fn calc_rounds_the_tiles_line_rows_as_the_others() {
+    let (mut s, _) = setup();
+    let made = s
+        .call_tool(
+            "create_project",
+            &json!({ "name": "half", "summary": "t", "parts": [{
+                "points": [[0, 0], [3.495, 0], [3.495, 8], [0, 8]],
+                "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0 },
+                "edges": [{}, { "gable": true }, { "material": 2 }, { "gable": true }]
+            }] }),
+        )
+        .unwrap();
+    let c = s.call_tool("calc", &json!({ "id": made["id"] })).unwrap();
+    let by = &c["total"]["covering_lines_m"];
+    for code in ["F", "T"] {
+        assert_eq!(by["tiles"]["codes"][code], json!(3.5), "{c}");
+        assert_eq!(by["other"][0]["codes"][code], json!(3.5), "{c}");
+    }
+    assert_eq!(c["total"]["lines_by_dacad_code_m"]["F"], json!(3.5), "{c}");
+}
+
 /// Audit 2026-12-13 ERR-001: a subnormal curve from an AI client gave a
 /// tower of NaN figures (written as null), and the job could not leave the
 /// draft. It is a straight tier now: a finite area, and the job moves on.
