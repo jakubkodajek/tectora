@@ -141,6 +141,13 @@ impl Store {
         Ok(used)
     }
 
+    /// `name` as an attached file is stored: without blanks around it, and
+    /// composed, so one name decomposed (from macOS) and precomposed is one
+    /// file, never two that look the same (HUNTIO-007).
+    pub(crate) fn stored_file_name(name: &str) -> String {
+        crate::nfc::nfc(name.trim()).into_owned()
+    }
+
     /// Creates the file `name`, or `name (2)` etc. when job `id` has a file
     /// of that name, and returns it open for writing with the name used.
     /// The file is created only if it does not exist (`create_new`), so two
@@ -151,9 +158,7 @@ impl Store {
         id: &str,
         name: &str,
     ) -> Result<(fs::File, String), FileError> {
-        // Composed, so one name decomposed (from macOS) and precomposed is
-        // one file, never two that look the same (HUNTIO-007).
-        let name = crate::nfc::nfc(name.trim()).into_owned();
+        let name = Self::stored_file_name(name);
         let name = name.as_str();
         self.attachment_path(id, name)?;
         self.own_files_dir(id)?;
