@@ -83,7 +83,10 @@ same answer on every machine; over the bound the calculation ends with
 `too_complex`. Tectora's own roof core (`tectora-roof`) counts its steps
 the same way: every loop of its sweep, faces and join whose length depends
 on the input counts them, `own` charges them to the same bound, and a job
-over it ends with `too_complex`, without a second calculation. The count never changes a roof that
+over it ends with `too_complex`, without a second calculation. A second look at a
+roof that is calculated already (what an opening cuts at a continuing wall,
+`PROD-013`) has one more such bound for the whole calculation, apart from the
+job's steps, and what it does not get done with stays unknown. The count never changes a roof that
 finishes. A roof with as many objects as the limits allow, each standing
 apart (500 dormers, or 250 dormers and 250 chimneys, on one roof), finishes
 under the bound. Its indexes by place hold a bounded
@@ -1574,8 +1577,11 @@ beside it ends it where that wall ends: the edge never runs on along the line of
 a wall past that wall's own end.
 
 Where walls that follow each other all continue, in line or turning, the pieces
-of the building's own outer roof edge that join their edges (the step) are left
-out with them, whatever their code: P, OL, OR, OS or T. So a gable end stepped by
+of the building's own outer roof edge that join their edges at the corner they
+share (the step) are left out with them, whatever their code: P, OL, OR, OS or T.
+Walls follow each other as neighbours in the order of the building's outline, not
+because they share a point, as two do where an outline touches itself. An eave (T)
+is left out only as such a step, never one of a wall that does not continue. So a gable end stepped by
 short walls that all continue counts no verge and no step. Where the core gave
 the edge along such walls all to one of them, it is left out along the next one
 too. With only one of the two walls continuing, the step is counted: a short wall
@@ -1585,7 +1591,9 @@ The edge a roof opening cuts into the building's own roof and the verge or top
 edge of a dormer are never the building's own edge: they stay counted, also on
 the wall's line or on its roof edge itself. An opening in another building or
 beside the roof cuts nothing here and changes nothing, also where its side lies
-on the building's edge. Chimneys and towers make no verge. A line that runs past an end of
+on the building's edge. Which it is the roof without the openings tells; where
+calculating that goes over its bound (`INP-004`), the edge on an opening's side
+is taken as the opening's and stays counted, and the job calculates. Chimneys and towers make no verge. A line that runs past an end of
 the wall's edge is cut there; a stretch no longer than a line that is drawn
 (`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
 lies. So counted and uncounted lengths together are the lengths without the flag,
@@ -1615,8 +1623,14 @@ makes its wall a plain gable (an eave made a gable; the half-hip, the breaks or
 the cladding taken off), unless the same edit sets it. A wall cut in two gives the
 flag to both halves where it meant something; of a wall where it meant nothing, a
 half that is a plain gable does not get it. Two walls made one by deleting the
-corner between them, or by an outline given anew without it (`set_outline`),
-continue only where both had the flag. A corner dragged onto its neighbour leaves
+corner between them continue only where both had the flag. In an outline given
+anew (`set_outline`) a wall continues only where it is made of old walls that all
+continued: one, a piece of one, or several made one. Where the new wall lies along
+old ones these are the ones it lies along; in an outline that was moved, widened or
+scaled they are the ones it is matched to, and its walls keep their flags. So a
+corner put into a continuing wall leaves both pieces continuing, a wall the call
+adds never gets the flag of one that is gone, and where the match is unclear there
+is no flag. A corner dragged onto its neighbour leaves
 one of its two walls without a length: the wall that stays continues where the
 other one, stretched to the neighbour, did, if it is a plain gable, and the flag
 of the wall without a length goes with that wall. Where a continuing wall lost
@@ -1629,9 +1643,15 @@ Open: the bound of 10 degrees is a jump where the overhangs of the two walls
 differ, as the edge of the one may then lie on the other's side of the corner: a
 gable end bent by 9.9 degrees leaves out 5.90 m, by 10.1 degrees 2.21 m
 (GAP-MATH-004). A recess narrower than the overhang beside a continuing wall is
-not checked. Of gable ends of three to five short walls that all bend at
-random, about 2 in 100 still count a stretch at the eave where the last wall made
-no edge of its own, or give two walls flagged one by one the same stretch.
+not checked. On a gable end of two or more walls bent out of line with unequal
+overhangs, all continuing, part of the verge can stay counted: over 0.5 m on
+0.7 % of random ends, up to metres, with two walls up to 0.40 m. Walls of such an
+end that continue one by one can leave out the same stretch. With equal
+overhangs or right-angled steps nothing stays counted. The error is to the counted
+side. The change list compares walls by their number where an edit keeps the
+count of walls (mirrored in place, one corner deleted and another added), so it
+can name `roof_continues` on walls that only moved up, as every other value of a
+wall.
 
 - Status: enforced
 - Kind: decision
@@ -1669,6 +1689,10 @@ no edge of its own, or give two walls flagged one by one the same stretch.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_a_verge_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_that_does_not_cut_this_roof_changes_nothing`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::walls_that_only_share_a_point_leave_out_no_eave`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too`
+- Oracle: `crates/tectora-core/tests/properties.rs::no_eave_is_left_out_where_no_neighbours_both_continue`
+- Oracle: `crates/tectora-core/src/own/continues.rs::a_second_calculation_costs_the_job_nothing`
 - Oracle: `crates/tectora-core/tests/properties.rs::roof_continues_only_moves_verges_out_of_the_totals`
 - Oracle: `crates/tectora-core/tests/properties.rs::roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length`
 - Oracle: `crates/tectora-core/tests/properties.rs::each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge`
@@ -1679,6 +1703,8 @@ no edge of its own, or give two walls flagged one by one the same stretch.
 - Oracle: `crates/tectora-core/src/edit/corners.rs::a_merged_wall_continues_only_where_both_walls_did`
 - Oracle: `crates/tectora-core/src/edit/corners.rs::a_dropped_corner_leaves_the_flag_of_the_stretched_wall`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::an_outline_without_the_corner_between_two_halves_spreads_no_flag`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_new_outline_puts_the_flag_on_no_other_edge`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_new_outline_along_continuing_walls_keeps_the_flag`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_half_stretched_over_the_other_keeps_its_own_flag`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::an_edit_that_leaves_the_flag_says_nothing_of_it`
 - Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::the_step_between_two_continuing_halves_is_given_apart`

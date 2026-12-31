@@ -1341,6 +1341,13 @@ sessions that use it know where things stand.
 - Open:
   - The bound of 10 degrees for "in line" is a jump where the overhangs of the two walls differ (`r2_turn9.9` 5.90 m, `r2_turn10.1` 2.21 m uncounted).
   - A recess narrower than the overhang beside a continuing wall is unchecked.
-  - Gable ends of three to five randomly bent walls, all continuing: 32 of 1499 still count a stretch at the eave or give two walls the same stretch (112 of 999 before this round).
+  - (Corrected in round 3, see there.) Bent gable ends with unequal overhangs.
   - UI-007 (S4): a third quick press on a tick while the core answers can be lost; shown and stored agree.
   - The E2E race of the two dormer tests (`audit-r3-ed.e2e.ts:192`, `:270`) stays.
+
+## 2026-12-31 - continues-edge, review round 3 (the last)
+- Done, on the local branch `feat/continues-edge` (`target/work/continues-edge/round3.md`, F1 to F3; tests in a21702a5): in `set_outline` a wall continues only where it is made of old walls that all did, and an outline that stands where it stood is no longer read as turned; walls follow each other only in the order of the building's outline, so two houses that touch in a point leave out no eave; the second calculation for an opening's edge has steps of its own (`work::again`), so the flag makes no job too complex.
+- Open:
+  - On a gable end of two or more walls bent out of line with unequal overhangs, all continuing, part of the verge can stay counted (random ends: over 0.5 m in 0.7 %, up to metres; with two walls up to 0.40 m), and walls flagged one by one can claim the same stretch. With equal overhangs or right-angled steps nothing stays counted. The error is to the counted side.
+  - The change list compares walls by index when an edit keeps the wall count (mirror in place, a corner deleted and another added), so it can name `roof_continues` on shifted walls like every other wall field (older than this feature).
+  - `roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too` is red: its job is `too_complex` through `commands::calc` without the flag too (296 million steps against 250, of them 137 million for the roof the objects are measured on). The hunter's file `wk_near123x3_flag` calculates in the CLI.
