@@ -14,7 +14,8 @@ use tectora_core::edit::dormers::{
     DormerKind, DormerParams, build_dormer, default_params, fit_half_hip,
 };
 use tectora_core::edit::facts::{ObjectFacts, facts};
-use tectora_core::edit::transform::{PlanMap, transform_part};
+use tectora_core::edit::position::{placement, placements};
+use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_part};
 use tectora_core::edit::{check_written, plain_edge};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Project, RoofPart, RoofWindow};
@@ -354,5 +355,58 @@ fn five_hundred_windows_are_judged_within_the_work_bound() {
             "{name}"
         );
         assert!(used < tectora_core::work::LIMIT / 25, "{name}: {used}");
+    }
+}
+
+/// OBJ-MATH-02: a chimney or an opening on a dormer's own roof has the pitch
+/// and the slope area of that roof, 45 degrees, not of the house's 40 under
+/// it, as the calculation deducts it: for a chimney of 0.3 x 0.3 m
+/// 0.09 / cos 45. One beside the dormer keeps the house's.
+#[test]
+fn an_object_on_a_dormer_has_the_dormers_pitch_and_slope_area() {
+    let small = |x: f64, y: f64| {
+        let at = [(0.0, 0.0), (0.3, 0.0), (0.3, 0.3), (0.0, 0.3)];
+        Chimney {
+            corners: at.map(|(dx, dy)| Point2::new(x + dx, y + dy)).to_vec(),
+            height: 9.0,
+        }
+    };
+    let slope = |deg: f64| 0.09 / deg.to_radians().cos();
+    let mut p = house();
+    // Two of one size, so that neither is taken for the other.
+    p.chimneys = vec![small(1.0, 1.8), small(3.5, 1.8)];
+    p.roof_openings = vec![small(6.0, 1.8), small(8.0, 1.8)];
+    let bare = facts(&p);
+    p.dormers.push(build_dormer(&wide_dormer()));
+    let built = facts(&p);
+    let kinds = [
+        (ItemKind::Chimney, &built.chimneys, &bare.chimneys, 1),
+        (
+            ItemKind::RoofOpening,
+            &built.roof_openings,
+            &bare.roof_openings,
+            0,
+        ),
+    ];
+    for (kind, now, before, on_dormer) in kinds {
+        for index in 0..2 {
+            let on = index == on_dormer;
+            let pitch = if on { 45.0 } else { 40.0 };
+            let f = now[index].clone().expect("on the roof");
+            assert!((f.slope_area.unwrap() - slope(pitch)).abs() < 1e-6, "{f:?}");
+            assert_eq!(f.on_dormer, on, "{f:?}");
+            // Where it lies is still measured on the building's own roof.
+            let b = before[index].clone().unwrap();
+            assert_eq!((f.part, f.face, f.plan_area), (b.part, b.face, b.plan_area));
+            // The editor's answer for one object and those of `calc`.
+            let one = placement(&p, ItemRef { kind, index }).unwrap();
+            assert!((one.pitch_deg - pitch).abs() < 1e-6, "{one:?}");
+            let all = placements(&p);
+            let list = match kind {
+                ItemKind::Chimney => all.chimneys,
+                _ => all.roof_openings,
+            };
+            assert_eq!(list[index].as_ref().unwrap(), &one);
+        }
     }
 }
