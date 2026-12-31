@@ -695,6 +695,9 @@ enum Changed {
     Bent,
     /// A corner of the house is cut off, by a wall that is new.
     CutOff,
+    /// A corner inside a wall is left out and one is put inside the wall so
+    /// many walls further on: as many corners as before.
+    Swapped(usize),
 }
 
 /// `points` as a building in which no two walls have the same roof: gables at
@@ -729,6 +732,9 @@ fn changed_outlines(how: Changed) -> Vec<Given> {
     ];
     let mut out = Vec::new();
     for (name, shape, gables) in shapes {
+        if matches!(how, Changed::Swapped(on) if on >= shape.len()) {
+            continue;
+        }
         for k in 0..shape.len() {
             let (a, b) = (shape[k], shape[(k + 1) % shape.len()]);
             let long = (b.0 - a.0).hypot(b.1 - a.1);
@@ -748,6 +754,12 @@ fn changed_outlines(how: Changed) -> Vec<Given> {
                 .collect();
             let (points, was, gables) = match how {
                 Changed::Dropped => (shape.to_vec(), &inside[..], &split[..]),
+                Changed::Swapped(on) => {
+                    let j = (k + on) % shape.len();
+                    let (c, d) = (shape[j], shape[(j + 1) % shape.len()]);
+                    let put = (mm(0.7 * c.0 + 0.3 * d.0), mm(0.7 * c.1 + 0.3 * d.1));
+                    (with_corner(shape, j, put), &inside[..], &split[..])
+                }
                 Changed::Put => (inside.clone(), shape, gables),
                 Changed::Bent => (with_corner(shape, k, on(0.4 * long, 1.0)), shape, gables),
                 Changed::CutOff => {
@@ -803,29 +815,40 @@ fn is_the_shift(old: &[Xy], new: &[Xy], by: Xy) -> bool {
 /// told as new), and the move.
 type Answer = (RoofPart, Vec<usize>);
 fn moved_is_as_in_place(
-    how: Changed,
+    kinds: &[Changed],
     wrong: impl Fn(&RoofPart, &Answer, &Answer, Xy) -> Option<String>,
 ) {
     let (mut bad, mut all) = (Vec::new(), 0);
-    for Given { what, old, points } in changed_outlines(how) {
-        for by in SHIFTS {
-            let there = moved(&points, by);
-            assert!(is_the_shift(&corners(&old), &there, by), "{what} by {by:?}");
-            for first in 0..points.len() {
-                for back in [false, true] {
-                    let here = given(&old, &from_corner(&points, first, back));
-                    let gone = given(&old, &from_corner(&there, first, back));
-                    all += 1;
-                    if let Some(w) = wrong(&old, &here, &gone, by) {
-                        bad.push(format!("{what}, by {by:?}, from {first}, back {back}: {w}"));
+    let mut by_kind = String::new();
+    for &how in kinds {
+        let (bad_before, all_before) = (bad.len(), all);
+        for Given { what, old, points } in changed_outlines(how) {
+            for by in SHIFTS {
+                let there = moved(&points, by);
+                assert!(is_the_shift(&corners(&old), &there, by), "{what} by {by:?}");
+                for first in 0..points.len() {
+                    for back in [false, true] {
+                        let here = given(&old, &from_corner(&points, first, back));
+                        let gone = given(&old, &from_corner(&there, first, back));
+                        all += 1;
+                        if let Some(w) = wrong(&old, &here, &gone, by) {
+                            bad.push(format!("{what}, by {by:?}, from {first}, back {back}: {w}"));
+                        }
                     }
                 }
             }
         }
+        assert!(all > all_before, "{how:?}: no outline");
+        // The first of each kind.
+        if let Some(first) = bad.get(bad_before) {
+            by_kind += &format!(
+                "\n{how:?}: {} of {} wrong: {first}",
+                bad.len() - bad_before,
+                all - all_before
+            );
+        }
     }
-    assert!(all > 0);
-    let some = bad.iter().take(5).cloned().collect::<Vec<_>>().join("\n");
-    assert!(bad.is_empty(), "{} of {all} wrong:\n{some}", bad.len());
+    assert!(bad.is_empty(), "{} of {all} wrong:{by_kind}", bad.len());
 }
 
 /// Each wall of the outline given moved has the roof (every field), the place
@@ -870,39 +893,50 @@ fn flags_told_as_in_place(old: &RoofPart, here: &Answer, gone: &Answer, _: Xy) -
 /// out, then moved.
 #[test]
 fn a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved() {
-    moved_is_as_in_place(Changed::Dropped, walls_as_in_place);
+    moved_is_as_in_place(&[Changed::Dropped], walls_as_in_place);
 }
 
 /// OUTLINE-01: moved and a corner put inside a wall.
 #[test]
 fn a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved() {
-    moved_is_as_in_place(Changed::Put, walls_as_in_place);
+    moved_is_as_in_place(&[Changed::Put], walls_as_in_place);
 }
 
 /// OUTLINE-01: moved and a wall bent outward at a new corner.
 #[test]
 fn a_moved_outline_with_a_wall_bent_is_the_one_in_place_moved() {
-    moved_is_as_in_place(Changed::Bent, walls_as_in_place);
+    moved_is_as_in_place(&[Changed::Bent], walls_as_in_place);
 }
 
 /// OUTLINE-01: moved and a corner of the house cut off by a new wall.
 #[test]
 fn a_moved_outline_with_a_corner_cut_off_is_the_one_in_place_moved() {
-    moved_is_as_in_place(Changed::CutOff, walls_as_in_place);
+    moved_is_as_in_place(&[Changed::CutOff], walls_as_in_place);
 }
 
 /// OUTLINE-01: a flag that is lost is told of the same wall, and no other, as
 /// in place.
 #[test]
 fn a_moved_outline_with_a_corner_more_or_less_tells_the_flags_as_in_place() {
-    for how in [
+    let kinds = [
         Changed::Dropped,
         Changed::Put,
         Changed::Bent,
         Changed::CutOff,
-    ] {
-        moved_is_as_in_place(how, flags_told_as_in_place);
-    }
+    ];
+    moved_is_as_in_place(&kinds, flags_told_as_in_place);
+}
+
+/// OUTLINE-01: moved, a corner inside a wall left out and one put into another
+/// wall: as many corners as before, and still the walls, the new ones and the
+/// flags told as in place.
+#[test]
+fn a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved() {
+    let kinds: Vec<Changed> = (1..Z.len()).map(Changed::Swapped).collect();
+    moved_is_as_in_place(&kinds, |old, here, gone, by| {
+        walls_as_in_place(old, here, gone, by)
+            .or_else(|| flags_told_as_in_place(old, here, gone, by))
+    });
 }
 
 // What the shift of the building must not change.
