@@ -225,3 +225,21 @@ fn check_roof_names_the_blank_job_fields() {
         .expect("told");
     assert_eq!(item["detail"], "number, address", "{item}");
 }
+
+#[test]
+fn a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project() {
+    let mut s = server();
+    let id = house(&mut s, "gable");
+    let set = json!({ "part": 0, "height": 3.1235 });
+    call(&mut s, &id, "set_part_height", set.clone()).unwrap();
+    let r = s.call_tool("get_project", &json!({ "id": id })).unwrap();
+    let part = &r["parts"][0];
+    let height = part["building_height"]
+        .as_f64()
+        .unwrap_or_else(|| panic!("{r:#}"));
+    for e in part["edges"].as_array().unwrap() {
+        assert_eq!(e["eave_height"].as_f64(), Some(height), "{e}");
+    }
+    let e = refused(&mut s, &id, "set_part_height", set);
+    assert!(e.contains("already is"), "{e}");
+}

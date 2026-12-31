@@ -187,9 +187,13 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
 /// Sets the height of building `part` to `height` and carries its roof
 /// along (see the module): every wall's eave, breaks and half-hip and the
 /// objects on the building move by the change of the building height.
+/// The height is stored to the millimetre, as the eaves it moves are, so the
+/// two always agree (HEIGHT-DEC).
 /// Returns whether anything changed; an unknown part or a height outside
 /// [`MIN_PART_HEIGHT`]..=[`MAX_PART_HEIGHT`] is refused and changes nothing.
 pub fn set_part_height(project: &mut Project, part: usize, height: f64) -> Result<bool, String> {
+    // `+ 0.0`: a hair under 0 is 0, not -0.
+    let height = round_to(height, 3) + 0.0;
     check(height, "building height")?;
     let p = walls(project, part)?;
     let old = p.building_height().unwrap_or(height);

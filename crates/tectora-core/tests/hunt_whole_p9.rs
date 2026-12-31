@@ -6,6 +6,7 @@ use tectora_core::checksession::{
     FinishInput, MAX_DETAIL_CHARS, MAX_NOTE_CHARS, NewFinding, OpenCheck, Severity,
 };
 use tectora_core::edit::calc::{ParallelField, Target};
+use tectora_core::edit::height::set_part_height;
 use tectora_core::edit::helper::{HelperRequest, ParallelStep, apply, context, preview};
 use tectora_core::edit::position::{place, placement};
 use tectora_core::edit::probe::chimney_from_rect;
@@ -532,4 +533,38 @@ fn missing_job_data_names_the_blank_fields() {
         detail("", "", ""),
         Some(Some("number, customer, address".into()))
     );
+}
+
+#[test]
+fn a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves() {
+    let start = || {
+        let mut p = hip();
+        p.parts[0].height = Some(3.4);
+        p.parts[0].edges[1].eave_height = 2.75;
+        p
+    };
+    let below = |p: &Project| -> Vec<f64> {
+        let h = p.parts[0].height.unwrap();
+        (p.parts[0].edges.iter().map(|e| h - e.eave_height)).collect()
+    };
+    for height in [3.1235, 3.1234, 3.12349, 2.9995, 7.0005, 3.1] {
+        let mut p = start();
+        assert_eq!(set_part_height(&mut p, 0, height), Ok(true), "{height}");
+        for (now, was) in below(&p).iter().zip(below(&start())) {
+            assert!((now - was).abs() < 1e-9, "{height}: {now} {was}");
+        }
+        assert!((p.parts[0].height.unwrap() - height).abs() < 5.1e-4);
+        // The same height again, however it is typed, changes nothing.
+        let mut again = p.clone();
+        assert_eq!(set_part_height(&mut again, 0, height), Ok(false));
+        assert_eq!(again, p);
+    }
+    let mut p = start();
+    set_part_height(&mut p, 0, 3.123).unwrap();
+    assert_eq!(set_part_height(&mut p, 0, 3.1234), Ok(false));
+    for bad in [-0.001, 1000.001, f64::NAN, f64::INFINITY] {
+        let mut q = p.clone();
+        assert!(set_part_height(&mut q, 0, bad).is_err(), "{bad}");
+        assert_eq!(q, p);
+    }
 }
