@@ -134,7 +134,7 @@ export function itemText(raw: Partial<CheckItem>, project: Project | null = null
       return t("chk.item.calc_error", { name: buildingName(tg.part, project) });
     case "calc_warning":
     case "calc_notice": {
-      const s = has(`res.warn.${item.detail ?? ""}`) ? warningText(asWarning(item), project) : "";
+      const s = has(`res.warn.${item.detail ?? ""}`) ? warningText(asWarning(item), project, project) : "";
       return s && !s.includes("{") ? s : t(`chk.status.${item.status}`);
     }
     case "input_notice": {

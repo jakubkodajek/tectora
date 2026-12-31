@@ -45,7 +45,7 @@ with answer fields), or the reason there is nothing to give (`user_only`,
 
 | the user sees | the AI reads |
 | --- | --- |
-| walls: pitch, heights, overhang, half-hip, breaks, clad gable, direction change | `get_project` `parts[].edges[]` |
+| walls: pitch, heights, overhang, half-hip, breaks, clad gable, roof continues, direction change | `get_project` `parts[].edges[]` |
 | field marks: unusual values, half-hip / break above the ridge | `calc` / `get_project` `input_notices` |
 | object editor: distances, face, pitch, area taken off, chimney above the roof, box, window outline | `get_project` `placements` |
 | dormer dialog section, dormer above the roof | `get_project` `dormers[].section` |

@@ -183,6 +183,8 @@ fn calc(
     let by_line_material = q::lines_by_material_in(&geos, project);
     // As MCP `calc`'s `covering_lines_m` (PROD-007).
     let covering_lines = tectora_core::export::covering_lines_of(project, &geos);
+    // As MCP `calc`'s `uncounted_lines_m` (PROD-013).
+    let uncounted = q::uncounted_lines_of(&geos);
     // Warnings that belong to no building, as MCP `calc` (ERR-1901).
     let job = tectora_core::check::job_warnings(project, &geos);
     // What MCP `calc` lists as `input_notices`: unusually large values (a
@@ -241,6 +243,9 @@ fn calc(
     });
     if let Some(c) = covering_lines {
         out["quantities"]["covering_lines"] = json!(c);
+    }
+    if let Some(u) = uncounted {
+        out["quantities"]["uncounted_lines"] = json!(u);
     }
     if by_line_material.len() > 1 {
         out["quantities"]["lines_by_material"] = by_line_material

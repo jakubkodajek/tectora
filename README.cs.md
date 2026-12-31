@@ -32,6 +32,8 @@ střechy.
   krokem.
 - Nastavení střechy u každé stěny: okap nebo štít, sklon, výška okapu,
   přesah, polovalba, zlomy sklonu, priorita, materiál.
+- Výřez z větší střechy: u štítu zapnete „Střecha pokračuje“ a hrana podél něj
+  se nepočítá do délek čar.
 - Vikýře sedmi typů, komíny, střešní okna, otvory, věže a věžičky.
 - Více budov v jedné zakázce, spojených do jedné střechy.
 - Pomocné výpočty sklonu, výšky okapu a přesahu.

@@ -28,6 +28,7 @@ fn edge(start: Point2, pitch_deg: f64, eave_height: f64, overhang: f64) -> EdgeD
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         source: None,
         material: tectora_core::model::DEFAULT_MATERIAL,
     }
@@ -2171,4 +2172,295 @@ fn jobs_the_pose_properties_failed_on_stay_right_by_the_own_core() {
     // of `tectora-roof`).
     let area = totals(&run(&sliver).unwrap()).1;
     assert!((area - 63.993511).abs() <= 1e-5, "{area}");
+}
+
+// ------------------------------------------------- where the roof continues
+
+/// `PROD-013` on every example and 200 generated roofs, with
+/// `roof_continues` on a random choice of their plain gables: faces, areas
+/// and every code but the verges', a shed's top edge's and a step's are those of the roof without it; code by
+/// code, the counted and the uncounted lines add up to that roof's; and a
+/// roof that passes the check of its own geometry still does, though its
+/// faces' sides now lie on lines of two lists.
+#[test]
+fn roof_continues_only_moves_verges_out_of_the_totals() {
+    use tectora_core::check::{Fit, sound};
+
+    fn length(a: [f64; 3], b: [f64; 3]) -> f64 {
+        support::norm(support::sub(a, b))
+    }
+    fn listed(g: &RoofGeometry, out: &mut BTreeMap<String, f64>) {
+        for l in &g.lines {
+            *out.entry(l.dacad_code().into()).or_default() += length(l.a, l.b);
+        }
+    }
+    fn left_out(g: &RoofGeometry, out: &mut BTreeMap<String, f64>) {
+        let v = serde_json::to_value(g).unwrap();
+        for l in v["uncounted_lines"].as_array().into_iter().flatten() {
+            let code = match (l["kind"].as_str(), l["side"].as_str()) {
+                (Some("verge"), Some("left")) => "OL",
+                (Some("verge"), Some("right")) => "OR",
+                (Some("verge"), _) => "OS",
+                (Some("pult"), _) => "P",
+                (Some("eave"), _) => "T",
+                other => panic!("{other:?} left out: {l}"),
+            };
+            let end = |k: &str| serde_json::from_value::<[f64; 3]>(l[k].clone()).unwrap();
+            *out.entry(code.into()).or_default() += length(end("a"), end("b"));
+        }
+    }
+
+    let mut bits: u64 = 0x5EED_C017_7A1E_5EED;
+    let mut coin = || {
+        bits ^= bits << 13;
+        bits ^= bits >> 7;
+        bits ^= bits << 17;
+        bits.is_multiple_of(2)
+    };
+    let examples = tectora_core::examples::EXAMPLES
+        .iter()
+        .map(|e| (e.id.to_string(), e.project()));
+    let generated = support::plain_roofs::plain_roofs().into_iter().take(200);
+    let generated = generated
+        .enumerate()
+        .map(|(i, (class, p))| (format!("{class} {i}"), p));
+    let (mut flagged, mut moved, mut checked) = (0, 0, 0);
+    for (name, plain) in examples.chain(generated) {
+        let mut v = serde_json::to_value(&plain).unwrap();
+        let mut walls = Vec::new();
+        for (pi, part) in plain.parts.iter().enumerate() {
+            for (ei, e) in part.edges.iter().enumerate() {
+                if e.is_gable() && e.half_hip.is_none() && !e.clad && coin() {
+                    v["parts"][pi]["edges"][ei]["roof_continues"] = true.into();
+                    walls.push((pi, ei));
+                }
+            }
+        }
+        if walls.is_empty() {
+            continue;
+        }
+        flagged += 1;
+        let with = Project::from_json(&v.to_string()).unwrap();
+        let (a, b) = (generate_project(&plain), generate_project(&with));
+        let at = format!("{name}, walls {walls:?}");
+        let (mut was, mut is, mut both) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for (pi, (x, y)) in a.iter().zip(&b).enumerate() {
+            assert_eq!(x.faces, y.faces, "{at}");
+            assert_eq!(x.clad_area, y.clad_area, "{at}");
+            assert_eq!(x.clad_materials, y.clad_materials, "{at}");
+            assert_eq!(x.gables, y.gables, "{at}");
+            assert_eq!(x.warnings, y.warnings, "{at}");
+            listed(x, &mut was);
+            listed(y, &mut is);
+            listed(y, &mut both);
+            left_out(y, &mut both);
+            let part = &plain.parts[pi];
+            if sound(part, x, Fit::STANDARD).is_ok() {
+                checked += 1;
+                assert_eq!(sound(&with.parts[pi], y, Fit::STANDARD), Ok(()), "{at}");
+            }
+        }
+        for code in was.keys().chain(both.keys()) {
+            let of = |m: &BTreeMap<String, f64>| m.get(code).copied().unwrap_or(0.0);
+            assert!(
+                (of(&was) - of(&both)).abs() < 1e-6,
+                "{at}: {code} {} became {}",
+                of(&was),
+                of(&both)
+            );
+            // Of the others only the top edge of a shed plane along such a wall
+            // (P) and the step between two of them (P or T) may be left out;
+            // the sum above holds them.
+            if !code.starts_with('O') && code != "P" && code != "T" {
+                assert_eq!(of(&was), of(&is), "{at}: {code}");
+            }
+        }
+        // Every flagged gable of these roofs has a verge of its own.
+        let verges = |m: &BTreeMap<String, f64>| -> f64 {
+            ["OL", "OR", "OS"].iter().filter_map(|c| m.get(*c)).sum()
+        };
+        assert!(
+            verges(&is) < verges(&was) - 0.5,
+            "{at}: no verge was left out of {was:?}"
+        );
+        moved += 1;
+    }
+    assert!(flagged > 50 && moved == flagged, "{moved} of {flagged}");
+    assert!(checked > 50, "only {checked} roofs were checked");
+}
+
+proptest! {
+    #![proptest_config(config(256))]
+
+    /// `PROD-013` on hostile input (`INP-004`): the flag on any walls,
+    /// eaves and leaning ones too, of a building with tiny and nearly
+    /// straight walls, pitches at the borders and overhangs past its other
+    /// walls, far off the origin, or of any building with openings. No
+    /// panic, finite lines, the faces of the roof without the flag, and no
+    /// length lost or made: only verges, top edges of shed planes and the steps
+    /// between continuing walls move from one list to the other.
+    #[test]
+    fn roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length(
+        plain in prop_oneof![degenerate_project(), any_project()],
+        flags in prop::collection::vec(any::<bool>(), 16),
+    ) {
+        let mut with = plain.clone();
+        for (e, on) in with.parts[0].edges.iter_mut().zip(flags) {
+            e.roof_continues = on;
+        }
+        let (a, b) = (
+            run(&plain).map_err(|e| fail(&plain, e))?,
+            run(&with).map_err(|e| fail(&with, e))?,
+        );
+        let mut all = b.clone();
+        for g in &mut all {
+            for l in &g.uncounted_lines {
+                let code = l.dacad_code();
+                prop_assert!(code.starts_with('O') || code == "P" || code == "T", "{l:?}\n{}", describe(&with));
+            }
+            let left_out = std::mem::take(&mut g.uncounted_lines);
+            g.lines.extend(left_out);
+        }
+        finite(&all).map_err(|e| fail(&with, e))?;
+        for (x, y) in a.iter().zip(&b) {
+            prop_assert_eq!(&x.faces, &y.faces);
+            prop_assert_eq!(&x.error, &y.error);
+        }
+        same_totals(&totals(&a), &totals(&all), false).map_err(|e| fail(&with, e))?;
+        // Without a gable that may continue nothing is left out.
+        if !with.parts[0].edges.iter().any(|e| e.roof_continues && e.is_gable()) {
+            prop_assert!(b.iter().all(|g| g.uncounted_lines.is_empty()), "{}", describe(&with));
+        }
+    }
+
+    /// `PROD-013`: a gable drawn as two walls whose corner lies up to 50 mm
+    /// off the line, with any two overhangs: each half leaves out the verge
+    /// along itself, whichever edge the core made of the two, and both
+    /// together the gable's whole.
+    ///
+    /// A verge of a plane of pitch `p` is `l / cos p` over `l` metres of plan
+    /// square to the eave. The gable's edge runs from the south eave's, at
+    /// y = -ov, to the north one's, at 8 + ov, and the walls meet at `y`.
+    ///
+    /// Two centimetre-sized doubts are the drawing's, not the core's. The
+    /// walls lean by `k = off / (length)`: over an edge `o` outside the corner
+    /// the points square to the one wall and to the other lie up to `o k`
+    /// off the corner's own height, and a leaning edge is longer than its
+    /// height by `k^2 / 2` of it. Both are added to the 1 cm.
+    #[test]
+    fn each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge(
+        off_mm in -50i32..=50,
+        y_cm in 200u32..=600,
+        first_dm in 0u32..=8,
+        second_dm in 0u32..=8,
+        eaves_dm in 0u32..=8,
+        pitch in 20u32..=50,
+    ) {
+        let (off, y) = (f64::from(off_mm) / 1e3, f64::from(y_cm) / 100.0);
+        let ov = |tenths: u32| f64::from(tenths) / 10.0;
+        let (first, second, eaves) = (ov(first_dm), ov(second_dm), ov(eaves_dm));
+        let pitch = f64::from(pitch);
+        let wall = |x: f64, y: f64, pitch: f64, ov: f64| support::edge(x, y, pitch, 3.0, ov);
+        let plain = support::project(vec![
+            wall(0.0, 0.0, pitch, eaves),
+            wall(10.0, 0.0, 90.0, first),
+            wall(10.0 + off, y, 90.0, second),
+            wall(10.0, 8.0, pitch, eaves),
+            wall(0.0, 8.0, 90.0, eaves),
+        ]);
+        let c = pitch.to_radians().cos();
+        let k = off.abs() / y.min(8.0 - y);
+        let near = 0.01 + (first.max(second) * k + (8.0 + 2.0 * eaves) * k * k / 2.0) / c;
+        for (walls, want) in [
+            (vec![1], (y + eaves) / c),
+            (vec![2], (8.0 + eaves - y) / c),
+            (vec![1, 2], (8.0 + 2.0 * eaves) / c),
+        ] {
+            let mut with = plain.clone();
+            for &w in &walls {
+                with.parts[0].edges[w].roof_continues = true;
+            }
+            let geos = run(&with).map_err(|e| fail(&with, e))?;
+            let left_out = geos.iter().flat_map(|g| &g.uncounted_lines);
+            let got: f64 = left_out
+                .filter(|l| l.dacad_code().starts_with('O'))
+                .map(|l| support::norm(support::sub(l.a, l.b)))
+                .sum();
+            prop_assert!(
+                (got - want).abs() <= near,
+                "walls {walls:?}: {got:.4} left out, want {want:.4} within {near:.4}\n{}",
+                describe(&with)
+            );
+        }
+    }
+
+    /// `PROD-013`: an eave (T) leaves the totals only as the step between two
+    /// continuing walls that follow each other in the outline. Where no two
+    /// neighbours both continue none does: on hostile roofs, and on two houses
+    /// in one outline that meet in a point, where walls that are no neighbours
+    /// share a corner, from every start corner.
+    #[test]
+    fn no_eave_is_left_out_where_no_neighbours_both_continue(
+        plain in prop_oneof![
+            1 => degenerate_project(),
+            1 => any_project(),
+            4 => houses_that_touch(),
+        ],
+        flags in prop::collection::vec(any::<bool>(), 16),
+    ) {
+        let mut with = plain.clone();
+        let edges = &mut with.parts[0].edges;
+        // The walls by their order; a direction change and one shorter than is
+        // drawn are none, so the walls beside them are neighbours.
+        let n = edges.len();
+        let walls: Vec<usize> = (0..n)
+            .filter(|&i| edges[i].start.distance(edges[(i + 1) % n].start) > 0.01)
+            .collect();
+        for (k, &i) in walls.iter().enumerate() {
+            let before = walls[(k + walls.len() - 1) % walls.len()];
+            let after = walls[(k + 1) % walls.len()];
+            edges[i].roof_continues = flags.get(k).copied().unwrap_or(false)
+                && edges[i].is_gable()
+                && !edges[before].roof_continues
+                && !edges[after].roof_continues;
+        }
+        let geos = run(&with).map_err(|e| fail(&with, e))?;
+        for l in geos.iter().flat_map(|g| &g.uncounted_lines) {
+            prop_assert!(l.dacad_code() != "T", "{l:?}\n{}", describe(&with));
+        }
+    }
+}
+
+/// Two houses of `w` x `d` and `w2` x `d2` metres in one outline that touch at
+/// the first's north-east corner, each wall an eave or a gable, with one pitch
+/// and up to two overhangs, from any start corner.
+fn houses_that_touch() -> impl Strategy<Value = Project> {
+    (
+        (3u32..=10, 3u32..=8, 3u32..=10, 3u32..=8),
+        prop::collection::vec(any::<bool>(), 8),
+        (25u32..=50, prop_oneof![Just(0.0), Just(0.3), Just(0.5)]),
+        prop::collection::vec(any::<bool>(), 8),
+        0usize..8,
+    )
+        .prop_map(|((w, d, w2, d2), gable, (pitch, ov), bare, start)| {
+            let [w, d, w2, d2] = [w, d, w2, d2].map(f64::from);
+            let corners = [
+                (0.0, 0.0),
+                (w, 0.0),
+                (w, d),
+                (w + w2, d),
+                (w + w2, d + d2),
+                (w, d + d2),
+                (w, d),
+                (0.0, d),
+            ];
+            let mut walls: Vec<_> = (corners.iter().zip(gable).zip(bare))
+                .map(|((&(x, y), g), bare)| {
+                    let pitch = if g { 90.0 } else { f64::from(pitch) };
+                    support::edge(x, y, pitch, 3.0, if bare { 0.0 } else { ov })
+                })
+                .collect();
+            walls.rotate_left(start);
+            support::project(walls)
+        })
 }

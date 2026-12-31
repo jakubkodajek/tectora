@@ -3,6 +3,7 @@ import { DICTS, i18n } from "./i18n.svelte";
 import { areaListShown, areaRows, failedParts, hasRoofWarning, joinedWith, objectCounts, offRoofWarning, resultWarnings, roofState, warningText } from "./results";
 import type { CalcResult, Project, RoofWarning } from "./types";
 import { num } from "./format";
+import { defaultMaterialName } from "./materials";
 
 const part = (name: string, joined_with?: number[]) => ({
   name,
@@ -334,9 +335,11 @@ describe("warningText for every kind", () => {
     flat_roof_dormer: { kind: "flat_roof_dormer", value: 0, dormer: 1 },
     manual_without_building: { kind: "manual_without_building", value: 3, face: 0, line: 1 },
     tower_without_building: { kind: "tower_without_building", value: 3.5, towers: [1] },
+    manual_only: { kind: "manual_only", value: 5, face: 0 },
+    manual_line_material: { kind: "manual_line_material", value: 2, face: 2, line: 9, lines: [9, 11], materials: [1, 2] },
   };
-  it("gives a filled-in sentence for all 52 kinds in all four languages (TEST-003)", () => {
-    expect(Object.keys(every)).toHaveLength(52);
+  it("gives a filled-in sentence for all 54 kinds in all four languages (TEST-003)", () => {
+    expect(Object.keys(every)).toHaveLength(54);
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
       i18n.locale = locale;
       for (const w of Object.values(every)) {
@@ -361,6 +364,64 @@ describe("warningText for every kind", () => {
       expect(on, locale).toContain(both[locale]);
       expect(on, locale).toContain(" 2 ");
       expect(on, locale).not.toContain("{");
+    }
+    i18n.locale = "cs";
+  });
+  it("says that hand-drawn faces give no roof and no 3D, and how many they are (PROD-011)", () => {
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const text = warningText(every.manual_only);
+      expect(text, locale).toContain("5");
+      expect(text, locale).toContain("3D");
+      // The way out, by the name of the face's own button.
+      expect(text, locale).toContain(DICTS[locale]["manual.toPart"]);
+    }
+    i18n.locale = "cs";
+  });
+  it("names the lines, the face and both coverings of lines round another covering (PROD-012)", () => {
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const text = warningText(every.manual_line_material);
+      expect(text, locale).toContain("10, 12");
+      expect(text, locale).toMatch(/\b3\b/);
+      expect(text, locale).toContain(defaultMaterialName(1));
+      expect(text, locale).toContain(defaultMaterialName(2));
+    }
+    i18n.locale = "cs";
+  });
+  it("claims nothing beyond the hand-drawn faces, as a tower may stand beside them (PROD-011)", () => {
+    const only = { cs: /\bjen\b/i, sk: /\blen\b/i, en: /\bonly\b/i, de: /\bnur\b/i };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(warningText(every.manual_only), locale).not.toMatch(only[locale]);
+    }
+    i18n.locale = "cs";
+  });
+  it("words one line round another covering without a plural before its number (PROD-012)", () => {
+    const plural = { cs: /^Střešní čáry \d/, sk: /^Strešné čiary \d/, en: /^Roof lines \d/, de: /^(Die )?Dachlinien \d/ };
+    const one: RoofWarning = { ...every.manual_line_material, value: 1, line: 0, lines: [0] };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      const text = warningText(one);
+      expect(text, locale).toMatch(/\b1\b/);
+      expect(text, locale).not.toMatch(/\{|res\.warn/);
+      expect(text, locale).not.toMatch(plural[locale]);
+    }
+    i18n.locale = "cs";
+  });
+  it("names the coverings as the job does, by default where it has no name (PROD-012)", () => {
+    const project = { parts: [], material_names: ["Bobrovka", "Titanzinc", "", "", "", "Copper"] } as unknown as Project;
+    const said = (materials: number[]) => {
+      const warnings = [{ ...every.manual_line_material, materials }];
+      return resultWarnings({ parts: [], warnings } as unknown as CalcResult, project)[0].text;
+    };
+    for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {
+      i18n.locale = locale;
+      expect(said([1, 2]), locale).toContain("Bobrovka");
+      expect(said([1, 2]), locale).toContain("Titanzinc");
+      expect(said([1, 2]), locale).not.toContain(defaultMaterialName(2));
+      expect(said([6, 3]), locale).toContain("Copper");
+      expect(said([6, 3]), locale).toContain(defaultMaterialName(3));
     }
     i18n.locale = "cs";
   });
@@ -616,6 +677,11 @@ describe("a job of hand-drawn faces only (audit 2026-11-24 UX-1904, ERR-1901)", 
     expect(hasRoofWarning(overlap)).toBe(true);
     const notice = { ...facesOnly, warnings: [{ kind: "far_from_origin", value: 3000 }] } as unknown as CalcResult;
     expect(hasRoofWarning(notice)).toBe(false);
+    // A flat take-off may be meant (PROD-011, PROD-012).
+    for (const kind of ["manual_only", "manual_line_material"]) {
+      const byHand = { ...facesOnly, warnings: [{ kind, value: 1, face: 0 }] } as unknown as CalcResult;
+      expect(hasRoofWarning(byHand), kind).toBe(false);
+    }
     expect(hasRoofWarning({ ...facesOnly, warnings: undefined } as unknown as CalcResult)).toBe(false);
   });
 });

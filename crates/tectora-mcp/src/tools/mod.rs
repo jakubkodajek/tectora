@@ -32,6 +32,7 @@ pub(crate) fn edge_props() -> Value {
             "properties": { "height": { "type": "number" }, "pitch_deg": { "type": "number" } }
         },
         "clad": { "type": "boolean", "description": "Gable (or a wall leaning outward) covered with the roof material: its area counts as roof area (the editor's \"Clad gable\")." },
+        "roof_continues": { "type": "boolean", "description": "Plain gables only (no `half_hip`, no `breaks`, not `clad`): the roof goes on past this wall, the building is a part cut out of a bigger roof (the editor's \"Roof continues\"). The roof is calculated as with a plain gable; the verge (or a shed's top edge, P) along this wall is in no total and is listed in `uncounted_lines_m`, with the step to a next wall that continues too. Where only a stretch of the wall goes on, split it there first (`edit_walls` insert_point), e.g. at the ridge foot. Making the wall an eave clears it; deleting the corner to a wall without it does too." },
         "priority": {
             "type": "integer",
             "enum": [0, 1],

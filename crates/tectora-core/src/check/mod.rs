@@ -381,6 +381,17 @@ pub enum WarningKind {
     /// away it stands free. `towers`: the tower. `value`: how far the nearest
     /// building is, m.
     TowerWithoutBuilding,
+    /// The job has hand-drawn faces that count and no building (`PROD-011`):
+    /// their areas are added up, no roof is calculated from them and they give
+    /// no 3D model. A notice, as a flat take-off may be meant. `face`: the first of
+    /// them. `value`: how many they are.
+    ManualOnly,
+    /// Hand-drawn lines run along edges of hand-drawn faces of another
+    /// covering and count with their own (`PROD-012`). A notice. One for each
+    /// face and covering of its lines. `face`: the first of those faces. `lines`: all of them,
+    /// `line` the first. `materials`: the lines', then the face's. `value`:
+    /// how many lines.
+    ManualLineMaterial,
 }
 
 /// Plan area two hand-drawn faces may share (or a hand-drawn face and the
@@ -417,7 +428,8 @@ pub const NO_AREA: f64 = 0.005;
 impl WarningKind {
     /// A hint about the input or a note on what the calculation
     /// did with it, not a sign that the roof's geometry is wrong:
-    /// the roof is sound as calculated.
+    /// the roof is sound as calculated (or, [`WarningKind::ManualOnly`],
+    /// there is none and none may be meant).
     pub fn is_notice(self) -> bool {
         matches!(
             self,
@@ -435,6 +447,8 @@ impl WarningKind {
                 | WarningKind::UnusualTowerHeight
                 | WarningKind::TowerTierOnPoint
                 | WarningKind::UnusualTowerSize
+                | WarningKind::ManualOnly
+                | WarningKind::ManualLineMaterial
         )
     }
 }
@@ -468,6 +482,14 @@ pub struct RoofWarning {
     /// is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
+    /// The hand-drawn lines, from the lowest index, where the finding is about
+    /// several ([`WarningKind::ManualLineMaterial`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<usize>,
+    /// The roof materials the finding is about, as counted
+    /// ([`WarningKind::ManualLineMaterial`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub materials: Vec<u8>,
     /// The towers (indices into `project.towers`) whose shaft the finding
     /// is about: a shaft that took all of the roof
     /// ([`WarningKind::NoRoofArea`], audit ERR-005).
@@ -498,6 +520,8 @@ impl RoofWarning {
             face: None,
             other_face: None,
             line: None,
+            lines: Vec::new(),
+            materials: Vec::new(),
             towers: Vec::new(),
             objects: Vec::new(),
             code: None,
@@ -541,7 +565,8 @@ pub fn negative_lines(geo: &RoofGeometry) -> Vec<RoofWarning> {
 ///
 /// Also the hand-drawn faces lying on each other
 /// ([`WarningKind::ManualFacesOverlap`]) in such a job (HUNT-2002), and what
-/// is odd about its hand-drawn items and towers by themselves (`INP-007`).
+/// is odd about its hand-drawn items and towers by themselves (`INP-007`),
+/// and that hand-drawn faces alone are no modelled roof (`PROD-011`).
 pub fn job_warnings(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<RoofWarning> {
     if project.parts.len().min(geos.len()) > 0 {
         return Vec::new();
@@ -559,7 +584,7 @@ pub fn job_warnings(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<Roof
     out.append(&mut manual_faces_overlap(&manual_plans(project, &crossing)));
     out.extend(manual_faces_too_few(project).into_iter().map(|(_, w)| w));
     out.extend(odd_items_alone(project));
-    out.extend(left_behind(project).into_iter().map(|(_, w)| w));
+    out.extend(left_behind(project, geos).into_iter().map(|(_, w)| w));
     out
 }
 
@@ -1160,6 +1185,7 @@ mod tests {
             priority: 0,
             direction_rad: None,
             clad: false,
+            roof_continues: false,
             source: None,
             material: DEFAULT_MATERIAL,
         }

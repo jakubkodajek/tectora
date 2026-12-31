@@ -69,7 +69,10 @@ pub fn corner_group(es: &[EdgeDef], v: usize) -> Vec<usize> {
 
 /// After a drag: when corner `v` lies on the next or previous wall corner
 /// (within 5 mm) it is removed with its direction changes, as long as three
-/// walls remain. Returns whether it was merged.
+/// walls remain. Returns whether it was merged. One of its two walls has no
+/// length then and goes with its `roof_continues`; the one that stays keeps the
+/// definition of the wall before the corner, and continues where the stretched
+/// one did, if it is a plain gable (`PROD-013`).
 pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
     let n = es.len();
     if v >= n || is_marker(&es[v]) || es.iter().filter(|e| !is_marker(e)).count() <= 3 {
@@ -82,24 +85,44 @@ pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
             (!is_marker(&es[j])).then_some(j)
         })
     };
-    let hit = [wall_at(1), wall_at(-1)]
-        .into_iter()
-        .flatten()
-        .any(|j| at(es[j].start, p, 0.005));
-    if hit {
-        delete_corner(es, v);
-    }
-    hit
+    let on = |j: Option<usize>| j.filter(|&j| at(es[j].start, p, 0.005));
+    let (next, before) = (on(wall_at(1)), wall_at(-1));
+    let Some(before) = before.filter(|_| next.is_some() || on(before).is_some()) else {
+        return false;
+    };
+    // On the next corner the wall before is the stretched one, else wall `v`.
+    let stretched = if next.is_some() { before } else { v };
+    let continues = es[stretched].continues_roof();
+    let stays = &mut es[before];
+    stays.roof_continues = true;
+    stays.roof_continues = continues && stays.continues_roof();
+    remove_corner(es, v);
+    true
 }
 
 /// Deletes corner `v` with the direction changes on it, so none of them gets
 /// a length (`INP-007`); a direction change alone, its corner stays. Nothing
-/// for a corner that does not exist. O(n).
+/// for a corner that does not exist. The wall that is left keeps the definition
+/// of the one before the corner, and `roof_continues` only where both walls had
+/// it (`PROD-013`). O(n).
 pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
     if es.get(v).is_some_and(is_marker) {
         es.remove(v);
         return;
     }
+    let group = corner_group(es, v);
+    let n = es.len();
+    let before = (1..n)
+        .map(|k| (v + n - k) % n)
+        .find(|j| !group.contains(j) && !is_marker(&es[*j]));
+    if let Some(j) = before {
+        es[j].roof_continues &= es[v].roof_continues;
+    }
+    remove_corner(es, v);
+}
+
+/// Takes corner `v` out with the direction changes on it.
+fn remove_corner(es: &mut Vec<EdgeDef>, v: usize) {
     for j in corner_group(es, v).into_iter().rev() {
         es.remove(j);
     }
@@ -426,5 +449,98 @@ mod tests {
             starts(&es),
             vec![(0.0, 0.0), (11.0, 0.0), (10.0, 5.0), (1.0, 6.4)]
         );
+    }
+
+    /// `PROD-013`: two walls made one by deleting the corner between them
+    /// continue only where both did, whichever of them stays, also at the
+    /// outline's first corner and over a direction change.
+    #[test]
+    fn a_merged_wall_continues_only_where_both_walls_did() {
+        // Wall 1 and wall 2 are the halves of the 8 m gable at x = 10.
+        let gable = |x: f64, y: f64, on: bool| EdgeDef {
+            pitch_deg: 90.0,
+            roof_continues: on,
+            ..wall(x, y)
+        };
+        for (first, second) in [(true, true), (true, false), (false, true), (false, false)] {
+            let house = vec![
+                wall(0.0, 0.0),
+                gable(10.0, 0.0, first),
+                gable(10.0, 4.0, second),
+                wall(10.0, 8.0),
+                wall(0.0, 8.0),
+            ];
+            let what = format!("{first} then {second}");
+            let mut es = house.clone();
+            delete_corner(&mut es, 2);
+            assert_eq!(es.len(), 4, "{what}");
+            assert_eq!(es[1].roof_continues, first && second, "{what}");
+
+            // The corner between them is the outline's first.
+            let mut es = house.clone();
+            es.rotate_left(2);
+            delete_corner(&mut es, 0);
+            assert_eq!(es[3].start, Point2::new(10.0, 0.0));
+            assert_eq!(es[3].roof_continues, first && second, "{what}, wrapped");
+
+            // A direction change lies on the corner.
+            let mut es = house;
+            es.insert(2, marker(10.0, 4.0));
+            delete_corner(&mut es, 3);
+            assert_eq!(es.len(), 4, "{what}, with a direction change");
+            assert_eq!(es[1].roof_continues, first && second, "{what}, marker");
+        }
+    }
+
+    /// `PROD-013`: a corner dragged onto its neighbour leaves one of its two
+    /// walls without a length. The wall that stays continues where the other
+    /// one, stretched to the neighbour, did, if it is a plain gable; the flag
+    /// of the wall without a length goes with that wall.
+    #[test]
+    fn a_dropped_corner_leaves_the_flag_of_the_stretched_wall() {
+        let gable = |y: f64, on: bool| EdgeDef {
+            pitch_deg: 90.0,
+            roof_continues: on,
+            ..wall(10.0, y)
+        };
+        // The corner (10, 4) between walls 1 and 2 goes to (10, `to`).
+        let dropped = |first: EdgeDef, second: EdgeDef, to: f64| {
+            let mut es = vec![
+                wall(0.0, 0.0),
+                first,
+                second,
+                wall(10.0, 8.0),
+                wall(0.0, 8.0),
+            ];
+            es[2].start.y = to;
+            assert!(merge_dropped_corner(&mut es, 2));
+            assert_eq!(es.len(), 4);
+            assert_eq!(es[1].start, Point2::new(10.0, 0.0));
+            es[1].clone()
+        };
+        let mut bad = Vec::new();
+        for (first, second) in [(true, true), (true, false), (false, true), (false, false)] {
+            // At y = 8 wall 1 is the stretched one, at y = 0 wall 2.
+            for (to, want) in [(8.0, first), (0.0, second)] {
+                let got = dropped(gable(0.0, first), gable(4.0, second), to).roof_continues;
+                if got != want {
+                    bad.push(format!(
+                        "continue {first}, {second}, dropped at y = {to}: {got}, want {want}"
+                    ));
+                }
+            }
+        }
+        // What stays is no plain gable: the stretched wall's flag is not for it.
+        let clad = EdgeDef {
+            clad: true,
+            ..gable(0.0, false)
+        };
+        for (what, first) in [("an eave", wall(10.0, 0.0)), ("a clad gable", clad)] {
+            let e = dropped(first, gable(4.0, true), 0.0);
+            if e.roof_continues && !e.continues_roof() {
+                bad.push(format!("{what} got the flag"));
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("; "));
     }
 }

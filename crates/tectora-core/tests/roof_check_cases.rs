@@ -329,6 +329,41 @@ fn ac1_calc_notices_are_ok_items() {
     );
 }
 
+/// `PROD-011`: the roof check says that a job of hand-drawn faces has no
+/// modelled roof, as a notice.
+#[test]
+fn a_job_of_faces_only_gets_the_manual_only_notice() {
+    let mut p = Project::new("Faces only");
+    let corners = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (0.0, 4.0)];
+    p.manual_faces.push(tectora_core::model::ManualFace {
+        points: (corners.iter())
+            .map(|&(x, y)| tectora_core::geom::Point2::new(x, y))
+            .collect(),
+        pitch_deg: 30.0,
+        label: String::new(),
+        material: 1,
+    });
+    let v = check(&p);
+    consistent(&v);
+    let told: Vec<Value> = items(&v)
+        .into_iter()
+        .filter(|i| i["detail"] == "manual_only")
+        .collect();
+    assert_eq!(told.len(), 1, "{v:#}");
+    let i = &told[0];
+    assert_eq!(i["code"], "calc_notice", "{i}");
+    assert_eq!((&i["group"], &i["status"]), (&json!("calc"), &json!("ok")));
+    assert_eq!(
+        i["target"]["object"],
+        json!({ "kind": "manual_face", "index": 0 })
+    );
+    assert_eq!(i["warning"]["value"], 1.0, "{i}");
+    // With a building it is gone.
+    p.parts = gable_10x8().parts;
+    let v = check(&p);
+    assert!(items(&v).iter().all(|i| i["detail"] != "manual_only"));
+}
+
 #[test]
 fn ac1_a_job_too_complex_answers_not_calculated_not_an_error() {
     let p = with_evidence(&gable_10x8(), evidence(exact_readings()));

@@ -790,9 +790,12 @@ fn a_hand_drawn_face_of_unusual_size_place_or_pitch_is_a_notice() {
     let mut alone = with(face(0.0, 0.0, 2.0, 2.0, 89.9));
     alone.parts.clear();
     let w = job_warnings(&alone, &[]);
+    assert_eq!(w.len(), 2, "{w:?}");
+    assert_eq!(w[0].kind, K::UnusualFacePitch);
+    // And that no building is there (`PROD-011`).
     assert_eq!(
-        w.iter().map(|w| w.kind).collect::<Vec<_>>(),
-        [K::UnusualFacePitch]
+        serde_json::to_value(&w[1]).unwrap(),
+        serde_json::json!({ "kind": "manual_only", "value": 1.0, "face": 0 })
     );
 }
 

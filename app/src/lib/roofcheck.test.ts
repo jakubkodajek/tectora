@@ -393,8 +393,10 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
     flat_roof_dormer: { kind: "flat_roof_dormer", value: 0, dormer: 1 },
     manual_without_building: { kind: "manual_without_building", value: 3, face: 0, line: 1 },
     tower_without_building: { kind: "tower_without_building", value: 3.5, towers: [1] },
+    manual_only: { kind: "manual_only", value: 5, face: 0 },
+    manual_line_material: { kind: "manual_line_material", value: 2, face: 2, line: 9, lines: [9, 11], materials: [1, 2] },
   };
-  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height", "unusual_tower_size", "tower_tier_on_point"]);
+  const notices = new Set(["plane_over_wall", "merged_planes", "far_from_origin", "manual_face_over_roof", "overhang_left_out", "walls_near_line", "unusual_face_size", "unusual_face_pitch", "line_not_level", "line_below_ground", "line_typed_length", "unusual_tower_height", "unusual_tower_size", "tower_tier_on_point", "manual_only", "manual_line_material"]);
   /** The item the core makes of `w` (`roofcheck/calc.rs` `warning_item`). */
   const asItem = (w: RoofWarning): Item => {
     const object =
@@ -427,6 +429,15 @@ describe("a calculation warning's row says what the Results tab says (ERR-002)",
       }
     });
   }
+
+  it("names the coverings of lines round another one as the job does (PROD-012)", () => {
+    i18n.locale = "en";
+    const project = { ...emptyProject("x"), material_names: ["Bobrovka", "Titanzinc", "", "", "", "Copper"] } as Project;
+    const text = itemText(asItem(every.manual_line_material), project);
+    expect(text).toContain("Bobrovka");
+    expect(text).toContain("Titanzinc");
+    expect(itemText(asItem({ ...every.manual_line_material, materials: [6, 2] }), project)).toContain("Copper");
+  });
 
   it("names both overlapping faces, the line code and every tower", () => {
     expect(itemText(asItem(every.manual_faces_overlap))).toContain("2 and 3");

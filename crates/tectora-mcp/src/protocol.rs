@@ -114,6 +114,7 @@ const CODES: &[&str] = &[
     "region_outside",
     "encode",
     "no_job",
+    "no_roof_to_draw",
 ];
 
 /// Whether `c` is a code word the log may name ([`CODES`], and the codes of
@@ -234,7 +235,7 @@ impl Server {
                     "protocolVersion": version,
                     "capabilities": { "tools": {} },
                     "serverInfo": { "name": "tectora", "version": env!("CARGO_PKG_VERSION") },
-                    "instructions": "Tectora roof design. Call tectora_guide first, with no argument: it gives the rules and an index (to build a roof: role builder, then each step). Asked to check a job someone built: call start_check with the job's id and follow its brief. Every save is shown live to the user in the Tectora app, so pass a clear `summary`.",
+                    "instructions": "Tectora roof design. Call tectora_guide first, with no argument: it gives the rules and an index (to build a roof: role builder, then each step). A roof is always modelled as buildings: wall outlines with a roof definition per wall (create_project, add_part), also when the drawing is a roof plan that shows only roof faces; hand-drawn faces and lines (set_manual) calculate no roof and give no 3D model, and are only for additions the model cannot express. Asked to check a job someone built: call start_check with the job's id and follow its brief. Every save is shown live to the user in the Tectora app, so pass a clear `summary`.",
                 }))
             }
             "ping" => Ok(json!({})),
@@ -407,6 +408,10 @@ mod tests {
         let page = tectora_drawing::DrawingError::PageSize(2).to_string();
         assert_eq!(error_code(&page), "page_size");
         assert_eq!(error_code("page_size: page 2"), "page_size");
+        assert_eq!(
+            error_code("no_roof_to_draw: this job has no building"),
+            "no_roof_to_draw"
+        );
         assert_eq!(error_code("C:\\x\\a.pdf: something else"), "error");
         for e in [asked, "C:\\x\\a.pdf: (os error 5)"] {
             assert!(!error_code(e).contains("Users") && !error_code(e).contains("a.pdf"));

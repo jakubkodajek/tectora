@@ -25,6 +25,8 @@ export interface EdgeDef {
   priority?: number;
   /** Gable covered with roof material: its area above the eave is roof area. */
   clad?: boolean;
+  /** The roof goes on past this plain gable (a part cut out of a bigger roof): the verge along it is in no total (PROD-013). */
+  roof_continues?: boolean;
   /** Roof material number, DACAD's list from 1 (1 = tiles, the default). */
   material?: number;
   direction_rad?: number | null;
@@ -626,8 +628,10 @@ export interface RoofWarning {
     | "unusual_tower_size"
     | "flat_roof_dormer"
     | "manual_without_building"
-    | "tower_without_building";
-  /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), m² of plan without a roof under it (object_partly_off_roof), m² of a window not taken off (window_past_face), m what stands in the way is higher (tower_roof_blocked), m² or with `code` `distance` m (unusual_face_size), degrees (unusual_face_pitch), m of rise, height or length (line_not_level, line_below_ground, line_typed_length, unusual_tower_height), else 0. */
+    | "tower_without_building"
+    | "manual_only"
+    | "manual_line_material";
+  /** m outside, m² overlapping, the relative area difference, m² below zero, or by which a window is larger than its face (cut_exceeds_face), m higher (plane_over_wall), m apart (merged_planes, walls_near_line), m counted twice (doubled_line), m from the origin (far_from_origin), pairs (objects_overlap), m above the roof (dormer_above_roof), m² hidden (hidden_under_neighbour), m² without roof (uncovered_plan), m² of plan shared (manual_faces_overlap) or over the roof (manual_face_over_roof), the net length in m (line_length_negative), the largest overhang left out in m (overhang_left_out), the largest overhang of the walls in m (layer_left_out), m along the front (dormer_beside_building), the dormer's width in m (dormer_without_roof), m above the roof under it (dormer_end_above_roof), the number of corners (manual_face_too_few_corners), m² of plan without a roof under it (object_partly_off_roof), m² of a window not taken off (window_past_face), m what stands in the way is higher (tower_roof_blocked), m² or with `code` `distance` m (unusual_face_size), degrees (unusual_face_pitch), m of rise, height or length (line_not_level, line_below_ground, line_typed_length, unusual_tower_height), how many (manual_without_building, manual_only the faces, manual_line_material the lines), else 0. */
   value: number;
   /** merged_materials: the edge whose material the plane has, then the edge whose material is not used; plane_over_wall, merged_planes: the outer wall, then the inner wall; cut_exceeds_face: the walls of the faces; break_on_gable: the gable walls with pitch breaks and no half-hip; break_below_half_hip: the gable walls with a pitch break at or below the half-hip; walls_near_line: the two walls, one where the other is on another building; overhang_left_out: the walls calculated without their overhang (none for a dormer's wall); layer_left_out: the walls whose plane is missing over or under another roof (none for a dormer's wall). */
   edges?: number[];
@@ -635,12 +639,16 @@ export interface RoofWarning {
   dormer?: number;
   /** window_off_roof, chimney_off_roof, opening_off_roof, window_past_face: the object's index in its list. */
   item?: number;
-  /** manual_face_crosses, manual_faces_overlap, manual_face_over_roof, unusual_face_size, unusual_face_pitch, manual_without_building (the first one): the hand-drawn face's index in `manual_faces`. */
+  /** manual_face_crosses, manual_faces_overlap, manual_face_over_roof, unusual_face_size, unusual_face_pitch, manual_without_building and manual_only (the first one), manual_line_material: the hand-drawn face's index in `manual_faces`. */
   face?: number;
   /** manual_faces_overlap: the second hand-drawn face of the pair. */
   other_face?: number;
-  /** line_not_level, line_below_ground, line_typed_length, doubled_line about a hand-drawn line, manual_without_building (the first one): its index in `manual_lines`. */
+  /** line_not_level, line_below_ground, line_typed_length, doubled_line about a hand-drawn line, manual_without_building and manual_line_material (the first one): its index in `manual_lines`. */
   line?: number;
+  /** manual_line_material: the hand-drawn lines, their indices in `manual_lines`. */
+  lines?: number[];
+  /** manual_line_material: the material the lines count with, then the face's. */
+  materials?: number[];
   /** line_length_negative: the line code whose total is below zero; walls_near_line: `eave_height` where the eaves of the two walls, or the roof of one and the eave of the other where it gets there, are near one height (`value` m apart), else absent; merged_materials: `flat_roof` on a flat roof; unusual_face_size: `distance` where the face lies far from every building; window_past_face: `no_face` where the window lies on no face, its foot on the ridge or the top edge of the roof. */
   code?: string;
   /** no_roof_area: the towers (from 0) whose shaft took all of the roof; tower_base_below_roof: the tower whose roof starts below this roof; tower_eave_below_roof: the tower whose overhang's eave lies below this roof; tower_roof_blocked: the tower, then the one it runs into, if any; unusual_tower_height, unusual_tower_size, tower_tier_on_point, tower_without_building: the tower. */
@@ -700,12 +708,20 @@ export interface LineSums {
   groups: Record<string, number>;
 }
 
+/** Lines that are drawn and not counted: by code and their sum, m (core `quantities::UncountedLines`). */
+export interface UncountedLines {
+  codes: { [code: string]: number };
+  total: number;
+}
+
 export interface CalcResult {
   parts: {
     name: string;
     geometry: {
       faces: RoofFace[];
       lines: RoofLine[];
+      /** The verges past which the roof goes on: drawn, and in no total (PROD-013). */
+      uncounted_lines?: RoofLine[];
       gables: [number, number, number][][];
       error?: CalcError;
       warnings?: RoofWarning[];
@@ -727,6 +743,8 @@ export interface CalcResult {
   code_groups?: { O: number; W: number };
   /** On a roof of tiles and another covering, the tiles' lines (the price list's) and each other covering's; null on a roof of one covering (core `export::covering_lines_of`, PROD-007). */
   covering_lines?: { tiles: LineSums; other: ({ material: number } & LineSums)[] } | null;
+  /** The lengths of the verges past which the roof goes on, which no other figure holds (PROD-013). */
+  uncounted?: UncountedLines;
   problems: Problem[];
   /** The objects on the roof, off it and left out, by index (core `quantities::object_counts`). */
   objects?: Record<"dormers" | "chimneys" | "windows" | "roof_openings", KindCount>;
@@ -987,6 +1005,8 @@ export function emptyProject(name: string): Project {
 export const GABLE_PITCH = 90;
 /** A vertical wall (pitch 90°, as the engine's GABLE_PITCH_DEG tolerance). */
 export const isGable = (e: EdgeDef) => Math.abs(e.pitch_deg - 90) <= 0.001;
+/** The roof goes on past this wall of a building (core `EdgeDef::continues_roof`, PROD-013). */
+export const continuesRoof = (e: EdgeDef) => !!e.roof_continues && isGable(e) && !e.half_hip && !e.breaks?.length && !e.clad;
 /** A zero-length wall that only carries a roof direction (DACAD: Richtungswechsel). */
 export const isMarker = (e: EdgeDef) => e.direction_rad != null;
 
@@ -1037,6 +1057,7 @@ export interface CalcBreakdown {
       half_hip?: boolean;
       breaks?: number;
       clad?: boolean;
+      roof_continues?: boolean;
     }[];
     faces: BreakdownFace[];
     clad?: [number, number][];
@@ -1064,6 +1085,8 @@ export interface CalcBreakdown {
     area: number;
     digits: number;
   }[];
+  /** The verges past which the roof goes on, which `lines` does not have (PROD-013). */
+  uncounted?: UncountedLines;
   lines: {
     code: string;
     items: BreakdownLine[];

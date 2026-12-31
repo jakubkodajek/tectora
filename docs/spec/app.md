@@ -20,7 +20,8 @@ checked first; everything after runs inside `model::guarded`.
 ### INP-002 The wall rules run on every write
 
 No pitch break on a plain gable, none at or below the eave or the half-hip,
-no half-hip below the eave. One core check (`edit::wallrules`) refuses a
+no half-hip below the eave, `roof_continues` on nothing but a plain gable of a
+building (`PROD-013`). One core check (`edit::wallrules`) refuses a
 write that introduces a violation, from the app, the bars, apply-to-all, MCP
 merged saves and reverts (`edit::check_written`). A stored violation only
 warns, and Undo or a revert back to it is never refused.
@@ -30,6 +31,7 @@ warns, and Undo or a revert back to it is never refused.
 - Kind: decision
 - Source: owner decision 2026-12-01
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::each_rule_a_write_introduces_is_refused`
+- Oracle: `crates/tectora-core/src/edit/wallrules.rs::roof_continues_belongs_to_a_plain_gable_of_a_building`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_stored_break_passes_an_unrelated_edit_a_move_and_a_copy`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_breaks_a_wall_rule_is_refused`
 
@@ -81,7 +83,10 @@ same answer on every machine; over the bound the calculation ends with
 `too_complex`. Tectora's own roof core (`tectora-roof`) counts its steps
 the same way: every loop of its sweep, faces and join whose length depends
 on the input counts them, `own` charges them to the same bound, and a job
-over it ends with `too_complex`, without a second calculation. The count never changes a roof that
+over it ends with `too_complex`, without a second calculation. A second look at a
+roof that is calculated already (what an opening cuts at a continuing wall,
+`PROD-013`) has one more such bound for the whole calculation, apart from the
+job's steps, and what it does not get done with stays unknown. The count never changes a roof that
 finishes. A roof with as many objects as the limits allow, each standing
 apart (500 dormers, or 250 dormers and 250 chimneys, on one roof), finishes
 under the bound. Its indexes by place hold a bounded
@@ -600,7 +605,7 @@ building or its roof; the job says it until it is deleted. Warnings:
 revert: kept, left out of the figures and the counts), `manual_without_building`
 (the hand-drawn faces and lines that count and lie farther from the eaves of
 every building of the job than they are large; one warning for all of them, none
-in a job without a building, which may be of hand-drawn faces alone; a face told as `unusual_face_size` for its distance is not told again),
+in a job without a building, which may be of hand-drawn faces alone (told there by the notice `manual_only`, `PROD-011`); a face told as `unusual_face_size` for its distance is not told again),
 `tower_without_building` (a shaft over 1 m farther from the eaves of every
 building than its own overhang, but within 20 m of one; farther off, or in a job
 without a building, it stands free, `MODEL-019`). A wall made shorter leaves its towers where they are; an outline given
@@ -846,7 +851,8 @@ a newer Tectora. There is no read-only opening.
 - Status: enforced
 - Kind: invariant
 - Source: ADR-0004, ADR-0016
-- Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_as_format_6`
+- Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_in_the_current_format`
+- Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_1_0_0_opens_and_is_saved_as_format_7`
 - Oracle: `crates/tectora-core/tests/schema.rs::every_model_change_has_a_format_version`
 - Oracle: `crates/tectora-core/tests/schema.rs::an_older_format_migrates_and_a_newer_one_is_refused`
 - Oracle: `crates/tectora-core/tests/schema.rs::files_saved_by_older_releases_open_resave_and_calculate`
@@ -1242,6 +1248,31 @@ refuses a dimension that is not above zero and two ends on one point,
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::an_outline_no_building_can_have_is_refused`
 
+### PAR-006 The MCP server itself says how a roof is modelled
+
+A client without any skill reads it from the server: in the `instructions` of
+`initialize`, that a roof is modelled as buildings and what hand-drawn items are
+for; in the first sentence of the description of `set_manual`, that it
+calculates no roof and gives no 3D model; in the guide, the topic `roof-plan`
+about a plan that shows only roof faces, named in the index and in the builder's
+steps 2 and 3 and not appended to any step. A drawing overlay asked for a job
+with nothing to draw is refused with the code `no_roof_to_draw`, what is missing
+(a building, or the walls of the one there is) and what to do; a building that
+did not calculate still shows its walls.
+
+- Status: enforced
+- Kind: decision
+- Source: bug report 2026-12-30 (app 1.0.0: an AI client traced a roof plan as
+  hand-drawn faces) and the trials of the same day (a client without a skill
+  found no sentence against it); orchestrator decision 2026-12-30
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_initialize_instructions_say_a_roof_is_modelled_as_buildings`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::set_manual_says_first_that_it_calculates_no_roof`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_roof_plan_topic_is_in_the_index_and_named_in_steps_2_and_3_without_riding_with_them`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_calc_description_the_guide_and_the_skill_name_the_new_codes`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::an_overlay_on_a_job_without_a_calculated_roof_is_refused_with_a_code`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::a_building_without_a_roof_still_shows_its_walls_in_the_overlay`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_overlay_of_a_building_without_walls_is_refused_for_what_it_lacks`
+
 ## PROD: product rules
 
 ### PROD-001 Every message exists in cs, sk, en and de, and none names DACAD
@@ -1464,3 +1495,233 @@ materials, textures and renderer and removes its listeners.
 - Source: orchestrator decision 2026-12-30 (audit 2026-12-29, issue #120, GAP-UI-002)
 - Oracle: `app/e2e/view3d.e2e.ts`
 - Oracle: `app/src/lib/webgl.test.ts`
+
+### PROD-011 A job of hand-drawn faces without a building says that no roof is calculated
+
+A job with no building and one or more hand-drawn faces that count gets the
+notice `manual_only` (`value` the faces, `face` the first): they add their
+area, no roof is calculated from them and they give no 3D model (the 3D view
+shows them apart). Its texts speak of the hand-drawn faces alone, because a tower
+in the same job has a roof, heights and lines of its own. Every route of the calculation tells it: the app's Results, the roof check, the CLI, MCP `calc` and
+the answer of every MCP write (`PAR-004`). It changes no figure, and a flat
+take-off stays possible. A job of hand-drawn lines or towers alone does not get
+it. `manual_without_building` (`INP-007`) is about a job that has a building.
+
+- Status: enforced
+- Kind: decision
+- Source: bug report 2026-12-30 (app 1.0.0: an AI client entered a roof as five
+  hand-drawn faces, so there was no 3D and the line totals were those typed);
+  orchestrator decision 2026-12-30
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_job_of_hand_drawn_faces_without_a_building_is_told_once`
+- Oracle: `crates/tectora-core/tests/roof_check_cases.rs::a_job_of_faces_only_gets_the_manual_only_notice`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::set_manual_on_a_job_without_a_building_says_manual_only_in_its_answer`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::manual_only_says_nothing_false_about_a_job_with_a_tower`
+- Oracle: `app/src/lib/results.test.ts`
+
+### PROD-012 A hand-drawn line round a face of another covering is told
+
+A line runs along a covering when edges of faces of that covering together cover
+it in plan, up to 5 cm beside it and with no gap over 5 cm: two faces in a row,
+or a side with a corner in it, carry it as one edge does. An edge of 5 cm or
+less carries no line. A counted hand-drawn
+line that runs along another covering than its own by the edges of hand-drawn
+faces, and not along its own, is named by the notice `manual_line_material`. Its
+own covering is looked for in the hand-drawn faces and in the calculated roofs of
+buildings, dormers and towers, so a tile line on the verge of a calculated tile
+roof beside a hand-drawn metal face is not told. There is one notice for each
+face and covering of its lines, with `lines`, `face` (the first of the faces that
+carry it), `materials` (the lines', the face's) and `value` how many; of several
+other coverings the one with the first face is told. A line that stands upright
+runs along no edge. The texts name the coverings as the job does
+(`material_names`). A job of over 50 million pairs of a line and an edge gets no
+such notice at all, never one with a part of its lines. The line counts with its
+own covering as before (`PROD-008`); no figure changes.
+
+- Status: enforced
+- Kind: decision
+- Source: bug report 2026-12-30 (the lines round a sheet-metal face counted as
+  tiles and `covering_lines_m.other` had none); orchestrator decision 2026-12-30
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_line_on_the_outline_of_a_face_of_another_covering_is_told`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_line_lies_on_an_outline_within_5_cm_of_one_edge_with_both_ends`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::lines_of_other_coverings_are_told_by_face_and_covering`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::the_reported_roof_of_faces_only_is_told_with_its_metal_lines`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_line_along_several_edges_of_one_covering_runs_along_it`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_line_on_the_edge_of_a_calculated_roof_of_its_covering_is_not_told`
+- Oracle: `crates/tectora-core/tests/manual_model.rs::a_job_too_large_for_the_check_gets_no_part_of_the_lines`
+- Oracle: `app/src/lib/results.test.ts`
+- Oracle: `app/src/lib/roofcheck.test.ts`
+- Oracle: `crates/tectora-mcp/src/tests/real_model.rs::set_manual_names_the_lines_that_count_with_another_covering_than_their_face`
+
+### PROD-013 Past a gable where the roof continues, the verge is not counted
+
+A gable wall of a building may say that the roof goes on past it
+(`roof_continues`): the building is a part cut out of a bigger roof. The roof is
+the one of a plain gable there: every face, area, height and line is as without
+it. Of the building's own verges (OL, OR, OS) and top edges of sheds (P), the
+stretch on that wall's roof edge is left out of `geometry.lines` and listed in
+`geometry.uncounted_lines` with its name and length, and so is the step between
+two such walls (below); no other line and no area changes.
+
+The wall's roof edge is the edge the core made there, whatever overhang it has:
+the wall's own, that of a wall in line with it, or none (`MODEL-002`,
+`MODEL-024`). It is the outer edge of the building's own roof, outward of the
+wall, no farther than the widest overhang of the walls in line with it, from one
+end of the wall to the other. Two walls beside each other are in line here where
+they turn by no more than 10 degrees. They part the edge at the corner they
+share, square to them (where they lean, halfway between square to the one and
+square to the other), so each has its own stretch and never the other's. Where
+the next wall turns away, the edge ends at the corner of the eave outline
+(`MODEL-002`), at that corner itself and nothing beside it, at an inside corner
+at the latest at that wall. A next wall too short for the edge to meet its edge
+beside it ends it where that wall ends: the edge never runs on along the line of
+a wall past that wall's own end.
+
+Where walls that follow each other all continue, in line or turning, the pieces
+of the building's own outer roof edge that join their edges at the corner they
+share (the step) are left out with them, whatever their code: P, OL, OR, OS or T.
+Walls follow each other as neighbours in the order of the building's outline, not
+because they share a point, as two do where an outline touches itself. An eave (T)
+is left out only as such a step, never one of a wall that does not continue. So a gable end stepped by
+short walls that all continue counts no verge and no step. Where the core gave
+the edge along such walls all to one of them, it is left out along the next one
+too. With only one of the two walls continuing, the step is counted: a short wall
+that alone continues leaves out only the verge and top edge of its own edge.
+
+The edge a roof opening cuts into the building's own roof and the verge or top
+edge of a dormer are never the building's own edge: they stay counted, also on
+the wall's line or on its roof edge itself. An opening in another building or
+beside the roof cuts nothing here and changes nothing, also where its side lies
+on the building's edge. Which it is the roof without the openings tells; where
+calculating that goes over its bound (`INP-004`), the edge on an opening's side
+is taken as the opening's and stays counted, and the job calculates. Chimneys and towers make no verge. A line that runs past an end of
+the wall's edge is cut there; a stretch no longer than a line that is drawn
+(`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
+lies. So counted and uncounted lengths together are the lengths without the flag,
+code by code.
+
+An uncounted stretch is in no total: not in the totals by code or by kind, a
+building's or the job's, not in a covering's lines (`PROD-007`), the stored result
+(`DATA-009`), the Calculation tab, the plan sheet's foot or the price list, which
+does not contain it. It is drawn dashed and muted in the plan, in 3D and on the
+plan sheet, and muted in a drawing overlay, without a length label (in the plan
+it says under the pointer that it is not counted), and its lengths by code are
+given once, apart (`uncounted`; MCP `uncounted_lines_m`).
+
+What the join of two buildings makes of the edge stays (`MODEL-018`): a stretch
+hidden under another roof is no line, one named an abutment is counted as one,
+and another building's line along the wall is that building's.
+
+The flag belongs to a plain gable of a building: without a half-hip, without a
+pitch break (calculated as a half-hip, `break_on_gable`) and without cladding. A
+write that newly puts it on an eave wall, a leaning wall, any other gable or a
+dormer's wall is refused (`roof_continues_not_plain_gable`, `INP-002`). On such a
+wall in a stored job, and on a flat roof, it means nothing.
+
+No edit takes a verge out of the totals unasked. A wall made an eave loses the
+flag, as it loses its half-hip. A stored flag that means nothing goes when an edit
+makes its wall a plain gable (an eave made a gable; the half-hip, the breaks or
+the cladding taken off), unless the same edit sets it. A wall cut in two gives the
+flag to both halves where it meant something; of a wall where it meant nothing, a
+half that is a plain gable does not get it. Two walls made one by deleting the
+corner between them continue only where both had the flag. In an outline given
+anew (`set_outline`) a wall continues only where it is made of old walls that all
+continued: one, a piece of one, or several made one. Where the new wall lies along
+old ones these are the ones it lies along; in an outline that was moved, widened or
+scaled they are the ones it is matched to, and its walls keep their flags. So a
+corner put into a continuing wall leaves both pieces continuing, a wall the call
+adds never gets the flag of one that is gone, and where the match is unclear there
+is no flag. A corner dragged onto its neighbour leaves
+one of its two walls without a length: the wall that stays continues where the
+other one, stretched to the neighbour, did, if it is a plain gable, and the flag
+of the wall without a length goes with that wall. Where a continuing wall lost
+the flag so, the changes say that the roof no longer continues there; an edit
+that leaves the flag on the gable says nothing of it. Format 7
+brings the flag: older releases refuse the file, as they would count the verge
+again and drop the flag on their next save.
+
+Open: the bound of 10 degrees is a jump where the overhangs of the two walls
+differ, as the edge of the one may then lie on the other's side of the corner: a
+gable end bent by 9.9 degrees leaves out 5.90 m, by 10.1 degrees 2.21 m
+(GAP-MATH-004). A recess narrower than the overhang beside a continuing wall is
+not checked. On a gable end of two or more walls bent out of line with unequal
+overhangs, all continuing, part of the verge can stay counted: over 0.5 m on
+0.7 % of random ends, up to metres, with two walls up to 0.40 m. Walls of such an
+end that continue one by one can leave out the same stretch. With equal
+overhangs or right-angled steps nothing stays counted. The error is to the counted
+side. The change list compares walls by their number where an edit keeps the
+count of walls (mirrored in place, one corner deleted and another added), so it
+can name `roof_continues` on walls that only moved up, as every other value of a
+wall. An outline that `set_outline` moves and gives another count of corners in
+the same call can hand a wall's whole definition, the flag included, to another
+wall, sometimes without telling it (older than the flag; to be fixed in the
+matching of `set_outline`).
+
+- Status: enforced
+- Kind: decision
+- Source: owner decision 2026-12-30, after the bug report of that day (a part
+  outlined on a plan of a bigger roof: the model gave OR 18.26 m, the roofer
+  counts 13.17 m = 7.57 + 5.60; the cut edge of 5.10 m is no verge); closed
+  forms of a gable rectangle
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_loses_its_two_verges_and_nothing_else`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_verge_is_cut_at_the_end_of_the_continuing_wall`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_verge_at_a_corner_that_is_not_square_is_cut_square_to_its_wall`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::no_sliver_is_cut_off_a_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_uncounted_verge_does_not_depend_on_the_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_part_cut_out_of_a_bigger_roof_has_the_roofers_verges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::no_total_and_no_export_holds_an_uncounted_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_tiles_line_rows_hold_no_uncounted_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_without_the_flag_has_no_trace_of_it`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_join_decides_first_and_the_flag_speaks_for_its_own_building`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_against_a_higher_wall_keeps_its_abutment`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_flag_on_a_wall_it_does_not_belong_to_means_nothing`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_stored_flag_on_an_eave_is_carried_and_a_new_one_refused`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_comb_of_continuing_gables_calculates_under_the_bound`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_rectangle_whose_gables_all_continue_counts_no_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_on_the_wall_line_keeps_its_edges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_dormer_on_the_wall_line_keeps_its_verges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_step_between_two_continuing_walls_is_left_out_with_them`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_gable_with_a_pitch_break_does_not_continue`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_edge_is_cut_at_the_corner_and_not_beside_it`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_verge_beside_a_step_is_cut_at_the_corner_of_the_outline`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_edge_does_not_run_along_a_short_walls_line_past_that_wall`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_stepped_gable_end_is_parted_between_its_walls`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_stepped_end_whose_walls_all_continue_counts_nothing`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_an_eave_is_left_out_like_one_along_a_top_edge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_a_verge_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_that_does_not_cut_this_roof_changes_nothing`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::walls_that_only_share_a_point_leave_out_no_eave`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too`
+- Oracle: `crates/tectora-core/tests/properties.rs::no_eave_is_left_out_where_no_neighbours_both_continue`
+- Oracle: `crates/tectora-core/src/own/continues.rs::a_second_calculation_costs_the_job_nothing`
+- Oracle: `crates/tectora-core/tests/properties.rs::roof_continues_only_moves_verges_out_of_the_totals`
+- Oracle: `crates/tectora-core/tests/properties.rs::roof_continues_on_any_wall_of_a_hostile_roof_loses_no_length`
+- Oracle: `crates/tectora-core/tests/properties.rs::each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge`
+- Oracle: `crates/tectora-core/src/export/mod.rs::the_price_list_leaves_out_an_uncounted_verge`
+- Oracle: `crates/tectora-core/src/edit/wallrules.rs::roof_continues_belongs_to_a_plain_gable_of_a_building`
+- Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_gable_with_a_pitch_break_does_not_newly_continue`
+- Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_flag_that_meant_nothing_goes_when_the_wall_becomes_a_plain_gable`
+- Oracle: `crates/tectora-core/src/edit/corners.rs::a_merged_wall_continues_only_where_both_walls_did`
+- Oracle: `crates/tectora-core/src/edit/corners.rs::a_dropped_corner_leaves_the_flag_of_the_stretched_wall`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::an_outline_without_the_corner_between_two_halves_spreads_no_flag`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_new_outline_puts_the_flag_on_no_other_edge`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_new_outline_along_continuing_walls_keeps_the_flag`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_half_stretched_over_the_other_keeps_its_own_flag`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::an_edit_that_leaves_the_flag_says_nothing_of_it`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::the_step_between_two_continuing_halves_is_given_apart`
+- Oracle: `crates/tectora-core/tests/schema.rs::a_wall_where_the_roof_continues_is_in_format_7`
+- Oracle: `crates/tectora-cli/tests/calc_cli.rs::an_edge_where_the_roof_continues_is_given_apart`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::update_edges_sets_it_and_answers_with_the_uncounted_lines`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::create_project_and_add_part_take_it_for_a_wall_and_in_defaults`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_wall_that_is_no_plain_gable_is_refused_and_nothing_is_saved`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_wall_made_an_eave_loses_it`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::the_review_names_it_and_revert_puts_it_back`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_continuing_wall_cut_in_two_continues_on_both_halves`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_gable_with_a_stored_pitch_break_takes_no_flag`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::a_stored_flag_does_not_come_to_life_with_another_edit`
+- Oracle: `crates/tectora-mcp/src/tests/roof_continues.rs::deleting_the_corner_beside_a_continuing_wall_says_it_no_longer_continues`
+- Oracle: `crates/tectora-mcp/src/tests/guide.rs::the_guide_says_how_to_enter_an_edge_where_the_roof_continues`
+- Oracle: `app/src/lib/corners.test.ts`
+- Oracle: `app/e2e/roofcontinues.e2e.ts`

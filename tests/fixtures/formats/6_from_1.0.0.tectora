@@ -1,0 +1,130 @@
+{
+  "schema_version": 6,
+  "name": "Format 6",
+  "notes": "",
+  "job": {
+    "number": "",
+    "customer": "",
+    "address": "",
+    "status": "offer"
+  },
+  "parts": [
+    {
+      "name": "Main",
+      "edges": [
+        {
+          "start": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "pitch_deg": 40.0,
+          "eave_height": 3.0,
+          "overhang": 0.5,
+          "material": 2
+        },
+        {
+          "start": {
+            "x": 12.0,
+            "y": 0.0
+          },
+          "pitch_deg": 90.0,
+          "eave_height": 3.0,
+          "overhang": 0.5,
+          "clad": true
+        },
+        {
+          "start": {
+            "x": 12.0,
+            "y": 8.0
+          },
+          "pitch_deg": 40.0,
+          "eave_height": 3.0,
+          "overhang": 0.5
+        },
+        {
+          "start": {
+            "x": 0.0,
+            "y": 8.0
+          },
+          "pitch_deg": 90.0,
+          "eave_height": 3.0,
+          "overhang": 0.5
+        }
+      ]
+    }
+  ],
+  "dormers": [],
+  "chimneys": [],
+  "windows": [],
+  "manual_lines": [
+    {
+      "a": [
+        20.0,
+        0.0,
+        0.0
+      ],
+      "b": [
+        24.0,
+        0.0,
+        0.0
+      ],
+      "code": "T",
+      "material": 2
+    }
+  ],
+  "manual_faces": [
+    {
+      "points": [
+        {
+          "x": 20.0,
+          "y": 0.0
+        },
+        {
+          "x": 24.0,
+          "y": 0.0
+        },
+        {
+          "x": 24.0,
+          "y": 3.0
+        },
+        {
+          "x": 20.0,
+          "y": 3.0
+        }
+      ],
+      "pitch_deg": 30.0
+    }
+  ],
+  "result_snapshot": {
+    "engine_version": "1.0.0",
+    "taken_ms": 1798668867316,
+    "roof_area": 183.58,
+    "ridge_height": 6.78,
+    "lines_by_code": {
+      "F": 13.0,
+      "OL": 11.75,
+      "OR": 11.75,
+      "T": 30.0
+    },
+    "area_by_material": [
+      {
+        "material": 1,
+        "area": 107.21
+      },
+      {
+        "material": 2,
+        "area": 76.37
+      }
+    ],
+    "figures": {
+      "covering:1:line:F": 13.0,
+      "covering:1:line:OL": 5.87,
+      "covering:1:line:OR": 5.87,
+      "covering:1:line:T": 13.0,
+      "covering:2:line:F": 13.0,
+      "covering:2:line:OL": 5.87,
+      "covering:2:line:OR": 5.87,
+      "covering:2:line:T": 17.0
+    }
+  }
+}

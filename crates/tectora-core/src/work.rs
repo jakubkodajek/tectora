@@ -254,6 +254,39 @@ pub(crate) fn compare<T>(f: impl FnOnce() -> T) -> Result<T, TooComplex> {
     }
 }
 
+thread_local! {
+    /// Steps left for [`again`] in a running [`bounded`] calculation.
+    static AGAIN: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// Runs `f`, a second look at a roof that is calculated already, on steps
+/// apart from those of the running calculation, which goes on with what it had:
+/// all of them in one calculation have its limit together. `None` when they are
+/// used up.
+pub(crate) fn again<T>(f: impl FnOnce() -> T) -> Option<T> {
+    if !active() {
+        return Some(f());
+    }
+    let had = AGAIN.with(|a| a.take())?;
+    /// Puts the steps of the calculation back, whatever became of `f`.
+    struct Back(Option<u64>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            let left = LEFT.with(|l| l.replace(self.0));
+            AGAIN.with(|a| a.set(left));
+        }
+    }
+    let r = {
+        let _back = Back(LEFT.with(|l| l.replace(Some(had))));
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+    };
+    match r {
+        Ok(v) => Some(v),
+        Err(p) if is_too_complex(&*p) => None,
+        Err(p) => std::panic::resume_unwind(p),
+    }
+}
+
 /// [`of_before`] where `f` measures the job before a write (`was`), else `f`.
 pub(crate) fn of_side<T>(was: bool, f: impl FnOnce() -> T) -> T {
     if was { of_before(f) } else { f() }
@@ -325,9 +358,11 @@ pub fn bounded_by<T>(limit: u64, f: impl FnOnce() -> T) -> (Result<T, TooComplex
     impl Drop for Reset {
         fn drop(&mut self) {
             LEFT.with(|l| l.set(None));
+            AGAIN.with(|a| a.set(None));
         }
     }
     LEFT.with(|l| l.set(Some(limit)));
+    AGAIN.with(|a| a.set(Some(limit)));
     let reset = Reset;
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
     let used = limit - LEFT.with(|l| l.get()).unwrap_or(0);
@@ -431,6 +466,20 @@ mod tests {
             });
             assert_eq!(judged(&|| both(10)), Ok(()));
         });
+    }
+
+    /// A second look costs the calculation nothing, also when it runs out.
+    #[test]
+    fn a_second_look_has_steps_of_its_own() {
+        let (r, used) = bounded_by(10, || {
+            tick(6);
+            assert_eq!(again(|| tick(7)), Some(()));
+            assert_eq!(again(|| tick(4)), None);
+            assert_eq!(again(|| tick(1)), None);
+            tick(4);
+        });
+        assert_eq!((r, used), (Ok(()), 10));
+        assert_eq!(again(|| tick(usize::MAX)), Some(()));
     }
 
     #[test]

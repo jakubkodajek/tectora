@@ -111,6 +111,10 @@
           "minimum": 0,
           "type": "integer"
         },
+        "roof_continues": {
+          "description": "The roof goes on past this gable: the building is a part cut out of a\nbigger roof. The roof is that of a plain gable; the verge along the\nwall is in no total (`PROD-013`). It means something only where\n[`EdgeDef::continues_roof`] says so.",
+          "type": "boolean"
+        },
         "source": {
           "anyOf": [
             {

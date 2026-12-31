@@ -282,6 +282,7 @@ fn part(overhangs: &[f64]) -> RoofPart {
                 priority: 0,
                 direction_rad: None,
                 clad: false,
+                roof_continues: false,
                 source: None,
                 material: DEFAULT_MATERIAL,
             })
@@ -357,6 +358,7 @@ fn a_roof_with_nothing_cut_out_is_the_roof_with_its_dormers() {
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         source: None,
         material: DEFAULT_MATERIAL,
     };

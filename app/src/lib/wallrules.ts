@@ -1,7 +1,7 @@
 // The core's wall write rules as the app shows them (audit r25 design a):
 // a write that would newly put a pitch break on a plain gable, a break or a
 // half-hip below the eave, two breaks at one height or a break at or below
-// the half-hip is refused, by the core (`edit::wallrules`), for the bar's
+// the half-hip, or "Roof continues" on anything but a plain gable, is refused, by the core (`edit::wallrules`), for the bar's
 // "apply to all", the merge with an outside save and every save. The rule
 // is the core's; this file only reads its answer and words it. The same for
 // what no edit may introduce because it cannot be a roof (`INP-007`, core
@@ -23,7 +23,7 @@ export interface WallRefusal {
 
 /** The rule codes the core judges, with the key of their words in the app. */
 const REASON = new Map<string, string>(
-  ["break_on_gable", "break_below_eave", "break_duplicate", "half_hip_below_eave", "break_below_half_hip"].map((c) => [c, `wall.rule.${c}`]),
+  ["break_on_gable", "break_below_eave", "break_duplicate", "half_hip_below_eave", "break_below_half_hip", "roof_continues_not_plain_gable"].map((c) => [c, `wall.rule.${c}`]),
 );
 
 /** What cannot be a roof (core `edit::buildable`), with the key of its words: its own rules, then the job's problems no edit may add. */

@@ -380,7 +380,8 @@ fn a_bundle_a_pipe_or_a_device_is_refused_with_a_reason() {
 
 /// Audit 2026-11-24 TEST-2009 (J03): the job-level warnings of a job of
 /// hand-drawn faces only are in `--summary` (a bow tie, ERR-1901; two faces
-/// on each other, HUNT-2002), with their English messages.
+/// on each other, HUNT-2002), with their English messages; and that there is
+/// no building (`PROD-011`).
 #[test]
 fn the_summary_carries_the_job_level_warnings_of_a_job_of_faces_only() {
     let face = |pts: &[(f64, f64)]| {
@@ -403,7 +404,7 @@ fn the_summary_carries_the_job_level_warnings_of_a_job_of_faces_only() {
         .collect();
     assert_eq!(
         kinds,
-        ["manual_face_crosses", "manual_faces_overlap"],
+        ["manual_face_crosses", "manual_faces_overlap", "manual_only"],
         "{r}"
     );
     let w = &r["warnings"][1];
@@ -453,4 +454,30 @@ fn calc_lists_the_input_notices() {
     let n = r["input_notices"].as_array().expect("input_notices");
     assert_eq!(n.len(), 4, "{r}");
     assert!(n.iter().all(|n| n["kind"] == "unusual_overhang"), "{r}");
+}
+
+/// `PROD-013`: the verges past which the roof goes on are given apart, as
+/// `quantities.uncounted_lines`, and are in no other figure: a 10 x 8 m
+/// gable roof of 40 degrees has verges of `4 / cos 40` = 5.22 m.
+#[test]
+fn an_edge_where_the_roof_continues_is_given_apart() {
+    let wall = |x: f64, y: f64, pitch: f64| json!({ "start": { "x": x, "y": y }, "pitch_deg": pitch, "eave_height": 3, "overhang": 0 });
+    let mut p = json!({ "name": "Cut", "parts": [{ "name": "Cut", "edges": [
+        wall(0.0, 0.0, 40.0), wall(10.0, 0.0, 90.0), wall(10.0, 8.0, 40.0), wall(0.0, 8.0, 90.0)
+    ] }] });
+    let whole = calc(&job("whole", &p));
+    let q = &whole["quantities"];
+    assert_eq!(q["lines_by_type"]["OL"], 10.44, "{whole}");
+    assert!(q.get("uncounted_lines").is_none(), "{whole}");
+
+    p["parts"][0]["edges"][1]["roof_continues"] = json!(true);
+    let r = calc(&job("cut", &p));
+    let q = &r["quantities"];
+    for code in ["OL", "OR"] {
+        assert_eq!(q["lines_by_type"][code], 5.22, "{r}");
+        assert_eq!(q["uncounted_lines"]["codes"][code], 5.22, "{r}");
+    }
+    let total = q["uncounted_lines"]["total"].as_f64().expect("a total");
+    assert!((total - 10.44).abs() < 0.011, "{r}");
+    assert_eq!(q["roof_area"], whole["quantities"]["roof_area"]);
 }

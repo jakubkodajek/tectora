@@ -1,0 +1,567 @@
+[
+  {
+    "id": "NOTICE-01",
+    "title": "A roof_continues gable whose roof edge was made with the neighbour's overhang keeps its verge in the totals",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs.md",
+    "repro": "target/work/continues-edge/hunt/inline_wall2.tectora",
+    "decision": "fix",
+    "decision_text": "D1: the stretch is found on the roof edge the core made, whatever overhang it gave it.",
+    "package": "continues-edge",
+    "oracle": [
+      "each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch",
+      "each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e",
+    "verified_by": "bug hunter of round 2 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "NOTICE-02",
+    "title": "A gable in two walls a few millimetres off one line, with two overhangs: the flag on one half leaves out nothing or the whole gable",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs.md",
+    "repro": "target/work/continues-edge/hunt/min_nothing_0.3_3_9.997_10.003_2.tectora",
+    "decision": "fix",
+    "decision_text": "D1: walls kinked by a small amount each get exactly their own stretch, cut at the shared corner.",
+    "package": "continues-edge",
+    "oracle": [
+      "each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch",
+      "each_half_of_a_gable_of_two_walls_leaves_out_its_own_verge"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e",
+    "verified_by": "bug hunter of round 2 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "NOTICE-03",
+    "title": "An opening's or shed dormer's own verge on the wall line inside the overhang is left out of the totals",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs.md",
+    "repro": "target/work/continues-edge/hunt/hole_10_0.5_True.tectora",
+    "decision": "fix",
+    "decision_text": "D2: only the building's own outer roof edge counts as the wall's edge; edges of openings and dormers stay counted. The opposite error this brought in is R2-2.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_opening_on_the_wall_line_keeps_its_edges",
+      "a_dormer_on_the_wall_line_keeps_its_verges"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e",
+    "verified_by": "bug hunter of round 2 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-BUG-01",
+    "title": "A stored flag that means nothing comes alive when another edit makes the wall a plain gable",
+    "severity": "B",
+    "source": "target/work/continues-edge/findings-bugs.md",
+    "repro": "target/work/continues-edge/findings-bugs.md (Spec gaps)",
+    "decision": "fix",
+    "decision_text": "D5: such an edit clears the flag in the same change.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_stored_flag_does_not_come_to_life_with_another_edit",
+      "a_flag_that_meant_nothing_goes_when_the_wall_becomes_a_plain_gable",
+      "a stored tick that meant nothing goes with the cladding or half-hip that stood in its way"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; cbddda97",
+    "verified_by": "bug hunter of round 2 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-BUG-02",
+    "title": "The rule does not say whether a dormer's verge exactly on the flagged roof edge is the building's own",
+    "severity": "B",
+    "source": "target/work/continues-edge/findings-bugs.md",
+    "repro": "target/work/continues-edge/hunt/dormer_8_2_0.tectora",
+    "decision": "fix",
+    "decision_text": "D2: it is not; it stays counted, also at overhang 0.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_dormer_on_the_wall_line_keeps_its_verges"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e",
+    "verified_by": "bug hunter of round 2 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-MATH-001",
+    "title": "The top edge (P) of a shed along a continuing wall stays counted",
+    "severity": "A",
+    "source": "target/review/continues-edge-r1/math.md",
+    "repro": "target/review/continues-edge-r1/math/shed_top_ov0.tectora",
+    "decision": "fix",
+    "decision_text": "D3: P on the wall's roof edge is left out like a verge.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge",
+      "the_step_between_two_continuing_walls_is_left_out_with_them"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e",
+    "verified_by": "fresh verifier of round 1 FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-MATH-002",
+    "title": "A gable with a pitch break, calculated as a half-hip, takes the flag",
+    "severity": "B",
+    "source": "target/review/continues-edge-r1/math.md",
+    "repro": "target/review/continues-edge-r1/math/brk_gable_ov0.tectora",
+    "decision": "fix",
+    "decision_text": "D4: it is no plain gable. A new flag is refused (roof_continues_not_plain_gable), a stored one means nothing.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_gable_with_a_pitch_break_does_not_continue",
+      "a_gable_with_a_pitch_break_does_not_newly_continue",
+      "a_gable_with_a_stored_pitch_break_takes_no_flag"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e, cbddda97",
+    "verified_by": "fresh verifier of round 1 FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-MATH-003",
+    "title": "Gable halves with other overhangs, 5 mm to a few cm askew: one flag takes both stretches, the other none",
+    "severity": "A",
+    "source": "target/review/continues-edge-r1/math.md",
+    "repro": "target/review/continues-edge-r1/math/near_0.006_diff_a_ov0.tectora",
+    "decision": "fix",
+    "decision_text": "D1, the same cause as NOTICE-02: each half leaves out its own stretch.",
+    "package": "continues-edge",
+    "oracle": [
+      "each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; b044c85e",
+    "verified_by": "math review of round 2 (fresh context, near_0.006_diff_a/b 5.2216 m each) FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-ARCH-001",
+    "title": "Deleting the corner between a continuing and a plain wall moves the flag silently",
+    "severity": "A",
+    "source": "target/review/continues-edge-r1/arch.md",
+    "repro": "target/review/continues-edge-r1/tests/arch/t5.py",
+    "decision": "fix",
+    "decision_text": "D6: the merged wall continues only where both did, in both orders, and the changes name a lost flag.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_merged_wall_continues_only_where_both_walls_did",
+      "deleting_the_corner_beside_a_continuing_wall_says_it_no_longer_continues",
+      "the corner beside a continuing half deleted: the wall left does not continue"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; cbddda97",
+    "verified_by": "fresh verifier of round 2 FIXED 2026-12-31"
+  },
+  {
+    "id": "CODE-001",
+    "title": "The dashed uncounted line in the plan does not answer the pointer",
+    "severity": "C",
+    "source": "target/work/continues-edge/round1.md (U2)",
+    "repro": "target/review/continues-edge-r1/shots/ui-click-dashed.png",
+    "decision": "fix",
+    "decision_text": "U2, the same finding as UI-002.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-002: the dashed edge says what it is"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "CODE-002",
+    "title": "The parity page and the AI integration page do not name roof continues among the wall fields",
+    "severity": "C",
+    "source": "target/work/continues-edge/round1.md (C2)",
+    "repro": "docs/ui-mcp-parity.md, docs/ai-integration.md",
+    "decision": "fix",
+    "decision_text": "C2: both pages name it. The oracle guards the parity list; no test reads the wording of the pages, and no verifier's verdict on them was handed over.",
+    "package": "continues-edge",
+    "oracle": [
+      "the_continuing_roof_is_checked_in_the_parity_list"
+    ],
+    "status": "fixed",
+    "closed_by": "PROD-013; cbddda97"
+  },
+  {
+    "id": "UI-001",
+    "title": "A tick in the wall bar can show the opposite of what is stored",
+    "severity": "B",
+    "source": "target/review/continues-edge-r1/ui.md",
+    "repro": "target/review/continues-edge-r1/tests/f.probe.ts",
+    "decision": "fix",
+    "decision_text": "U1: the ticks show the stored value, by wall and after a refused edit.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-001: the tick of the next wall is its own, also when it is selected before the answer",
+      "UI-001: ticks pressed together show what is stored after the refusal"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-002",
+    "title": "The dashed verge explains nothing; its tooltip can never appear",
+    "severity": "C",
+    "source": "target/review/continues-edge-r1/ui.md",
+    "repro": "target/review/continues-edge-r1/shots/ui-click-dashed.png",
+    "decision": "fix",
+    "decision_text": "U2: a hit line carries the title that the edge is not counted, with its length; the wall still answers at overhang 0.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-002: the dashed edge says what it is",
+      "UI-002: without overhang the wall under the dashed edge is still selected by a press"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-003",
+    "title": "With every gable continuing, the legend does not explain OL and OR",
+    "severity": "C",
+    "source": "target/review/continues-edge-r1/ui.md",
+    "repro": "target/review/continues-edge-r1/shots/ui-all-continue.png",
+    "decision": "fix",
+    "decision_text": "U3: the legend names the codes of the uncounted row too.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-003: the legend names the codes that only the uncounted row has"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-004",
+    "title": "The reason a tick is disabled is only a mouse tooltip",
+    "severity": "C",
+    "source": "target/review/continues-edge-r1/ui.md",
+    "repro": "target/review/continues-edge-r1/ui.md (UI-004)",
+    "decision": "fix",
+    "decision_text": "U4: the reason is the tick's description for assistive technology.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-004: a tick that is off limits says why to a screen reader",
+      "UI-004: on a flat roof the tick says that the roof is flat"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-005",
+    "title": "With two coverings the not counted row reads as part of the last one",
+    "severity": "C",
+    "source": "target/review/continues-edge-r1/ui.md",
+    "repro": "target/review/continues-edge-r1/shots/ui-two-coverings.png",
+    "decision": "fix",
+    "decision_text": "U5: the row stands under a heading of its own.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-005: beside two coverings the uncounted row has a heading of its own"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-UI-001",
+    "title": "The rule does not say how the user learns what an uncounted verge is",
+    "severity": "C",
+    "source": "target/review/continues-edge-r1/ui.md",
+    "repro": "target/review/continues-edge-r1/ui.md (GAP-UI-001)",
+    "decision": "fix",
+    "decision_text": "U2, U4 and U5 decide it.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-002: the dashed edge says what it is",
+      "UI-004: a tick that is off limits says why to a screen reader",
+      "UI-005: beside two coverings the uncounted row has a heading of its own"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-R1-CLAD",
+    "title": "The hint on a stored wall both clad and continuing says that its edge is not counted, but it is",
+    "severity": "C",
+    "source": "target/review/continues-edge-r1/ui.md (To check)",
+    "repro": "target/review/continues-edge-r1/shots/ui-CladBoth.png",
+    "decision": "fix",
+    "decision_text": "U6: the hint says what such a gable cannot have.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-006: a wall both clad and continuing is not told that its edge is not counted"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 3cf3c09f",
+    "verified_by": "UI review of round 2 (fresh context, Chromium) FIXED 2026-12-31"
+  },
+  {
+    "id": "R2-1",
+    "title": "set_outline that drops a corner spreads the flag over the whole wall",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs-r2.md",
+    "repro": "target/work/continues-edge/hunt/r2_outline.py",
+    "decision": "fix",
+    "decision_text": "E2 and F1: a wall of the new outline continues only where it is made of old walls that all did, and the changes name a lost flag. Right for every outline given in the same place and for the documented moved cases (500 random outlines: 0 wrong, 0 missing, 0 untold; before 271 of 571). What is left is OUTLINE-01.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_outline_without_the_corner_between_two_halves_spreads_no_flag",
+      "a_new_outline_puts_the_flag_on_no_other_edge",
+      "a_new_outline_along_continuing_walls_keeps_the_flag"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 8101397c, d5843a4d",
+    "verified_by": "fresh verifier of round 3 FIXED 2026-12-31 for outlines in the same place; the moved remainder is OUTLINE-01"
+  },
+  {
+    "id": "R2-2",
+    "title": "An opening beside the gable, not in its roof, puts the verge back into the totals",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs-r2.md",
+    "repro": "target/work/continues-edge/hunt/atk_nb_hole_half.tectora",
+    "decision": "fix",
+    "decision_text": "E5: only an opening that cuts this building's own roof there keeps its edge counted.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_opening_that_does_not_cut_this_roof_changes_nothing"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 1a9c5fdb",
+    "verified_by": "bug hunter of round 3 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "R2-3",
+    "title": "A short wall turned over 10 degrees between two parallel gables: the flag on one takes the other's verge",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs-r2.md",
+    "repro": "target/work/continues-edge/hunt/r2_jog12.tectora",
+    "decision": "fix",
+    "decision_text": "E6: the edge ends where the next wall that is not in line begins, never along that wall's line past its end.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_edge_does_not_run_along_a_short_walls_line_past_that_wall",
+      "a_stepped_gable_end_is_parted_between_its_walls"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 1a9c5fdb",
+    "verified_by": "bug hunter of round 3 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "R2-4",
+    "title": "Every gable wall of a stepped end flagged, some verge still counted",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs-r2.md",
+    "repro": "target/work/continues-edge/hunt/r2_jog90_all.tectora",
+    "decision": "fix",
+    "decision_text": "E7: the step between two continuing walls that follow each other is left out whatever its code. Bent ends with unequal overhangs are NOTICE-05.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_stepped_end_whose_walls_all_continue_counts_nothing",
+      "a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 1a9c5fdb",
+    "verified_by": "bug hunter of round 3 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "MATH-001",
+    "title": "A line that runs on past the end of a continuing wall's edge is cut 5 mm too far",
+    "severity": "B",
+    "source": "target/review/continues-edge-r2/math.md",
+    "repro": "target/review/continues-edge-r2/math/T_inner_ov0.tectora",
+    "decision": "fix",
+    "decision_text": "E1: it is cut at the corner itself.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_edge_is_cut_at_the_corner_and_not_beside_it",
+      "a_verge_beside_a_step_is_cut_at_the_corner_of_the_outline"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 1a9c5fdb",
+    "verified_by": "fresh verifier of round 2 FIXED 2026-12-31"
+  },
+  {
+    "id": "GAP-MATH-004",
+    "title": "At 10 degrees the stretch beside a wall changes hands when the overhangs differ",
+    "severity": "B",
+    "source": "target/review/continues-edge-r2/math.md",
+    "repro": "target/review/continues-edge-r2/math/kink_10.5_cvx_diff_a.tectora",
+    "decision": "owner",
+    "decision_text": "Accepted as open in round 2, not built: PROD-013 names the jump (a gable end bent by 9.9 degrees leaves out 5.90 m, by 10.1 degrees 2.21 m). Only where the overhangs of the two walls differ.",
+    "package": "continues-edge",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "GAP-MATH-005",
+    "title": "The step at the lower side of a wider overhang (T) stays counted, its mirror (P) does not",
+    "severity": "A",
+    "source": "target/review/continues-edge-r2/math.md",
+    "repro": "target/review/continues-edge-r2/math/step_3_wide_north_ab.tectora",
+    "decision": "fix",
+    "decision_text": "E7: the step between two continuing walls is left out whatever its code (P, OL, OR, OS or T); reports, legend and rule say so.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_step_along_an_eave_is_left_out_like_one_along_a_top_edge",
+      "a_step_along_a_verge_is_left_out_too",
+      "the_step_between_two_continuing_halves_is_given_apart",
+      "a step along an eave between two continuing walls is named in the uncounted row"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 1a9c5fdb, a88efdb1, 510f6f6b",
+    "verified_by": "fresh verifier of round 2 FIXED 2026-12-31"
+  },
+  {
+    "id": "CODE-003",
+    "title": "set_outline without the corner between two old walls does not follow the rule of a deleted corner",
+    "severity": "A",
+    "source": "target/work/continues-edge/round2.md (E2)",
+    "repro": "target/work/continues-edge/hunt/r2_outline.py",
+    "decision": "fix",
+    "decision_text": "E2 and F1, the same finding as R2-1.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_outline_without_the_corner_between_two_halves_spreads_no_flag"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 8101397c, d5843a4d",
+    "verified_by": "fresh verifier of round 3 FIXED 2026-12-31 for outlines in the same place; the moved remainder is OUTLINE-01"
+  },
+  {
+    "id": "CODE-004",
+    "title": "A corner dragged onto its neighbour changes the flag of the wall that is stretched",
+    "severity": "B",
+    "source": "target/work/continues-edge/round2.md (E3)",
+    "repro": "target/work/continues-edge/round2.md (E3)",
+    "decision": "fix",
+    "decision_text": "E3: the stretched wall keeps what it had, its flag included; the wall without a length goes with its own.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_dropped_corner_leaves_the_flag_of_the_stretched_wall",
+      "a_half_stretched_over_the_other_keeps_its_own_flag"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 8101397c",
+    "verified_by": "bug hunter of round 3 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "CODE-005",
+    "title": "The change list says that the roof no longer continues where no wall lost the flag",
+    "severity": "C",
+    "source": "target/work/continues-edge/round2.md (E4)",
+    "repro": "target/work/continues-edge/round2.md (E4)",
+    "decision": "fix",
+    "decision_text": "E4: it names only a wall that really lost a stored flag. An edit that keeps the count of walls is LIST-01.",
+    "package": "continues-edge",
+    "oracle": [
+      "an_edit_that_leaves_the_flag_says_nothing_of_it"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 8101397c",
+    "verified_by": "bug hunter of round 3 (fresh context, rerun of the repro) FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-006",
+    "title": "The Priority tick shows the previous wall's state",
+    "severity": "B",
+    "source": "target/review/continues-edge-r2/ui.md",
+    "repro": "target/review/continues-edge-r2/tests/c.probe.ts",
+    "decision": "fix",
+    "decision_text": "E8 (older than the feature): it shows the stored value like the other ticks.",
+    "package": "continues-edge",
+    "oracle": [
+      "UI-006: the Priority tick of the next wall is its own, also when it is selected before the answer"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; 510f6f6b",
+    "verified_by": "fresh verifier of round 2 FIXED 2026-12-31"
+  },
+  {
+    "id": "UI-007",
+    "title": "A third quick press on a tick can be lost while the core answers",
+    "severity": "C",
+    "source": "target/review/continues-edge-r2/ui.md",
+    "repro": "target/review/continues-edge-r2/tests/d.probe.ts",
+    "decision": "owner",
+    "decision_text": "Accepted as open in round 2, not built: what is shown and what is stored agree, and the Priority tick did the same before the feature.",
+    "package": "continues-edge",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "NOTICE-04",
+    "title": "In a part whose outline touches itself at a corner, two continuing walls that meet there take the eaves and verges of the walls between them out of the totals",
+    "severity": "A",
+    "source": "target/work/continues-edge/findings-bugs-r3.md",
+    "repro": "target/work/continues-edge/hunt/r3_touch_0_0_16.tectora",
+    "decision": "fix",
+    "decision_text": "F2: walls follow each other only as neighbours in the outline's order, never because they share a point. A regression of round 2.",
+    "package": "continues-edge",
+    "oracle": [
+      "walls_that_only_share_a_point_leave_out_no_eave",
+      "no_eave_is_left_out_where_no_neighbours_both_continue"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; ea82c1f4",
+    "verified_by": "fresh verifier of round 3 FIXED 2026-12-31 (all 8 start corners: OR 5.22 and P 6.0 uncounted, T 18.0 counted; 1,200 random outlines that touch themselves, no eave uncounted where no neighbours both continue)"
+  },
+  {
+    "id": "NOTICE-05",
+    "title": "A bent gable end of continuing walls with unequal overhangs can still count metres of verge, and walls flagged one by one can claim the same stretch",
+    "severity": "B",
+    "source": "target/work/continues-edge/findings-bugs-r3.md",
+    "repro": "target/work/continues-edge/hunt/r3_l4.tectora",
+    "decision": "owner",
+    "decision_text": "Accepted as open in round 3, not built: PROD-013 gives the figures (over 0.5 m on 0.7 % of random ends, up to metres; two walls up to 0.40 m). With equal overhangs or right-angled steps nothing stays counted. The error is to the counted side.",
+    "package": "continues-edge",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "NOTICE-06",
+    "title": "A continuing wall beside a neighbour's opening can push a job near the work bound over it, and the job gives no roof",
+    "severity": "C",
+    "source": "target/work/continues-edge/findings-bugs-r3.md",
+    "repro": "target/work/continues-edge/hunt/wk_near123x3_flag.tectora",
+    "decision": "fix",
+    "decision_text": "F3: the second calculation, without openings, has a bound of its own (INP-004); where it does not finish, the line on an opening's side stays counted and the job calculates.",
+    "package": "continues-edge",
+    "oracle": [
+      "a_job_near_the_work_bound_calculates_with_a_continuing_wall_too",
+      "a_second_look_has_steps_of_its_own"
+    ],
+    "status": "verified",
+    "closed_by": "PROD-013; ea82c1f4, 83961e31",
+    "verified_by": "fresh verifier of round 3 FIXED 2026-12-31 (wk_near123x3_flag calculates; the fallback to counted was only read in the code, beside its unit test)"
+  },
+  {
+    "id": "OUTLINE-01",
+    "title": "set_outline that moves an L, T or Z outline by 3 m or more and drops or adds a corner in the same call can hand a wall's whole definition, the flag included, to another wall",
+    "severity": "A",
+    "source": "target/work/continues-edge/round3.md (F1), verifier of round 3",
+    "repro": "target/work/continues-edge/verify4/mv.py",
+    "decision": "owner",
+    "decision_text": "Not fixed, the fix loop ended after round 3. edit/outline.rs::wall_by_wall (Same::Moved) pairs walls by the smallest sideways offset without first taking off the building's own shift, so a gable or eave definition lands on another wall, sometimes with nothing told (with a corner dropped: L 18 of 72, T 63 of 144, Z 60 of 192 wrong). The mismatch of definitions is older than the flag. To be fixed in the matching of set_outline.",
+    "package": "continues-edge",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "LIST-01",
+    "title": "The change list compares walls by index when an edit keeps the count of walls, so it can name roof_continues on walls that only moved up",
+    "severity": "C",
+    "source": "target/work/continues-edge/round3.md (Open)",
+    "repro": "target/work/continues-edge/round3.md (Open)",
+    "decision": "owner",
+    "decision_text": "Accepted as open in round 3, not built: mirrored in place, or one corner deleted and another added. Every other wall field does the same; older than this feature.",
+    "package": "continues-edge",
+    "oracle": [],
+    "status": "owner"
+  }
+]

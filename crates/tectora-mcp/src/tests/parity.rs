@@ -9,7 +9,8 @@
 //! - a named MCP tool does not exist,
 //! - a `checks` path (`tool:path.to.field`) is missing from that tool's
 //!   answer for a busy test job (chimney, window, opening, dormer,
-//!   hand-drawn face, half-hip, clad gable, stored result, review).
+//!   hand-drawn face, half-hip, clad gable, gable where the roof goes on,
+//!   stored result, review).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -172,6 +173,12 @@ fn busy_job(s: &mut Server) -> String {
         s,
         "update_edges",
         json!({ "id": id, "summary": "gable", "changes": [{ "index": 1, "clad": true, "half_hip": { "height": 9.5, "pitch_deg": 50 } }] }),
+    );
+    // The roof goes on past the other gable (PROD-013).
+    call(
+        s,
+        "update_edges",
+        json!({ "id": id, "summary": "continues", "changes": [{ "index": 3, "roof_continues": true }] }),
     );
     call(s, "store_result", json!({ "id": id, "summary": "offer" }));
     // Values read from a drawing (plan roof-check): the app shows them
@@ -501,5 +508,22 @@ fn the_parity_list_names_the_checks_independence_and_the_checker_agent() {
             note.contains("checker"),
             "{cmd} names the checker agent: {e}"
         );
+    }
+}
+
+/// `PROD-013`: what the wall bar and the results show of an edge where the
+/// roof continues is checked against the tools' answers.
+#[test]
+fn the_continuing_roof_is_checked_in_the_parity_list() {
+    let m = manifest();
+    let checks = |name: &str| m["ui"][name]["checks"].to_string();
+    for (name, path) in [
+        (
+            "lib/RoofDefBar.svelte",
+            "get_project:parts.0.edges.3.roof_continues",
+        ),
+        ("lib/Results.svelte", "calc:total.uncounted_lines_m"),
+    ] {
+        assert!(checks(name).contains(path), "{name}: {path}");
     }
 }

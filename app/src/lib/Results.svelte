@@ -168,7 +168,7 @@
   let before: ReturnType<typeof resultWarnings> = [];
   /** Plausibility warnings of every part, with the part's name when there are several. */
   const warnings = $derived.by(() => {
-    const now = resultWarnings(result).concat(
+    const now = resultWarnings(result, project).concat(
       // Typed values that are allowed but unlikely (a lost decimal comma,
       // UX-009) and half-hips or breaks above the ridge (UX-003).
       inputWarnings(project, result),
@@ -221,9 +221,11 @@
   /** "Napojení čelní 2,60 m · boční …": the W row split by kind, which matter for the flashing (UX-013). */
   const subRows = (code: string, of: { [code: string]: number } = codes) =>
     (SUB_CODES[code] ?? []).filter((c) => (of[c] ?? 0) >= 0.005).map((c) => ({ code: c, label: lineName(c), value: of[c] }));
+  /** The codes of the "Not counted" row: verges, the top edges of sheds and the steps between two walls, an eave (T) too (PROD-013). */
+  const uncountedRow = $derived(none ? [] : [...SUB_CODES.O, "P", "T"].map((c) => ({ code: c, value: result?.uncounted?.codes[c] ?? 0 })).filter((u) => u.value >= 0.005));
   /** Every code on screen, the other coverings' too, for the legend. */
-  const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c))));
-  const legendCodes = $derived(legendLengths(codes, others));
+  const shownCodes = $derived(LINE_ROW_CODES.filter((c) => shownRows.some((r) => r.code === c) || others.some((o) => o.rows.some((r) => r.code === c)) || uncountedRow.some((u) => u.code === c || SUB_CODES[c]?.includes(u.code))));
+  const legendCodes = $derived(legendLengths(codes, [...others, ...(result?.uncounted ? [{ codes: result.uncounted.codes }] : [])]));
 </script>
 
 <div class="results" class:pending={pending && !!result} aria-busy={pending}>
@@ -388,6 +390,20 @@
       </tbody>
     </table>
   {/each}
+  <!-- The verges past which the roof goes on: in none of the rows above (PROD-013). -->
+  {#if result?.uncounted && !none}
+    <!-- Beside another covering's table it is no part of that covering (UI-005). -->
+    {#if others.length}<h4>{t("res.uncountedTitle")}</h4>{/if}
+    <table data-testid="res-uncounted">
+      <tbody>
+        <tr>
+          <td>{t("res.uncounted")}
+            <small class="joined">{uncountedRow.map((s) => `${s.code} ${m(s.value)}`).join(" · ")}</small></td>
+          <td class="v">{m(result.uncounted.total)}</td>
+        </tr>
+      </tbody>
+    </table>
+  {/if}
   {#if shownCodes.length}
   <p class="note" data-testid="res-legend">{legend(shownCodes, legendCodes)}</p>
   {/if}

@@ -206,6 +206,8 @@ function describeValid(c: Change, project: Project | null): string {
       }
       case "clad":
         return t(c.after ? "chg.cladOn" : "chg.cladOff", { n });
+      case "roof_continues":
+        return t(c.after ? "chg.roofContinuesOn" : "chg.roofContinuesOff", { n });
       case "direction":
         return c.after == null ? t("chg.directionOff", { n }) : t("chg.direction", { n, b: deg(((Number(c.after) * 180) / Math.PI + 360) % 360) });
       case "dormers":
@@ -385,6 +387,7 @@ const ROOF_FIELDS = new Set([
   "priority",
   "breaks",
   "clad",
+  "roof_continues",
   "direction",
   "building_height",
   "flat_roof",
@@ -393,9 +396,9 @@ const ROOF_FIELDS = new Set([
   "part",
 ]);
 
-/** The plan lines of a calculated roof, as the core gave them. */
+/** The plan lines of a calculated roof, as the core gave them, those not counted too. */
 const planLines = (r: CalcResult | null): [Point2, Point2][] =>
-  (r?.parts ?? []).flatMap((p) => (p.geometry.lines ?? []).map((l) => [{ x: l.a[0], y: l.a[1] }, { x: l.b[0], y: l.b[1] }] as [Point2, Point2]));
+  (r?.parts ?? []).flatMap((p) => [...(p.geometry.lines ?? []), ...(p.geometry.uncounted_lines ?? [])].map((l) => [{ x: l.a[0], y: l.a[1] }, { x: l.b[0], y: l.b[1] }] as [Point2, Point2]));
 
 const sameSeg = (a: [Point2, Point2], b: [Point2, Point2]) =>
   samePts(a, b) || samePts(a, [b[1], b[0]]);

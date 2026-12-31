@@ -1284,3 +1284,85 @@ sessions that use it know where things stand.
 - State: `scripts/check.sh` exit 0 at 1.0.0: Rust 3638 passed, 0 failed, 2 ignored, vitest 1346.
 - Windows: `settings_lock.rs::an_allowed_folder_request_makes_its_folder_before_the_lock` failed on main e2ffdd58 (run 52770757150). The test removed the folder between the check's `create_dir_all` and its probe write (`prepare_dir` in `settings.rs`); the app is not at fault. The test now waits for the check to end (helper `checked`), as does `a_folder_is_checked_before_the_lock_is_taken`. That change goes in a commit of its own; no Windows run of it yet.
 - Next: a green Windows run with that change, then the owner's release. The owner's list is in the entry before this one.
+
+## 2026-12-30 - ai-real-model (an AI client is led to buildings, not to hand-drawn faces)
+- Why: a bug report on 1.0.0. A ChatGPT client entered a roof plan as five hand-drawn faces and 20 hand-drawn lines: no building, so no 3D roof, and line totals that were only what it typed. The lines round the sheet-metal face counted as tiles, and `view_drawing` with `overlay` failed with an uncoded error.
+- Done, on `claude/project-thread-vo0o7q` (eec48496..cbb5b7e1); no figure, file format or roof math changes:
+  - The MCP server itself says that a roof is modelled as buildings: `initialize` instructions, the descriptions of `set_manual` and `calc`, the guide topic `roof-plan` (PAR-006). The end-user skill is in step.
+  - Two notices, in the Results, the roof check, the CLI, MCP `calc` and the answer of every MCP write: `manual_only` (hand-drawn faces, no building; PROD-011) and `manual_line_material` (lines round a face of another covering; PROD-012).
+  - An overlay with nothing to draw is refused as `no_roof_to_draw` (PAR-006).
+  - Four findings of the bug hunt (AIR-01 to AIR-04) are `fixed`, not `verified`: `memory/hunts/2026-12-30-ai-real-model.json`.
+- State: `scripts/check.sh` exit 0 at cbb5b7e1 (Rust 3658 passed, 0 failed, 2 ignored; vitest 1369; check_spec 110 entries, 0 problems), `make sweeps` exit 0. E2E 1128 passed (three shards) at 9d59166c, not rerun after the fix round. Existing tests with changed expectations need the owner's label `human-approved:tests`; list with reasons in `target/work/ai-real-model/changed-tests.md` (git-ignored, copy it into the PR text).
+- Trials over MCP with fresh Opus clients that had no skill: before the change one found nothing in the guidance against tracing with `set_manual`. On the fixed server one built three buildings from the same plan, never called `set_manual` and quoted the instructions sentence as decisive: area 244.43 m² (plan 244.87), F 25.07 m (25.06), K 13.63 m (13.61). One client per state, so no rate.
+- Not verified: any client that is not Claude (the report came from ChatGPT); the build of the Tauri crate; macOS and Windows.
+- Next: the verifier's verdict on AIR-01 to AIR-04, then the pull request; a trial with the Gemini CLI on the owner's machine.
+- Decided (built since, next entry): the wall kind "roof continues, not counted" (owner, 2026-12-30). Field `roof_continues` on a plain gable wall, the verge goes to a list of uncounted lines, rule PROD-013, file format 7. Plan: `target/work/continues-edge/plan.md` (git-ignored). Until then the guide has the AI tell the user the length to subtract.
+- Open:
+  - One outline over several ridges gives a silently wrong roof: the area is close, F and the area by pitch are wrong, no warning. Only the guide's self-check catches it.
+  - `inside_another` warns on a shed part built as the guide says (a few centimetres into the slope).
+  - A pitch break cannot have a material of its own.
+  - `report_finding` and `finish_check` take no `id`; `start_check` needs `summary` and does not say so.
+  - The builder steps repeat about 80 KB of text, and the tool list is about 66 KB.
+  - A file attached only in the chat needs the user's allow in the app; the guide gives no fallback.
+  - No dry run for a trial variant, so a client may create trial jobs; the guide only asks it not to.
+  - The PDF renderer drops `ě` and `ř` on a PDF that Tectora made.
+  - The Results box shows notices under the heading for warnings.
+
+## 2026-12-30 - continues-edge (a gable past which the roof goes on)
+- Done, on the local branch `feat/continues-edge` (868e88b6 to its tip): `roof_continues` on a plain gable (PROD-013, DEP-003). The roof is that of a plain gable; `own/continues.rs` moves the verge stretch along the wall from `geometry.lines` to `geometry.uncounted_lines`, which no sum reads. File format 7: 1.0.0 refuses every job a newer version saved.
+- MCP `roof_continues` and `uncounted_lines_m`, CLI `uncounted_lines`, wall bar tick, Results and Calculation rows, history, guide topic `roof-plan` and the end-user skill.
+- The ridge height still reads the uncounted lines: a flag never lowers the building.
+- The roof of the bug report with the cut edge flagged: tiles OR 13.17 m (18.26 without the flag), OL 13.16 as before, uncounted OR 5.10, area 245.08 as before.
+- State: `scripts/check.sh` exit 0 at adb269a3 (Rust 3691 passed, 0 failed, 2 ignored; vitest 1376; check_spec 111 entries, 0 problems), `make sweeps` exit 0, edit fuzzer with 300 cases and three seeds green. E2E 1131 passed, 1 failed (three shards): `roofcontinues.e2e.ts:92` looks for the results row while the app shows its AI tab, as it does after every AI edit; with the Results tab opened first it passes. The test is not changed.
+- Open:
+  - (settled 2026-12-31, round 1) A gable that still has pitch breaks from a stored job took the flag.
+  - The helper "point in space" and snapping to a line read the counted lines, so the eave end of an uncounted verge is offered only as a corner of a face.
+  - The owner's labels for the pull request: `human-approved:tests` (`target/work/continues-edge/changed-tests.md`).
+- Next (superseded 2026-12-31: the reviews are in, next entry).
+
+## 2026-12-31 - continues-edge, review round 1
+- The release that carries format 7 must have a version above 1.0.0: 1.0.0 reads up to format 6, and a second 1.0.0 that writes 7 could not be told from it. Say so in the pull request.
+- Done, on the local branch `feat/continues-edge`, after five reviews (`target/work/continues-edge/round1.md`; no S1, three S2 of the bug hunter): PROD-013 amended. `own/continues.rs` finds the stretch on the roof edge the core made instead of trying overhangs, so two walls nearly in line each get their own; openings and dormers stay counted; the top edge of a shed (P) is left out too; a gable with a pitch break is no plain gable; a stored flag does not come to life with another edit; a merged wall continues only where both did, and the history says when it no longer does.
+- UI: the ticks show the stored value after a refusal and on the next wall, the dashed edge names itself, the legend and a heading of its own for the "not counted" row, reasons for screen readers.
+- State: `scripts/check.sh` exit 0 at a139dd92 (Rust 3705 passed, 0 failed, 2 ignored; vitest 1380; check_spec 111 entries, 0 problems), `make sweeps` exit 0, edit fuzzer with 300 cases and seeds 11, 22, 33 and the `roof_continues` properties with 5000 cases green. E2E at a139dd92: 1141 passed, 2 failed (`audit-r3-ed.e2e.ts:192` and `:270`). Both click a dormer at the place it had before the plan resized after "Accept"; they fail now and then on 40e1fe6f too, before this round (1 of 15 and 3 of 5 runs there). The tests are not changed.
+- Open:
+  - The helper "point in space" does not offer the eave end of an uncounted verge (as before).
+  - The order of the changes inside one `update_edges` call decides what is refused.
+  - `merge3` can combine a clad gable of one side with `roof_continues` of the other; the wall then carries both and the flag means nothing.
+  - Display rounding: 5.87 counted and 5.87 uncounted against 11.75 without the flag (5.8743 each).
+  - A flat roof with a cut edge has no way to say so.
+  - The E2E race of the two dormer tests above: wait for the plan to settle before the dormer's place is read.
+  - (Superseded by round 2.) A step at the lower side of a stretch with more overhang is an eave (T).
+- Next: a check of the fixes in a fresh context, then the pull request.
+
+## 2026-12-31 - continues-edge, review round 2
+- Done, on the local branch `feat/continues-edge` (`target/work/continues-edge/round2.md`, E1 to E8; tests in 562bc3ff and cd4379ff): PROD-013 amended. The edge of a continuing wall is cut at the corner itself and never runs along a next wall's line past that wall's end; the step between two continuing walls is left out whatever its code, T too; only an opening that cuts this roof there keeps its edge counted (the roof is calculated once more without openings to tell, only when an opening's side lies on such an edge). `set_outline` spreads no flag, a dropped corner leaves the flag of the stretched wall, the history names only a flag that is really lost. The Priority tick shows the stored value.
+- State at 0f151bce: `scripts/check.sh` exit 0 (Rust 3719 passed, 0 failed, 2 ignored; vitest 1380; check_spec 0 problems), `make sweeps` exit 0, E2E 1145 passed, 0 failed (the two dormer tests passed 6 of 6 runs each), edit fuzzer with 300 cases and seeds 41, 42, 43 and the `roof_continues` properties with 5000 cases green.
+- Open:
+  - The bound of 10 degrees for "in line" is a jump where the overhangs of the two walls differ (`r2_turn9.9` 5.90 m, `r2_turn10.1` 2.21 m uncounted).
+  - A recess narrower than the overhang beside a continuing wall is unchecked.
+  - (Corrected in round 3, see there.) Bent gable ends with unequal overhangs.
+  - UI-007 (S4): a third quick press on a tick while the core answers can be lost; shown and stored agree.
+  - The E2E race of the two dormer tests (`audit-r3-ed.e2e.ts:192`, `:270`) stays.
+
+## 2026-12-31 - continues-edge, review round 3 (the last)
+- Done, on the local branch `feat/continues-edge` (`target/work/continues-edge/round3.md`, F1 to F3; tests in a21702a5): in `set_outline` a wall continues only where it is made of old walls that all did, and an outline that stands where it stood is no longer read as turned; walls follow each other only in the order of the building's outline, so two houses that touch in a point leave out no eave; the second calculation for an opening's edge has steps of its own (`work::again`), so the flag makes no job too complex.
+- State at 23b9a7f6: `scripts/check.sh` is red on one test (below); all else is green: Rust 3725 passed, 1 failed, 2 ignored; vitest; check_spec 0 problems; `make sweeps` exit 0; edit fuzzer with 300 cases and seeds 51, 52, 53; the `roof_continues` properties with 5000 cases. E2E 1142 passed, 3 failed: `audit-r3-ed.e2e.ts:192` and `:270` (5 and 6 of 10 repeats failed) and `audit-r15-b.e2e.ts:99` (9 of 10; 10 of 10 with the Rust code of 46a9d57c too, so not from this round; its click at y = -5 falls below the plan, which is low then).
+- Open:
+  - On a gable end of two or more walls bent out of line with unequal overhangs, all continuing, part of the verge can stay counted (random ends: over 0.5 m in 0.7 %, up to metres; with two walls up to 0.40 m), and walls flagged one by one can claim the same stretch. With equal overhangs or right-angled steps nothing stays counted. The error is to the counted side.
+  - The change list compares walls by index when an edit keeps the wall count (mirror in place, a corner deleted and another added), so it can name `roof_continues` on shifted walls like every other wall field (older than this feature).
+  - (superseded 2026-12-31: green since 83961e31, the test's job is smaller and asserts the plain job first) `roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too` is red: its job is `too_complex` through `commands::calc` without the flag too (296 million steps against 250, of them 137 million for the roof the objects are measured on). The hunter's file `wk_near123x3_flag` calculates in the CLI.
+
+## 2026-12-31 - continues-edge, final state
+- Done, on the local branch `feat/continues-edge` (868e88b6 to 83961e31, then the docs): a plain gable can say that the roof goes on past it (`roof_continues`, PROD-013). The verge or shed top edge along it, and the step between two such walls, is listed apart and in no total. Core, file format 7, MCP (`uncounted_lines_m`), CLI, wall bar tick, plan, 3D, Results, Calculation, history, guide and end-user skill.
+- Three rounds of review and fixes, ledger `memory/hunts/2026-12-31-continues-edge.json`. Fresh verifiers: round 1, 11 of 13 fixed; round 2, 9 of 12 fully fixed, code review clean; round 3, NOTICE-04 and NOTICE-06 fixed, `set_outline` partly (first open item). The fix loop ended there.
+- The release that carries format 7 must have a version above 1.0.0.
+- Gate: see PR
+- Open (status `owner` in the ledger):
+  - OUTLINE-01 (A): `set_outline` that moves an L, T or Z outline by 3 m or more and drops or adds a corner in the same call can put a wall's whole definition, the flag included, on another wall, sometimes with nothing told. `edit/outline.rs::wall_by_wall` (`Same::Moved`) does not take off the building's own shift first. Older than the flag.
+  - NOTICE-05: a bent gable end with unequal overhangs, all continuing, can keep part of its verge counted.
+  - GAP-MATH-004: the 10 degree bound of "in line" is a jump where the overhangs differ.
+  - UI-007: a third quick press on a tick while the core answers can be lost.
+  - LIST-01: the change list goes by wall index when the count of walls stays.
+- Open, E2E: `audit-r3-ed.e2e.ts:192`, `:270` and `audit-r15-b.e2e.ts:99` fail on a cold preview server and pass when repeated (the last fails on the first runs and passes on later ones with `--repeat-each 4 --workers=1`). Not from this feature: `app/` is unchanged since the full E2E run at 0f151bce passed. The tests are not changed.
+- Next: the pull request, with the labels `human-approved:tests` (`target/work/continues-edge/changed-tests.md`); then OUTLINE-01 in the matching of `set_outline`.

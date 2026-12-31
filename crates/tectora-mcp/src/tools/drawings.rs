@@ -79,7 +79,7 @@ pub(crate) fn tools() -> Vec<Value> {
                 "grid": { "description": "true (default): sheet-mm grid with a step that fits the crop; a number: grid step in mm; false: no grid.", "type": ["boolean", "number"] },
                 "overlay": {
                     "type": "object",
-                    "description": "Draw a design's calculated roof over the drawing, to check the model against the plan. Faces are tinted by material (tiles yellow, sheet metal blue), lines coloured by kind as in the app (ridge red, hip green, valley violet, eave blue, verge orange), roof openings and chimneys white with a dark outline, roof windows marked with a cross at their position point. Where a coloured line leaves the drawn one, the model or a reading is off. Without `region` the crop is the roof's extent.",
+                    "description": "Draw a design's calculated roof over the drawing, to check the model against the plan. Faces are tinted by material (tiles yellow, sheet metal blue), lines coloured by kind as in the app (ridge red, hip green, valley violet, eave blue, verge orange), roof openings and chimneys white with a dark outline, roof windows marked with a cross at their position point. Where a coloured line leaves the drawn one, the model or a reading is off. Without `region` the crop is the roof's extent. Refused with `no_roof_to_draw` on a job without a building or its walls (hand-drawn faces are not drawn).",
                     "properties": {
                         "id": { "type": "string", "description": "Design id." },
                         "scale": { "type": "number", "description": "The plot scale denominator the model was built with, e.g. 50 (the measured one when the sheet is not to scale)." },
@@ -388,6 +388,15 @@ impl Server {
                     color: line_color(l.kind),
                 });
             }
+            // The edge past which the roof goes on (PROD-013): no line of the
+            // roof as it is built.
+            for l in &g.uncounted_lines {
+                ov.lines.push(OverlayLine {
+                    a: to_sheet(l.a[0], l.a[1]),
+                    b: to_sheet(l.b[0], l.b[1]),
+                    color: UNCOUNTED,
+                });
+            }
             // A part that did not calculate still shows its walls.
             if g.faces.is_empty() {
                 let n = part.edges.len();
@@ -435,7 +444,12 @@ impl Server {
             return Err("the design has too many faces and lines to draw".into());
         }
         if lo[0] > hi[0] {
-            return Err(format!("design `{id}` has no roof to draw"));
+            return Err(if p.parts.is_empty() {
+                "no_roof_to_draw: this job has no building, so there is no calculated roof to draw over the drawing; hand-drawn faces and lines are not drawn in the overlay. Build the walls first (create_project or add_part; face_to_part for a traced footprint), or call view_drawing without `overlay`"
+            } else {
+                "no_roof_to_draw: this job has no calculated roof, and not one wall to draw over the drawing in its place. Give the building its outline (set_outline), or delete it and add one with walls (delete_items, add_part); calc says what is wrong with it. Or call view_drawing without `overlay`"
+            }
+            .into());
         }
         let extent = RectMm::new(
             lo[0],
@@ -774,6 +788,8 @@ pub(crate) const EDGE_DRAWN_MIN: f64 = 0.5;
 
 /// Openings, chimneys, windows and walls of a part that did not calculate.
 pub(crate) const OUTLINE: [u8; 3] = [0x26, 0x26, 0x26];
+/// A line that is drawn and not counted: the plan sheet's muted colour.
+const UNCOUNTED: [u8; 3] = [0x5c, 0x5b, 0x5a];
 
 /// The plane of a roof face as `z = a*x + b*y + c` (Newell normal); `None`
 /// for a vertical or degenerate face.

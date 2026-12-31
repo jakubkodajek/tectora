@@ -391,6 +391,7 @@ mod tests {
             priority: 0,
             direction_rad: None,
             clad: false,
+            roof_continues: false,
             source: None,
             material: crate::model::DEFAULT_MATERIAL,
         }

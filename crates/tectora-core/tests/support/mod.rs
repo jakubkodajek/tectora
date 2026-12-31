@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod buildings;
+pub mod cut_out;
 pub mod generated_roofs;
 pub mod plain_roofs;
 pub mod tower;
@@ -31,6 +32,7 @@ pub fn edge(x: f64, y: f64, pitch_deg: f64, eave_height: f64, overhang: f64) -> 
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         source: None,
         material: tectora_core::model::DEFAULT_MATERIAL,
     }

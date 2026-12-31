@@ -43,6 +43,7 @@ fn edge(x: f64, y: f64) -> EdgeDef {
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         source: None,
         material: DEFAULT_MATERIAL,
     }

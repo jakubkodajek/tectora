@@ -82,6 +82,7 @@ fn comb(teeth: usize, y: f64) -> RoofPart {
         priority: 0,
         direction_rad: None,
         clad: false,
+        roof_continues: false,
         source: None,
         material: DEFAULT_MATERIAL,
     });

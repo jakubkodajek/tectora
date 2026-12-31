@@ -1156,7 +1156,10 @@ fn calc_warns_about_a_crossing_face_in_a_job_without_a_building() {
     let r = call(&mut s, "calc", json!({ "id": id }));
     assert_eq!(r["parts"].as_array().unwrap().len(), 0, "{r}");
     let w = r["warnings"].as_array().expect("job-level warnings");
-    assert_eq!(w.len(), 1, "{r}");
+    assert_eq!(w.len(), 2, "{r}");
+    // Beside it, that no building is there (`PROD-011`).
+    assert_eq!(w[1]["kind"], "manual_only");
+    assert_eq!((&w[1]["value"], &w[1]["face"]), (&json!(1.0), &json!(0)));
     assert_eq!(w[0]["kind"], "manual_face_crosses");
     assert_eq!(w[0]["face"], 0);
     assert!(w[0]["message"].as_str().unwrap().contains("crosses itself"));

@@ -18,6 +18,9 @@
 //!   half-hip (owner decision 2 of audit r25, M-HHB): the calculation
 //!   would start the roof at the break, so a new one is refused and a
 //!   stored one gets the warning `break_below_half_hip`.
+//! - `roof_continues_not_plain_gable`: `roof_continues` on a wall that is no
+//!   gable of a building without a half-hip, pitch breaks and cladding, where
+//!   it means nothing (`PROD-013`).
 
 use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};
 
@@ -25,8 +28,11 @@ use crate::model::{EdgeDef, GABLE_PITCH_DEG, Project};
 /// `EdgeDef::problems`: half of DACAD's 1 cm input step).
 const HEIGHT_EPS: f64 = 0.005;
 
+/// The code of the rule on `roof_continues` (`PROD-013`).
+pub const ROOF_CONTINUES: &str = "roof_continues_not_plain_gable";
+
 /// The rule codes [`check_walls_write`] judges, with their English texts.
-pub const WALL_RULES: [(&str, &str); 5] = [
+pub const WALL_RULES: [(&str, &str); 6] = [
     (
         "break_on_gable",
         "pitch breaks apply to an eave wall or a gable with a half-hip; make the wall an eave or give it a half-hip first",
@@ -37,6 +43,10 @@ pub const WALL_RULES: [(&str, &str); 5] = [
     (
         "break_below_half_hip",
         "pitch break lies at or below the half-hip",
+    ),
+    (
+        ROOF_CONTINUES,
+        "the roof can continue only past a gable wall of a building that has no half-hip and no pitch break and is not clad; make the wall such a gable, or set roof_continues to false",
     ),
 ];
 
@@ -54,8 +64,9 @@ pub fn break_below_half_hip(e: &EdgeDef) -> bool {
             .is_some_and(|h| e.breaks.iter().any(|b| b.height < h.height + HEIGHT_EPS))
 }
 
-/// The rule codes of [`WALL_RULES`] wall `e` breaks, in that order.
-pub fn wall_rule_codes(e: &EdgeDef) -> Vec<&'static str> {
+/// The rule codes of [`WALL_RULES`] wall `e` of a building or a dormer breaks,
+/// in that order.
+pub fn wall_rule_codes(owner: WallOwner, e: &EdgeDef) -> Vec<&'static str> {
     let problems: Vec<&str> = e.problems().map(|(c, _)| c).collect();
     WALL_RULES
         .iter()
@@ -63,6 +74,9 @@ pub fn wall_rule_codes(e: &EdgeDef) -> Vec<&'static str> {
         .filter(|c| match *c {
             "break_on_gable" => plain_gable_with_breaks(e),
             "break_below_half_hip" => break_below_half_hip(e),
+            ROOF_CONTINUES => {
+                e.roof_continues && (owner == WallOwner::Dormer || !e.continues_roof())
+            }
             c => problems.contains(&c),
         })
         .collect()
@@ -135,17 +149,18 @@ pub fn first_new_wall_break(
     known: &[EdgeDef],
 ) -> Option<WallRefusal> {
     let old_walls = || {
-        before
-            .into_iter()
-            .flat_map(|b| {
-                (b.parts.iter().flat_map(|p| &p.edges))
-                    .chain(b.dormers.iter().flat_map(|d| &d.edges))
-            })
-            .chain(known)
+        before.into_iter().flat_map(|b| {
+            let of_parts = b.parts.iter().flat_map(|p| &p.edges);
+            let of_dormers = b.dormers.iter().flat_map(|d| &d.edges);
+            (of_parts.map(|e| (WallOwner::Part, e)))
+                .chain(of_dormers.map(|e| (WallOwner::Dormer, e)))
+        })
     };
-    // A wall that had this very definition and broke `code` before.
-    let carried = |e: &EdgeDef, code: &str| {
-        old_walls().any(|o| same_definition(e, o) && wall_rule_codes(o).contains(&code))
+    // A wall that had this very definition and broke `code` before. Whose a
+    // known wall was is not said: it is taken for one of the same kind.
+    let carried = |owner: WallOwner, e: &EdgeDef, code: &str| {
+        (old_walls().chain(known.iter().map(|o| (owner, o))))
+            .any(|(of, o)| same_definition(e, o) && wall_rule_codes(of, o).contains(&code))
     };
     let groups = |p: &Project| -> Vec<(WallOwner, usize, Vec<EdgeDef>)> {
         (p.parts.iter().enumerate())
@@ -171,9 +186,9 @@ pub fn first_new_wall_break(
         match was {
             Some(was) if was.len() == edges.len() => {
                 for (j, (e, w)) in edges.iter().zip(was).enumerate() {
-                    let had = wall_rule_codes(w);
-                    if let Some(code) = (wall_rule_codes(e).into_iter())
-                        .find(|c| !had.contains(c) && !carried(e, c))
+                    let had = wall_rule_codes(owner, w);
+                    if let Some(code) = (wall_rule_codes(owner, e).into_iter())
+                        .find(|c| !had.contains(c) && !carried(owner, e, c))
                     {
                         return Some(refusal(j, code));
                     }
@@ -182,12 +197,14 @@ pub fn first_new_wall_break(
             _ => {
                 let count = |es: &[EdgeDef], code: &str| {
                     es.iter()
-                        .filter(|e| wall_rule_codes(e).contains(&code))
+                        .filter(|e| wall_rule_codes(owner, e).contains(&code))
                         .count()
                 };
                 for (code, _) in WALL_RULES {
                     let new = (edges.iter().enumerate())
-                        .filter(|(_, e)| wall_rule_codes(e).contains(&code) && !carried(e, code))
+                        .filter(|(_, e)| {
+                            wall_rule_codes(owner, e).contains(&code) && !carried(owner, e, code)
+                        })
                         .map(|(j, _)| j)
                         .collect::<Vec<_>>();
                     let had = was.map_or(0, |w| count(w, code));
@@ -218,10 +235,32 @@ pub fn check_walls_write(before: Option<&Project>, after: &Project) -> Result<()
 /// wall is a gable already (audit r25 ARCH-2403); `keeps_half_hip`: the
 /// same change gives the wall a half-hip, and the breaks stay above it.
 pub fn to_gable(e: &mut EdgeDef, keeps_half_hip: bool) {
+    let continued = e.continues_roof();
     if !keeps_half_hip && e.half_hip.is_none() {
         e.breaks.clear();
     }
     e.pitch_deg = GABLE_PITCH_DEG.ceil();
+    no_flag_comes_alive(e, continued);
+}
+
+/// Clears a `roof_continues` that means something on `e` now and did not before
+/// the edit (`continued`): a stored flag takes no verge out of the totals because
+/// another edit took away what stood in its way (`PROD-013`; the app's
+/// `changeWall` does the same).
+pub fn no_flag_comes_alive(e: &mut EdgeDef, continued: bool) {
+    if !continued && e.continues_roof() {
+        e.roof_continues = false;
+    }
+}
+
+/// Makes `e` an eave of `pitch` (MCP `gable: false` or a `pitch_deg` on a gable;
+/// the app's `eavePatch` does the same): the half-hip and `roof_continues`, which
+/// belong to a gable, go. Its breaks stay, an eave may have them (audit r26
+/// MATH-2502).
+pub fn to_eave(e: &mut EdgeDef, pitch: f64) {
+    e.pitch_deg = pitch;
+    e.half_hip = None;
+    e.roof_continues = false;
 }
 
 /// Takes the half-hip off `e` (the bar's half-hip tick, MCP `half_hip:
@@ -229,10 +268,12 @@ pub fn to_gable(e: &mut EdgeDef, keeps_half_hip: bool) {
 /// r24), also when it had no half-hip left (ARCH-2403); an eave keeps
 /// them.
 pub fn half_hip_off(e: &mut EdgeDef) {
+    let continued = e.continues_roof();
     if e.is_gable() {
         e.breaks.clear();
     }
     e.half_hip = None;
+    no_flag_comes_alive(e, continued);
 }
 
 #[cfg(test)]
@@ -252,6 +293,7 @@ mod tests {
             priority: 0,
             direction_rad: None,
             clad: false,
+            roof_continues: false,
             material: 1,
             source: None,
         }
@@ -412,5 +454,138 @@ mod tests {
         e.breaks = brk(4.5);
         half_hip_off(&mut e);
         assert_eq!(e.breaks.len(), 1);
+    }
+
+    /// `e` with `roof_continues`, as a job file writes it.
+    fn continuing(e: &EdgeDef) -> EdgeDef {
+        let mut v = serde_json::to_value(e).unwrap();
+        v["roof_continues"] = true.into();
+        serde_json::from_value(v).unwrap()
+    }
+
+    /// `PROD-013`: the roof goes on only past a gable of a building without
+    /// a half-hip and without cladding. A write that newly says so of any
+    /// other wall, or makes such a wall of one that says so, is refused; a
+    /// stored one is carried through other edits and back.
+    #[test]
+    fn roof_continues_belongs_to_a_plain_gable_of_a_building() {
+        const CODE: &str = "roof_continues_not_plain_gable";
+        let half_hip = |e: &mut EdgeDef| {
+            e.half_hip = Some(HalfHip {
+                height: 4.5,
+                pitch_deg: 50.0,
+            });
+        };
+        type Change<'a> = &'a dyn Fn(&mut EdgeDef);
+        let cases: [(&str, Change); 4] = [
+            ("an eave", &|e| e.pitch_deg = 40.0),
+            ("a leaning wall", &|e| e.pitch_deg = 100.0),
+            ("a half-hip", &half_hip),
+            ("a clad gable", &|e| e.clad = true),
+        ];
+        for (what, change) in cases {
+            // The wall was such a wall and is told to continue.
+            let mut before = job();
+            change(&mut before.parts[0].edges[1]);
+            let mut after = before.clone();
+            after.parts[0].edges[1] = continuing(&after.parts[0].edges[1]);
+            let r = first_new_wall_break(Some(&before), &after, &[]);
+            let r = r.unwrap_or_else(|| panic!("{what}: not refused"));
+            assert_eq!(
+                (r.owner, r.index, r.edge, r.code),
+                (WallOwner::Part, 0, 1, CODE),
+                "{what}"
+            );
+            assert!(!wall_rule_text(CODE).is_empty());
+            assert_ne!(wall_rule_text(CODE), "wall rule", "{what}: no words");
+            assert!(check_walls_write(None, &after).is_err(), "{what}: new job");
+            // It continued and becomes such a wall.
+            let mut gable = job();
+            gable.parts[0].edges[1] = continuing(&gable.parts[0].edges[1]);
+            let mut turned = gable.clone();
+            change(&mut turned.parts[0].edges[1]);
+            let r = first_new_wall_break(Some(&gable), &turned, &[]);
+            assert_eq!(r.map(|r| r.code), Some(CODE), "{what}: turned into");
+            // Stored so, it is carried: another edit, a copy, the way back.
+            let mut edit = after.clone();
+            edit.parts[0].edges[2].material = 2;
+            edit.parts.push(after.parts[0].clone());
+            assert_eq!(check_walls_write(Some(&after), &edit), Ok(()), "{what}");
+            assert_eq!(check_walls_write(Some(&edit), &after), Ok(()), "{what}");
+            let known = after.parts[0].edges.clone();
+            let undone = first_new_wall_break(Some(&before), &after, &known);
+            assert_eq!(undone, None, "{what}: Undo");
+        }
+        // A dormer's wall, a gable too.
+        let mut before = job();
+        before.dormers.push(crate::model::Dormer {
+            edges: vec![
+                wall(4.0, 1.0, 40.0),
+                wall(4.0, 1.0, 90.0),
+                wall(6.0, 1.0, 40.0),
+            ],
+            end: Point2::new(6.0, 1.0),
+            host_wall: None,
+        });
+        let mut after = before.clone();
+        after.dormers[0].edges[1] = continuing(&after.dormers[0].edges[1]);
+        let r = first_new_wall_break(Some(&before), &after, &[]).expect("a dormer's wall");
+        assert_eq!((r.owner, r.edge, r.code), (WallOwner::Dormer, 1, CODE));
+        // A plain gable of a building takes it.
+        let mut gable = job();
+        gable.parts[0].edges[1] = continuing(&gable.parts[0].edges[1]);
+        assert_eq!(check_walls_write(Some(&job()), &gable), Ok(()));
+        assert_eq!(check_walls_write(None, &gable), Ok(()));
+    }
+
+    /// `PROD-013`: a gable with a pitch break is calculated as a half-hip
+    /// (`break_on_gable`), so it is no plain gable: it cannot newly continue.
+    /// Stored so, it is carried.
+    #[test]
+    fn a_gable_with_a_pitch_break_does_not_newly_continue() {
+        let mut before = job();
+        before.parts[0].edges[1].breaks = brk(4.5);
+        let mut after = before.clone();
+        after.parts[0].edges[1] = continuing(&after.parts[0].edges[1]);
+        let r = first_new_wall_break(Some(&before), &after, &[]);
+        assert_eq!(
+            r.map(|r| (r.edge, r.code)),
+            Some((1, "roof_continues_not_plain_gable"))
+        );
+        let mut edit = after.clone();
+        edit.parts[0].edges[2].material = 2;
+        assert_eq!(check_walls_write(Some(&after), &edit), Ok(()));
+    }
+
+    /// A stored flag that means nothing (on a half-hip, an eave, a gable with
+    /// breaks) does not come to life when an edit makes the wall a plain
+    /// gable: it goes with what stood in its way. One that means something
+    /// stays when the gable is made a gable again.
+    #[test]
+    fn a_flag_that_meant_nothing_goes_when_the_wall_becomes_a_plain_gable() {
+        let mut hipped = continuing(&wall(0.0, 0.0, 90.0));
+        hipped.half_hip = Some(HalfHip {
+            height: 4.5,
+            pitch_deg: 50.0,
+        });
+        let mut g = hipped.clone();
+        half_hip_off(&mut g);
+        assert!(!g.roof_continues, "half-hip off");
+
+        let mut g = continuing(&wall(0.0, 0.0, 40.0));
+        to_gable(&mut g, false);
+        assert!(!g.roof_continues, "an eave made a gable");
+
+        let mut g = continuing(&wall(0.0, 0.0, 90.0));
+        g.breaks = brk(4.5);
+        to_gable(&mut g, false);
+        assert!(!g.roof_continues, "breaks removed");
+
+        let plain = continuing(&wall(0.0, 0.0, 90.0));
+        let mut g = plain.clone();
+        to_gable(&mut g, false);
+        assert!(g.roof_continues, "a gable that continues, made a gable");
+        half_hip_off(&mut g);
+        assert!(g.roof_continues, "a half-hip it never had taken off");
     }
 }

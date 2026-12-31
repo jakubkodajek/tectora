@@ -368,6 +368,29 @@ pub fn dacad_line_totals_of(
     with_own_lines(totals, project)
 }
 
+/// The lengths of the edges past which the roof goes on (`PROD-013`), which
+/// are in no total.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct UncountedLines {
+    /// By line code, rounded to centimetres.
+    pub codes: std::collections::BTreeMap<String, f64>,
+    /// The sum of `codes`.
+    pub total: f64,
+}
+
+/// The uncounted lines of roofs already calculated, rounded as the totals are;
+/// `None` where there is none.
+pub fn uncounted_lines_of(geos: &[crate::result::RoofGeometry]) -> Option<UncountedLines> {
+    let mut codes: std::collections::BTreeMap<String, f64> = Default::default();
+    for line in geos.iter().flat_map(|g| &g.uncounted_lines) {
+        *codes.entry(line.dacad_code().to_string()).or_default() += line.length();
+    }
+    let round = |v: f64| (settled(v) * 100.0).round() / 100.0;
+    codes.values_mut().for_each(|v| *v = round(*v));
+    let total = round(codes.values().sum());
+    (!codes.is_empty()).then_some(UncountedLines { codes, total })
+}
+
 /// The line lengths `totals` of the roofs with those of the job's hand-drawn
 /// lines and towers, rounded to centimetres: the plain and the norm totals
 /// both end here, so that they count the same (`GEO-013`).

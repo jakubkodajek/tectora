@@ -363,7 +363,7 @@ export interface CrossingStats {
  * seconds at each rebuild of a job of 200 buildings (UI-602). Display only.
  */
 export function crossingIndex(
-  parts: readonly { geometry: { lines: readonly { a: Poly3[number]; b: Poly3[number] }[] } }[] | null | undefined,
+  parts: readonly { geometry: { lines: readonly { a: Poly3[number]; b: Poly3[number] }[]; uncounted_lines?: readonly { a: Poly3[number]; b: Poly3[number] }[] } }[] | null | undefined,
   stats?: CrossingStats,
 ): (a: Point2, b: Point2) => number[] {
   type Box = { x0: number; x1: number; y0: number; y1: number };
@@ -372,7 +372,7 @@ export function crossingIndex(
   for (const part of parts ?? []) {
     const lines: Line[] = [];
     const box: Box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
-    for (const l of part.geometry.lines) {
+    for (const l of [...part.geometry.lines, ...(part.geometry.uncounted_lines ?? [])]) {
       const p: Poly3[number] = [l.a[0], l.a[1], l.a[2]];
       const q: Poly3[number] = [l.b[0], l.b[1], l.b[2]];
       // `crossings` takes a hit up to 1e-6 of the line's length past its ends.

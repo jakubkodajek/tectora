@@ -134,9 +134,14 @@ fn hand_drawn_items_without_a_building_are_told_once() {
         (K::ManualWithoutBuilding, 2.0, Some(0), Some(1))
     );
     assert!(!w.kind.is_notice());
-    // A job of hand-drawn items alone may be meant (`calc_cli.rs`).
+    // A job of hand-drawn items alone may be meant (`calc_cli.rs`): only the
+    // notice that a hand-drawn face is no modelled roof (`PROD-011`).
     p.parts.clear();
-    assert_eq!(job_warnings(&p, &[]), []);
+    let alone = serde_json::to_value(job_warnings(&p, &[])).unwrap();
+    assert_eq!(
+        alone,
+        serde_json::json!([{ "kind": "manual_only", "value": 1.0, "face": 0 }])
+    );
     // One fact is told once: over 1 km away a face has its notice.
     let mut far = house();
     far.manual_faces.push(face(5000.0, 0.0, 3.0, 3.0, 20.0));

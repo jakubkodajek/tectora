@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { roundTo } from "./format";
+  import { num, roundTo } from "./format";
   import { serializePlan } from "./bugreport";
   import { onDestroy, untrack } from "svelte";
   import { api } from "./api";
   import { following } from "./latest";
   import type { CalcResult, LineRef, PlanLabel, PlanMark, Point2, Project, Selection, Tower } from "./types";
   import { materialToken, tiledColour } from "./materials";
-  import { isGable } from "./types";
+  import { continuesRoof, isGable } from "./types";
   import { onWall } from "./corners";
   import { t } from "./i18n.svelte";
   import { partLabel } from "./partname";
@@ -1242,6 +1242,11 @@
             onpointerleave={() => onlinehover?.(null)}
             onpointerdown={(ev) => press(ev, { on: "part", part: pi, line: li })} />
         {/each}
+        <!-- Past these edges the roof goes on (PROD-013): they say so with their length; the line card is for counted lines. -->
+        {#each rp.geometry.uncounted_lines ?? [] as l}
+          <line class="line-hit" x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])} role="button" tabindex="-1"
+            onpointerdown={(ev) => press(ev, { on: "part", part: pi })}><title>{t("res.uncounted")}: {num(Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1], l.b[2] - l.a[2]))} m</title></line>
+        {/each}
       {/each}
     {/if}
 
@@ -1261,6 +1266,13 @@
             />
           {/each}
         {/if}
+      {/each}
+    {/each}
+
+    <!-- Drawn dashed, and in no length (PROD-013). -->
+    {#each result?.parts ?? [] as rp}
+      {#each rp.geometry.uncounted_lines ?? [] as l}
+        <line class="roofline uncounted" x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])} />
       {/each}
     {/each}
 
@@ -1303,7 +1315,7 @@
         {@const b = part.edges[(i + 1) % part.edges.length].start}
         {@const sel = selection?.part === pi && selection?.edge === i}
         {@const changed = highlight.has(`${pi}:${i}`)}
-        <g class="edge" class:gable={isGable(e)} class:sel class:changed>
+        <g class="edge" class:gable={isGable(e)} class:continues={!project.flat_roof && continuesRoof(e)} class:sel class:changed>
           {#if changed}
             <line class="glow" x1={sx(e.start.x)} y1={sy(e.start.y)} x2={sx(b.x)} y2={sy(b.y)} />
           {/if}
@@ -1825,6 +1837,12 @@
     stroke-linecap: butt;
     opacity: 0.55;
   }
+  /* Past it the roof goes on: no length of the roof, so none of its colours. */
+  .roofline.uncounted {
+    stroke: var(--text-2);
+    stroke-dasharray: 5 4;
+    stroke-linecap: butt;
+  }
   /* Walls in a neutral colour: blue is the eave line at the overhang, so the
      blue lines in the plan add up to the eave length in the results (UX-004).
      A gable wall stays dashed. */
@@ -1836,6 +1854,10 @@
   }
   .edge.gable .wall {
     stroke-dasharray: 8 5;
+  }
+  /* A gable past which the roof goes on: dotted. */
+  .edge.continues .wall {
+    stroke-dasharray: 0.1 7;
   }
   .edge .glow {
     stroke: var(--ai);

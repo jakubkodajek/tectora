@@ -68,6 +68,10 @@ pub(crate) fn apply_edge_fields_with(
     eave_fallback: Option<f64>,
 ) -> Result<(), String> {
     let was_gable = edge.is_gable();
+    // A flag stored where it does not belong stays (`INP-002`), and goes when
+    // another edit would bring it to life (`PROD-013`).
+    let misplaced = |e: &EdgeDef| e.roof_continues && !e.continues_roof();
+    let (was_misplaced, continued) = (misplaced(edge), edge.continues_roof());
     let had: Vec<&str> = edge.problems().map(|(code, _)| code).collect();
     if let Some(p) = arg_f64(v, "pitch_deg")? {
         // The editor's wall bar refuses the same values (UX-010).
@@ -87,19 +91,18 @@ pub(crate) fn apply_edge_fields_with(
     match gable {
         Some(true) => tectora_core::edit::wallrules::to_gable(edge, sets_half_hip),
         Some(false) if edge.is_gable() => {
-            edge.pitch_deg = match arg_f64(v, "pitch_deg")? {
+            let pitch = match arg_f64(v, "pitch_deg")? {
                 Some(p) => p,
                 None => eave_fallback.unwrap_or_else(|| Settings::load().roof_defaults.pitch_deg),
             };
-            edge.half_hip = None;
+            tectora_core::edit::wallrules::to_eave(edge, pitch);
         }
         _ => {}
     }
-    // A `pitch_deg` alone that turns a gable into an eave drops its
-    // half-hip, as `gable: false` and the app's Eave button do; breaks
-    // stay, an eave may have them (audit r26 MATH-2502).
+    // A `pitch_deg` alone that turns a gable into an eave does what
+    // `gable: false` and the app's Eave button do.
     if was_gable && !edge.is_gable() && gable != Some(true) {
-        edge.half_hip = None;
+        tectora_core::edit::wallrules::to_eave(edge, edge.pitch_deg);
     }
     if let Some(h) = arg_f64(v, "eave_height")? {
         if h < 0.0 {
@@ -149,6 +152,9 @@ pub(crate) fn apply_edge_fields_with(
     if let Some(c) = v.get("clad") {
         edge.clad = c.as_bool().ok_or("clad must be true or false")?;
     }
+    if let Some(c) = v.get("roof_continues") {
+        edge.roof_continues = c.as_bool().ok_or("roof_continues must be true or false")?;
+    }
     match v.get("breaks") {
         Some(Value::Null) => edge.breaks.clear(),
         Some(b) => {
@@ -177,6 +183,16 @@ pub(crate) fn apply_edge_fields_with(
             }
         }
         None => {}
+    }
+    if v.get("roof_continues").is_none() {
+        tectora_core::edit::wallrules::no_flag_comes_alive(edge, continued);
+    }
+    if misplaced(edge) && !was_misplaced {
+        use tectora_core::edit::wallrules::{ROOF_CONTINUES, wall_rule_text};
+        return Err(format!(
+            "{ROOF_CONTINUES}: {}",
+            wall_rule_text(ROOF_CONTINUES)
+        ));
     }
     // The same input limits the editor and the engine use (DACAD's). A fault
     // the wall was stored with stays as in the editor (`INP-002`, `INP-007`):
@@ -217,6 +233,7 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
         breaks: Vec::new(),
         priority: 0,
         clad: false,
+        roof_continues: false,
         material: tectora_core::model::DEFAULT_MATERIAL,
         source: None,
     };
@@ -224,7 +241,7 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
         return Err(format!("defaults: {code}: {msg}"));
     }
     // Every other field of an edge (gable, breaks, half_hip, material,
-    // priority, clad) applies to every edge too, as the schema says.
+    // priority, clad, roof_continues) applies to every edge too, as the schema says.
     let mut edge = edge;
     let basic = ["pitch_deg", "eave_height", "overhang"];
     let more = defaults

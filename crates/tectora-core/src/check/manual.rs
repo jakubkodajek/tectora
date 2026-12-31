@@ -1,5 +1,8 @@
-//! Checks of the hand-drawn faces: overlaps, faces over a calculated roof,
-//! faces crossing a wall.
+//! Checks of the hand-drawn faces and lines: overlaps, faces over a calculated
+//! roof, faces crossing a wall, odd values, faces without a building, lines of
+//! another covering than their face.
+
+use std::collections::BTreeMap;
 
 use geo::BooleanOps;
 
@@ -518,4 +521,141 @@ fn shared_share(l: ([f64; 3], [f64; 3]), run: f64, o: ([f64; 3], [f64; 3])) -> O
         return None;
     }
     Some((from / run, to / run))
+}
+
+/// Whether `f` adds an area to the result.
+fn adds_area(f: &crate::model::ManualFace) -> bool {
+    let area = f.area();
+    area > 0.0 && area.is_finite()
+}
+
+/// [`WarningKind::ManualOnly`] of a job without a building (`PROD-011`).
+pub(super) fn manual_only(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
+    if !project.parts.is_empty() {
+        return None;
+    }
+    let faces = project.manual_faces.iter().enumerate();
+    let mut faces = faces.filter(|(_, f)| adds_area(f));
+    let (first, face) = faces.next()?;
+    let w = RoofWarning {
+        face: Some(first),
+        ..RoofWarning::new(WarningKind::ManualOnly, 1.0 + faces.count() as f64)
+    };
+    Some((*face.points.first()?, w))
+}
+
+/// A line or edge in plan, at height 0, for [`shared_share`].
+type Flat = ([f64; 3], [f64; 3]);
+
+/// The sides of a plan outline.
+fn sides(points: impl Iterator<Item = [f64; 2]>) -> Vec<Flat> {
+    let flat: Vec<[f64; 3]> = points.map(|[x, y]| [x, y, 0.0]).collect();
+    let next = flat.iter().cycle().skip(1);
+    flat.iter().copied().zip(next.copied()).collect()
+}
+
+/// Where a line runs along edges of one covering: the first hand-drawn face
+/// among them, and the pieces of the line ([`shared_share`]).
+type Along = (Option<usize>, Vec<(f64, f64)>);
+
+/// Whether `pieces` of a line of plan length `run` cover all of it, gaps up to
+/// [`SAME_LINE`] aside.
+fn cover(mut pieces: Vec<(f64, f64)>, run: f64) -> bool {
+    pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let gap = SAME_LINE / run;
+    let mut end = 0.0f64;
+    for (from, to) in &pieces {
+        if *from > end + gap {
+            return false;
+        }
+        end = end.max(*to);
+    }
+    !pieces.is_empty() && end >= 1.0 - gap
+}
+
+/// [`WarningKind::ManualLineMaterial`] (`PROD-012`), each at the first end of
+/// its first line: the counted lines that edges of hand-drawn faces of another
+/// covering cover together, and that no edges of their own cover, of hand-drawn
+/// faces or of the calculated roofs. A job over [`LINE_PAIRS`] is not told:
+/// a list cut short would read as a whole one.
+pub(super) fn manual_line_material(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(Point2, RoofWarning)> {
+    use crate::result::counted_material;
+    let lines: Vec<(usize, u8, Flat, f64)> = (project.manual_lines.iter().enumerate())
+        .filter(|(_, l)| l.counted() && l.length() > 0.0)
+        .map(|(i, l)| {
+            let flat = ([l.a[0], l.a[1], 0.0], [l.b[0], l.b[1], 0.0]);
+            let run = (l.b[0] - l.a[0]).hypot(l.b[1] - l.a[1]);
+            (i, counted_material(l.material), flat, run)
+        })
+        // One that stands upright runs along no edge.
+        .filter(|(.., run)| run.is_finite() && *run > DOUBLED_TOL)
+        .collect();
+    // Without a face of another covering there is nothing to tell.
+    let other = |f: &crate::model::ManualFace| {
+        adds_area(f) && (lines.iter()).any(|(_, own, ..)| *own != counted_material(f.material))
+    };
+    if !project.manual_faces.iter().any(other) {
+        return Vec::new();
+    }
+    // The edges by covering, those drawn by hand with their face.
+    let mut edges: Vec<(u8, Option<usize>, Flat)> = Vec::new();
+    for (i, f) in project.manual_faces.iter().enumerate() {
+        if adds_area(f) {
+            let own = sides(f.points.iter().map(|p| [p.x, p.y]));
+            edges.extend(
+                own.into_iter()
+                    .map(|e| (counted_material(f.material), Some(i), e)),
+            );
+        }
+    }
+    let towers = crate::edit::probe::tower_roofs(project);
+    for f in geos.iter().chain(&towers).flat_map(|g| &g.faces) {
+        let own = sides(f.polygon.iter().map(|p| [p[0], p[1]]));
+        edges.extend(
+            own.into_iter()
+                .map(|e| (counted_material(f.material), None, e)),
+        );
+    }
+    if lines.len().saturating_mul(edges.len()) > LINE_PAIRS {
+        return Vec::new();
+    }
+    let mut told: BTreeMap<(usize, u8, u8), Vec<usize>> = BTreeMap::new();
+    for (i, own, line, run) in lines {
+        let mut along: BTreeMap<u8, Along> = BTreeMap::new();
+        for (material, face, edge) in &edges {
+            // Of the calculated roofs only the line's own covering counts.
+            if face.is_none() && *material != own {
+                continue;
+            }
+            if let Some(piece) = shared_share(line, run, *edge) {
+                let (first, pieces) = along.entry(*material).or_default();
+                *first = first.or(*face);
+                pieces.push(piece);
+            }
+        }
+        along.retain(|_, (_, pieces)| cover(std::mem::take(pieces), run));
+        if along.contains_key(&own) {
+            continue;
+        }
+        let first = (along.iter()).filter_map(|(m, (face, _))| Some(((*face)?, *m)));
+        if let Some((face, material)) = first.min() {
+            told.entry((face, own, material)).or_default().push(i);
+        }
+    }
+    (told.into_iter())
+        .filter_map(|((face, own, material), lines)| {
+            let first = *lines.first()?;
+            let a = project.manual_lines.get(first)?.a;
+            let w = RoofWarning {
+                face: Some(face),
+                line: Some(first),
+                materials: vec![own, material],
+                ..RoofWarning::new(WarningKind::ManualLineMaterial, lines.len() as f64)
+            };
+            Some((Point2::new(a[0], a[1]), RoofWarning { lines, ..w }))
+        })
+        .collect()
 }

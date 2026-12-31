@@ -756,3 +756,39 @@ fn a_ridge_label_on_top_of_the_covering_is_a_note_not_a_warning() {
         assert!(t.contains(&format!("{when} {then}")), "{what}: {t}");
     }
 }
+
+/// `PROD-013`: a client that models a part cut out of a bigger roof reads
+/// in the topic of roof plans, among the editor's operations and in the
+/// skill which value to set, and to cut the wall where only a stretch of it
+/// goes on; the tools' own descriptions say where the length went.
+#[test]
+fn the_guide_says_how_to_enter_an_edge_where_the_roof_continues() {
+    let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let plan = guide(json!({ "topic": "roof-plan" }));
+    assert!(plan.chars().count() <= 2200, "{}", plan.chars().count());
+    let plan = flat(&plan);
+    for word in ["roof_continues", "uncounted_lines_m", "edit_walls", "split"] {
+        assert!(plan.contains(word), "roof-plan does not say `{word}`");
+    }
+    assert!(
+        flat(&section("editor")).contains("roof_continues"),
+        "the editor topic does not name it beside `clad`"
+    );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let skill = root.join("integrations/skills/tectora-roof/SKILL.md");
+    let skill = flat(&std::fs::read_to_string(skill).unwrap());
+    for word in ["roof_continues", "uncounted_lines_m"] {
+        assert!(skill.contains(word), "SKILL.md does not say `{word}`");
+    }
+    let tools = crate::tools::tools();
+    let tool = |name: &str| {
+        let mut all = tools.as_array().unwrap().iter();
+        all.find(|t| t["name"] == name).unwrap().clone()
+    };
+    let calc = tool("calc")["description"].as_str().unwrap().to_string();
+    assert!(calc.contains("uncounted_lines_m"), "{calc}");
+    for name in ["update_edges", "create_project", "add_part"] {
+        let schema = tool(name)["inputSchema"].to_string();
+        assert!(schema.contains("\"roof_continues\""), "{name}");
+    }
+}

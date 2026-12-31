@@ -1,5 +1,6 @@
 //! What an edit leaves behind (`INP-007`): dormers on a roof made flat, and
-//! towers and hand-drawn items that no building is left for. Asked with the
+//! towers and hand-drawn items that no building is left for; and what a roof
+//! entered by hand lacks (`PROD-011`, `PROD-012`). Asked with the
 //! job as it is stored, so that an item at a building the calculation leaves
 //! out is not told to stand alone.
 
@@ -18,7 +19,10 @@ const AT: f64 = 1.0;
 const FREE: f64 = 20.0;
 
 /// The warnings of this module, each with the plan point it is at.
-pub(super) fn left_behind(project: &crate::Project) -> Vec<(Point2, RoofWarning)> {
+pub(super) fn left_behind(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+) -> Vec<(Point2, RoofWarning)> {
     let mut out = Vec::new();
     if project.flat_roof {
         out.extend(project.dormers.iter().enumerate().map(|(i, d)| {
@@ -31,6 +35,8 @@ pub(super) fn left_behind(project: &crate::Project) -> Vec<(Point2, RoofWarning)
     }
     out.extend(towers_alone(project));
     out.extend(manual_alone(project));
+    out.extend(manual_only(project));
+    out.extend(manual_line_material(project, geos));
     out
 }
 
@@ -39,7 +45,7 @@ pub(crate) fn left_behind_by_part(
     project: &crate::Project,
     geos: &[RoofGeometry],
 ) -> Vec<(usize, RoofWarning)> {
-    (left_behind(project).into_iter())
+    (left_behind(project, geos).into_iter())
         .filter_map(|(at, w)| Some((nearest_part(project, geos, at)?, w)))
         .collect()
 }
@@ -94,8 +100,8 @@ fn towers_alone(project: &crate::Project) -> Vec<(Point2, RoofWarning)> {
 /// The one warning about the hand-drawn items that count and lie farther from
 /// the eaves of every building than they are large. A face over [`FAR_FACE`]
 /// away has its notice already.
-/// A job without a building may be of hand-drawn faces alone and says nothing
-/// (`calc_cli.rs::the_summary_carries_the_job_level_warnings_of_a_job_of_faces_only`).
+/// A job without a building may be of hand-drawn faces alone and has a notice
+/// of its own ([`manual_only`]).
 fn manual_alone(project: &crate::Project) -> Option<(Point2, RoofWarning)> {
     if project.parts.is_empty() {
         return None;
