@@ -144,7 +144,7 @@ impl<'a> Own<'a> {
         };
         let goes_on = |f: &OwnFace| inside(&f.plan, out) && (f.plane.z(at) - m[2]).abs() <= ON_LINE;
         self.faces.iter().any(|f| has_side(f.polygon))
-            && !self.faces.iter().any(|f| goes_on(f))
+            && !self.faces.iter().any(goes_on)
             && !self.of_an_opening(line)
     }
 
