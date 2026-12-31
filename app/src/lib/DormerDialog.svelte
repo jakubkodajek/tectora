@@ -96,28 +96,43 @@
   function probeProject(): Project {
     return { ...$state.snapshot(project), dormers: [buildDormer($state.snapshot(params) as DormerParams)] } as Project;
   }
-  /** A distance typed: the core moves the dormer there (MCP place_item) and the dialog takes it back. */
+  /**
+   * A distance typed: the core moves the dormer there (MCP place_item) and
+   * the dialog takes it back. In turn, so the core places the dormer as the
+   * values typed before left it (ERRUI-05).
+   */
   function place(fromEave: number | null, fromLeft: number | null, fromRight: number | null) {
-    return track(placeNow(fromEave, fromLeft, fromRight));
+    return track(inTurn(() => placeNow(fromEave, fromLeft, fromRight)));
   }
+  /** How often a distance is asked again because the dormer changed while the core answered. */
+  const PLACE_TRIES = 4;
   /** Resolves to the reason when the core refused the distance, so the field shows the stored one again. */
   async function placeNow(fromEave: number | null, fromLeft: number | null, fromRight: number | null): Promise<string | undefined> {
-    const n = ++placeAsked;
-    try {
-      const next = await api.placeItem(probeProject(), "dormer", 0, fromEave, fromLeft, fromRight);
-      const d = next.dormers[0];
-      if (!d || n !== placeAsked || closed) return;
-      const q = parseDormer(d);
-      if (q.kind === "general") return;
-      params = { ...params, start: q.start, eave_height: q.eave_height };
-    } catch (e) {
+    for (let tries = 0; tries < PLACE_TRIES; tries++) {
+      // The eave that follows from a shape just chosen comes first.
+      while (shaping) await shaping;
       if (closed) return;
-      // A distance off the roof face is a refusal with its reason, as in
-      // the editor's bars, not a failed calculation (ERR-003).
-      const why = notifyRefusal(e, "place");
-      if (!why) notifyError(e, "calc");
-      return why ?? t("num.refused");
+      const from = stamp;
+      try {
+        const next = await api.placeItem(probeProject(), "dormer", 0, fromEave, fromLeft, fromRight);
+        const d = next.dormers[0];
+        if (!d || closed) return;
+        // The app's own step (the defaults fitted below the ridge) came meanwhile.
+        if (shaping || stamp !== from) continue;
+        const q = parseDormer(d);
+        if (q.kind === "general") return;
+        params = { ...params, start: q.start, eave_height: q.eave_height };
+        return;
+      } catch (e) {
+        if (closed) return;
+        // A distance off the roof face is a refusal with its reason, as in
+        // the editor's bars, not a failed calculation (ERR-003).
+        const why = notifyRefusal(e, "place");
+        if (!why) notifyError(e, "calc");
+        return why ?? t("num.refused");
+      }
     }
+    return t("num.refused");
   }
 
   // How far the dormer as edited rises above the top of its roof: the core's
@@ -209,16 +224,24 @@
   const checked = (patch: Partial<DormerParams>, apply: () => void) => track(inTurn(() => checkedNow(patch, apply))) as Promise<true | string | false>;
 
   /**
-   * The checks run one after another: each probes the dormer as the one
+   * The checks and the typed distances run one after another: each probes the dormer as the one
    * before left it. Run side by side, a width check sent while the segment
    * count's check was out probed the old count and let a combination the
    * core refuses through as accepted (TEST-506 item 8).
    */
   let checks: Promise<unknown> = Promise.resolve();
+  /** Edits running or waiting in `checks`. */
+  let queued = 0;
   function inTurn<T>(run: () => Promise<T>): Promise<T> {
+    queued++;
     const p = checks.then(run);
-    checks = p.catch(() => {});
+    const done = () => void queued--;
+    checks = p.then(done, done);
     return p;
+  }
+  /** An edit the core is not asked about: at once, or behind the edits still with the core, so the last value typed stays (ERRUI-05). */
+  function put(apply: () => unknown): unknown {
+    return queued ? track(inTurn(async () => (closed ? undefined : apply()))) : apply();
   }
   async function checkedNow(patch: Partial<DormerParams>, apply: () => void): Promise<true | string | false> {
     const now = $state.snapshot(params) as DormerParams;
@@ -270,6 +293,8 @@
   let shapeWas: DormerParams | null = null;
   let shapeFront = false;
   let shapeAsked = 0;
+  /** The core's answer to the last shape edit, while it is out. */
+  let shaping: Promise<void> | null = null;
   function forgetShape() {
     shapeAsked++;
     shapeWas = null;
@@ -281,7 +306,11 @@
     if (patch.front_pitch_deg !== undefined) shapeFront = true;
     else if (patch.kind) shapeFront = false;
     set(patch);
-    void track(followShape(shapeWas));
+    const p = followShape(shapeWas).finally(() => {
+      if (shaping === p) shaping = null;
+    });
+    shaping = p;
+    void track(p);
   }
   async function followShape(was: DormerParams) {
     const n = ++shapeAsked;
@@ -369,7 +398,7 @@
         class:on={params.kind === k}
         role="radio"
         aria-checked={params.kind === k}
-        onclick={() => setShape({ kind: k })}
+        onclick={() => put(() => setShape({ kind: k }))}
       >
         <svg viewBox="0 0 40 30" aria-hidden="true"><path d={TILE[k]} /><line x1="2" y1="28.5" x2="38" y2="28.5" /></svg>
         <span>{t(`dormer.${k}`)}</span>
@@ -405,14 +434,14 @@
         <input aria-label={t("dormer.width")} type="text" use:numeric={{ accepted: stamp, value: params.width, step: 0.05, min: DORMER_WIDTH.min, max: OBJECT_SIZE_MAX, onchange: (v) => checked({ width: v }, () => setShape({ width: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:10%;top:50%" title={t("dormer.depth")}>
-        <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.depth), step: 0.05, min: 0.01, onchange: (v) => setBy({ depth: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.depth")} type="text" disabled={!sec || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.depth), step: 0.05, min: 0.01, onchange: (v) => put(() => setBy({ depth: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:88%;top:50%" title={t("dormer.sideOverhang")}>
-        <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.side_overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => setShape({ side_overhang: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.sideOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.side_overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => put(() => setShape({ side_overhang: v })) }} /><em>m</em>
       </label>
       {#if params.kind === "trapezoid"}
         <label class="f" style="left:50%;top:7%" title={t("dormer.backWidth")}>
-          <input aria-label={t("dormer.backWidth")} type="text" disabled={!sec || sec.back_width === null} use:numeric={{ accepted: stamp, value: mm(sec?.back_width), step: 0.05, min: 0.01, onchange: (v) => setBackWidth(v) }} /><em>m</em>
+          <input aria-label={t("dormer.backWidth")} type="text" disabled={!sec || sec.back_width === null} use:numeric={{ accepted: stamp, value: mm(sec?.back_width), step: 0.05, min: 0.01, onchange: (v) => put(() => setBackWidth(v)) }} /><em>m</em>
         </label>
       {/if}
       {#if params.kind === "round"}
@@ -435,7 +464,7 @@
       {/if}
       {#if params.kind === "half_hip"}
         <label class="f" style="left:36%;top:64%" title={t("dormer.halfHipHeight")}>
-          <input aria-label={t("dormer.halfHipHeight")} type="text" use:numeric={{ accepted: stamp, value: params.half_hip_height, step: 0.05, min: 0.05, max: halfHipMax(params), onchange: (v) => setShape({ half_hip_height: v }) }} /><em>m</em>
+          <input aria-label={t("dormer.halfHipHeight")} type="text" use:numeric={{ accepted: stamp, value: params.half_hip_height, step: 0.05, min: 0.05, max: halfHipMax(params), onchange: (v) => put(() => setShape({ half_hip_height: v })) }} /><em>m</em>
         </label>
         <label class="f" style="left:64%;top:64%" title={t("edge.halfHipPitch")}>
           <input aria-label={t("edge.halfHipPitch")} type="text" use:numeric={{ accepted: stamp, value: params.half_hip_pitch_deg, step: 1, min: PITCH.min, max: PITCH.max, onchange: (v) => checked({ half_hip_pitch_deg: v }, () => setShape({ half_hip_pitch_deg: v })) }} /><em>°</em>
@@ -464,14 +493,14 @@
         <path class="dim arc" d="M48 205A30 30 0 0 0 46 186" />
       </svg>
       <label class="f" style="left:13%;top:36%" title={t("dormer.frontOverhang")}>
-        <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => setShape({ overhang: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.frontOverhang")} type="text" use:numeric={{ accepted: stamp, value: params.overhang, step: 0.05, min: DORMER_OVERHANG.min, max: DORMER_OVERHANG.max, onchange: (v) => put(() => setShape({ overhang: v })) }} /><em>m</em>
       </label>
       <label class="f" style="left:22%;top:63%" title={t("dormer.wallHeight")}>
-        <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.wall_height), step: 0.05, min: 0, onchange: (v) => setBy({ wall_height: v }) }} /><em>m</em>
+        <input aria-label={t("dormer.wallHeight")} type="text" disabled={!host || params.kind === "pointed"} use:numeric={{ accepted: stamp, value: mm(sec?.wall_height), step: 0.05, min: 0, onchange: (v) => put(() => setBy({ wall_height: v })) }} /><em>m</em>
       </label>
       {#if hasRidge}
         <label class="f" style="left:56%;top:25%" title={t("dormer.ridgeLength")}>
-          <input aria-label={t("dormer.ridgeLength")} type="text" disabled={!sec?.ridge_length && sec?.ridge_length !== 0} use:numeric={{ accepted: stamp, value: mm(sec?.ridge_length), step: 0.05, min: 0.01, onchange: (v) => setBy({ ridge_length: v }) }} /><em>m</em>
+          <input aria-label={t("dormer.ridgeLength")} type="text" disabled={!sec?.ridge_length && sec?.ridge_length !== 0} use:numeric={{ accepted: stamp, value: mm(sec?.ridge_length), step: 0.05, min: 0.01, onchange: (v) => put(() => setBy({ ridge_length: v })) }} /><em>m</em>
         </label>
       {/if}
       <output class="ro" style="left:55%;top:91%" title={t("dormer.depth")}>{fmt(sec?.depth)} m</output>
@@ -531,7 +560,7 @@
         </label>
         <label>
           <span>{t("edge.material")}</span>
-          <select value={params.material} onchange={(e) => set({ material: +(e.target as HTMLSelectElement).value })}>
+          <select value={params.material} onchange={(e) => { const material = +e.currentTarget.value; put(() => set({ material })); }}>
             {#each materialIds(project) as m}
               <option value={m}>{materialName(project, m)}</option>
             {/each}
@@ -544,19 +573,19 @@
       <div class="row">
         <label>
           <span>X</span>
-          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: params.start.x, step: 0.05, onchange: (v) => set({ start: { ...params.start, x: v } }) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: params.start.x, step: 0.05, onchange: (v) => put(() => set({ start: { ...params.start, x: v } })) }} /><em>m</em></div>
         </label>
         <label>
           <span>Y</span>
-          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: params.start.y, step: 0.05, onchange: (v) => set({ start: { ...params.start, y: v } }) }} /><em>m</em></div>
+          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: params.start.y, step: 0.05, onchange: (v) => put(() => set({ start: { ...params.start, y: v } })) }} /><em>m</em></div>
         </label>
         <label>
           <span>{t("edge.direction")}</span>
-          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: angleDeg, step: 1, onchange: (v) => set({ angle: (v * Math.PI) / 180 }) }} /><em>°</em></div>
+          <div class="unit"><input type="text" use:numeric={{ accepted: stamp, value: angleDeg, step: 1, onchange: (v) => put(() => set({ angle: (v * Math.PI) / 180 })) }} /><em>°</em></div>
         </label>
       </div>
     </section>
-    <button class="btn reset" onclick={reset}>{t("dormer.reset")}</button>
+    <button class="btn reset" onclick={() => put(reset)}>{t("dormer.reset")}</button>
   </div>
 </div>
 
