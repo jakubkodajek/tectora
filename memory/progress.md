@@ -1315,7 +1315,22 @@ sessions that use it know where things stand.
 - The roof of the bug report with the cut edge flagged: tiles OR 13.17 m (18.26 without the flag), OL 13.16 as before, uncounted OR 5.10, area 245.08 as before.
 - State: `scripts/check.sh` exit 0 at adb269a3 (Rust 3691 passed, 0 failed, 2 ignored; vitest 1376; check_spec 111 entries, 0 problems), `make sweeps` exit 0, edit fuzzer with 300 cases and three seeds green. E2E 1131 passed, 1 failed (three shards): `roofcontinues.e2e.ts:92` looks for the results row while the app shows its AI tab, as it does after every AI edit; with the Results tab opened first it passes. The test is not changed.
 - Open:
-  - A gable that still has pitch breaks from a stored job takes the flag (its break is calculated as a half-hip); PROD-013 names the half-hip only.
+  - (settled 2026-12-31, round 1) A gable that still has pitch breaks from a stored job took the flag.
   - The helper "point in space" and snapping to a line read the counted lines, so the eave end of an uncounted verge is offered only as a corner of a face.
   - The owner's labels for the pull request: `human-approved:tests` (`target/work/continues-edge/changed-tests.md`).
-- Next: roof-math review of `own/continues.rs` in a fresh context, architecture and code review, then the pull request.
+- Next (superseded 2026-12-31: the reviews are in, next entry).
+
+## 2026-12-31 - continues-edge, review round 1
+- The release that carries format 7 must have a version above 1.0.0: 1.0.0 reads up to format 6, and a second 1.0.0 that writes 7 could not be told from it. Say so in the pull request.
+- Done, on the local branch `feat/continues-edge`, after five reviews (`target/work/continues-edge/round1.md`; no S1, three S2 of the bug hunter): PROD-013 amended. `own/continues.rs` finds the stretch on the roof edge the core made instead of trying overhangs, so two walls nearly in line each get their own; openings and dormers stay counted; the top edge of a shed (P) is left out too; a gable with a pitch break is no plain gable; a stored flag does not come to life with another edit; a merged wall continues only where both did, and the history says when it no longer does.
+- UI: the ticks show the stored value after a refusal and on the next wall, the dashed edge names itself, the legend and a heading of its own for the "not counted" row, reasons for screen readers.
+- State: `scripts/check.sh` exit 0 at a139dd92 (Rust 3705 passed, 0 failed, 2 ignored; vitest 1380; check_spec 111 entries, 0 problems), `make sweeps` exit 0, edit fuzzer with 300 cases and seeds 11, 22, 33 and the `roof_continues` properties with 5000 cases green. E2E at a139dd92: 1141 passed, 2 failed (`audit-r3-ed.e2e.ts:192` and `:270`). Both click a dormer at the place it had before the plan resized after "Accept"; they fail now and then on 40e1fe6f too, before this round (1 of 15 and 3 of 5 runs there). The tests are not changed.
+- Open:
+  - The helper "point in space" does not offer the eave end of an uncounted verge (as before).
+  - The order of the changes inside one `update_edges` call decides what is refused.
+  - `merge3` can combine a clad gable of one side with `roof_continues` of the other; the wall then carries both and the flag means nothing.
+  - Display rounding: 5.87 counted and 5.87 uncounted against 11.75 without the flag (5.8743 each).
+  - A flat roof with a cut edge has no way to say so.
+  - The E2E race of the two dormer tests above: wait for the plan to settle before the dormer's place is read.
+  - A step at the lower side of a stretch with more overhang is an eave (T) and stays counted, also between two continuing walls.
+- Next: a check of the fixes in a fresh context, then the pull request.
