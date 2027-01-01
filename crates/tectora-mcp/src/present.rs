@@ -670,14 +670,14 @@ pub fn calc_error_in(
 
 /// Refuses an export while a building has no roof or input is left out:
 /// its figures would be missing from the sheet, as the editor's Export is
-/// blocked then too.
-pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
+/// blocked then too. `geos` are the roofs of `project`.
+pub(crate) fn export_ready_of(geos: &[RoofGeometry], project: &Project) -> Result<(), String> {
     // No building and no hand-drawn face: no figures, as `store_result`
     // and the CLI say (HUNT-305 item 4).
     if tectora_core::export::ready::is_empty(project) {
         return Err("not exported: the job has no building, so there are no figures to export; nothing was written".into());
     }
-    let Some(t) = roof_trouble(project) else {
+    let Some(t) = roof_trouble_of(geos, project) else {
         return Ok(());
     };
     // Its own sentence, nothing of the write path's "Saved, but … revert"
@@ -721,11 +721,6 @@ pub(crate) fn export_ready(project: &Project) -> Result<(), String> {
 /// The buildings without a roof after a write, and the input problems that
 /// left a building out, so an AI learns at once that its change broke a
 /// roof instead of reading "Saved" (review ERR-003). Empty when all is well.
-pub(crate) fn roof_trouble(project: &Project) -> Option<Value> {
-    roof_trouble_of(&tectora_core::calc::generate_project(project), project)
-}
-
-/// [`roof_trouble`] of roofs already calculated.
 pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Option<Value> {
     // One rule for the app's export, the offer and this answer (`DATA-006`).
     let b = tectora_core::export::ready::blocks(geos, project)?;

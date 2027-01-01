@@ -62,12 +62,23 @@ pub fn checked_list_with_summary(
 ) -> Result<(String, ListSummary), String> {
     project.check_limits()?;
     let geos = crate::work::calculate(|| crate::calc::generate_project(project))?;
-    Ok(written_from(project, &geos, || {
+    Ok(list_with_summary_from(project, &geos, opts)?)
+}
+
+/// [`checked_list_with_summary`] of a checked job whose roofs are calculated
+/// already (`geos`), for a caller that looks at them first (MCP
+/// `export_list`).
+pub fn list_with_summary_from(
+    project: &Project,
+    geos: &[crate::result::RoofGeometry],
+    opts: &ListOptions,
+) -> Result<(String, ListSummary), crate::work::Refusal> {
+    written_from(project, geos, || {
         (
-            dacad_list_of(project, &geos, opts),
-            list_summary_of(project, &geos, opts),
+            dacad_list_of(project, geos, opts),
+            list_summary_of(project, geos, opts),
         )
-    })?)
+    })
 }
 
 /// Runs `f`, which writes an export from `geos`, the roofs of `project`

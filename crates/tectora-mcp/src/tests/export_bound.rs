@@ -1,5 +1,5 @@
 //! `export_list` answers for every job whose roof is calculated (`INP-004`):
-//! it took three times the calculation's steps in one bound (LIST-03, ERR-01
+//! it took four times the calculation's steps in one bound (LIST-03, ERR-01
 //! of the hunt 2026-12-31).
 
 use serde_json::json;
@@ -47,20 +47,57 @@ fn listed(p: &Project) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn two_overlapping_round_buildings_have_their_list() {
+/// Two round buildings of `walls` walls each, one over the other.
+fn rounds(walls: i32) -> Project {
     let mm = |v: f64| (v * 1000.0).round() / 1000.0;
     let round = |k: f64| {
-        (0..100)
-            .map(|i| std::f64::consts::TAU * f64::from(i) / 100.0)
+        (0..walls)
+            .map(|i| std::f64::consts::TAU * f64::from(i) / f64::from(walls))
             .map(|a| (mm(3.0 * k + 6.0 * a.cos()), mm(1.5 * k + 6.0 * a.sin())))
             .collect()
     };
-    listed(&job("Rounds", vec![round(0.0), round(1.0)]));
+    job("Rounds", vec![round(0.0), round(1.0)])
 }
 
 #[test]
-fn many_t_houses_on_each_other_have_their_list() {
+fn two_overlapping_round_buildings_have_their_list() {
+    listed(&rounds(100));
+}
+
+/// The readiness check had a calculation of its own, and the whole call one
+/// bound: a job from half the bound was refused over MCP alone.
+#[test]
+fn a_job_from_over_half_the_bound_has_its_list() {
+    let p = rounds(120);
+    let steps = bounded_by(LIMIT, || tectora_core::calc::generate_project(&p)).1;
+    assert!(steps > LIMIT / 2, "{steps}");
+    listed(&p);
+}
+
+#[test]
+fn the_list_takes_one_calculation_of_the_job() {
+    let p = t_houses(10);
+    let big = 100 * LIMIT;
+    let calc = bounded_by(big, || tectora_core::calc::generate_project(&p)).1;
+    let dir = std::env::temp_dir().join(format!("tectora-mcp-once-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::new(dir.clone()).unwrap();
+    let id = store.save(None, &p).unwrap();
+    let mut server = Server::new(store);
+    let runs = tectora_core::calc::core_runs();
+    let (out, steps) = bounded_by(big, || {
+        server.call_tool("export_list", &json!({ "id": id }))
+    });
+    assert!(out.unwrap().is_ok());
+    assert_eq!(tectora_core::calc::core_runs() - runs, 1);
+    assert!(
+        steps <= calc + calc / 4 + 50_000,
+        "{steps} steps, the calculation {calc}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn t_houses(n: i32) -> Project {
     let house = |i: i32| {
         [
             (0, 0),
@@ -80,7 +117,12 @@ fn many_t_houses_on_each_other_have_their_list() {
         })
         .to_vec()
     };
-    listed(&job("T houses", (0..28).map(house).collect()));
+    job("T houses", (0..n).map(house).collect())
+}
+
+#[test]
+fn many_t_houses_on_each_other_have_their_list() {
+    listed(&t_houses(28));
 }
 
 #[test]

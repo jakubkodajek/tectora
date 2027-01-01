@@ -114,13 +114,11 @@ judged (`memory/hunts/2026-12-30-held-store-fixes-r1.json`): a save that
 turns a building with hundreds of stored overlapping chimneys and adds an object
 (`HELD-R1-TURN-1`), and a job near the bound, 24 stacked houses
 (`HELD-R1-NEAR-1`).
-An export (the price list with its tables, the Export dialog, the plan as a
-file) is refused as too complex only when its calculation is: it calculates the
+An export (the price list with its tables in the app and over MCP, the Export
+dialog, the plan as a file) is refused as too complex only when its calculation is: it calculates the
 job's roof once, on that bound, and what it writes from it (each building's
 roof standing alone, for the wall area, once; the plan sheet) has one more such
-bound. Open: MCP `export_list` checks the job first with a calculation of its
-own, and its whole call has one bound, so it refuses a job from about half the
-bound that the app exports.
+bound.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the

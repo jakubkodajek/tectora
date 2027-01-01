@@ -419,10 +419,12 @@ impl Server {
         };
         let opts = tectora_core::export::ListOptions::new(title, stamp);
         p.check_limits()?;
-        crate::present::export_ready(&p)?;
+        // One calculation, looked at and written from (`INP-004`).
+        let geos = tectora_core::work::calculate(|| tectora_core::calc::generate_project(&p))?;
+        crate::present::export_ready_of(&geos, &p)?;
         // The list alone: the sheet is not drawn (HUNTC-001).
         // With the tables the Export dialog shows beside it.
-        let (list, summary) = tectora_core::export::checked_list_with_summary(&p, &opts)?;
+        let (list, summary) = tectora_core::export::list_with_summary_from(&p, &geos, &opts)?;
         Ok(json!({ "id": id, "list": list, "summary": summary }))
     }
 }
