@@ -11,7 +11,7 @@ use tectora_core::edit::dormers::{
 };
 use tectora_core::edit::plain_edge;
 use tectora_core::geom::Point2;
-use tectora_core::model::{Project, RoofPart};
+use tectora_core::model::{PitchBreak, Project, RoofPart};
 use tectora_core::notices::input_notices;
 
 /// A building with the corners `at`, turned by `turn` degrees, each wall with
@@ -129,6 +129,143 @@ fn a_front_turned_on_one_face_is_taken() {
     for deg in [-15.0, 15.0] {
         let d = dormer(&p, DormerKind::Gable, (5.0, 1.5), deg, 0.1);
         check_dormer(&with(&p, &d), 0).unwrap();
+    }
+}
+
+/// Starts 1 mm apart whose corner stands beside the edge where two faces of one
+/// convex roof meet: no roof lies higher over it than the face the middle stands
+/// on, so none is refused, whichever face is a centimetre behind the corner.
+fn all_taken(p: &Project, like: &DormerParams, starts: impl Iterator<Item = (f64, f64)>) {
+    let geos = host_roof(p);
+    let mut bad = Vec::new();
+    for (x, y) in starts {
+        let mut d = like.clone();
+        d.start = Point2::new(x, y);
+        d.eave_height += host_slope_in(&geos, &d).unwrap().height;
+        d.eave_height = (d.eave_height * 1000.0).round() / 1000.0;
+        if let Err(e) = check_dormer(&with(p, &d), 0) {
+            bad.push((x, y, e.code, e.detail));
+        }
+    }
+    assert!(bad.is_empty(), "{}: {:?}", bad.len(), bad.first());
+}
+
+/// DORM-02, regression: 60 degrees up to 5 m, then 25. The front is turned by 3
+/// degrees on the steep face; its end corner lies there too, 9 mm from the break.
+#[test]
+fn a_turned_front_beside_a_pitch_break_is_taken() {
+    let at = [(0., 0., 60.), (12., 0., 90.), (12., 8., 60.), (0., 8., 90.)];
+    let mut house = building(&at, 0.0);
+    for (i, e) in house.edges.iter_mut().enumerate() {
+        e.overhang = 0.5;
+        if i % 2 == 0 {
+            e.breaks.push(PitchBreak {
+                height: 5.0,
+                pitch_deg: 25.0,
+            });
+        }
+    }
+    let p = job(vec![house]);
+    let angle = f64::to_radians(183.01);
+    for wall in [0.0, 0.1] {
+        let mut d = default_params(DormerKind::Gable, Point2::new(0.0, 0.0), angle, wall);
+        d.width = 1.44;
+        all_taken(
+            &p,
+            &d,
+            (0..31).map(|k| (5.977, 7.415 + 0.001 * f64::from(k))),
+        );
+    }
+}
+
+/// DORM-02, regression: a hip between 60 and 30 degrees, at x = 3 in the line
+/// of the front; the left corner stands on the steep face, nothing is buried.
+#[test]
+fn a_front_corner_beside_an_unequal_hip_is_taken() {
+    let at = [(0., 0., 60.), (12., 0., 30.), (12., 8., 60.), (0., 8., 30.)];
+    let p = job(vec![building(&at, 0.0)]);
+    for kind in [DormerKind::Gable, DormerKind::Shed] {
+        for wall in [0.0, 0.005] {
+            let d = default_params(kind, Point2::new(0.0, 0.0), 0.0, wall);
+            all_taken(&p, &d, (0..41).map(|k| (2.99 + 0.001 * f64::from(k), 1.0)));
+        }
+    }
+}
+
+/// CODE-001: 25 degrees, and 50 from 3.8 m up, on one wall. The uphill corner of
+/// a front turned by 20 degrees lies under the steep stretch: that is the
+/// dormer's own face turned, as on a plain one, so it is taken and not told.
+#[test]
+fn a_front_turned_over_a_concave_pitch_break_is_taken() {
+    let at = [(0., 0., 25.), (10., 0., 90.), (10., 8., 25.), (0., 8., 90.)];
+    let mut house = building(&at, 0.0);
+    for i in [0, 2] {
+        house.edges[i].breaks.push(PitchBreak {
+            height: 3.8,
+            pitch_deg: 50.0,
+        });
+    }
+    let p = job(vec![house]);
+    for (deg, wall) in [(20.0, 0.3), (20.0, 0.1), (-20.0, 0.1), (40.0, 0.3)] {
+        let there = with(&p, &dormer(&p, DormerKind::Gable, (4.0, 1.3), deg, wall));
+        check_dormer(&there, 0).unwrap_or_else(|e| panic!("{deg} {wall}: {}", e.detail));
+        let told = input_notices(&there, &generate_project(&there));
+        assert!(
+            told.iter().all(|n| n.kind != "dormer_below_roof"),
+            "{deg} {wall}"
+        );
+    }
+}
+
+/// A corner exactly on the wall of a higher building without an overhang, or a
+/// rounding past it, stands beside that roof, not under it.
+#[test]
+fn a_front_that_ends_at_a_higher_building_is_taken() {
+    let mut tall = building(
+        &[
+            (12., 0., 90.),
+            (20., 0., 40.),
+            (20., 8., 90.),
+            (12., 8., 40.),
+        ],
+        0.0,
+    );
+    tall.edges.iter_mut().for_each(|e| e.eave_height = 6.0);
+    let p = job(vec![house(90.0), tall]);
+    for x in [9.999, 10.0, 10.001] {
+        let d = dormer(&p, DormerKind::Gable, (x, 1.0), 0.0, 1.0);
+        check_dormer(&with(&p, &d), 0).unwrap_or_else(|e| panic!("{x}: {}", e.detail));
+    }
+}
+
+/// DORM-02, regression: the corner is at 4.839 m and a house 3 m higher beside
+/// it has its overhang over it, 1.4 m up. That house does not stand there, so
+/// its roof is no valley: nothing is refused nor told, added, edited or moved.
+#[test]
+fn a_front_corner_under_a_neighbours_overhang_is_taken() {
+    for (ends, sides) in [(40.0, 90.0), (90.0, 40.0)] {
+        for overhang in [0.5, 1.0] {
+            let at = [
+                (12., 0., sides),
+                (20., 0., ends),
+                (20., 8., sides),
+                (12., 8., ends),
+            ];
+            let mut tall = building(&at, 0.0);
+            for e in &mut tall.edges {
+                (e.eave_height, e.overhang) = (6.0, overhang);
+            }
+            let p = job(vec![house(90.0), tall]);
+            let d = dormer(&p, DormerKind::Gable, (9.8, 1.0), 0.0, 1.0);
+            let there = with(&p, &d);
+            check_dormer(&there, 0).unwrap_or_else(|e| panic!("{}", e.detail));
+            let notices = input_notices(&there, &generate_project(&there));
+            assert!(notices.iter().all(|n| n.kind != "dormer_below_roof"));
+            let mut before = d.clone();
+            before.start.x = 5.0;
+            check_dormer_edit(Some(&with(&p, &before)), &there, 0)
+                .unwrap_or_else(|e| panic!("moved: {}", e.detail));
+        }
     }
 }
 
