@@ -885,9 +885,11 @@ the AI's edits disappear without a message.
 A merge (of a revert, of the user's edit onto the review's baseline, of two
 writers) tells a wall, a building or a roof object by where it stands, not by
 its number in the list. The walls of a building the user mirrored or turned are
-followed to where they are now. Where the items of a list cannot be told apart
+followed to where they are now; a building that was only moved is never in
+doubt. Where the items of a list cannot be told apart
 without a guess (a building copied and another deleted, another one drawn in its
-place, a mirrored outline whose walls say nothing of which is which), the whole
+place, a corner deleted and another put in, a mirrored outline whose walls say
+nothing of which is which), the whole
 list is a conflict: the review stays open and the revert is refused
 (`revert_conflict`) and writes nothing. A revert that says it undid a change
 changed that and nothing else.

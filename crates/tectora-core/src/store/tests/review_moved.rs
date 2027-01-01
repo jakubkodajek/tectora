@@ -325,6 +325,268 @@ fn a_mirror_of_the_ai_is_reverted_under_an_edit_of_the_user() {
     }
 }
 
+/// A house that is the same from every side, only moved, is never in doubt
+/// (A-R1).
+#[test]
+fn a_symmetric_house_that_was_only_moved_is_always_reverted() {
+    let mut design = hip();
+    for e in &mut design.parts[0].edges {
+        e.start.x = e.start.x.min(8.0);
+    }
+    let mut gable = design.clone();
+    set_pitch(&mut gable, 0, &[1, 3], 90.0);
+    let changes: [(&Project, &[usize], f64); 4] = [
+        (&design, &[0], AI),
+        (&design, &[3], AI),
+        (&design, &[0, 1, 2, 3], AI),
+        // A gable house made a hip: the AI's roof is alike on every side.
+        (&gable, &[1, 3], 35.0),
+    ];
+    for (design, walls, pitch) in changes {
+        for (dx, dy) in [(0.5, 0.0), (8.0, 0.0), (-3.0, 11.0)] {
+            for (name, revert) in REVERTS {
+                let store = temp_store("symmetric");
+                let id = waiting(&store, design, |p| set_pitch(p, 0, walls, pitch));
+                user(&store, &id, |p| {
+                    transform_part(p, 0, PlanMap::Move { dx, dy }, 0);
+                });
+                let r = revert(&store, &id).unwrap_or_else(|e| panic!("{walls:?} {name}: {e}"));
+                let mut want = design.clone();
+                transform_part(&mut want, 0, PlanMap::Move { dx, dy }, 0);
+                assert_eq!(r.project.parts, want.parts, "{walls:?} {name}");
+                assert_eq!(r.undone, 1);
+                let _ = fs::remove_dir_all(&store.dir);
+            }
+        }
+    }
+}
+
+type Corners = &'static [(f64, f64)];
+
+/// A roof of one building with these corners, every wall alike.
+fn outline(corners: Corners) -> Project {
+    let mut p = hip();
+    let wall = p.parts[0].edges[0].clone();
+    p.parts[0].edges = (corners.iter())
+        .map(|&(x, y)| crate::model::EdgeDef {
+            start: Point2::new(x, y),
+            ..wall.clone()
+        })
+        .collect();
+    p
+}
+
+/// The corners the user has instead, each wall that begins at a corner of
+/// before with the pitch it had there.
+fn redraw(p: &mut Project, corners: Corners) {
+    let old = p.parts[0].edges.clone();
+    let mut last = old[old.len() - 1].clone();
+    p.parts[0].edges = (corners.iter())
+        .map(|&(x, y)| {
+            let start = Point2::new(x, y);
+            // A wall that was split has the pitch of the one before it.
+            let was = old.iter().find(|e| e.start == start).unwrap_or(&last);
+            last = crate::model::EdgeDef {
+                start,
+                ..was.clone()
+            };
+            last.clone()
+        })
+        .collect();
+}
+
+/// Corners deleted and put in, so that there are as many as before and most
+/// stand where they stood, but not under their old numbers (review CODE-002).
+#[test]
+fn a_corner_deleted_and_another_put_in_never_hides_the_ais_wall() {
+    const L: Corners = &[
+        (0., 0.),
+        (6., -0.5),
+        (14., 0.),
+        (14., 7.),
+        (7., 7.),
+        (7., 12.),
+        (0., 12.),
+    ];
+    // The number of the AI's wall and what the user makes of the corners.
+    let table: [(usize, Corners); 5] = [
+        // The corner before the AI's wall goes, one two walls on is put in.
+        (
+            2,
+            &[
+                (0., 0.),
+                (14., 0.),
+                (14., 7.),
+                (10., 7.),
+                (7., 7.),
+                (7., 12.),
+                (0., 12.),
+            ],
+        ),
+        (
+            3,
+            &[
+                (0., 0.),
+                (14., 0.),
+                (14., 7.),
+                (7., 7.),
+                (7., 10.),
+                (7., 12.),
+                (0., 12.),
+            ],
+        ),
+        // Put in before the AI's wall, one behind it goes.
+        (
+            2,
+            &[
+                (0., 0.),
+                (3., 0.),
+                (6., -0.5),
+                (14., 0.),
+                (14., 7.),
+                (7., 12.),
+                (0., 12.),
+            ],
+        ),
+        (
+            4,
+            &[
+                (0., 0.),
+                (6., -0.5),
+                (14., 0.),
+                (14., 4.),
+                (14., 7.),
+                (7., 7.),
+                (0., 12.),
+            ],
+        ),
+        // Two go, two are put in.
+        (
+            3,
+            &[
+                (0., 0.),
+                (14., 7.),
+                (7., 7.),
+                (7., 9.),
+                (7., 11.),
+                (7., 12.),
+                (0., 12.),
+            ],
+        ),
+    ];
+    let design = outline(L);
+    for (wall, corners) in table {
+        let at = Point2::new(L[wall].0, L[wall].1);
+        for (name, revert) in REVERTS {
+            for moved in [false, true] {
+                let what = format!("wall {wall}, {corners:?}, {name}, moved {moved}");
+                let store = temp_store("corners");
+                let id = waiting(&store, &design, |p| set_pitch(p, 0, &[wall], AI));
+                let now = user(&store, &id, |p| {
+                    redraw(p, corners);
+                    if moved {
+                        let centre = Point2::new(3.0, 9.0);
+                        transform_part(p, 0, PlanMap::Rotate { centre, deg: 33.0 }, 0);
+                    }
+                });
+                let kept = |p: &Project| {
+                    p.parts[0]
+                        .edges
+                        .iter()
+                        .filter(|e| e.pitch_deg == AI)
+                        .count()
+                };
+                assert!(corners.contains(&(at.x, at.y)) && kept(&now) > 0, "{what}");
+                assert!(
+                    store.pending_review(&id).unwrap().is_some(),
+                    "{what}: closed"
+                );
+                match revert(&store, &id) {
+                    Ok(r) => {
+                        assert_eq!(kept(&r.project), 0, "{what}: undone {}", r.undone);
+                        let mut want = now;
+                        want.parts[0]
+                            .edges
+                            .iter_mut()
+                            .for_each(|e| e.pitch_deg = 35.0);
+                        assert_eq!(r.project.parts, want.parts, "{what}");
+                    }
+                    Err(e) => {
+                        assert_eq!(e.code(), "revert_conflict", "{what}");
+                        assert_eq!(store.load(&id).unwrap(), now, "{what}");
+                    }
+                }
+                let _ = fs::remove_dir_all(&store.dir);
+            }
+        }
+    }
+}
+
+/// The same where the deleted corner is the first of the list, which then
+/// begins at another one.
+#[test]
+fn a_wall_of_the_ai_split_over_the_start_of_the_list_is_never_reverted_by_half() {
+    for (name, revert) in REVERTS {
+        let store = temp_store("half-start");
+        let id = waiting(&store, &hip(), |p| set_pitch(p, 0, &[3], AI));
+        let now = user(&store, &id, |p| {
+            let walls = &mut p.parts[0].edges;
+            walls.remove(0);
+            let mut new = walls[2].clone();
+            new.start = Point2::new(5.445, 3.168);
+            walls.push(new);
+        });
+        assert!(store.pending_review(&id).unwrap().is_some(), "{name}");
+        let r = revert(&store, &id);
+        assert_eq!(r.unwrap_err().code(), "revert_conflict", "{name}");
+        assert_eq!(store.load(&id).unwrap(), now, "{name}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// A square mirrored over its own middle may as well have been turned: the one
+/// wall the AI made like the others is not told from them.
+#[test]
+fn a_mirrored_square_whose_walls_became_alike_is_refused() {
+    let mut design = hip();
+    for e in &mut design.parts[0].edges {
+        e.start.x = e.start.x.min(8.0);
+    }
+    set_pitch(&mut design, 0, &[1], AI);
+    let centre = Point2::new(4.0, 4.0);
+    for (name, revert) in REVERTS {
+        let store = temp_store("square");
+        let id = waiting(&store, &design, |p| set_pitch(p, 0, &[1], 35.0));
+        let now = user(&store, &id, |p| {
+            transform_part(p, 0, PlanMap::Mirror { centre, deg: 90.0 }, 0);
+        });
+        let r = revert(&store, &id);
+        assert_eq!(r.unwrap_err().code(), "revert_conflict", "{name}");
+        assert_eq!(store.load(&id).unwrap(), now, "{name}");
+        assert!(store.pending_review(&id).unwrap().is_some(), "{name}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// The AI's wall loses its end corner and is split at a new one off its line:
+/// both halves have the AI's pitch, and never only one of them is reverted.
+#[test]
+fn a_wall_of_the_ai_split_at_a_new_corner_is_never_reverted_by_half() {
+    for (name, revert) in REVERTS {
+        let store = temp_store("half");
+        let id = waiting(&store, &hip(), |p| set_pitch(p, 0, &[0], AI));
+        let now = user(&store, &id, |p| {
+            let walls = &mut p.parts[0].edges;
+            walls[1].start = Point2::new(6.555, 3.168);
+            walls[1].pitch_deg = AI;
+        });
+        let r = revert(&store, &id);
+        assert_eq!(r.unwrap_err().code(), "revert_conflict", "{name}");
+        assert_eq!(store.load(&id).unwrap(), now, "{name}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
 /// Every pair of an AI's change and a few edits of the user: a revert that
 /// says it undid something changed the job, in what the log entry names and in
 /// nothing else, or it is refused and the job is as it was; and no review
@@ -332,7 +594,7 @@ fn a_mirror_of_the_ai_is_reverted_under_an_edit_of_the_user() {
 #[test]
 fn a_revert_that_says_it_undid_a_change_changed_that_and_nothing_else() {
     type Edit = (&'static str, fn(&mut Project));
-    const EDITS: [Edit; 9] = [
+    const EDITS: [Edit; 13] = [
         ("mirror 0", |p| {
             transform_part(p, 0, mirror(0.0), 0);
         }),
@@ -360,6 +622,39 @@ fn a_revert_that_says_it_undid_a_change_changed_that_and_nothing_else() {
         }),
         ("swap", |p| p.parts.reverse()),
         ("overhang", |p| p.parts[0].edges[2].overhang += 0.1),
+        ("split a wall alike", |p| {
+            let walls = &mut p.parts[0].edges;
+            let mut new = walls[1].clone();
+            let to = walls[2].start;
+            new.start = Point2::new((new.start.x + to.x) / 2.0, (new.start.y + to.y) / 2.0);
+            walls.insert(2, new);
+        }),
+        ("add a corner", |p| {
+            // In the middle of the last wall, as the editor splits it.
+            let walls = &mut p.parts[0].edges;
+            let mut new = walls[walls.len() - 1].clone();
+            let to = walls[0].start;
+            new.start = Point2::new((new.start.x + to.x) / 2.0, (new.start.y + to.y) / 2.0);
+            new.pitch_deg = 44.0;
+            walls.push(new);
+        }),
+        ("delete a corner", |p| {
+            if p.parts[0].edges.len() > 3 {
+                p.parts[0].edges.remove(2);
+            }
+        }),
+        ("delete one, add one", |p| {
+            let walls = &mut p.parts[0].edges;
+            if walls.len() < 4 {
+                return;
+            }
+            let (a, b) = (walls[2].start, walls[3].start);
+            let mut new = walls[2].clone();
+            new.start = Point2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+            new.pitch_deg = 45.0;
+            walls.insert(3, new);
+            walls.remove(0);
+        }),
     ];
     // The AI's pitch is one no other wall has, and the design's pitches are
     // set apart, so each wall is known by its own wherever it goes.

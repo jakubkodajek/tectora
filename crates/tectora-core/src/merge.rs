@@ -19,7 +19,8 @@
 use serde_json::{Map, Value};
 
 mod pair;
-use pair::{Fit, Walls};
+use pair::{Fit, Items, Walls};
+use std::collections::HashMap;
 
 /// Where both sides changed the same value: JSON paths such as
 /// `parts[0].edges[3].pitch_deg`.
@@ -68,33 +69,69 @@ pub fn merge3(base: &Value, ours: &Value, theirs: &Value) -> Result<Value, Confl
     }
 }
 
-/// Whether `path` leads to the same thing in `a` and in `b`: in every list on
-/// the way its item is the one of that number in both. False where that cannot
-/// be told.
-pub fn same_path(a: &Value, b: &Value, path: &str) -> bool {
-    path.match_indices('[').all(|(at, _)| {
-        let list = &path[..at];
-        let i = path[at + 1..].split(']').next().map(str::parse::<usize>);
-        let (Some(x), Some(y), Some(Ok(i))) = (value_at(a, list), value_at(b, list), i) else {
-            return false;
+/// Two versions of a job, asked whether a path leads to the same thing in both.
+pub struct Paths<'a> {
+    a: &'a Value,
+    b: &'a Value,
+    /// The lists asked for so far.
+    lists: HashMap<String, List<'a>>,
+}
+
+enum List<'a> {
+    /// Every item is the one of its number, or none can be told to be.
+    All(bool),
+    Items(Box<Items<'a>>),
+}
+
+impl<'a> Paths<'a> {
+    pub fn new(a: &'a Value, b: &'a Value) -> Paths<'a> {
+        Paths {
+            a,
+            b,
+            lists: HashMap::new(),
+        }
+    }
+
+    /// Whether `path` leads to the same thing in both: in every list on the way
+    /// its item is the one of that number in both. False where that cannot be
+    /// told.
+    pub fn same(&mut self, path: &str) -> bool {
+        path.match_indices('[').all(|(at, _)| {
+            let (list, rest) = (&path[..at], &path[at + 1..]);
+            let Some(Ok(i)) = rest.split(']').next().map(str::parse::<usize>) else {
+                return false;
+            };
+            let (a, b) = (self.a, self.b);
+            let read = (self.lists)
+                .entry(list.to_string())
+                .or_insert_with(|| List::read(a, b, list));
+            match read {
+                List::All(same) => *same,
+                List::Items(items) => items.in_place(i),
+            }
+        })
+    }
+}
+
+impl<'a> List<'a> {
+    fn read(a: &'a Value, b: &'a Value, list: &str) -> List<'a> {
+        let (Some(x), Some(y)) = (value_at(a, list), value_at(b, list)) else {
+            return List::All(false);
         };
         let (Some(xs), Some(ys)) = (x.as_array(), y.as_array()) else {
-            return false;
+            return List::All(false);
         };
-        if xs.len() != ys.len() {
-            return false;
-        }
         let (owner, name) = list.rsplit_once('.').unwrap_or(("/", list));
-        if name == "edges" && !same(x, y) {
+        if name == "edges" && xs.len() == ys.len() && !same(x, y) {
             let walls = |v| value_at(v, owner).and_then(Walls::of);
             if let (Some(p), Some(q)) = (walls(a), walls(b))
                 && let Some(fits) = pair::fits(&p, &q)
             {
-                return matches!(fits[..], [f] if f.in_order());
+                return List::All(matches!(fits[..], [f] if f.in_order()));
             }
         }
-        pair::in_place(name, xs, ys, i)
-    })
+        List::Items(Box::new(Items::new(name, xs, ys)))
+    }
 }
 
 /// The value at `path` in `v`, a path as [`merge3`] names its conflicts
@@ -141,21 +178,33 @@ pub fn same_value(a: &Value, b: &Value) -> bool {
     same(a, b)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Values and corners looked at, for the tests at the limits of a job.
+    static STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts `n` values or corners looked at (nothing outside tests).
+#[inline]
+fn step(n: usize) {
+    #[cfg(test)]
+    STEPS.with(|s| s.set(s.get() + n));
+    let _ = n;
+}
+
 /// Treats a missing key, `null` and an empty list alike (the store leaves
 /// them out of its files).
 fn same(a: &Value, b: &Value) -> bool {
+    step(1);
     fn empty(v: &Value) -> bool {
         v.is_null() || v.as_array().is_some_and(Vec::is_empty)
     }
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
-            let keys = x.keys().chain(y.keys());
-            keys.into_iter().all(|k| {
-                same(
-                    x.get(k).unwrap_or(&Value::Null),
-                    y.get(k).unwrap_or(&Value::Null),
-                )
-            })
+            // Each pair once: objects nest, and twice each would double at
+            // every level.
+            (x.iter()).all(|(k, v)| same(v, y.get(k).unwrap_or(&Value::Null)))
+                && (y.iter()).all(|(k, v)| x.contains_key(k) || empty(v))
         }
         (Value::Array(x), Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
@@ -227,12 +276,13 @@ impl Merger {
             (Value::Array(o), Value::Array(t)) => {
                 let name = path.rsplit('.').next().unwrap_or_default();
                 let paired = |b: &&Vec<Value>| {
+                    let (mut ours, mut theirs) = (Items::new(name, b, o), Items::new(name, b, t));
                     b.len() == o.len()
                         && b.len() == t.len()
                         && (0..b.len()).all(|i| {
                             same(&o[i], &b[i])
                                 || same(&t[i], &b[i])
-                                || (pair::in_place(name, b, o, i) && pair::in_place(name, b, t, i))
+                                || (ours.in_place(i) && theirs.in_place(i))
                         })
                 };
                 match base.as_array().filter(paired) {
@@ -268,17 +318,15 @@ impl Merger {
     /// the wall it was. `None` where only one side changed them, their number
     /// is not the same or they have no places: merged as any list.
     fn walls(&mut self, [b, o, t]: [Walls; 3], path: &str) -> Option<Value> {
-        let whole = |w: &Walls| Value::Array(w.list.to_vec());
-        let (vb, vo, vt) = (whole(&b), whole(&o), whole(&t));
         let n = b.list.len();
-        if same(&vo, &vb)
-            || same(&vt, &vb)
-            || same(&vo, &vt)
-            || o.list.len() != n
-            || t.list.len() != n
-        {
+        if o.list.len() != n || t.list.len() != n {
             return None;
         }
+        let alike = |a: &Walls, b: &Walls| a.list.iter().zip(b.list).all(|(a, b)| same(a, b));
+        if alike(&o, &b) || alike(&t, &b) || alike(&o, &t) {
+            return None;
+        }
+        let vo = Value::Array(o.list.to_vec());
         let (fits_o, fits_t) = (pair::fits(&b, &o)?, pair::fits(&b, &t)?);
         // Every way the walls can be paired; the answer counts only where it is
         // the same in all of them.
@@ -516,6 +564,48 @@ mod tests {
         );
     }
 
+    /// Two writers, one moves a building without a doubt which wall is which,
+    /// the other changes any wall of it (A-R1).
+    #[test]
+    fn a_symmetric_building_that_was_only_moved_is_merged() {
+        let shapes: [&[(f64, f64)]; 3] = [
+            &[(0., 0.), (8., 0.), (8., 8.), (0., 8.)],
+            &[(4., 0.), (8., 4.), (4., 8.), (0., 4.)],
+            &[(4., 0.), (8., 2.), (8., 6.), (4., 8.), (0., 6.), (0., 2.)],
+        ];
+        for corners in shapes {
+            let house = |by: (f64, f64), steep: Option<usize>| {
+                let walls = corners.iter().enumerate().map(|(i, c)| {
+                    let pitch = if steep == Some(i) { 60.0 } else { 35.0 };
+                    wall(c.0 + by.0, c.1 + by.1, pitch)
+                });
+                json!({ "parts": [{ "name": "S", "edges": walls.collect::<Vec<_>>() }] })
+            };
+            for by in [(0.5, 0.0), (8.0, 0.0), (4.0, 4.0), (0.0, -30.25)] {
+                for i in 0..corners.len() {
+                    let (base, moved) = (house((0., 0.), None), house(by, None));
+                    let (steep, want) = (house((0., 0.), Some(i)), house(by, Some(i)));
+                    assert_eq!(
+                        merge3(&base, &moved, &steep).as_ref(),
+                        Ok(&want),
+                        "{by:?} {i}"
+                    );
+                    assert_eq!(
+                        merge3(&base, &steep, &moved).as_ref(),
+                        Ok(&want),
+                        "{by:?} {i}"
+                    );
+                    // The pitch reverted on the building moved since.
+                    assert_eq!(
+                        merge3(&steep, &want, &base).as_ref(),
+                        Ok(&moved),
+                        "{by:?} {i}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_path_leads_to_the_same_thing_only_while_its_item_has_its_number() {
         let l = |p: f64| l_shape([35., p, 35., 35., 35., 35.]);
@@ -528,11 +618,113 @@ mod tests {
         let edited = json!({ "parts": [l(60.0), other.clone()], "notes": "b" });
         let swapped = json!({ "parts": [other, l(35.0)] });
         for path in ["parts[0].edges[1].pitch_deg", "parts[1].name", "notes", "/"] {
-            assert!(same_path(&a, &edited, path), "{path}");
+            assert!(Paths::new(&a, &edited).same(path), "{path}");
         }
-        assert!(!same_path(&a, &swapped, "parts[0].edges[1].pitch_deg"));
+        assert!(!Paths::new(&a, &swapped).same("parts[0].edges[1].pitch_deg"));
         for bad in ["parts[7].name", "parts[x]", "parts[", "notes[0]", "[[0]]"] {
-            assert!(!same_path(&a, &edited, bad), "{bad}");
+            assert!(!Paths::new(&a, &edited).same(bad), "{bad}");
         }
+    }
+
+    /// The values looked at by `f`.
+    fn looked_at<T>(f: impl FnOnce() -> T) -> (T, usize) {
+        STEPS.with(|s| s.set(0));
+        let out = f();
+        (out, STEPS.with(std::cell::Cell::get))
+    }
+
+    /// How many values `v` holds.
+    fn values(v: &Value) -> usize {
+        1 + match v {
+            Value::Array(a) => a.iter().map(values).sum(),
+            Value::Object(o) => o.values().map(values).sum(),
+            _ => 0,
+        }
+    }
+
+    /// The largest lists a job may hold, every item changed on both sides
+    /// (review CODE-001): each value is looked at a bounded number of times,
+    /// not once for every other item.
+    #[test]
+    fn a_merge_at_the_limits_of_a_job_looks_at_each_value_a_few_times() {
+        use crate::model::{MAX_OBJECTS, MAX_PART_WALLS, MAX_PARTS, MAX_WALLS};
+        const EACH: usize = 40;
+        // A ring of `n` corners at (x, y); `spin` gives it no symmetry.
+        let ring = |n: usize, x: f64, y: f64| {
+            let point = move |k: usize| {
+                let a = k as f64 * std::f64::consts::TAU / n as f64;
+                let r = 1.0 + 0.3 * (k * k % 7) as f64;
+                json!({ "x": x + r * a.cos(), "y": y + r * a.sin() })
+            };
+            (0..n).map(point).collect::<Vec<_>>()
+        };
+        let at = |i: usize| ((i % 25) as f64 * 5.0, (i / 25) as f64 * 5.0);
+        let faces = |dx: f64, pitch: f64, apart: bool| {
+            let face = |i: usize| {
+                let (x, y) = if apart { at(i) } else { (0.0, 0.0) };
+                json!({ "points": ring(MAX_PART_WALLS, x + dx, y), "pitch_deg": pitch })
+            };
+            json!({ "manual_faces": (0..MAX_OBJECTS).map(face).collect::<Vec<_>>() })
+        };
+        let lines = |dx: f64, material: u8| {
+            let line = |i: usize| {
+                let (x, y) = at(i);
+                json!({ "a": [x + dx, y, 3.0], "b": [x + dx, y + 2.0, 3.0], "material": material })
+            };
+            json!({ "manual_lines": (0..MAX_OBJECTS).map(line).collect::<Vec<_>>() })
+        };
+        let parts = |count: usize, dx: f64, pitch: f64| {
+            let part = |i: usize| {
+                let (x, y) = at(i);
+                let wall = |c: Value| json!({ "start": c, "pitch_deg": pitch, "overhang": 0.5 });
+                let walls = ring(MAX_WALLS / count, x + dx, y).into_iter().map(wall);
+                json!({ "name": format!("H{i}"), "edges": walls.collect::<Vec<_>>() })
+            };
+            json!({ "parts": (0..count).map(part).collect::<Vec<_>>() })
+        };
+        let cases = [
+            (
+                "faces",
+                faces(0., 35., true),
+                faces(0.25, 35., true),
+                faces(0., 30., true),
+            ),
+            (
+                "faces on faces",
+                faces(0., 35., false),
+                faces(0.25, 35., false),
+                faces(0., 30., false),
+            ),
+            ("lines", lines(0., 2), lines(0.25, 2), lines(0., 1)),
+            (
+                "parts",
+                parts(MAX_PARTS, 0., 35.),
+                parts(MAX_PARTS, 0.25, 35.),
+                parts(MAX_PARTS, 0., 30.),
+            ),
+        ];
+        for (what, base, ours, theirs) in cases {
+            let (m, steps) = looked_at(|| merge3(&base, &ours, &theirs));
+            let size = 3 * values(&base);
+            println!("{what}: {steps} for {size} values");
+            assert!(m.is_ok(), "{what}: {:?}", m.map(|_| ()));
+            assert!(steps <= EACH * size, "{what}: {steps} for {size} values");
+        }
+        // The motion of an outline is looked for from each of its corners.
+        let largest = |dx, pitch| parts(MAX_WALLS / MAX_PART_WALLS, dx, pitch);
+        let (m, steps) =
+            looked_at(|| merge3(&largest(0., 35.), &largest(0.25, 35.), &largest(0., 30.)));
+        println!("largest parts: {steps}");
+        assert!(m.is_ok(), "{:?}", m.map(|_| ()));
+        assert!(steps <= 30 * MAX_WALLS * MAX_PART_WALLS, "{steps}");
+    }
+
+    /// Unknown keys may nest objects 32 deep.
+    #[test]
+    fn a_deeply_nested_value_is_looked_at_once() {
+        let nested = |leaf: u8| (0..32).fold(json!(leaf), |v, _| json!({ "k": v }));
+        let (m, steps) = looked_at(|| merge3(&nested(1), &nested(1), &nested(2)));
+        assert_eq!(m.unwrap(), nested(2));
+        assert!(steps <= 200, "{steps}");
     }
 }
