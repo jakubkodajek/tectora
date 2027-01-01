@@ -839,8 +839,13 @@ chimney or opening that lay partly off the roof is taken when it still lies
 partly on the roof (by more than 1 cm²) and neither the area of it off the roof
 nor the share of its plan off the roof grows (by more than 1e-6, the noise of
 the arithmetic). So it can be brought nearer in steps or made narrower on its
-outer side, not made smaller and put further out. A dormer is refused only
-when more of its front lies beside the building.
+outer side, not made smaller and put further out. A dormer that stood more than
+2 cm beside its building is refused when 1 mm more of its front or a greater
+part lies beside it. Less is the rounding of its corners to millimetres (up to
+0.71 mm), so it can be moved along the edge of a turned building. It is
+measured from the job just before, so moves of less than a millimetre can add up. A window,
+chimney or opening has no such allowance: there the rounding of a move along
+the edge can be refused.
 An object wholly beside the roof has no nearer place there: it stays as it is
 or is put on the roof. A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
@@ -880,6 +885,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_verge_of_a_turned_house`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`

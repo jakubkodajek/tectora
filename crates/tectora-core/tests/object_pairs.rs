@@ -10,7 +10,7 @@ use tectora_core::check::WarningKind;
 use tectora_core::commands;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::plain_edge;
-use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_items};
+use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_items, transform_part};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Dormer, Project, RoofPart, RoofWindow};
 use tectora_core::tower::Tower;
@@ -511,5 +511,42 @@ fn an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller() {
         let next = with_chimneys(&[next]);
         assert_eq!(refusal(&p, &next), None);
         p = next;
+    }
+}
+
+/// PAIR-02, reopened: on a turned house the corners of a dormer moved along the
+/// verge are rounded to millimetres, which is no way off the building; 2 mm
+/// out is.
+#[test]
+fn a_stored_dormer_moves_along_the_verge_of_a_turned_house() {
+    let mut drawn = house();
+    drawn.dormers.push(dormer(12.3));
+    for deg in [0.0, 7.0, 33.0, -12.34] {
+        let mut stored = drawn.clone();
+        let centre = Point2::new(0.0, 0.0);
+        transform_part(&mut stored, 0, PlanMap::Rotate { centre, deg }, 0);
+        let (sin, cos) = f64::to_radians(deg).sin_cos();
+        let moved = |out: f64, along: f64| {
+            let mut p = stored.clone();
+            let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+            let by = PlanMap::Move {
+                dx: mm(out * cos - along * sin),
+                dy: mm(out * sin + along * cos),
+            };
+            let it = ItemRef {
+                kind: ItemKind::Dormer,
+                index: 0,
+            };
+            transform_items(&mut p, &[it], by, 0).unwrap();
+            p
+        };
+        for i in 1..=20 {
+            let along = 0.04 * f64::from(i);
+            let why = refusal(&stored, &moved(0.0, along));
+            assert_eq!(why, None, "{deg} degrees, {along} m along");
+        }
+        for along in [0.0, 0.2, 0.8] {
+            refused_as(&stored, &moved(0.002, along), "object_off_roof: dormer 0");
+        }
     }
 }

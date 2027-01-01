@@ -64,6 +64,11 @@ pub const GROWTH_SLACK: f64 = 0.01;
 /// small edits would add up.
 const NOISE: f64 = 1e-6;
 
+/// How far out a dormer stored beside its building may come by the rounding of
+/// its corners, m: each to the millimetre, so by up to 0.71 mm. A move of a
+/// whole millimetre out is one.
+const ROUNDED: f64 = 1e-3 - NOISE;
+
 /// Width below which a piece of an object off the roof is a gap between
 /// faces, m (`INP-006`). An object past the eave or
 /// verge by less than this is on the roof.
@@ -610,11 +615,13 @@ fn object_off_roof_from(
         if now <= MIN_WIDTH {
             continue;
         }
-        // Measured from the building, so that small edits do not add up.
+        // Measured from the building, so that small edits do not take one off
+        // it. One that stood further out may move along it.
         let had = was_of(item).map_or(0.0, |(b, was)| b.dormer_beside(was.index));
+        let further = had <= MIN_WIDTH || now >= had + ROUNDED;
         // Taken along by its building it stands as far beside it as it did.
         let taken = || b.as_ref().is_some_and(|b| went_along(b, &a, item));
-        if now > had + NOISE && !taken() {
+        if further && !taken() {
             return Some(OffRoof {
                 item,
                 off_area: 0.0,
