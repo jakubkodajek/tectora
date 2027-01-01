@@ -873,7 +873,7 @@ pub fn dacad_list_of(project: &Project, geos: &[RoofGeometry], opts: &ListOption
     // P3c, 2026-11-10). A gross "-Norm" row would also be the last
     // "Škridla" row the price sheet's lookup finds.
     section(&mut out, "PLOCHY");
-    if let Some(w) = crate::calc::wall_area(project).filter(|w| *w > 1e-9) {
+    if let Some(w) = crate::calc::wall_area_of(project, geos).filter(|w| *w > 1e-9) {
         let _ = writeln!(out, "Stena : 1 {}", area(w));
     }
     let mut by_material: BTreeMap<u8, f64> = BTreeMap::new();

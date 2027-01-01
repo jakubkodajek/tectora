@@ -114,6 +114,11 @@ judged (`memory/hunts/2026-12-30-held-store-fixes-r1.json`): a save that
 turns a building with hundreds of stored overlapping chimneys and adds an object
 (`HELD-R1-TURN-1`), and a job near the bound, 24 stacked houses
 (`HELD-R1-NEAR-1`).
+An export (the price list with its tables in the app and over MCP, the Export
+dialog, the plan as a file) is refused as too complex only when its calculation is: it calculates the
+job's roof once, on that bound, and what it writes from it (each building's
+roof standing alone, for the wall area, once; the plan sheet) has one more such
+bound.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
@@ -128,11 +133,14 @@ area, or one that is no box, is displayed as A4 and is read as that.
 
 - Status: enforced
 - Kind: invariant
-- Source: Fable decision (audit 2026-11-21); for the own core Fable decision 2026-12-18
+- Source: Fable decision (audit 2026-11-21); for the own core Fable decision 2026-12-18; for an export Fable decision 2026-12-31 (LIST-03, ERR-01)
 - Oracle: `crates/tectora-core/tests/app_commands.rs::no_app_command_calculates_a_roof_outside_the_work_bound`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::ordinary_jobs_stay_far_below_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::hostile_jobs_stop_at_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_job_whose_checks_are_too_much_work_stops_at_the_bound`
+- Oracle: `crates/tectora-core/tests/export_bound.rs`
+- Oracle: `crates/tectora-core/src/export/mod.rs::an_export_is_refused_only_when_its_calculation_is`
+- Oracle: `crates/tectora-mcp/src/tests/export_bound.rs`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
