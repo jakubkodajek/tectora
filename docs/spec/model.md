@@ -4476,8 +4476,8 @@ with 0.5 m of overhang one of 0.78 x 1.18 m on the eave leaves
 `117·√2 - 0.9204` = 164.5426 m² turned by any angle, to 0.001 m² (0.002 m² where
 its foot is on a corner of the face), and as well past the south eave as past the
 north one. The editing rules, the warnings and the plan sheet lay it on
-that same face (`planar::window_face`). A level face of a pitched roof reaches no farther
-than its edge. A window without a size, or of which nothing lies on a
+that same face (`planar::window_face`). A level face, a flat roof's,
+reaches as far. A window without a size, or of which nothing lies on a
 face, is no window. No face loses more to its windows than it has beside its
 other cuts; what a face is short of stays on the roof and is told (`GEO-005`). The face is taken as it is without the dormers, chimneys
 and openings: a window that lies in a chimney or an opening, partly or as a
@@ -4589,6 +4589,7 @@ to C38).
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::objects_on_a_flat_roof_follow_the_step`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_on_the_eave_of_a_flat_roof_is_on_it_in_every_pose`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_stands_on_a_flat_roof_up_to_2_cm_past_its_eave`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::objects_on_each_other_are_taken_off_a_flat_roof_once`

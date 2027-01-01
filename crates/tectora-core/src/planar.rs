@@ -249,7 +249,7 @@ pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usiz
 }
 
 /// How far a window's corner `p` lies from `face`, 0 on it; `None` where it is
-/// too far off to stand on it. A level face reaches no farther than its edge.
+/// too far off to stand on it.
 fn window_reaches(face: &RoofFace, p: Point2) -> Option<f64> {
     use crate::edit::onroof::MIN_WIDTH;
     let poly = plan(face);
@@ -267,8 +267,7 @@ fn window_reaches(face: &RoofFace, p: Point2) -> Option<f64> {
     } else {
         outline_away(&poly, p)
     };
-    let reach = if slope(face).1 > 0.0 { by } else { 1e-4 };
-    (away <= reach).then_some(away)
+    (away <= by).then_some(away)
 }
 
 /// Of the faces `near` a window's corner those it lies on, or as near to as to
