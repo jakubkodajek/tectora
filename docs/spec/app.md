@@ -485,12 +485,17 @@ allows (`edit::dormers::fit_default_eave`): it is not refused for a height
 nobody gave. A shed or trapezoid dormer comes down by the rounding of its
 defaults only, up to 3 cm: beyond that its front pitch is the reason.
 
-A dormer given another kind or pitch, or a round one another number of
-segments, keeps its front wall, and its eave, at the
+A dormer given another kind or pitch keeps its front wall, and its eave, at the
 edge of the overhang, follows; a pointed one has no front wall and its eave
 stays on the roof. One core function says so for MCP `update_dormer`, the
 editor's dormer bar and its dormer window (`edit::dormers::reshaped`). An eave
-given with the change is taken as given.
+given with the change is taken as given. The same function keeps the front wall
+of a round dormer given another number of segments.
+
+Open: MCP `update_dormer` and the editor's dormer bar and window do not ask it
+for the segments yet, so there the eave stays and the front wall of a round
+dormer with a side overhang changes (sections mcp and ui of the whole-app test
+2026-12-31).
 
 An edit of the walls that is refused (a length, a corner typed or dragged, a
 corner deleted), also for what it does to the objects,
@@ -702,7 +707,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01), DORM-06 (segments keep the front wall), FIELD-02 (a turn keeps the size)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01), DORM-06 (`reshaped` keeps the front wall for segments), FIELD-02 (a turn keeps the size)
 - Oracle: `crates/tectora-core/tests/turned_openings.rs`
 - Oracle: `crates/tectora-mcp/src/tests/turned_openings.rs::small_turns_of_a_chimney_one_after_another_keep_its_size`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
