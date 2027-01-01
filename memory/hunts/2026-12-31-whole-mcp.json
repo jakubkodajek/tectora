@@ -47,8 +47,13 @@
     "decision": "warn",
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "every_argument_of_a_shape_is_read_or_named_as_not_used",
+      "every_argument_of_a_transform_is_read_or_named_as_not_used",
+      "every_argument_of_a_wall_operation_is_read_or_named_as_not_used",
+      "every_argument_of_a_helper_is_read_or_named_as_not_used"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-05",
@@ -59,8 +64,10 @@
     "decision": "refuse",
     "decision_text": "PAR-009: a missing required width is refused; a pyramid does not read width.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-06",
@@ -71,8 +78,10 @@
     "decision": "refuse",
     "decision_text": "defaults.pitch_deg is judged like pitch_deg of update_edges.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_default_pitch_of_90_or_more_is_refused_as_a_walls_pitch_is"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-07",
@@ -83,8 +92,12 @@
     "decision": "fix",
     "decision_text": "insert_point on a half-hip gable with a break does what the editor does.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "break_on_gable",
+      "update_settings",
+      "a_corner_on_a_half_hip_gable_with_a_break_leaves_a_plain_gable_behind_it"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-08",
@@ -95,8 +108,12 @@
     "decision": "fix",
     "decision_text": "PAR-007: null for an optional argument means left out, except documented clears.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "null_for_an_optional_argument_is_left_out",
+      "a_null_eave_height_leaves_the_building_height_open",
+      "a_null_replace_part_places_the_shape_beside_the_others"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-09",
@@ -107,8 +124,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_description_of_round_corner_names_the_gable_exception"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-10",
@@ -119,8 +138,10 @@
     "decision": "refuse",
     "decision_text": "PAR-009: a missing required width is refused; a pyramid does not read width.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-11",
@@ -131,8 +152,11 @@
     "decision": "fix",
     "decision_text": "No serde or Rust type words in a refusal; bounds are named.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "a_value_of_another_type_is_refused_without_the_readers_words"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-12",
@@ -143,8 +167,12 @@
     "decision": "fix",
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_projects",
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WALLS-13",
@@ -155,8 +183,10 @@
     "decision": "refuse",
     "decision_text": "Material numbers above 255 are refused with the limit named.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "more_than_255_material_names_are_refused_with_the_limit"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-01",
@@ -180,8 +210,18 @@
     "decision": "warn",
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "check_params",
+      "transform_items",
+      "every_dormer_argument_is_read_or_named",
+      "every_tower_argument_is_read_or_named",
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "every_transform_argument_is_read_or_named",
+      "every_field_of_a_listed_object_is_read",
+      "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
+      "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-03",
@@ -192,8 +232,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_triangle_helper_says_what_its_measures_are_taken_from"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-04",
@@ -204,8 +246,11 @@
     "decision": "refuse",
     "decision_text": "roof_helper merge refuses walls that are not parallel to the wall or face the other way; the change of the existing test is a commit of its own for the owner's label.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_merge_names_only_walls_the_context_offers",
+      "roof_helper_merges_only_the_walls_its_context_offers"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -217,8 +262,13 @@
     "decision": "fix",
     "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_side_distance_of_0_is_taken_where_1_cm_is",
+      "a_distance_off_the_face_is_refused_and_0_is_never_told_to_be_smaller",
+      "a_side_distance_of_0_does_not_change_what_an_eave_allows",
+      "place_item_takes_a_distance_of_0_at_a_hip_and_get_project_shows_it"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -230,8 +280,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_faces_set_manual_refuses_are_those_it_describes"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-07",
@@ -242,8 +294,16 @@
     "decision": "fix",
     "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "edit_cases_match_the_core",
+      "a_gable_has_no_plane_to_meet_or_to_merge_into",
+      "no_meeting_is_given_for_level_planes_and_a_steep_one_stays_finite",
+      "roof_helper_gives_a_gable_no_meeting",
+      "report_finding",
+      "finish_check",
+      "set_evidence"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -255,8 +315,11 @@
     "decision": "fix",
     "decision_text": "Tier numbers in refusals count as the argument does (tiers[k]).",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_refused_tier_is_named_as_the_argument_does",
+      "the_described_limit_of_a_tiers_curve_holds"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-09",
@@ -267,8 +330,10 @@
     "decision": "warn",
     "decision_text": "A line saved without code is named in the answer; code is described.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_line_without_a_code_is_told_as_a_dimension_line"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-10",
@@ -279,8 +344,10 @@
     "decision": "fix",
     "decision_text": "The right refusal text.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_line_that_snaps_to_one_roof_point_is_told_so"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-11",
@@ -291,8 +358,10 @@
     "decision": "fix",
     "decision_text": "The right refusal text.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "too_many_objects_are_refused_for_their_number"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-12",
@@ -303,8 +372,17 @@
     "decision": "fix",
     "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_round_roof_without_its_value_names_the_missing_argument",
+      "replace_part",
+      "transform_part",
+      "not_calculated",
+      "projects_dir",
+      "update_settings",
+      "a_round_roof_that_is_refused_says_which_value_and_its_range",
+      "round_roof_says_the_least_radius"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -316,8 +394,10 @@
     "decision": "fix",
     "decision_text": "No serde or Rust type words in a refusal; bounds are named.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_bad_object_of_a_list_is_named_by_its_place"
+    ],
+    "status": "fixed"
   },
   {
     "id": "OBJ-14",
@@ -328,8 +408,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_pointed_dormer_reads_back_as_described"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-01",
@@ -340,8 +422,14 @@
     "decision": "fix",
     "decision_text": "A drawing worker never outlives its server nor its time limit.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_worker_ends_when_the_pipe_of_its_server_closes",
+      "a_worker_ends_by_itself_after_its_time_limit",
+      "a_killed_server_leaves_no_worker",
+      "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is",
+      "broken_walls"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-02",
@@ -352,8 +440,11 @@
     "decision": "refuse",
     "decision_text": "A jobs folder that was there at the start and is gone is never made again silently: jobs_folder_missing.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_jobs_folder_that_is_gone_is_told_and_never_made_again",
+      "the_log_knows_the_missing_folder"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-03",
@@ -364,8 +455,10 @@
     "decision": "fix",
     "decision_text": "The texts say an earlier stored result is kept.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "leaving_the_draft_keeps_an_earlier_result_and_the_texts_say_so"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-04",
@@ -376,8 +469,10 @@
     "decision": "fix",
     "decision_text": "The sixth report is refused with the code outbox_full.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_sixth_bug_report_is_refused_with_the_code_outbox_full"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-05",
@@ -388,8 +483,18 @@
     "decision": "fix",
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_projects",
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "set_evidence",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-06",
@@ -426,8 +531,11 @@
     "decision": "fix",
     "decision_text": "The answer says what happened and what to do next.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "revert_last_change",
+      "reverting_an_undone_change_again_says_that_nothing_was_done"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-09",
@@ -438,8 +546,10 @@
     "decision": "fix",
     "decision_text": "The answer says what happened and what to do next.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_restored_file_is_named_as_it_is_now_called"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-10",
@@ -463,8 +573,10 @@
     "decision": "fix",
     "decision_text": "The answer says what happened and what to do next.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "deleting_and_restoring_the_unknown_says_what_to_call"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-12",
@@ -488,8 +600,10 @@
     "decision": "fix",
     "decision_text": "A replaced or ineffective folder request is told.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_folder_request_that_is_replaced_or_has_no_effect_is_told"
+    ],
+    "status": "fixed"
   },
   {
     "id": "SES-14",
@@ -525,8 +639,13 @@
     "decision": "fix",
     "decision_text": "The drawing reader: see DECISIONS.md P6.",
     "package": "P6",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_wall_ends_at_its_corner_when_an_extension_line_runs_on",
+      "every_wall_of_a_dimensioned_house_has_its_own_length",
+      "pieces_of_one_pen_still_become_one_line",
+      "a_thin_line_under_a_wide_one_is_not_a_second_line"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -538,8 +657,15 @@
     "decision": "fix",
     "decision_text": "The drawing reader: see DECISIONS.md P6.",
     "package": "P6",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_sheet_without_dimensions_says_what_was_looked_at",
+      "a_dimension_is_found_whatever_the_gap_to_the_wall_and_the_wall_is_none",
+      "a_dashed_line_does_not_divide_a_dimension",
+      "a_closed_box_is_no_dimension",
+      "an_empty_list_of_dimensions_tells_why",
+      "a_line_crossed_by_a_pattern_is_counted_as_one"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -551,8 +677,12 @@
     "decision": "refuse",
     "decision_text": "A checklist item answered twice in one finish_check is refused (checklist_mismatch), never dropped.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "an_item_answered_twice_is_refused_and_the_check_stays_open",
+      "finish_check_refuses_an_item_answered_twice_and_stays_open",
+      "finish_check"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -564,8 +694,11 @@
     "decision": "fix",
     "decision_text": "get_project says when the area is partial or not calculated.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_projects",
+      "get_project_says_when_its_area_is_not_of_the_whole_roof"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-05",
@@ -576,8 +709,10 @@
     "decision": "fix",
     "decision_text": "roof_at says not_calculated for a building without a roof.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "roof_at_says_that_the_building_under_a_point_has_no_roof"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-06",
@@ -588,8 +723,12 @@
     "decision": "fix",
     "decision_text": "list_drawings tells a cut list, its depth and a missing inbox, newest first.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_missing_unreadable_or_empty_inbox_is_told",
+      "a_cut_list_of_drawings_keeps_the_newest_and_says_so",
+      "folders_too_deep_in_the_inbox_are_told"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-07",
@@ -600,8 +739,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "drawing_info_describes_every_kind_of_page"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -613,8 +754,10 @@
     "decision": "fix",
     "decision_text": "trace_outline numbers edges in one order.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "trace_outline_numbers_every_list_in_the_order_of_its_points"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-09",
@@ -625,8 +768,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_description_of_drawing_dimensions_names_what_the_tool_has"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-10",
@@ -637,8 +782,10 @@
     "decision": "fix",
     "decision_text": "The guide sentence is corrected.",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_checkers_brief_has_the_written_value_read_on_the_sheet"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-11",
@@ -649,8 +796,10 @@
     "decision": "fix",
     "decision_text": "The guide sentence is corrected.",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_towers_topic_names_the_tool_that_gives_the_eave"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-12",
@@ -661,8 +810,10 @@
     "decision": "fix",
     "decision_text": "The guide sentence is corrected.",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_common_rules_do_not_promise_a_code_for_every_refusal"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-13",
@@ -673,8 +824,12 @@
     "decision": "fix",
     "decision_text": "The drawing reader: see DECISIONS.md P6.",
     "package": "P6",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "words_written_glyph_by_glyph_stay_whole_and_apart",
+      "words_stay_whole_on_turned_and_narrowed_labels",
+      "a_space_at_the_end_of_a_run_is_kept"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -699,8 +854,14 @@
     "decision": "fix",
     "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_cut_text_of_a_check_is_named",
+      "a_side_distance_of_0_does_not_change_what_an_eave_allows",
+      "report_finding_names_the_texts_it_cut",
+      "finish_check_names_the_notes_it_cut",
+      "set_evidence_names_the_texts_it_cut"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -712,8 +873,10 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_region_outside_the_page_is_refused_by_every_tool_alike"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-17",
@@ -724,8 +887,10 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_scale_that_gives_no_length_is_refused_and_the_image_limits_are_described"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-18",
@@ -736,8 +901,15 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "set_evidence",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-19",
@@ -748,8 +920,18 @@
     "decision": "fix",
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_projects",
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "set_evidence",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-20",
@@ -760,8 +942,10 @@
     "decision": "fix",
     "decision_text": "show_project answers shown false with the reason when the app does not look at this folder.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "show_project_says_when_the_app_cannot_show_the_job"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-21",
@@ -772,8 +956,12 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "set_evidence",
+      "a_path_together_with_an_attached_file_is_refused",
+      "set_evidence_refuses_a_page_the_attached_pdf_does_not_have"
+    ],
+    "status": "fixed"
   },
   {
     "id": "RES-22",
@@ -784,8 +972,13 @@
     "decision": "fix",
     "decision_text": "The drawing reader: see DECISIONS.md P6.",
     "package": "P6",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "every_drawing_tool_tells_a_file_cut_off_before_its_end",
+      "a_file_cut_off_in_the_middle_is_never_read_as_whole",
+      "a_file_cut_off_after_an_earlier_end_is_told",
+      "a_whole_file_with_other_bytes_around_its_end_is_not_cut_off"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -797,8 +990,12 @@
     "decision": "refuse",
     "decision_text": "PAR-009: finish_check without resolved is refused; no fix round is used.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "report_finding",
+      "a_recheck_without_resolved_is_refused_and_uses_no_fix_round",
+      "a_dimension_without_its_sheet_length_is_refused_by_name"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-02",
@@ -809,8 +1006,10 @@
     "decision": "refuse",
     "decision_text": "PAR-009: a missing required width is refused; a pyramid does not read width.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-03",
@@ -821,8 +1020,11 @@
     "decision": "refuse",
     "decision_text": "A jobs folder that was there at the start and is gone is never made again silently: jobs_folder_missing.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_jobs_folder_that_is_gone_is_told_and_never_made_again",
+      "the_log_knows_the_missing_folder"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-04",
@@ -833,8 +1035,10 @@
     "decision": "fix",
     "decision_text": "After a folder change the first call by id is refused with the notice whatever answer kind came before.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_image_answer_does_not_use_up_the_notice_of_a_new_jobs_folder"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-05",
@@ -845,8 +1049,10 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "drawing_lines_takes_the_limits_as_given"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-06",
@@ -857,8 +1063,18 @@
     "decision": "warn",
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "check_params",
+      "transform_items",
+      "every_dormer_argument_is_read_or_named",
+      "every_tower_argument_is_read_or_named",
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "every_transform_argument_is_read_or_named",
+      "every_field_of_a_listed_object_is_read",
+      "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
+      "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-07",
@@ -869,8 +1085,10 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_snap_radius_out_of_its_range_is_refused_with_the_limit"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-08",
@@ -881,8 +1099,20 @@
     "decision": "fix",
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_projects",
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "limits_and_steps_take_a_whole_number_with_a_point_and_refuse_others_in_words",
+      "whole_numbers_of_the_object_tools_are_read_and_refused_in_words",
+      "set_evidence",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-09",
@@ -893,8 +1123,12 @@
     "decision": "fix",
     "decision_text": "PAR-007: null for an optional argument means left out, except documented clears.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "null_for_an_optional_argument_is_left_out",
+      "null_for_a_dormer_argument_is_left_out",
+      "null_for_an_object_argument_is_left_out"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-10",
@@ -918,8 +1152,12 @@
     "decision": "fix",
     "decision_text": "list_drawings tells a cut list, its depth and a missing inbox, newest first.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_missing_unreadable_or_empty_inbox_is_told",
+      "a_cut_list_of_drawings_keeps_the_newest_and_says_so",
+      "folders_too_deep_in_the_inbox_are_told"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-12",
@@ -930,8 +1168,11 @@
     "decision": "fix",
     "decision_text": "Files that cannot be listed are told, not shown as none.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "files_that_cannot_be_listed_are_told_by_get_project_and_list_projects",
+      "start_check_says_that_the_files_cannot_be_listed"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-13",
@@ -942,8 +1183,10 @@
     "decision": "fix",
     "decision_text": "An unreadable outbox is told.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "send_bug_reports_gives_the_error_of_an_outbox_it_cannot_read"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-14",
@@ -954,8 +1197,10 @@
     "decision": "fix",
     "decision_text": "show_project answers shown false with the reason when the app does not look at this folder.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "show_project_says_when_the_app_cannot_show_the_job"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-15",
@@ -966,8 +1211,10 @@
     "decision": "fix",
     "decision_text": "The guide sentence is corrected.",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_common_rules_do_not_promise_a_code_for_every_refusal"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-16",
@@ -978,8 +1225,10 @@
     "decision": "fix",
     "decision_text": "The answer says what happened and what to do next.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_helper_applied_twice_says_that_nothing_changed"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-17",
@@ -990,8 +1239,11 @@
     "decision": "fix",
     "decision_text": "A bad item of a list names its place in the message.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_bad_outline_names_its_object_and_place",
+      "a_bad_object_of_a_list_is_named_by_its_place"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-18",
@@ -1002,8 +1254,12 @@
     "decision": "fix",
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "set_evidence",
+      "a_path_together_with_an_attached_file_is_refused",
+      "set_evidence_refuses_a_page_the_attached_pdf_does_not_have"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-19",
@@ -1026,8 +1282,10 @@
     "decision": "fix",
     "decision_text": "A request with an id for a notifications/* method gets -32601.",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_request_named_like_a_notification_is_answered"
+    ],
+    "status": "fixed"
   },
   {
     "id": "ERR-21",
@@ -1036,7 +1294,7 @@
     "source": "target/work/2026-12-31-whole-mcp/errors.md",
     "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (line 1)",
     "decision": "fix",
-    "decision_text": "The relay: see DECISIONS.md P7.",
+    "decision_text": "The relay: see DECISIONS.md P7. Fixed in 0bf7eda1 with tests in integrations/report-relay/test/nothinglost.test.mjs; stays \"decided\" because scripts/hunt_ledger.py does not read test names under integrations/ (owner: add it to TEST_ROOTS).",
     "package": "P7",
     "oracle": [],
     "status": "decided"
@@ -1048,7 +1306,7 @@
     "source": "target/work/2026-12-31-whole-mcp/errors.md",
     "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (line 2)",
     "decision": "fix",
-    "decision_text": "The relay: see DECISIONS.md P7.",
+    "decision_text": "The relay: see DECISIONS.md P7. Fixed in 0bf7eda1 with tests in integrations/report-relay/test/nothinglost.test.mjs; stays \"decided\" because scripts/hunt_ledger.py does not read test names under integrations/ (owner: add it to TEST_ROOTS).",
     "package": "P7",
     "oracle": [],
     "status": "decided"
@@ -1072,7 +1330,7 @@
     "source": "target/work/2026-12-31-whole-mcp/errors.md",
     "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (lines 4 and 5)",
     "decision": "fix",
-    "decision_text": "The relay: see DECISIONS.md P7.",
+    "decision_text": "The relay: see DECISIONS.md P7. Fixed in 0bf7eda1 with tests in integrations/report-relay/test/nothinglost.test.mjs; stays \"decided\" because scripts/hunt_ledger.py does not read test names under integrations/ (owner: add it to TEST_ROOTS).",
     "package": "P7",
     "oracle": [],
     "status": "decided"
@@ -1086,8 +1344,10 @@
     "decision": "fix",
     "decision_text": "The answer says what happened and what to do next.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "settings_that_do_not_change_are_told_and_not_published"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-01",
@@ -1098,8 +1358,14 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_triangle_helper_saves_the_pitch_of_the_triangle",
+      "the_parallel_helper_saves_both_walls_for_each_target",
+      "the_point_helper_lays_the_plane_through_the_point",
+      "the_point_helper_takes_the_roof_corner_of_its_index",
+      "the_round_roof_helper_saves_the_arc_of_its_mode"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-02",
@@ -1110,8 +1376,10 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_dimensions_of_a_drawing_have_their_drawn_and_real_lengths"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-03",
@@ -1122,8 +1390,11 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_face_made_a_building_has_the_pitch_eave_and_overhang_asked_for",
+      "a_shape_has_the_pitch_eave_and_overhang_asked_for"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-04",
@@ -1134,8 +1405,13 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "valid_edits_of_objects_and_job_data_keep_the_write_rules",
+      "check_written",
+      "walls_overlap",
+      "check_limits"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-05",
@@ -1146,8 +1422,15 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "valid_edits_of_objects_and_job_data_keep_the_write_rules",
+      "check_written",
+      "walls_overlap",
+      "check_limits",
+      "restore_offer_result",
+      "set_evidence"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-06",
@@ -1158,8 +1441,10 @@
     "decision": "fix",
     "decision_text": "The sixth report is refused with the code outbox_full.",
     "package": "P2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_sixth_bug_report_is_refused_with_the_code_outbox_full"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-07",
@@ -1170,8 +1455,10 @@
     "decision": "fix",
     "decision_text": "The parity list names add_shape_part.",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_parity_list_names_the_tool_that_replaces_a_building"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-08",
@@ -1182,8 +1469,10 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_arguments_the_parity_list_names_are_in_the_tools_schemas"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-09",
@@ -1194,8 +1483,10 @@
     "decision": "fix",
     "decision_text": "line_details lists the uncounted edges apart (PAR-001).",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "line_details_lists_the_uncounted_edges_apart"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-10",
@@ -1206,8 +1497,11 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "view_drawing_draws_the_roof_of_the_overlay_or_refuses_it",
+      "list_drawings_lists_the_inbox_and_its_folders_newest_first"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-11",
@@ -1218,8 +1512,12 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_top_edge_of_a_shed_past_which_the_roof_goes_on_is_given_apart",
+      "the_step_between_two_continuing_walls_is_left_out_with_their_verges",
+      "an_opening_on_the_continuing_edge_stays_counted"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-12",
@@ -1230,8 +1528,11 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "replace_part",
+      "the_arguments_the_skills_name_beside_a_tool_are_that_tools"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-13",
@@ -1242,8 +1543,11 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_server_says_in_whole_sentences_how_a_roof_is_modelled",
+      "a_job_of_hand_drawn_faces_is_told_what_it_lacks"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-14",
@@ -1254,8 +1558,10 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_projects_filters_by_area_and_day_and_sorts_and_limits"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TEST-15",
@@ -1279,8 +1585,12 @@
     "decision": "fix",
     "decision_text": "New tests close the gap.",
     "package": "P8",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "every_argument_of_every_tool_refuses_a_value_of_another_type",
+      "face_to_part",
+      "replace_part"
+    ],
+    "status": "fixed"
   },
   {
     "id": "DORM-08",
@@ -1291,8 +1601,11 @@
     "decision": "fix",
     "decision_text": "PAR-007 in add_dormer.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "null_for_a_dormer_argument_is_left_out",
+      "null_for_an_object_argument_is_left_out"
+    ],
+    "status": "fixed"
   },
   {
     "id": "DORM-03",
@@ -1303,8 +1616,18 @@
     "decision": "warn",
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "check_params",
+      "transform_items",
+      "every_dormer_argument_is_read_or_named",
+      "every_tower_argument_is_read_or_named",
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "every_transform_argument_is_read_or_named",
+      "every_field_of_a_listed_object_is_read",
+      "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
+      "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
+    ],
+    "status": "fixed"
   },
   {
     "id": "CUT-05",
@@ -1315,8 +1638,11 @@
     "decision": "warn",
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "update_opening_resizes_a_rotated_chimney_an_opening_and_a_window"
+    ],
+    "status": "fixed"
   },
   {
     "id": "CUT-06",
@@ -1327,8 +1653,13 @@
     "decision": "fix",
     "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_new_chimney_under_5_cm_is_refused_as_an_edited_one",
+      "a_side_of_49_mm_is_refused_by_every_tool",
+      "a_typed_side_of_49_mm_is_refused_at_every_turn",
+      "a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle"
+    ],
+    "status": "fixed",
     "section": "objects"
   },
   {
@@ -1340,8 +1671,12 @@
     "decision": "fix",
     "decision_text": "The right refusal text.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_bad_outline_names_its_object_and_place",
+      "a_bad_object_of_a_list_is_named_by_its_place",
+      "an_absurd_window_is_refused_with_the_bound"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TOW-08",
@@ -1352,8 +1687,10 @@
     "decision": "fix",
     "decision_text": "The right refusal text.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_bad_number_of_tower_sides_is_refused_with_its_code"
+    ],
+    "status": "fixed"
   },
   {
     "id": "TOW-10",
@@ -1364,8 +1701,10 @@
     "decision": "fix",
     "decision_text": "A preset drops depth as the dialog does (MCP parity).",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_preset_replaces_what_the_tower_dialog_replaces"
+    ],
+    "status": "fixed"
   },
   {
     "id": "WR-06",
@@ -1376,8 +1715,11 @@
     "decision": "fix",
     "decision_text": "The offer stores the figures of the merged roof that is saved (DATA-006).",
     "package": "P1",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_offer_merged_onto_another_roof_stores_the_figures_of_that_roof",
+      "a_merged_order_keeps_the_figures_of_its_offer"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-02",
@@ -1388,8 +1730,10 @@
     "decision": "fix",
     "decision_text": "Guide text for a floor plan only; the pass rule itself is an owner question (checksession).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "steps_2_and_6_cover_a_job_with_only_a_floor_plan_and_a_section"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-03",
@@ -1400,8 +1744,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P4",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "check_roof_says_what_a_floor_plan_cannot_show"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-04",
@@ -1412,8 +1758,10 @@
     "decision": "fix",
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_l_shaped_hip_roof_is_one_outline_in_step_2_the_roof_plan_topic_and_the_skill"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-06",
@@ -1424,8 +1772,10 @@
     "decision": "fix",
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "step_3_sets_the_wall_top_before_the_eaves"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-07",
@@ -1436,8 +1786,10 @@
     "decision": "fix",
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "steps_2_and_6_cover_a_job_with_only_a_floor_plan_and_a_section"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-09",
@@ -1448,8 +1800,10 @@
     "decision": "fix",
     "decision_text": "The tool description is corrected.",
     "package": "P3",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_placed_box_runs_from_its_corner_as_described"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-11",
@@ -1460,8 +1814,15 @@
     "decision": "fix",
     "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
     "package": "P9",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "missing_job_data_names_the_blank_fields",
+      "check_roof_names_the_blank_job_fields",
+      "set_part_eave_height",
+      "freeze_height",
+      "a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves",
+      "a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project"
+    ],
+    "status": "fixed",
     "section": "core"
   },
   {
@@ -1485,8 +1846,10 @@
     "decision": "fix",
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_l_shaped_hip_roof_drawn_as_two_parts_gives_other_lines"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-17",
@@ -1497,8 +1860,10 @@
     "decision": "fix",
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_covering_is_in_step_3_the_checkers_brief_and_the_skill"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-19",
@@ -1509,8 +1874,10 @@
     "decision": "fix",
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "steps_1_and_2_say_what_to_do_with_unequal_overhangs"
+    ],
+    "status": "fixed"
   },
   {
     "id": "NAIVE-20",
@@ -1523,5 +1890,76 @@
     "package": "",
     "oracle": [],
     "status": "no_change"
+  },
+  {
+    "id": "HALFHIP-01",
+    "title": "A half-hip height or a pitch break height has no upper bound over MCP",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "decision": "refuse",
+    "decision_text": "Bound as an eave height (model::MAX_HEIGHT); from section ui.",
+    "package": "P1",
+    "oracle": [
+      "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "HEIGHT-01",
+    "title": "set_part_height with more than 3 decimals disagrees with the eaves it moves",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "The height is rounded to the millimetre before the bound check; from section ui.",
+    "package": "P9",
+    "oracle": [
+      "a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves",
+      "a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "RES-23",
+    "title": "finish_check takes one finding twice in rechecked and the last answer counts",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "repro": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "decision": "refuse",
+    "decision_text": "Refused with checklist_mismatch as an item answered twice (RES-03); seen by the P9 fixer, reproduced by P10.",
+    "package": "P10",
+    "oracle": [
+      "finish_check_refuses_a_finding_answered_twice_and_stays_open"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "ERR-26",
+    "title": "A negative min_length_mm of drawing_lines and drawing_dimensions counts as 0",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "repro": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "decision": "refuse",
+    "decision_text": "Refused with the limit, as snap_mm (ERR-07).",
+    "package": "P10",
+    "oracle": [
+      "a_negative_shortest_length_is_refused_with_the_limit"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "ERR-27",
+    "title": "edit_walls set_length without length says \"`length` must be positive\"",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "repro": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "decision": "refuse",
+    "decision_text": "PAR-009: \"operation 1: missing argument `length`\".",
+    "package": "P10",
+    "oracle": [
+      "set_length_without_its_length_names_the_missing_argument"
+    ],
+    "status": "fixed"
   }
 ]
