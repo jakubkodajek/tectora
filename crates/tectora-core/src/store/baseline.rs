@@ -312,11 +312,12 @@ impl Baseline {
             }
             if let (Some(vn), Some(vb)) = (vn.as_ref(), vb.as_ref()) {
                 let was = &self.conflict_was;
-                let ended = |c: &String| {
+                let mut paths = crate::merge::Paths::new(vb, vn);
+                let mut ended = |c: &String| {
                     let Some(now) = crate::merge::value_at(vn, c) else {
                         return false;
                     };
-                    if !crate::merge::same_path(vb, vn, c) {
+                    if !paths.same(c) {
                         return false;
                     }
                     was.get(c).is_some_and(|w| crate::merge::same_value(now, w))
