@@ -13,6 +13,7 @@ mod editor_tools;
 mod export_lock;
 mod guide;
 mod hunt_whole_p1;
+mod hunt_whole_p10;
 mod hunt_whole_p1_readers;
 mod hunt_whole_p2;
 mod hunt_whole_p3;
