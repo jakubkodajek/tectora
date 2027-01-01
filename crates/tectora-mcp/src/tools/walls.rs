@@ -434,9 +434,10 @@ impl Server {
                 }
                 "set_length" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let len = arg_f64(op, "length")?
-                        .filter(|l| *l > 0.0)
-                        .ok_or_else(|| at("`length` must be positive".into()))?;
+                    let len = req_f64(op, "length").map_err(at)?;
+                    if len <= 0.0 {
+                        return Err(at("`length` must be positive".into()));
+                    }
                     // As the wall bar's length field: the angles stay (UX-005).
                     if !tectora_core::edit::corners::set_wall_length(&mut part.edges, i, len) {
                         return Err(at("the wall is a direction change or has no length".into()));
