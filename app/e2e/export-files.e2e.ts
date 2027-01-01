@@ -21,7 +21,8 @@ test("a plan or picture that cannot be saved says why", async () => {
   const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   const picture = (name: string) => answer("save_png", { path: path.join(dir, name), bytes: png });
 
-  for (const name of ["strecha.txt", "strecha", "Novák 12.5"]) expect(await plan(name), name).toBe("invalid_name");
+  for (const name of ["strecha.txt", "strecha", "Novák 12.5"]) expect(await plan(name), name).toBe("wrong_file_ending");
+  for (const name of ["strecha.jpg", "strecha"]) expect(await picture(name), name).toBe("invalid_input");
   expect(await plan("a.pdf", house(1e9))).toBe("out_of_range");
   expect(await plan(path.join("gone", "a.pdf"))).toBe("file_not_found");
   expect(await picture(path.join("gone", "a.png"))).toBe("file_not_found");

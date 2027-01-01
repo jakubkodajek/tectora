@@ -272,21 +272,21 @@ impl From<crate::work::Refusal> for JobError {
     }
 }
 
-/// Writes the plan sheet to `path` as PDF or SVG, by its extension. A name
-/// with another ending is an `invalid_name`, as a bundle's is.
+/// Why a file name that does not end in what is written to it (`endings`) is
+/// refused; the app tells it by these words (`errors.ts`, `wrongEnding`).
+fn wrong_ending(path: &Path, endings: &str) -> String {
+    format!("{}: the file name must end in {endings}", path.display())
+}
+
+/// Writes the plan sheet to `path` as PDF or SVG, by its extension.
 pub fn export_plan_file(
     project: &Project,
     stamp: &str,
     path: &Path,
     line_names: &BTreeMap<String, String>,
 ) -> Answer<()> {
-    let format = crate::export::SheetFormat::of_ending(&extension(path)).ok_or_else(|| {
-        let name = path.display();
-        JobError::new(
-            "invalid_name",
-            format!("{name}: the file must be a plain file name ending in .pdf or .svg"),
-        )
-    })?;
+    let format = crate::export::SheetFormat::of_ending(&extension(path))
+        .ok_or_else(|| JobError::new("wrong_file_ending", wrong_ending(path, ".pdf or .svg")))?;
     crate::commands::check_input(project)?;
     let bytes = crate::export::sheet_file_named(project, stamp, format, line_names)?;
     write(path, &bytes)
@@ -297,7 +297,10 @@ const MAX_PNG: usize = 64 << 20;
 
 /// Writes the PNG the export dialog rendered to `path`; nothing else.
 pub fn save_png(path: &Path, bytes: &[u8]) -> Answer<()> {
-    if extension(path) != "png" || !bytes.starts_with(b"\x89PNG") {
+    if extension(path) != "png" {
+        return Err(JobError::new("invalid_input", wrong_ending(path, ".png")));
+    }
+    if !bytes.starts_with(b"\x89PNG") {
         return Err(JobError::new("invalid_input", "not a PNG image"));
     }
     if bytes.len() > MAX_PNG {
@@ -502,6 +505,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Windows does not move a file over one that is open in another program:
+    /// the old one stays and the answer names the lock.
+    #[cfg(windows)]
+    #[test]
+    fn a_plan_open_in_another_program_stays_and_is_told() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let dir = folder("open");
+        for name in ["a.pdf", "a.png"] {
+            std::fs::write(dir.join(name), "old").unwrap();
+        }
+        let open = ["a.pdf", "a.png"].map(|name| {
+            let mut o = std::fs::OpenOptions::new();
+            o.read(true).share_mode(FILE_SHARE_READ);
+            o.open(dir.join(name)).unwrap()
+        });
+        for r in both(&dir, "a") {
+            assert_eq!(r.unwrap_err().code, "permission_denied");
+        }
+        drop(open);
+        assert_eq!(names(&dir), ["a.pdf", "a.png"]);
+        for name in ["a.pdf", "a.png"] {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"old");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// ERR-05: every failed write was `io`, "try again".
     #[test]
     fn a_plan_for_a_missing_folder_says_so() {
@@ -556,9 +586,17 @@ mod tests {
         let code = |p: &Project, name: &str| plan(p, &dir.join(name)).unwrap_err().code;
         for name in ["strecha.txt", "strecha", "Novák 12.5", "a.pdf.png", ".pdf"] {
             let e = plan(&house(), &dir.join(name)).unwrap_err();
-            assert_eq!(e.code, "invalid_name", "{name}");
+            assert_eq!(e.code, "wrong_file_ending", "{name}");
             assert!(e.detail.contains(".pdf or .svg"), "{e:?}");
         }
+        // The picture keeps its code, and says what is wrong with the name.
+        for name in ["strecha.jpg", "strecha", "Novák 12.5", "a.pdf", ".png"] {
+            let e = save_png(&dir.join(name), PNG).unwrap_err();
+            assert_eq!(e.code, "invalid_input", "{name}");
+            assert!(e.detail.ends_with("must end in .png"), "{e:?}");
+        }
+        let e = save_png(&dir.join("a.png"), b"no picture").unwrap_err();
+        assert_eq!(e.detail, "not a PNG image");
         let mut far = house();
         far.parts[0].edges[0].start.x = 1e9;
         assert_eq!(code(&far, "a.pdf"), "out_of_range");
