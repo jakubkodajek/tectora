@@ -296,3 +296,244 @@ fn a_flat_roof_of_many_walls_and_windows_is_not_too_complex() {
     let area_is = got.expect("within the bound").0;
     assert!((area_is - area).abs() < 1e-3, "{area_is} for {area}");
 }
+
+/// 10 x 10 m round a courtyard of 4 x 4 m that is drawn with a slit 0.5 m wide
+/// to the front. The overhangs of 0.5 m close the slit, and the courtyard stays:
+/// 11 x 11 - 3 x 3 = 112 m2, with 4·11 = 44 m of eave round the house and
+/// 4·3 = 12 m round the courtyard.
+const COURT: [Corner; 12] = [
+    (0.0, 0.0, 0.5),
+    (4.0, 0.0, 0.5),
+    (4.0, 3.0, 0.5),
+    (3.0, 3.0, 0.5),
+    (3.0, 7.0, 0.5),
+    (7.0, 7.0, 0.5),
+    (7.0, 3.0, 0.5),
+    (4.5, 3.0, 0.5),
+    (4.5, 0.0, 0.5),
+    (10.0, 0.0, 0.5),
+    (10.0, 10.0, 0.5),
+    (0.0, 10.0, 0.5),
+];
+/// Two rooms of 5 x 5 m that meet at (5, 5): 6 x 6 m each with the overhangs,
+/// of which they share 1 x 1 m: 36 + 36 - 1 = 71 m2. Of the 2·24 m round the two
+/// 4 m lie within the other: 44 m.
+const ROOMS: [Corner; 8] = [
+    (0.0, 0.0, 0.5),
+    (5.0, 0.0, 0.5),
+    (5.0, 5.0, 0.5),
+    (10.0, 5.0, 0.5),
+    (10.0, 10.0, 0.5),
+    (5.0, 10.0, 0.5),
+    (5.0, 5.0, 0.5),
+    (0.0, 5.0, 0.5),
+];
+
+/// `corners` in every pose the joint is asked in: turned, moved as far as
+/// 90 km, mirrored and begun at another corner.
+fn in_every_pose(corners: &[Corner], area: f64, eave: f64, name: &str) {
+    for deg in [0.0, 10.0, 17.0, 30.0, 45.0, 73.0, 90.0] {
+        for by in [(0.0, 0.0), (123.457, -87.654), (-90_000.0, 90_000.0)] {
+            for (way, drawn) in [("as is", corners.to_vec()), ("mirrored", mirrored(corners))] {
+                for start in 0..corners.len() {
+                    let mut from = turned(&drawn, deg, by);
+                    from.rotate_left(start);
+                    let what = format!("{name}, {way}, {deg} degrees, {by:?}, from {start}");
+                    has(&house(&from), area, eave, &what);
+                }
+            }
+        }
+    }
+}
+
+/// MODEL-002: of a courtyard whose mouth the overhangs close the flat roof has
+/// the plan under them once, with the eaves round what is left of it.
+#[test]
+fn a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof() {
+    in_every_pose(&COURT, 112.0, 56.0, "a courtyard");
+    // A chimney of 1 x 1 m with half of it over the courtyard, whose west eave
+    // is at x = 3.5: 0.5 m2 of it on the roof, and abutments of 0.5 + 1 + 0.5 m.
+    let mut p = house(&COURT);
+    p.chimneys.push(block(3.0, 4.5, 1.0, 1.0));
+    has(&p, 111.5, 56.0, "a chimney at the courtyard");
+    let geos = generate_project(&p);
+    let sides = geos[0].lines.iter().filter(|l| l.kind != LineKind::Eave);
+    let sides: f64 = sides.map(|l| l.length()).sum();
+    assert!((sides - 2.0).abs() < 1e-6, "{sides}");
+    // One in the courtyard takes nothing and is told.
+    let mut p = house(&COURT);
+    p.chimneys.push(block(4.5, 4.5, 1.0, 1.0));
+    has(&p, 112.0, 56.0, "a chimney in the courtyard");
+    let geos = generate_project(&p);
+    let told: Vec<_> = geos[0].warnings.iter().map(|w| w.kind).collect();
+    assert_eq!(told, [WarningKind::ChimneyOffRoof]);
+}
+
+/// MODEL-002: of two rooms that meet at a corner the flat roof has the plan
+/// both overhangs cover once.
+#[test]
+fn two_rooms_that_meet_at_a_corner_share_their_overhangs_on_a_flat_roof() {
+    in_every_pose(&ROOMS, 71.0, 44.0, "two rooms");
+}
+
+/// Of `width` x `height` from a corner on a line that runs at `deg` what lies
+/// to the left of it: the plan of a window on a flat roof, whose sides run
+/// along the axes, with its foot on the eave.
+fn left_of(deg: f64, width: f64, height: f64) -> f64 {
+    // Below the line from the corner up at `deg`, 0 to 90 degrees.
+    let below = |deg: f64| {
+        let tan = deg.to_radians().tan();
+        if width * tan <= height {
+            width * width * tan / 2.0
+        } else {
+            width * height - height * height / tan / 2.0
+        }
+    };
+    match deg {
+        d if d < 90.0 => width * height - below(d),
+        d if d <= 180.0 => 0.0,
+        d if d < 270.0 => below(d - 180.0),
+        _ => width * height,
+    }
+}
+
+/// MODEL-019, WIN-R1-01: a window with its foot on the eave of a flat roof takes
+/// off what of it lies on the roof, whichever side of the eave rounding to the
+/// millimetre puts its foot. 12 x 8 m with 0.5 m of overhang, 13 x 9 = 117 m2; the
+/// foot moves by 0.71 mm at most, so the plan by no more than that times the
+/// window's 1.41 m across.
+#[test]
+fn a_window_on_the_eave_of_a_flat_roof_is_on_it_in_every_pose() {
+    let corners: [Corner; 4] = [
+        (0.0, 0.0, 0.5),
+        (12.0, 0.0, 0.5),
+        (12.0, 8.0, 0.5),
+        (0.0, 8.0, 0.5),
+    ];
+    let (width, height) = (0.78, 1.18);
+    let mut lost = Vec::new();
+    for step in 0..72 {
+        let deg = f64::from(step) * 5.0;
+        let foot = turned(&[(5.123, -0.5, 0.0)], deg, (0.0, 0.0))[0];
+        let mut p = house(&turned(&corners, deg, (0.0, 0.0)));
+        p.windows.push(RoofWindow {
+            x: foot.0,
+            y: foot.1,
+            width,
+            height,
+        });
+        let (got, want) = (figures(&p).0, 117.0 - left_of(deg, width, height));
+        if (got - want).abs() > 0.001 {
+            lost.push(format!("{deg}: {got:.4} for {want:.4}"));
+        }
+    }
+    assert!(lost.is_empty(), "{} of 72: {lost:?}", lost.len());
+}
+
+/// MODEL-019: up to 2 cm past the eave a window is on the flat roof, farther
+/// not: 0.78 x (1.18 - the distance) m2 of it lie on the roof.
+#[test]
+fn a_window_stands_on_a_flat_roof_up_to_2_cm_past_its_eave() {
+    for (past, on) in [(0.001, true), (0.02, true), (0.021, false)] {
+        let mut p = house(&[
+            (0.0, 0.0, 0.5),
+            (12.0, 0.0, 0.5),
+            (12.0, 8.0, 0.5),
+            (0.0, 8.0, 0.5),
+        ]);
+        p.windows.push(RoofWindow {
+            x: 5.0,
+            y: -0.5 - past,
+            width: 0.78,
+            height: 1.18,
+        });
+        let takes = if on { 0.78 * (1.18 - past) } else { 0.0 };
+        has(&p, 117.0 - takes, 44.0, &format!("{past} m past the eave"));
+    }
+}
+
+/// A window with its foot on the line between two flat roofs is taken off once,
+/// off the one it lies on, whichever side rounding puts the foot.
+#[test]
+fn a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them() {
+    for off in [-0.001, 0.0, 0.001] {
+        let mut p = house(&[
+            (0.0, 0.0, 0.0),
+            (6.0, 0.0, 0.0),
+            (6.0, 5.0, 0.0),
+            (0.0, 5.0, 0.0),
+        ]);
+        let beside = house(&[
+            (6.0, 0.0, 0.0),
+            (12.0, 0.0, 0.0),
+            (12.0, 5.0, 0.0),
+            (6.0, 5.0, 0.0),
+        ]);
+        p.parts.extend(beside.parts);
+        p.windows.push(RoofWindow {
+            x: 6.0 + off,
+            y: 2.0,
+            width: 1.0,
+            height: 1.0,
+        });
+        let geos = generate_project(&p);
+        let areas: Vec<f64> = geos.iter().map(|g| g.faces[0].area).collect();
+        assert!((areas[0] - 30.0).abs() < 1e-6, "{off}: {areas:?}");
+        assert!((areas[1] - 29.0).abs() < 0.0011, "{off}: {areas:?}");
+    }
+}
+
+/// MODEL-002: the flat roof is the plan of the pitched one on the same walls:
+/// with one eave and 45 degrees all round that roof has √2 times its area. Plans
+/// with recesses in the front, and others without a right angle.
+#[test]
+fn a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls() {
+    let mut seed = 12345_u64;
+    let mut random = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % 100_000) as f64 / 1e5
+    };
+    let cm = |v: f64| (v * 100.0).round() / 100.0;
+    let mut asked = 0;
+    for case in 0..300 {
+        let walls = 4 + (random() * 10.0) as usize;
+        let mut corners: Vec<Corner> = Vec::new();
+        let mut over = || (random() * 10.0).floor() / 10.0;
+        if case % 2 == 0 {
+            let mut x = 0.0;
+            for i in 0..2 + walls / 3 {
+                let y = if i % 2 == 0 { 0.0 } else { cm(over() * 3.0) };
+                corners.push((x, y, over()));
+                x = cm(x + 0.3 + over() * 4.0);
+                corners.push((x, y, over()));
+            }
+            corners.extend([(x, 8.0, 0.5), (0.0, 8.0, 0.3)]);
+        } else {
+            for i in 0..walls {
+                let at = (i as f64 + over() * 0.8) / walls as f64 * std::f64::consts::TAU;
+                let far = 3.0 + over() * 6.0;
+                corners.push((cm(far * at.cos()), cm(far * at.sin()), over()));
+            }
+        }
+        let flat = house(&corners);
+        if flat.validate().is_err() {
+            continue;
+        }
+        let mut pitched = flat.clone();
+        pitched.flat_roof = false;
+        let roofs = generate_project(&pitched);
+        if roofs[0].error.is_some() {
+            continue;
+        }
+        asked += 1;
+        let of_pitched = roofs[0].faces.iter().map(|f| f.area).sum::<f64>();
+        let (got, want) = (figures(&flat).0, of_pitched / std::f64::consts::SQRT_2);
+        assert!(
+            (got - want).abs() < 1e-5 * want,
+            "{got} for {want}: {corners:?}"
+        );
+    }
+    assert!(asked > 200, "{asked}");
+}
