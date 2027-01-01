@@ -121,8 +121,8 @@ impl<'a> List<'a> {
         let (Some(xs), Some(ys)) = (x.as_array(), y.as_array()) else {
             return List::All(false);
         };
-        let (owner, name) = list.rsplit_once('.').unwrap_or(("/", list));
-        if name == "edges" && xs.len() == ys.len() && !same(x, y) {
+        let owner = list.rsplit_once('.').map_or("/", |(owner, _)| owner);
+        if pair::walls_at(list) && xs.len() == ys.len() && !same(x, y) {
             let walls = |v| value_at(v, owner).and_then(Walls::of);
             if let (Some(p), Some(q)) = (walls(a), walls(b))
                 && let Some(fits) = pair::fits(&p, &q)
@@ -130,7 +130,7 @@ impl<'a> List<'a> {
                 return List::All(matches!(fits[..], [f] if f.in_order()));
             }
         }
-        List::Items(Box::new(Items::new(name, xs, ys)))
+        List::Items(Box::new(Items::new(list, xs, ys)))
     }
 }
 
@@ -255,7 +255,7 @@ impl Merger {
                     } else {
                         format!("{path}.{k}")
                     };
-                    let walls = (k == "edges")
+                    let walls = pair::walls_at(&at)
                         .then(|| Some([Walls::of(base)?, Walls::of(ours)?, Walls::of(theirs)?]))
                         .flatten();
                     let v = match walls.and_then(|w| self.walls(w, &at)) {
@@ -274,9 +274,8 @@ impl Merger {
                 Value::Object(out)
             }
             (Value::Array(o), Value::Array(t)) => {
-                let name = path.rsplit('.').next().unwrap_or_default();
                 let paired = |b: &&Vec<Value>| {
-                    let (mut ours, mut theirs) = (Items::new(name, b, o), Items::new(name, b, t));
+                    let (mut ours, mut theirs) = (Items::new(path, b, o), Items::new(path, b, t));
                     b.len() == o.len()
                         && b.len() == t.len()
                         && (0..b.len()).all(|i| {
@@ -726,5 +725,28 @@ mod tests {
         let (m, steps) = looked_at(|| merge3(&nested(1), &nested(1), &nested(2)));
         assert_eq!(m.unwrap(), nested(2));
         assert!(steps <= 200, "{steps}");
+    }
+
+    /// Unknown keys may nest lists named as the model's: only its own walls
+    /// are paired (A-R4).
+    #[test]
+    fn unknown_lists_named_edges_are_not_paired_as_walls() {
+        // One wall with an end: turned or mirrored is all the same to it.
+        let nested = |turned: bool, leaf: u8| {
+            let (x, y) = if turned { (10.0, 15.0) } else { (5.0, 0.0) };
+            let at = if turned { 10.0 } else { 0.0 };
+            (0..12).fold(json!(leaf), |v, _| {
+                let (start, end) = (json!({ "x": at, "y": at }), json!({ "x": x, "y": y }));
+                json!([{ "start": start, "end": end, "edges": v }])
+            })
+        };
+        let job = |turned, leaf| json!({ "parts": [], "mine": nested(turned, leaf)[0] });
+        let (base, ours, theirs) = (job(false, 1), job(true, 1), job(false, 2));
+        let (_, steps) = looked_at(|| merge3(&base, &ours, &theirs));
+        assert!(
+            steps <= 100 * values(&base),
+            "{steps} for {}",
+            values(&base)
+        );
     }
 }
