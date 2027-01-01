@@ -1725,3 +1725,40 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-mcp/src/tests/guide.rs::the_guide_says_how_to_enter_an_edge_where_the_roof_continues`
 - Oracle: `app/src/lib/corners.test.ts`
 - Oracle: `app/e2e/roofcontinues.e2e.ts`
+
+### PROD-014 The plan sheet keeps the drawing between its head and its foot
+
+Everything the plan sheet (preview, PNG, SVG, PDF) draws of the job lies between
+the line under its head and the line over its foot: roofs, walls, dormers,
+windows, chimneys, openings, hand-drawn faces and lines, and towers, also a tower
+that stands past the roof or without a building. The scale is the largest at
+which all of it fits. Every label (area, pitch, length) lies there whole and
+inside the page's margins. The label of a face too small for it goes to the
+nearest free place within 60 pt, or within 200 pt where only the head, the foot or
+the margin takes the nearer ones. With no free place it keeps the one nearest to
+the middle of its face that is inside, though it may cover another label there. A
+line's length that would cover one, or has no place inside along its line, is left
+out, as the foot counts it.
+
+The box for the drawing is never lower than 150 pt, so the roof is never drawn
+mirrored or squeezed to nothing. Where the rows of the coverings (`PROD-007`)
+would leave it less, they are set in two or more columns, and in smaller letters
+only where no number of columns up to 12 gives them room at the larger size. No
+total and no covering is ever left out of the foot.
+
+Placing the labels is bounded, counted in steps from the job alone (`INP-004`): so
+many for a sheet and more for each label. Past the bound a label is tried at its
+first place only and else takes the place it has when none is free. The sheet is
+drawn, never refused, and the same on every machine; the largest ordinary jobs
+(200 houses) stay below the bound.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-31 on the hunt of the export section
+  (PLAN-01, PLAN-02, PLAN-06, PLAN-07)
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_tower_past_the_roof_is_drawn_between_head_and_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::every_label_lies_between_head_and_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::many_coverings_leave_room_for_the_drawing_and_keep_every_total`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::the_most_coverings_a_job_can_name_fit_the_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::placing_the_labels_takes_a_bounded_number_of_steps`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::ordinary_jobs_stay_far_below_the_bound_on_placing`
