@@ -11,7 +11,7 @@ use tectora_core::edit::dormers::{
 };
 use tectora_core::edit::plain_edge;
 use tectora_core::geom::Point2;
-use tectora_core::model::{Project, RoofPart};
+use tectora_core::model::{PitchBreak, Project, RoofPart};
 use tectora_core::notices::input_notices;
 
 /// A building with the corners `at`, turned by `turn` degrees, each wall with
@@ -129,6 +129,87 @@ fn a_front_turned_on_one_face_is_taken() {
     for deg in [-15.0, 15.0] {
         let d = dormer(&p, DormerKind::Gable, (5.0, 1.5), deg, 0.1);
         check_dormer(&with(&p, &d), 0).unwrap();
+    }
+}
+
+/// Starts 1 mm apart whose corner stands beside the edge where two faces of one
+/// convex roof meet: no roof lies higher over it than the face the middle stands
+/// on, so none is refused, whichever face is a centimetre behind the corner.
+fn all_taken(p: &Project, like: &DormerParams, starts: impl Iterator<Item = (f64, f64)>) {
+    let geos = host_roof(p);
+    let mut bad = Vec::new();
+    for (x, y) in starts {
+        let mut d = like.clone();
+        d.start = Point2::new(x, y);
+        d.eave_height += host_slope_in(&geos, &d).unwrap().height;
+        d.eave_height = (d.eave_height * 1000.0).round() / 1000.0;
+        if let Err(e) = check_dormer(&with(p, &d), 0) {
+            bad.push((x, y, e.code, e.detail));
+        }
+    }
+    assert!(bad.is_empty(), "{}: {:?}", bad.len(), bad.first());
+}
+
+/// DORM-02, regression: 60 degrees up to 5 m, then 25. The front is turned by 3
+/// degrees on the steep face; its end corner lies there too, 9 mm from the break.
+#[test]
+fn a_turned_front_beside_a_pitch_break_is_taken() {
+    let at = [(0., 0., 60.), (12., 0., 90.), (12., 8., 60.), (0., 8., 90.)];
+    let mut house = building(&at, 0.0);
+    for (i, e) in house.edges.iter_mut().enumerate() {
+        e.overhang = 0.5;
+        if i % 2 == 0 {
+            e.breaks.push(PitchBreak {
+                height: 5.0,
+                pitch_deg: 25.0,
+            });
+        }
+    }
+    let p = job(vec![house]);
+    let angle = f64::to_radians(183.01);
+    for wall in [0.0, 0.1] {
+        let mut d = default_params(DormerKind::Gable, Point2::new(0.0, 0.0), angle, wall);
+        d.width = 1.44;
+        all_taken(
+            &p,
+            &d,
+            (0..31).map(|k| (5.977, 7.415 + 0.001 * f64::from(k))),
+        );
+    }
+}
+
+/// DORM-02, regression: a hip between 60 and 30 degrees, at x = 3 in the line
+/// of the front; the left corner stands on the steep face, nothing is buried.
+#[test]
+fn a_front_corner_beside_an_unequal_hip_is_taken() {
+    let at = [(0., 0., 60.), (12., 0., 30.), (12., 8., 60.), (0., 8., 30.)];
+    let p = job(vec![building(&at, 0.0)]);
+    for kind in [DormerKind::Gable, DormerKind::Shed] {
+        for wall in [0.0, 0.005] {
+            let d = default_params(kind, Point2::new(0.0, 0.0), 0.0, wall);
+            all_taken(&p, &d, (0..41).map(|k| (2.99 + 0.001 * f64::from(k), 1.0)));
+        }
+    }
+}
+
+/// A corner exactly on the wall of a higher building without an overhang, or a
+/// rounding past it, stands beside that roof, not under it.
+#[test]
+fn a_front_that_ends_at_a_higher_building_is_taken() {
+    let mut tall = building(
+        &[
+            (12., 0., 90.),
+            (20., 0., 40.),
+            (20., 8., 90.),
+            (12., 8., 40.),
+        ],
+        0.0,
+    );
+    tall.edges.iter_mut().for_each(|e| e.eave_height = 6.0);
+    let p = job(vec![house(90.0), tall]);
+    for x in [9.999, 10.0, 10.001] {
+        let d = dormer(&p, DormerKind::Gable, (x, 1.0), 0.0, 1.0);
+        check_dormer(&with(&p, &d), 0).unwrap_or_else(|e| panic!("{x}: {}", e.detail));
     }
 }
 
