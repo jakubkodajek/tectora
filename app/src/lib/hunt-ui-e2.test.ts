@@ -1,8 +1,9 @@
 // Hunt 2026-12-31-whole-ui, package E2: the pure parts of the fixes.
 import { describe, expect, it } from "vitest";
 import { buttonTakesEnter } from "./keys";
+import { DICTS } from "./i18n.svelte";
 import { openingBox, turnTo, windowOutline } from "./openings";
-import { middleCut } from "./partname";
+import { middleCut, noticeTitle } from "./partname";
 import { tagPlaces, type Box, type TagPlace } from "./planlabels";
 import { windowSeat } from "./scene3d";
 import type { CalcResult, Point2 } from "./types";
@@ -130,6 +131,20 @@ describe("middleCut (EDUI-10)", () => {
     const cut = middleCut(`Začátek ${"x".repeat(400)} konec: Zkrácené názvy`);
     expect([...cut].length).toBeLessThanOrEqual(120);
     expect(cut).toMatch(/^Začátek .*….* konec: Zkrácené názvy$/);
+  });
+  it("a sentence of the app itself is never shortened in a notice, in any language", () => {
+    for (const [loc, dict] of Object.entries(DICTS)) {
+      for (const [key, text] of Object.entries(dict)) {
+        // The sentences shown as a notice's whole text, with a file's or a job's usual name.
+        if (!/^(ai\.live|err|home|editor|opening|num|snap)\./.test(key)) continue;
+        const said = text.replace(/\{\w+\}/g, "Rodinný dům Novák");
+        expect(noticeTitle(said), `${loc} ${key}`).toBe(said);
+        // A heading over a text stays whole too.
+        if (key.endsWith(".title")) expect(noticeTitle(said, "x"), `${loc} ${key}`).toBe(said);
+      }
+    }
+    const baseline = DICTS.cs["ai.live.baseline_not_written"].replace("{name}", ".activity/stav-revize.baseline.json");
+    expect(noticeTitle(baseline)).toBe(baseline);
   });
   it("cuts no emoji in two", () => {
     expect(middleCut("🏠".repeat(200), 11)).toBe("🏠🏠🏠🏠🏠…🏠🏠🏠🏠🏠");

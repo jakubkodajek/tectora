@@ -3,7 +3,7 @@
   import { t } from "./i18n.svelte";
   import { dismiss, hold, toasts } from "./notify.svelte";
   import { anyWriterOpen } from "./dragsession";
-  import { middleCut } from "./partname";
+  import { noticeTitle } from "./partname";
 
   let open = $state<number | null>(null);
   let copied = $state<number | null>(null);
@@ -59,7 +59,7 @@
       <div class="head">
         <i class="dot"></i>
         <!-- A long job name in it is shortened, whole on hover (EDUI-10). -->
-        <strong title={middleCut(toast.title) === toast.title ? undefined : toast.title}>{middleCut(toast.title)}</strong>
+        <strong title={noticeTitle(toast.title, toast.message) === toast.title ? undefined : toast.title}>{noticeTitle(toast.title, toast.message)}</strong>
         {#if toast.count > 1}<span class="mono">×{toast.count}</span>{/if}
         <button class="close" onclick={() => dismiss(toast.id)} aria-label={t("err.close")} title={t("err.close")}><Icon name="x" size={14} /></button>
       </div>
@@ -187,6 +187,8 @@
     min-width: 0;
     font-weight: 600;
     overflow-wrap: anywhere;
+    max-height: 30vh;
+    overflow-y: auto;
   }
   p {
     overflow-wrap: anywhere;
