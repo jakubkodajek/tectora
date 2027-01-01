@@ -8,7 +8,8 @@
 //! each frame says how coarsely it is drawn ([`Rounding`]); its walls that
 //! are on one line within that rounding share the line; lines that lie on
 //! whole centimetres from each other but for the rounding go to those; and
-//! every corner goes to where the lines of its two walls meet.
+//! every corner goes to where the lines of its two walls meet. A corner that is
+//! a joint in a straight wall is one in walls of no frame, too.
 
 use std::f64::consts::SQRT_2;
 
@@ -19,6 +20,7 @@ use crate::predicates::{
 };
 use crate::work;
 
+mod joints;
 mod nearest;
 mod unclear;
 mod whole;
@@ -194,11 +196,17 @@ fn on_lines(
                     normal: normal(frame.u, common.axis),
                     at,
                     walls: common.walls.len(),
+                    firm: common.walls.len() > 1 && frame.rounding != Rounding::Exact,
                 });
             }
         }
     }
-    let moved = drawing.moved_keeping_walls(lines, whole)?;
+    let moved = drawing.moved_keeping_walls(&mut lines, whole);
+    let mut moved = moved.unwrap_or_else(|| {
+        lines.fill(None);
+        drawing.points.clone()
+    });
+    joints::put_in_line(drawing, &lines, &mut moved);
     let mut both = moved.iter().zip(&drawing.points);
     if !both.any(|(to, from)| (*to - *from).len() > EXACT_EPS) {
         return None;
@@ -276,6 +284,9 @@ struct Line {
     normal: V2,
     at: f64,
     walls: usize,
+    /// Whether it is several walls of a rounded drawing that share it: a corner
+    /// of one of them has to stay on it, or it is a step.
+    firm: bool,
 }
 
 impl Line {
@@ -394,6 +405,16 @@ impl Drawing {
         out
     }
 
+    /// All points, those drawn at one place one after the other.
+    fn by_place(&self) -> Vec<usize> {
+        let n = self.points.len();
+        work::tick(n);
+        let at = |i: usize| self.points[i];
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&i, &j| (at(i).x.total_cmp(&at(j).x)).then(at(i).y.total_cmp(&at(j).y)));
+        order
+    }
+
     /// Corners drawn at one point stay at one, of one building too (an
     /// outline that touches itself does so in every pose): where two share a
     /// corner and it goes along the lines of one of them only, the other's
@@ -402,13 +423,8 @@ impl Drawing {
     /// several such to the middle between them.
     fn keep_shared(&self, lines: &[Option<Line>], out: &mut [V2]) {
         let n = self.points.len();
-        work::tick(n);
         let at = |i: usize| self.points[i];
-        let mut order: Vec<usize> = (0..n).collect();
-        let by_place = |&i: &usize, &j: &usize| {
-            (at(i).x.total_cmp(&at(j).x)).then(at(i).y.total_cmp(&at(j).y))
-        };
-        order.sort_by(by_place);
+        let order = self.by_place();
         let mut lined = vec![0u8; n];
         for a in (0..n).filter(|&a| lines[a].is_some()) {
             lined[a] += 1;
@@ -438,7 +454,7 @@ impl Drawing {
     /// as it is drawn. `None` where there is none to give up.
     fn moved_keeping_walls(
         &self,
-        mut lines: Vec<Option<Line>>,
+        lines: &mut [Option<Line>],
         mut whole: Vec<Option<V2>>,
     ) -> Option<Vec<V2>> {
         let n = self.points.len();
@@ -447,7 +463,7 @@ impl Drawing {
         };
         loop {
             work::tick(n);
-            let moved = self.moved(&lines, &whole);
+            let moved = self.moved(lines, &whole);
             let far = |i: usize| (moved[i] - self.points[i]).len() > CM_SHIFT;
             let wrong = |i: &usize| far(*i) || !self.keeps(*i, &moved);
             let Some(at) = (0..n).find(wrong) else {
