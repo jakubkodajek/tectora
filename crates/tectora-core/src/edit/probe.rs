@@ -778,14 +778,25 @@ pub fn chimney_default_base(geos: &[RoofGeometry], corners: &[Point2]) -> Option
 /// Refuses the size and turn of a rectangle a chimney or opening is to be
 /// made of where [`chimney_from_rect`] would make another one: a negative
 /// side turns it over onto the other side of its corner (OBJ-10), a turn of
-/// billions of degrees loses its digits. A side of 0 has no plan area, which
-/// the callers say.
-pub fn check_rect(width: f64, depth: f64, rotation_deg: f64) -> Result<(), String> {
+/// billions of degrees loses its digits, and a side a little under
+/// [`MIN_OBJECT_SIDE`](crate::model::MIN_OBJECT_SIDE) cannot be told from it
+/// once the corners of a turned one are rounded (CUT-06). One as small as
+/// `held`, the objects of its kind in the job, has is left to the write's own
+/// check (`INP-007`), and a side of 0 has no plan area, which the callers
+/// say.
+pub fn check_rect(
+    width: f64,
+    depth: f64,
+    rotation_deg: f64,
+    held: &[Chimney],
+) -> Result<(), String> {
+    let least = crate::model::MIN_OBJECT_SIDE;
     for (name, v) in [("width", width), ("depth", depth)] {
-        if !v.is_finite() || v < 0.0 {
+        let small = v != 0.0 && v < least;
+        let as_held = || v > 0.0 && super::values::holds_as_small(held, v);
+        if !v.is_finite() || (small && !as_held()) {
             return Err(format!(
-                "{name} {v} must be a positive number of metres, at least {} m",
-                crate::model::MIN_OBJECT_SIDE
+                "{name} {v} must be a positive number of metres, at least {least} m (object_too_small)"
             ));
         }
     }

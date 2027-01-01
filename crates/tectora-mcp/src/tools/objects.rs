@@ -484,7 +484,8 @@ fn window_of(before: &Project, v: &Value) -> Result<RoofWindow, String> {
 }
 
 /// A chimney of `set_openings`, and whether its height was given (else 0).
-fn chimney_of(c: &Value) -> Result<(Chimney, bool), String> {
+/// `held`: the chimneys the job has.
+fn chimney_of(c: &Value, held: &[Chimney]) -> Result<(Chimney, bool), String> {
     let height = arg_f64(c, "height")?;
     let top = height.unwrap_or(0.0);
     // Corners and a rectangle together: one was dropped without a word
@@ -514,7 +515,7 @@ fn chimney_of(c: &Value) -> Result<(Chimney, bool), String> {
     };
     let (width, depth) = (field("width")?, field("depth")?);
     let rotation = arg_f64(c, "rotation_deg")?.unwrap_or(0.0);
-    check_rect(width, depth, rotation)?;
+    check_rect(width, depth, rotation, held)?;
     let (x, y) = (field("x")?, field("y")?);
     check_rect_range([("x", x), ("y", y), ("width", width), ("depth", depth)])?;
     let made = tectora_core::edit::probe::chimney_from_rect(x, y, width, depth, rotation, top);
@@ -788,7 +789,8 @@ impl Server {
             let mut missing = Vec::new();
             p.chimneys = Vec::with_capacity(chimneys.len());
             for (i, c) in chimneys.iter().enumerate() {
-                let (chimney, height) = chimney_of(c).map_err(|e| at_item("chimneys", i, e))?;
+                let (chimney, height) =
+                    chimney_of(c, &before.chimneys).map_err(|e| at_item("chimneys", i, e))?;
                 if !height {
                     missing.push(i);
                 }
@@ -875,7 +877,7 @@ impl Server {
                 check_count("chimneys", p.chimneys.len() + 1)?;
                 let w = arg_f64(args, "width")?.unwrap_or(0.6);
                 let d = arg_f64(args, "depth")?.unwrap_or(0.6);
-                check_rect(w, d, rotation)?;
+                check_rect(w, d, rotation, &p.chimneys)?;
                 check_rect_range([("x", x), ("y", y), ("width", w), ("depth", d)])?;
                 let mut c = tectora_core::edit::probe::chimney_from_rect(x, y, w, d, rotation, 0.0);
                 c.height = match arg_f64(args, "height")? {
@@ -896,7 +898,7 @@ impl Server {
                 }
                 let w = arg_f64(args, "width")?.unwrap_or(1.0);
                 let d = arg_f64(args, "depth")?.unwrap_or(1.0);
-                check_rect(w, d, rotation)?;
+                check_rect(w, d, rotation, &p.roof_openings)?;
                 check_rect_range([("x", x), ("y", y), ("width", w), ("depth", d)])?;
                 p.roof_openings
                     .push(tectora_core::edit::probe::chimney_from_rect(
