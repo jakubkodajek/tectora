@@ -336,6 +336,7 @@ the parts below and above are two faces.
 - Source: plane geometry
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mansard_hip`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gambrel`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang`
 
 ### MODEL-007 A half-hip is a gable that turns into a plane
 
@@ -367,6 +368,7 @@ height. The port gives the same (it writes a half-hip for a gable only).
 - Kind: closed-form
 - Source: plane geometry; Fable decision 2026-12-14 (one gable from several walls)
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::half_hip`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_a_half_hip_in_its_overhang_is_kept`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_wall_of_a_gable_clips_the_whole_gable`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_arm_does_not_clip_the_other`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_half_hip_on_an_eave_wall_means_nothing`
@@ -1576,7 +1578,22 @@ a gable across the gable's wall line where the walls' roof carries its
 plane just inside, and a Corner piece to the pieces beside it. Where the
 continued lines of two faces cross inside the Front, or one leaves it
 through an end, the roof is not decided here ("the roof in front of a
-gable is not decided", G4). A face that ends on the wall line of the eave wall
+gable is not decided", G4). A pitch break is kept in the overhang: the same plane
+goes on only as far as its segment of the wall's profile, and where that ends in
+the Front the next segment goes on from there (`MODEL-006`), so a half-hip has its
+eave at `H` also where its break lies in its overhang (`MODEL-007`; decided
+2026-12-31, WALL-R1-01 and -02: until then a house `10 x 8` at 40 degrees with a
+half-hip at 5.0 of 30 degrees and a break at 5.25 to 55 in an overhang of 0.44
+had its eave at 4.632 and 130.211 m² for 129.125 by hand). Where the two lines of a face meet
+on the gable's eave line, within the tolerance of one place (`POINT_EPS`, 16 of
+it), they count as lines that cross, in every pose; and where the line that bounds
+the first or the last face runs in from the gable's end, the plane beyond it has
+no side on the wall line and nothing here says how far it goes. In both the roof
+is not decided here either, and the sweep's stands, given whole as below (decided
+2026-12-31, WALL-R1-04: a house moved by whole metres had 54.334 or 54.234 m² for
+54.327 by hand, and an L of `12 x 8` with a wing of `8 x 12` the triangle `0.5²/2`
+of its gable's overhang without a face). No part of the plan inside the eave
+outline is left without a face unnamed. A face that ends on the wall line of the eave wall
 round the gable's end goes on to the Front's own end, square to the gable, not
 along that wall line: where the corner is no right angle the line would cut a
 triangle off the overhang that no other plane roofs (until 2026-12-27, R3-WALL-04:
@@ -3540,6 +3557,11 @@ below the roof under it and a roof put together that fails that check.
 - Status: enforced
 - Kind: closed-form
 - Source: Fable decision 2026-12-14 (Jakub: the own core is to replace the port in full; tested on every roof at hand); geometry of two planes and a wall, derived in the tests named below; DACAD cases C45, C57, C58, C74, C75 give the same lines and area
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_a_half_hip_in_its_overhang_is_kept`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::hips_that_meet_on_a_gables_eave_line_give_one_roof_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
+- Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_cut_off_below_the_overhangs_that_never_comes_in_does_not_refuse_the_roof`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_lower_roof_runs_under_the_overhang_of_a_higher_eave`
