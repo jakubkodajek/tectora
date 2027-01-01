@@ -33,7 +33,6 @@ mod session;
 mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
-mod turned_openings;
 mod unread_log;
 mod write_answers;
 
