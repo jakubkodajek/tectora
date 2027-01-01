@@ -2,7 +2,9 @@
 //! nine other packages left over.
 
 use serde_json::{Value, json};
+use tectora_core::settings::Settings;
 
+use super::SETTINGS_FILE;
 use super::check::{attach, pdf, roof_plan, roof_plan_sheet};
 use super::session::{
     ai_write, answers, answers_unresolved, call, check_file, check_id, checked_job, cleanup,
@@ -276,4 +278,79 @@ fn finish_check_refuses_a_finding_answered_twice_and_stays_open() {
     let r = call(&mut s, "finish_check", answers(&st, &[]));
     assert_eq!(r["result"], "passed", "{r:#}");
     cleanup(&s);
+}
+
+/// PAR-007: where a tool says that null clears a value, it does.
+#[test]
+fn null_clears_a_half_hip_pitch_breaks_and_the_language() {
+    let mut s = server();
+    let id = house(&mut s);
+    let change = |c: Value| json!({ "part": 0, "changes": [c] });
+    let edge = |s: &Server, i: usize| s.store.load(&id).unwrap().parts[0].edges[i].clone();
+    let breaks = json!({ "index": 0, "breaks": [{ "height": 4, "pitch_deg": 20 }] });
+    let half_hip = json!({ "index": 1, "half_hip": { "height": 5, "pitch_deg": 50 } });
+    saved(&mut s, &id, "update_edges", change(breaks));
+    saved(&mut s, &id, "update_edges", change(half_hip));
+    assert_eq!(edge(&s, 0).breaks.len(), 1);
+    assert!(edge(&s, 1).half_hip.is_some());
+    for none in [
+        json!({ "index": 0, "breaks": null }),
+        json!({ "index": 1, "half_hip": null }),
+    ] {
+        saved(&mut s, &id, "update_edges", change(none));
+    }
+    assert!(edge(&s, 0).breaks.is_empty());
+    assert!(edge(&s, 1).half_hip.is_none());
+    cleanup(&s);
+
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = server();
+    unsafe { std::env::set_var("TECTORA_CONFIG_DIR", s.store.dir.join("cfg")) };
+    for (given, kept) in [(json!("de"), Some("de")), (Value::Null, None)] {
+        call(
+            &mut s,
+            "update_settings",
+            json!({ "locale": given, "summary": "x" }),
+        );
+        assert_eq!(Settings::load().locale.as_deref(), kept);
+    }
+    cleanup(&s);
+}
+
+/// What the hunt's packages changed is in the guide, and what became false is
+/// gone.
+#[test]
+fn the_guide_says_what_the_hunt_changed() {
+    let guide = crate::GUIDE
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(!guide.contains("touches itself at a corner"), "set_manual");
+    for says in [
+        "two parts that only meet in a point and turn the same way",
+        "`lines_without_code` lists them",
+        "A distance of 0 puts the object at the very edge",
+        "is the corner where the width starts, not its centre",
+        "`roof: not_calculated` means the building under the point has no roof",
+        "stored to the millimetre",
+        "`shown: false` says why the user does not see it",
+        "`files: null` with `files_error`",
+        "Roof material numbers go from 1 to 255",
+        "Merge takes only the walls `context` lists as `mates`",
+        "`rafter` includes the overhang",
+        "A refusal names a tier as `tiers[N]`, from 0 at the bottom",
+        "`uncounted` lists the edges along gables with `roof_continues` apart",
+        "`detail` names the blank fields: number, customer, address",
+        "three folder levels below it and lists the 500 newest",
+        "`empty`: no picture and fewer than 50 line segments",
+        "`file_truncated: true` means the PDF is cut off before its end",
+        "with `order_turned: true` your corners were turned round",
+        "joins only pieces drawn with one pen",
+        "answered more than once",
+        "named in the answer's `cut`",
+        "Only one folder request waits at a time",
+        "`jobs_folder_missing`: the jobs folder is gone",
+    ] {
+        assert!(guide.contains(says), "{says}");
+    }
 }

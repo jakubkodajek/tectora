@@ -445,10 +445,6 @@ fn every_name_the_guide_and_the_skills_quote_exists() {
             code_words(&src, &mut known);
         }
     }
-    // Decided for this hunt (R-NOT-USED, PAR-010) and answered by the object
-    // and wall tools of its packages P2 and P3; drop this line once they are
-    // merged.
-    known.insert("not_used".to_string());
     let mut missing = Vec::new();
     let mut seen = 0;
     for (file, text) in [

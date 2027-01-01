@@ -1181,7 +1181,7 @@ const SKILL_OTHER_NAMES: &str = "
     removed_with_parts_note review_unread roof_defaults roof_plan sending
     steep_pitch topic tower_base_below_roof tower_eave_below_roof
     tower_roof_blocked towers uncounted_lines_m unusual_size
-    unusual_tower_size warnings not_used";
+    unusual_tower_size warnings not_used file_truncated order_turned";
 
 /// Catches: a skill that tells the AI to pass an argument to a tool that does
 /// not take it (a tool's argument renamed, or named with the wrong tool).
