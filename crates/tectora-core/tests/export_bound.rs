@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use tectora_core::Project;
 use tectora_core::calc::{core_runs, generate_project};
-use tectora_core::commands::export_preview;
+use tectora_core::commands::{calc as app_calc, export_preview};
 use tectora_core::export::{ListOptions, SheetFormat, checked_list_with_summary, sheet_file_named};
 use tectora_core::geom::Point2;
 use tectora_core::jobcommands::export_plan_file;
@@ -132,6 +132,7 @@ fn exported_everywhere(p: &Project) {
     // the dialog, five.
     let calc = bounded_by(LIMIT, || generate_project(p));
     assert!(calc.0.is_ok() && calc.1 > LIMIT / 5, "{name}: {}", calc.1);
+    assert!(app_calc(p).is_ok(), "{name}");
     let (list, _) = checked_list_with_summary(p, &opts()).unwrap();
     assert!(list.contains("\nStena : 1 "), "{name}");
     let v = export_preview(p, "x".into(), "s".into(), &BTreeMap::new()).unwrap();

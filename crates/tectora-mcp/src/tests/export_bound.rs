@@ -39,7 +39,10 @@ fn listed(p: &Project) {
     let _ = std::fs::remove_dir_all(&dir);
     let store = Store::new(dir.clone()).unwrap();
     let id = store.save(None, p).unwrap();
-    let out = Server::new(store)
+    let mut server = Server::new(store);
+    let calc = server.call_tool("calc", &json!({ "id": id }));
+    assert!(calc.is_ok(), "{name}: {calc:?}");
+    let out = server
         .call_tool("export_list", &json!({ "id": id }))
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     assert!(out["list"].as_str().unwrap().contains("\nStena : 1 "));
