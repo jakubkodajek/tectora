@@ -19,10 +19,11 @@ pub fn tower_report(
     match r {
         None => json!({ "label": t.label, "result": null }),
         Some(r) => {
-            let shaft = crate::tower::shaft(t, project, geos);
+            let mut shaft = crate::tower::shaft(t, project, geos);
+            shaft.wall_area = settled_area(shaft.wall_area);
             json!({
                 "label": t.label,
-                "result": r,
+                "result": r.settled(),
                 "roof_area": settled_area(r.roof_area()),
                 "wall_area": settled_area(r.wall_area()),
                 "shaft": shaft,
@@ -50,7 +51,7 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
         .map(|(part, geometry)| {
             // Net of the core's negative lines, as the totals.
             let q = part_quantities(geometry);
-            json!({ "name": part.name, "geometry": geometry, "quantities": q })
+            json!({ "name": part.name, "geometry": geometry.settled(), "quantities": q })
         })
         .collect();
     // Towers and turrets (`tower`): their roofs in the totals, each one's

@@ -366,9 +366,9 @@ pub(crate) fn settled_area(area: f64) -> f64 {
     settled(area)
 }
 
-/// `area` to the hundredth of a square metre.
-fn round_area(area: f64) -> f64 {
-    (settled_area(area) * 100.0).round() / 100.0
+/// `area` to the hundredth of a square metre (`GEO-009`), never -0.0.
+pub fn round_area(area: f64) -> f64 {
+    (settled_area(area) * 100.0).round() / 100.0 + 0.0
 }
 
 /// Line lengths keyed by DACAD's line codes (see `LineKind::dacad_code`),
@@ -1138,6 +1138,22 @@ mod audit_tests {
         assert_eq!(round_area(99_999.995 - 1e-9), 100_000.0);
         assert_eq!(round_area(-15.155 + 4e-15), -15.16);
         assert_eq!(settled_area(15.1549), 15.1549);
+    }
+
+    /// `GEO-009`: just past the noise bound (1e-9 of the area) on either side
+    /// of the half an area is left as it is; just within it is on the half.
+    #[test]
+    fn an_area_is_settled_within_the_noise_bound_and_no_further() {
+        for half in [0.005, 15.155, 78.125, 312.505, 11_346.465] {
+            let up = (half * 1000.0_f64).round() / 1000.0 + 0.005;
+            for side in [-1.0, 1.0] {
+                let past = half * (1.0 + side * 1.1e-9);
+                assert_eq!(settled_area(past), past, "{half} {side}");
+                let within = half * (1.0 + side * 0.9e-9);
+                assert_eq!(round_area(within), (up * 100.0).round() / 100.0, "{half}");
+            }
+            assert!(round_area(half * (1.0 - 1.1e-9)) < half, "{half}");
+        }
     }
 
     /// TEST-010: pitches that differ by 0.01 degrees are listed apart

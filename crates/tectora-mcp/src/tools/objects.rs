@@ -1210,8 +1210,8 @@ impl Server {
         Ok(json!({
             "saved": r,
             "index": i,
-            "roof_area_m2": calc.as_ref().map(|c| round(c.roof_area(), 2)),
-            "wall_area_m2": calc.as_ref().map(|c| round(c.wall_area(), 2)),
+            "roof_area_m2": calc.as_ref().map(|c| tectora_core::quantities::round_area(c.roof_area())),
+            "wall_area_m2": calc.as_ref().map(|c| tectora_core::quantities::round_area(c.wall_area())),
             "top_height_m": calc.as_ref().map(|c| round(c.top_height, 3)),
         }))
     }

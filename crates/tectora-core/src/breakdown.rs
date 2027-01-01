@@ -1088,13 +1088,23 @@ fn settle_areas(b: &mut Breakdown) {
                     .chain(&mut f.engine_gross)
             })
             .chain(p.clad_faces.iter_mut().map(|c| &mut c.area))
+            .chain(p.openings.iter_mut().map(|o| &mut o.area))
             .chain([&mut p.roof_area])
     });
     let of_materials = (b.materials.iter_mut())
         .flat_map(|m| (m.items.iter_mut().map(|i| &mut i.area)).chain([&mut m.area]));
     of_parts
         .chain(b.manual_faces.iter_mut().map(|f| &mut f.area))
-        .chain((b.towers.iter_mut()).flat_map(|t| [&mut t.roof_area, &mut t.wall_area]))
+        .chain((b.towers.iter_mut()).flat_map(|t| {
+            (t.tiers.iter_mut())
+                .flat_map(|k| {
+                    [&mut k.area]
+                        .into_iter()
+                        .chain(k.depth_sides.as_mut().map(|d| &mut d.area))
+                })
+                .chain(&mut t.cap)
+                .chain([&mut t.roof_area, &mut t.wall_area])
+        }))
         .chain(of_materials)
         .chain([&mut b.roof_area])
         .for_each(|area| *area = settled_area(*area));

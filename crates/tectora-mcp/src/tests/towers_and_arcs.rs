@@ -260,6 +260,45 @@ fn calc_rounds_the_tiles_line_rows_as_the_others() {
     assert_eq!(c["total"]["lines_by_dacad_code_m"]["F"], json!(3.5), "{c}");
 }
 
+/// `GEO-009` (hunt 2026-12-31, MATH-03): MCP `calc` gives a hand-drawn face of
+/// 3.5 x 4.33 m as 15.16 m², in its own row as in the total, wherever it
+/// lies, and a tower's flat top of that size too.
+#[test]
+fn calc_gives_an_area_on_half_a_hundredth_as_the_app() {
+    for (x, y) in [(0.0, 0.0), (3.3, 7.1), (100.1, 33.3)] {
+        let (mut s, _) = setup();
+        let made = s
+            .call_tool(
+                "create_project",
+                &json!({ "name": "half", "summary": "t", "parts": [] }),
+            )
+            .unwrap();
+        let id = made["id"].clone();
+        let face = json!([[x, y], [x + 3.5, y], [x + 3.5, y + 4.33], [x, y + 4.33]]);
+        s.call_tool(
+            "set_manual",
+            &json!({ "id": id, "summary": "t", "faces": [{ "points": face, "pitch_deg": 0 }] }),
+        )
+        .unwrap();
+        let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        assert_eq!(c["total"]["roof_area_m2"], json!(15.16), "{c}");
+        assert_eq!(c["manual_faces"][0]["area_m2"], json!(15.16), "{c}");
+        let t = s
+            .call_tool(
+                "set_tower",
+                &json!({ "id": id, "summary": "t", "center": [x + 30.0, y], "shape": "rectangle",
+                    "width": 3.5, "depth": 4.33, "base_height": 5,
+                    "tiers": [{ "rise": 1, "top_width": 3.5 }] }),
+            )
+            .unwrap();
+        assert_eq!(t["roof_area_m2"], json!(15.16), "{t}");
+        let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        let t = &c["towers"][0];
+        assert_eq!(t["roof_area_m2"], json!(15.16), "{t}");
+        assert_eq!(t["flat_top_m2"], json!(15.16), "{t}");
+    }
+}
+
 /// Audit 2026-12-13 ERR-001: a subnormal curve from an AI client gave a
 /// tower of NaN figures (written as null), and the job could not leave the
 /// draft. It is a straight tier now: a finite area, and the job moves on.

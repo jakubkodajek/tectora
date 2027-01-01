@@ -234,6 +234,72 @@ fn an_area_on_half_a_hundredth_is_rounded_up_in_every_position() {
     }
 }
 
+/// What an opening of 0.5 x 0.33 m takes of a flat roof, 0.165 m², is shown
+/// as 0.17 in the results' row of the openings wherever the building stands.
+#[test]
+fn an_opening_on_half_a_hundredth_is_rounded_up_in_every_position() {
+    for (x, y) in [
+        (0.0, 0.0),
+        (3.3, 7.1),
+        (10.0, 20.0),
+        (-5.5, 2.25),
+        (100.1, 33.3),
+    ] {
+        let [mut p, _] = flat_and_face(3.0, 4.0, x, y);
+        let corners = [(1.0, 1.0), (1.5, 1.0), (1.5, 1.33), (1.0, 1.33)]
+            .map(|(a, b)| tectora_core::geom::Point2::new(x + a, y + b));
+        p.roof_openings.push(tectora_core::Chimney {
+            corners: corners.to_vec(),
+            height: 0.0,
+        });
+        let b = commands::calc_breakdown(&p).unwrap();
+        let o = &b["parts"][0]["openings"][0]["area"];
+        assert!(shows(o, 0.17), "({x}, {y}): {o}");
+    }
+}
+
+/// MATH-03: the plan's face labels, the hand-drawn face's own line in its bar
+/// and the tower dialog round the area they get as the Results do.
+#[test]
+fn the_plan_and_the_dialogs_show_the_area_of_the_results() {
+    for (x, y) in [(0.0, 0.0), (3.3, 7.1), (-5.5, 2.25), (100.1, 33.3)] {
+        for (a, b, want) in [(3.5, 4.33, 15.16), (5.0, 3.841, 19.21), (7.5, 8.23, 61.73)] {
+            let [flat, face] = flat_and_face(a, b, x, y);
+            let calc = commands::calc(&flat).unwrap();
+            let label = &calc["parts"][0]["geometry"]["faces"][0]["area"];
+            assert!(shows(label, want), "{a} x {b} at ({x}, {y}): {label}");
+            let bar = commands::item_geometry(
+                &serde_json::from_value(json!({ "op": "face_area", "face": face.manual_faces[0] }))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert!(shows(&bar["area"], want), "{a} x {b} at ({x}, {y}): {bar}");
+        }
+    }
+    for f in commands::calc(&pyramid(0.0, 0.0)).unwrap()["parts"][0]["geometry"]["faces"]
+        .as_array()
+        .unwrap()
+    {
+        assert!(shows(&f["area"], 78.13), "{f}");
+    }
+    // A flat top of 3.5 x 4.33 m is all the roof of this tower.
+    let p = project(json!({ "name": "t", "parts": [], "towers": [{
+        "center": { "x": 3.3, "y": 7.1 }, "shape": "rectangle", "width": 3.5, "depth": 4.33,
+        "base_height": 5, "tiers": [{ "rise": 0, "top_width": 3.5, "material": 1 }] }] }));
+    let dialog = commands::tower_preview(&p.towers[0]).unwrap();
+    assert!(shows(&dialog["roof_area"], 15.16), "{dialog}");
+    let calc = commands::calc(&p).unwrap();
+    assert!(shows(&calc["towers"][0]["roof_area"], 15.16));
+    let b = commands::calc_breakdown(&p).unwrap();
+    for top in [
+        &dialog["result"]["cap"]["area"],
+        &calc["towers"][0]["result"]["cap"]["area"],
+        &b["towers"][0]["cap"],
+    ] {
+        assert!(shows(top, 15.16), "{top}");
+    }
+}
+
 /// A pyramid of 12.5 m at 60 degrees in four coverings: 78.125 m² a face.
 fn pyramid(x: f64, y: f64) -> Project {
     let s = 12.5;

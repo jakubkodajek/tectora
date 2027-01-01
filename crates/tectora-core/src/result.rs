@@ -541,6 +541,16 @@ fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> 
 }
 
 impl RoofGeometry {
+    /// The same roof with the area of every face as it is rounded for display
+    /// (`GEO-009`): what the results list and the plan writes on the faces.
+    pub(crate) fn settled(&self) -> Self {
+        let mut out = self.clone();
+        (out.faces.iter_mut().map(|f| &mut f.area))
+            .chain(out.clad_faces.iter_mut().map(|c| &mut c.area))
+            .for_each(|area| *area = crate::quantities::settled_area(*area));
+        out
+    }
+
     pub fn quantities(&self) -> RoofQuantities {
         self.quantities_among(std::slice::from_ref(self))
     }
