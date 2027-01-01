@@ -1411,6 +1411,12 @@ eave, that eave belongs to the house's covering alone. A face steeper than
 about 89.94° shares no other building's eave or shed top. A level face shares
 every one of its sides, as an eave and as a top. Any other line
 (ridge, hip, valley, pitch break, abutment) counts for every covering it lies between.
+The pitch break at the bottom of a tower's tier lies between that tier and the
+nearest one below that has a size: a tier of no size between them, which a stored
+job may have, has no roof the break lies along. A covering that only such a tier
+has is none of the roof's: it gets no row, no area of 0 m² and no split (hunt
+2026-12-31, TOW-02). The text list still prints the rows such a job had: the break
+is the empty tier's there, until the owner decides otherwise.
 Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
@@ -1438,6 +1444,10 @@ Results' row, and each covering's length of every line (`coverings`).
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_roof_of_one_covering_has_no_shares_by_covering`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_line_counts_for_each_covering_by_the_length_along_its_faces`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::an_edge_a_centimetre_above_another_roof_is_not_its_edge`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_towers_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_towers_break_within_one_covering_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_tier_of_no_size_gives_no_covering_a_line_or_an_area`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_empty_tier_beside_a_real_one_leaves_the_coverings_area`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_lean_to_gets_no_eave_from_the_house_above_it`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house`

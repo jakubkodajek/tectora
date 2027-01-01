@@ -9,6 +9,7 @@ use crate::present::{LINE_CODES, object_counts, quantities_of, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{id_prop, schema};
 use crate::{Server, warning};
+use tectora_core::quantities::round_area;
 
 pub(crate) fn calc_tool() -> Value {
     json!({
@@ -113,14 +114,14 @@ impl Server {
                     let sh = tectora_core::tower::shaft(t, &p, &geos);
                     json!({
                         "label": t.label,
-                        "roof_area_m2": r.as_ref().map(|r| round(r.roof_area(), 2)),
-                        "wall_area_m2": r.as_ref().map(|r| round(r.wall_area(), 2)),
+                        "roof_area_m2": r.as_ref().map(|r| round_area(r.roof_area())),
+                        "wall_area_m2": r.as_ref().map(|r| round_area(r.wall_area())),
                         "top_height_m": r.as_ref().map(|r| round(r.top_height, 3)),
                         "tiers": r.as_ref().map(|r| r.tiers.iter().map(|k| {
                             let mut v = json!({
                                 "kind": k.kind,
                                 "pitch_deg": round(k.pitch_deg, 2),
-                                "area_m2": round(k.area, 2),
+                                "area_m2": round_area(k.area),
                                 "material": k.material,
                                 "top_height_m": round(k.top_height, 3),
                             });
@@ -130,16 +131,16 @@ impl Server {
                             if let Some(d) = k.depth_sides {
                                 v["depth_sides"] = json!({
                                     "pitch_deg": round(d.pitch_deg, 2),
-                                    "area_m2": round(d.area, 2),
+                                    "area_m2": round_area(d.area),
                                 });
                             }
                             v
                         }).collect::<Vec<_>>()),
-                        "flat_top_m2": r.as_ref().and_then(|r| r.cap.as_ref()).map(|c| round(c.area, 2)),
+                        "flat_top_m2": r.as_ref().and_then(|r| r.cap.as_ref()).map(|c| round_area(c.area)),
                         // In a building whose roof failed the
                         // shaft's walls have no figure (ERR-005).
                         "shaft": {
-                            "wall_area_m2": (!sh.roof_failed).then(|| round(sh.wall_area, 2)),
+                            "wall_area_m2": (!sh.roof_failed).then(|| round_area(sh.wall_area)),
                             "on_roof": sh.on_roof,
                             "roof_failed": sh.roof_failed,
                             "base_below_roof": sh.base_below_roof,
@@ -162,7 +163,7 @@ impl Server {
                 .manual_faces
                 .iter()
                 .enumerate()
-                .map(|(i, f)| json!({ "index": i, "label": f.label, "pitch_deg": f.pitch_deg, "area_m2": round(f.area(), 2), "material": tectora_core::result::counted_material(f.material) }))
+                .map(|(i, f)| json!({ "index": i, "label": f.label, "pitch_deg": f.pitch_deg, "area_m2": round_area(f.area()), "material": tectora_core::result::counted_material(f.material) }))
                 .collect();
         }
         out["objects"] = object_counts(&p, &geos);

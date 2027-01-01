@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::model::Project;
-use crate::quantities::settled;
+use crate::quantities::{settled, settled_area};
 use crate::result::{OpeningKind, RoofGeometry};
 
 /// Faces whose formula and engine area differ by more than this, m², are
@@ -448,7 +448,8 @@ fn shoelace(pts: &[[f64; 2]]) -> (Vec<[f64; 2]>, f64) {
     let products: Vec<[f64; 2]> = (0..n)
         .map(|i| {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
-            [a[0] * b[1], b[0] * a[1]]
+            // `+ 0.0`: 0 times a negative coordinate is -0.0.
+            [a[0] * b[1] + 0.0, b[0] * a[1] + 0.0]
         })
         .collect();
     let sum = products.iter().map(|p| p[0] - p[1]).sum();
@@ -560,10 +561,18 @@ fn adds_up_at(base: f64, deducted: f64, area: f64, d: u32) -> bool {
         && (deducted.abs() > 1e-12 || round_to(round_to(base, d), 2) == round_to(area, 2))
 }
 
-/// The fewest decimals (from `Decimals::area` to `Decimals::max`) at which
-/// the face's last step adds up as shown.
+/// The decimals of the results: what a step is shown with when no more of
+/// them round to the result. 19.205 m² is a binary number just under the half,
+/// so that figure rounded once more is 19.20, and the result is 19.21.
+const HUNDREDTHS: u32 = 2;
+
+/// The fewest decimals (from `Decimals::area` to `Decimals::max`, else
+/// [`HUNDREDTHS`]) at which the face's last step adds up as shown.
 fn digits_for(base: f64, deducted: f64, area: f64) -> Option<u32> {
-    (DECIMALS.area..=DECIMALS.max).find(|&d| adds_up_at(base, deducted, area, d))
+    let (base, area) = (settled_area(base), settled_area(area));
+    (DECIMALS.area..=DECIMALS.max)
+        .chain([HUNDREDTHS])
+        .find(|&d| adds_up_at(base, deducted, area, d))
 }
 
 /// Whether the formula's gross leads to the face's area in the steps shown.
@@ -575,14 +584,16 @@ fn area_digits(base: f64, deducted: f64, area: f64) -> u32 {
     digits_for(base, deducted, area).unwrap_or(DECIMALS.max)
 }
 
-/// The fewest decimals (from `Decimals::area` to `Decimals::sum_max`) at
-/// which a sum adds up as shown: the terms rounded add up to the total
+/// The fewest decimals (from `Decimals::area` to `Decimals::sum_max`, else
+/// [`HUNDREDTHS`]) at which a sum adds up as shown: the terms rounded add up to the total
 /// rounded, and the total rounds to its hundredths. 0 when none does (the
 /// app then shows `sum_max` decimals and "≈" instead of "=").
 pub fn sum_digits(terms: &[f64], total: f64) -> u32 {
+    let total = settled_area(total);
     (DECIMALS.area..=DECIMALS.sum_max)
+        .chain([HUNDREDTHS])
         .find(|&d| {
-            let shown: f64 = terms.iter().map(|&t| round_to(t, d)).sum();
+            let shown: f64 = terms.iter().map(|&t| round_to(settled_area(t), d)).sum();
             round_to(shown, d) == round_to(total, d)
                 && round_to(round_to(total, d), 2) == round_to(total, 2)
         })
@@ -829,7 +840,8 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
                     .map(|(kind, index, area)| CutoutStep { kind, index, area })
                     .collect()
             }),
-            deducted: geo.faces.iter().map(|f| f.deducted).sum(),
+            // `+ 0.0`: the sum of no terms is -0.0.
+            deducted: geo.faces.iter().map(|f| f.deducted).sum::<f64>() + 0.0,
             openings: geo
                 .openings
                 .iter()
@@ -957,17 +969,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
             let mut step = line_step(None, a, b, l.length, false);
             step.tower = Some([ti, l.tier]);
             if covering.is_some() {
-                // As `tower::lines_by_material`: a pitch break at the bottom
-                // of a tier also bounds the tier below.
-                let tier = |i: usize| {
-                    t.tiers
-                        .get(i)
-                        .map_or(crate::tower::DEFAULT_TOWER_MATERIAL, |x| x.material)
-                };
-                let mut m = vec![tier(l.tier)];
-                if l.code == "c" && l.tier > 0 && l.at_bottom {
-                    m.push(tier(l.tier - 1));
-                }
+                let m = crate::quantities::tower_line_coverings(t, l);
                 step.coverings = coverings_of(m.into_iter().map(|m| (m, l.length)));
             }
             add_line(&mut lines, l.code, step, l.length);
@@ -1029,6 +1031,11 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
 
     let materials = materials
         .into_iter()
+        // As in the results (`quantities::totals_with`): a covering that only
+        // a tier of no size has is none of the roof's.
+        .filter(|(_, items)| {
+            !(items.iter()).all(|i| i.tower.is_some() && i.area <= crate::quantities::NO_TIER_AREA)
+        })
         .map(|(m, items)| MaterialStep {
             material: m,
             name: project
@@ -1055,7 +1062,7 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
         roof_area,
     );
 
-    Breakdown {
+    let mut out = Breakdown {
         decimals: DECIMALS,
         parts,
         manual_faces,
@@ -1065,7 +1072,43 @@ pub fn from_geometry(project: &Project, geos: &[RoofGeometry]) -> Breakdown {
         uncounted: crate::quantities::uncounted_lines_of(geos),
         roof_area,
         digits,
-    }
+    };
+    settle_areas(&mut out);
+    out
+}
+
+/// Puts every area that may be shown to two decimals on half a hundredth where it
+/// is but for the noise of the calculation (`GEO-009`). Last, so that the sums
+/// are of the areas as calculated: each is settled once, as a whole.
+fn settle_areas(b: &mut Breakdown) {
+    let of_parts = b.parts.iter_mut().flat_map(|p| {
+        (p.faces.iter_mut())
+            .flat_map(|f| {
+                [&mut f.gross, &mut f.area]
+                    .into_iter()
+                    .chain(&mut f.engine_gross)
+            })
+            .chain(p.clad_faces.iter_mut().map(|c| &mut c.area))
+            .chain(p.openings.iter_mut().map(|o| &mut o.area))
+            .chain([&mut p.roof_area])
+    });
+    let of_materials = (b.materials.iter_mut())
+        .flat_map(|m| (m.items.iter_mut().map(|i| &mut i.area)).chain([&mut m.area]));
+    of_parts
+        .chain(b.manual_faces.iter_mut().map(|f| &mut f.area))
+        .chain((b.towers.iter_mut()).flat_map(|t| {
+            (t.tiers.iter_mut())
+                .flat_map(|k| {
+                    [&mut k.area]
+                        .into_iter()
+                        .chain(k.depth_sides.as_mut().map(|d| &mut d.area))
+                })
+                .chain(&mut t.cap)
+                .chain([&mut t.roof_area, &mut t.wall_area])
+        }))
+        .chain(of_materials)
+        .chain([&mut b.roof_area])
+        .for_each(|area| *area = settled_area(*area));
 }
 
 #[cfg(test)]

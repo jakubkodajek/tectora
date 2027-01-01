@@ -244,7 +244,24 @@ shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70). A total is
 the sum of its lengths as calculated and is put on half a centimetre so only
 once, as a whole; the breakdown shows the same total and each length by itself
 (math review own-core-87, MATH-005: 1.505 m less 1.8 nm in two lines was 1.50
-in the results and 1.51 in the breakdown).
+in the results and 1.51 in the breakdown). The tiles' line rows on a roof of
+several coverings (`PROD-007`) are sums of the exact lengths too, not of the
+price list's, which are printed to five decimals first (hunt 2026-12-31,
+MATH-01: the tiles' ridge was 3.49 m beside 3.50 m of sheet metal).
+
+An area shown with two decimals is settled the same way: one on half a
+hundredth of a square metre but for the noise of the calculation (1e-9 of it)
+is on it and is rounded away from zero, in the roof area, the areas by covering
+and by pitch, the areas of the breakdown and the stored result, the area of
+each face, tower tier, flat top and opening in the results, on the plan, in the
+dialogs and over MCP, each once, as a whole (hunt 2026-12-31, MATH-03: a flat
+roof of 3.5 x 4.33 m was 15.16 m² and, moved by 3.3 and 7.1 m, 15.15; an
+offer's stored result was told as changed by the move). An area further from
+the half than that stays as calculated; further than about 10 km from the
+drawing's origin the coordinates themselves are coarser than the bound. An area
+over 100,000 m² is left as calculated: there the noise bound would reach areas
+on no half. The text list prints areas to three decimals and is not touched by
+this.
 
 One exception, decided: the price-sheet list export books a roof window at
 its whole size, width x height, on the face it lies on, also where the
@@ -327,6 +344,18 @@ list is the one it was before a window was cut to the roof there (decided
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_sum_of_lines_is_rounded_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::the_tiles_line_rows_are_rounded_as_every_other_row`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::the_tiles_rows_of_houses_on_a_5_mm_grid_are_the_closed_forms`
+- Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_rounds_the_tiles_line_rows_as_the_others`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_area_on_half_a_hundredth_is_rounded_up_in_every_position`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_moved_pyramid_keeps_its_stored_areas`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_face_with_a_chimney_adds_up_to_its_half_hundredth`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_area_beside_a_half_is_not_moved`
+- Oracle: `crates/tectora-core/src/quantities.rs::an_area_past_the_noise_bounds_reach_is_left_alone`
+- Oracle: `crates/tectora-core/src/quantities.rs::an_area_is_settled_within_the_noise_bound_and_no_further`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::the_plan_and_the_dialogs_show_the_area_of_the_results`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_opening_on_half_a_hundredth_is_rounded_up_in_every_position`
+- Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_gives_an_area_on_half_a_hundredth_as_the_app`
 
 ### GEO-010 A suspicious roof is flagged, never silently shown as sound
 

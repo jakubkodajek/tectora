@@ -5,6 +5,7 @@
 use serde::Serialize;
 
 use crate::geom::Point2;
+use crate::own::PIECE_EPS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -430,8 +431,8 @@ impl RoofQuantities {
         }
     }
 
-    /// The same quantities with every length as it is rounded for display,
-    /// which is how the totals by line code round it (`GEO-009`).
+    /// The same quantities with every length and area as it is rounded for
+    /// display, which is how the totals by line code round it (`GEO-009`).
     pub(crate) fn settled(mut self) -> Self {
         for length in [
             &mut self.ridge_length,
@@ -445,6 +446,11 @@ impl RoofQuantities {
             &mut self.abutment_length,
         ] {
             *length = crate::quantities::settled(*length);
+        }
+        for area in std::iter::once(&mut self.roof_area)
+            .chain(self.area_by_material.iter_mut().map(|(_, a)| a))
+        {
+            *area = crate::quantities::settled_area(*area);
         }
         self
     }
@@ -472,8 +478,87 @@ impl LineKind {
     }
 }
 
+/// Whether two pieces of a hip or valley lie on one straight line in space:
+/// both ends of the shorter within `PIECE_EPS` of the longer's line, the one
+/// nearness of the pieces of one line (`MODEL-025`).
+fn in_one_line(x: &RoofLine, y: &RoofLine) -> bool {
+    let (x, y) = if y.length() > x.length() {
+        (y, x)
+    } else {
+        (x, y)
+    };
+    let d: [f64; 3] = std::array::from_fn(|k| x.b[k] - x.a[k]);
+    let n = dist3(x.a, x.b);
+    let off = |p: [f64; 3]| {
+        let w: [f64; 3] = std::array::from_fn(|k| p[k] - x.a[k]);
+        let cross = [
+            w[1] * d[2] - w[2] * d[1],
+            w[2] * d[0] - w[0] * d[2],
+            w[0] * d[1] - w[1] * d[0],
+        ];
+        dist3(cross, [0.0; 3]) / n
+    };
+    n > 0.0 && off(y.a) <= PIECE_EPS && off(y.b) <= PIECE_EPS
+}
+
+/// How many straight lines of `kind` the `lines` are, `geos` the roofs whose
+/// faces they lie between (`MODEL-025`): pieces on one line of the same two
+/// faces are one, whatever a chimney or an opening took from between them.
+/// Where only one of the faces is in `geos` (a valley to another building,
+/// asked of its own roof alone) that one is asked.
+fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> usize {
+    let pieces: Vec<&RoofLine> = lines.iter().filter(|l| l.kind == kind).collect();
+    let beside = |l: &RoofLine| -> Vec<(usize, usize)> {
+        let mid = std::array::from_fn(|k| (l.a[k] + l.b[k]) / 2.0);
+        (geos.iter().enumerate())
+            .flat_map(|(gi, g)| g.faces.iter().enumerate().map(move |(fi, f)| (gi, fi, f)))
+            .filter(|(_, _, f)| crate::quantities::bounds(f, mid))
+            .map(|(gi, fi, _)| (gi, fi))
+            .collect()
+    };
+    // The line each piece is of, by the number of its first piece.
+    let mut line: Vec<usize> = (0..pieces.len()).collect();
+    let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
+    for i in 0..pieces.len() {
+        // Counted like every step that grows with the job (`INP-004`).
+        crate::work::tick(i);
+        for j in 0..i {
+            if line[i] == line[j] || !in_one_line(pieces[i], pieces[j]) {
+                continue;
+            }
+            crate::work::tick(2 * faces);
+            let (a, b) = (beside(pieces[i]), beside(pieces[j]));
+            let shared = a.iter().filter(|f| b.contains(f)).count();
+            if shared >= 2 || (shared == 1 && a.len() == 1 && b.len() == 1) {
+                let (keep, gone) = (line[i].min(line[j]), line[i].max(line[j]));
+                line.iter_mut()
+                    .filter(|l| **l == gone)
+                    .for_each(|l| *l = keep);
+            }
+        }
+    }
+    line.iter().enumerate().filter(|(i, l)| i == *l).count()
+}
+
 impl RoofGeometry {
+    /// The same roof with the area of every face as it is rounded for display
+    /// (`GEO-009`): what the results list and the plan writes on the faces.
+    pub(crate) fn settled(&self) -> Self {
+        let mut out = self.clone();
+        (out.faces.iter_mut().map(|f| &mut f.area))
+            .chain(out.clad_faces.iter_mut().map(|c| &mut c.area))
+            .for_each(|area| *area = crate::quantities::settled_area(*area));
+        out
+    }
+
     pub fn quantities(&self) -> RoofQuantities {
+        self.quantities_among(std::slice::from_ref(self))
+    }
+
+    /// [`RoofGeometry::quantities`] of one of the roofs `geos`: its hips and
+    /// valleys are counted by the faces of all of them, as a valley between
+    /// two buildings lies on a face of each.
+    pub(crate) fn quantities_among(&self, geos: &[RoofGeometry]) -> RoofQuantities {
         let mut q = RoofQuantities {
             roof_area: self.faces.iter().map(|f| f.area).sum::<f64>() + self.clad_area,
             ..Default::default()
@@ -506,16 +591,12 @@ impl RoofGeometry {
                 | LineKind::AbutmentBack
                 | LineKind::AbutmentSide => q.abutment_length += len,
                 LineKind::Ridge => q.ridge_length += len,
-                LineKind::Hip => {
-                    q.hip_length += len;
-                    q.hip_count += 1;
-                }
-                LineKind::Valley => {
-                    q.valley_length += len;
-                    q.valley_count += 1;
-                }
+                LineKind::Hip => q.hip_length += len,
+                LineKind::Valley => q.valley_length += len,
             }
         }
+        q.hip_count = straight_lines(&self.lines, LineKind::Hip, geos);
+        q.valley_count = straight_lines(&self.lines, LineKind::Valley, geos);
         // The roof is as high as it is, whatever of it is counted.
         for l in self.all_lines() {
             q.ridge_height = q.ridge_height.max(l.a[2]).max(l.b[2]);

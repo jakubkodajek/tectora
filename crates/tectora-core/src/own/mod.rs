@@ -66,6 +66,8 @@ pub(super) struct OffRoof(pub(super) Vec<usize>);
 /// A pitch this close to 90° is a gable, as [`EdgeDef::is_gable`] reads it
 /// (MODEL-005).
 const GABLE_EPS: f64 = 90.0 - crate::model::GABLE_PITCH_DEG;
+/// How near the pieces of one line lie to it (MODEL-025).
+pub(crate) use tectora_roof::PIECE_EPS;
 use tectora_roof::dormer_ends::{ALONG_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS};
 /// How wide two objects' common plan is before they claim one place
 /// (`INP-005`), as two points this near are one as drawn (MODEL-002).

@@ -1038,7 +1038,7 @@ pub fn item_geometry(req: &GeometryRequest) -> Result<Value, CommandError> {
             if !points_ok(&face.points) || !face.pitch_deg.is_finite() {
                 return Err(bad());
             }
-            Ok(serde_json::json!({ "area": face.area() }))
+            Ok(serde_json::json!({ "area": crate::quantities::settled_area(face.area()) }))
         }
         GeometryRequest::CheckFace {
             face,
@@ -1391,9 +1391,9 @@ pub fn tower_preview(tower: &crate::tower::Tower) -> Result<Value, CommandError>
             ))
         })?;
     Ok(serde_json::json!({
-        "result": r,
-        "roof_area": r.roof_area(),
-        "wall_area": r.wall_area(),
+        "result": r.settled(),
+        "roof_area": crate::quantities::settled_area(r.roof_area()),
+        "wall_area": crate::quantities::settled_area(r.wall_area()),
     }))
 }
 
