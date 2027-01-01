@@ -98,6 +98,11 @@ pub fn covers(project: &Project) -> Result<(), OwnError> {
 pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     covers(project)?;
     let straight = straighten(project).job;
+    // Asked before the merge, which may lower an eave under 0 itself
+    // ([`sound_as_drawn`]); the pipeline has left such a building out.
+    if (straight.parts.iter().flat_map(|p| &p.edges)).any(|e| e.eave_height < 0.0) {
+        return Err(OwnError::NotCovered(Gap::NotValid));
+    }
     let (mut meant, notices) = wings_in_the_house_plane(&straight);
     // A tower's shaft is cut out like a chimney, and a tower with a
     // problem of its own is no input for the roof (MODEL-019).
@@ -159,9 +164,26 @@ fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnEr
     Ok(geos)
 }
 
+/// Whether `project`, its wings in the house's plane, has no problem but an
+/// eave [`wings_in_the_house_plane`] put under 0: it lowers one by less than
+/// [`crate::check::MERGE_TOL`], and the building was drawn with it at 0 or
+/// above (MODEL-027).
+fn sound_as_drawn(project: &Project) -> bool {
+    let lowered = |e: &EdgeDef| e.eave_height < 0.0 && e.eave_height > -crate::check::MERGE_TOL;
+    if !project.parts.iter().any(|p| p.edges.iter().any(lowered)) {
+        return project.roofs_sound();
+    }
+    let mut drawn = project.clone();
+    let edges = drawn.parts.iter_mut().flat_map(|p| &mut p.edges);
+    for e in edges.filter(|e| lowered(e)) {
+        e.eave_height = 0.0;
+    }
+    drawn.roofs_sound()
+}
+
 /// [`generate_without_towers`] inside the work bound.
 fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    if !project.roofs_sound() {
+    if !sound_as_drawn(project) {
         return Err(OwnError::NotCovered(Gap::NotValid));
     }
     if let Some(rooms) = rooms::parted(project) {
