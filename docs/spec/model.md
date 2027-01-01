@@ -3954,7 +3954,16 @@ harness job 88500: a level gutter of 0.956 m with a piece 0.35 um long
 at the corner of a valley was a valley as drawn and a gutter moved;
 `join/tests.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`). Where a roof ends on
 another building's wall the line is a wall abutment: `WS` on a slope, level
-at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
+at the top of the plane `WV`, level at its bottom `WH`. It is that along the
+whole of every wall, also where two walls of that building lie on one line and
+from whichever corner its outline starts (`MODEL-012`): the triangles an
+outline is cut into for the join each have an area. Three corners in line (the
+sides at the middle one span no more than `POINT_EPS` times their length
+together) make no triangle, and no triangle's new side passes another corner
+within `POINT_EPS` while the outline can be cut without one (decided 2026-12-31, hunt
+JOIN-R1-05: a triangle of 1e-14 m² between two walls in line took the wall, the
+real one beside it had none, and a wing with a Z for its outline lost 1.53 m of
+6.71 m of `WS` from one of its eight corners). So is an eave that
 lies on the wall of another building where that building stands above it
 (just outside the eave is inside its walls, under a roof that is more
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave.
@@ -4382,6 +4391,9 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_on_a_higher_dormers_wall_is_an_abutment_as_far_as_it_stands_above_the_roof`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::walls_in_one_line_are_cut_into_triangles_that_have_an_area`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::five_hundred_corners_with_joints_are_cut_into_triangles`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

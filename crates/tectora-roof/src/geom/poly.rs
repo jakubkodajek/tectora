@@ -623,6 +623,128 @@ mod tests {
         assert!((sum - signed_area(&p)).abs() <= 1e-12, "{sum}");
     }
 
+    /// `p` cut into triangles: their areas sum to its area, none is lower
+    /// than a point is wide, and each side of `p` is the side of exactly one.
+    fn cut_whole(name: &str, p: &[V2]) {
+        let cut = triangles(p, |i| Tag::Wall(0, i)).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let (sum, whole) = (cut.iter().map(area).sum::<f64>(), signed_area(p));
+        assert!(
+            (sum - whole).abs() <= 1e-9 * whole,
+            "{name}: {sum} of {whole}"
+        );
+        let mut on = vec![0; p.len()];
+        for t in &cut {
+            let n = t.len();
+            let longest = (0..n)
+                .map(|i| (t[(i + 1) % n].0 - t[i].0).len())
+                .fold(0.0, f64::max);
+            let high = 2.0 * area(t) / longest;
+            assert!(high > POINT_EPS, "{name}: a triangle {high:e} m high");
+            for (i, (a, tag)) in t.iter().enumerate() {
+                let b = t[(i + 1) % n].0;
+                if let Tag::Wall(_, w) = *tag {
+                    assert!(
+                        *a == p[w] && b == p[(w + 1) % p.len()],
+                        "{name}: side {w} is not whole"
+                    );
+                    on[w] += 1;
+                }
+            }
+        }
+        assert!(on.iter().all(|c| *c == 1), "{name}: sides {on:?}");
+    }
+
+    /// MODEL-018, MODEL-012: outlines with two walls (a Z) and three walls
+    /// (a comb) on one line, turned, as the turning leaves them and rounded to
+    /// millimetres, from every start corner and mirrored. Two walls in line and
+    /// the corner between them are no ear.
+    #[test]
+    fn walls_in_one_line_are_cut_into_triangles_that_have_an_area() {
+        let z = [
+            (0.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 6.0),
+            (16.0, 6.0),
+            (16.0, 12.0),
+            (9.0, 12.0),
+            (9.0, 6.0),
+            (0.0, 6.0),
+        ];
+        let comb = [
+            (0.0, 0.0),
+            (15.0, 0.0),
+            (15.0, 6.0),
+            (12.0, 6.0),
+            (12.0, 4.0),
+            (9.0, 4.0),
+            (9.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 4.0),
+            (3.0, 4.0),
+            (3.0, 6.0),
+            (0.0, 6.0),
+        ];
+        for (shape, pts) in [("Z", &z[..]), ("comb", &comb[..])] {
+            for deg in [0.0_f64, 10.0, 20.0, 40.0, 53.0, 70.0, 137.0] {
+                for (grid, digits) in [("as turned", None), ("in mm", Some(1e3))] {
+                    for mirrored in [false, true] {
+                        let (sin, cos) = deg.to_radians().sin_cos();
+                        let mut p: Vec<V2> = pts
+                            .iter()
+                            .map(|&(x, y)| {
+                                let q = V2::new(3.0 + cos * x - sin * y, sin * x + cos * y - 1.0);
+                                let q = digits.map_or(q, |d: f64| {
+                                    V2::new((q.x * d).round() / d, (q.y * d).round() / d)
+                                });
+                                V2::new(if mirrored { -q.x } else { q.x }, q.y)
+                            })
+                            .collect();
+                        if mirrored {
+                            p.reverse();
+                        }
+                        for start in 0..p.len() {
+                            cut_whole(
+                                &format!("{shape}, {deg}, {grid}, mirrored {mirrored}, {start}"),
+                                &p,
+                            );
+                            p.rotate_left(1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A regular outline of 250 walls with a joint in the middle of each, 500
+    /// corners, every other one of them in line with its neighbours.
+    #[test]
+    fn five_hundred_corners_with_joints_are_cut_into_triangles() {
+        let at = |i: usize| {
+            let (sin, cos) = (std::f64::consts::TAU * i as f64 / 250.0).sin_cos();
+            V2::new(50.0 * cos, 50.0 * sin)
+        };
+        let p: Vec<V2> = (0..250)
+            .flat_map(|i| [at(i), (at(i) + at(i + 1)) * 0.5])
+            .collect();
+        cut_whole("500 corners", &p);
+    }
+
+    /// An outline all of whose corners lie on one line within a point has no
+    /// ear with an area; it is cut as far as it goes, and the cutting ends.
+    #[test]
+    fn an_outline_without_an_area_ends_the_cutting() {
+        for n in 3..12 {
+            let p: Vec<V2> = (0..n)
+                .map(|i| {
+                    let x = i as f64;
+                    V2::new(x, 0.1 * POINT_EPS * x * (x - n as f64))
+                })
+                .collect();
+            let cut = triangles(&p, |_| Tag::Own).unwrap_or_default();
+            assert!(cut.iter().map(area).sum::<f64>() < 1e-4, "{n}");
+        }
+    }
+
     /// A strip of 5 m by 0.8 of `POINT_EPS` along the line y = 0, its ends
     /// slanted by a millimetre (upright they would have no length), and ten
     /// times a piece below that line that reaches past both its ends, with a
