@@ -537,3 +537,39 @@ fn a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls() {
     }
     assert!(asked > 200, "{asked}");
 }
+
+/// MODEL-019, INP-006: a window is told to be off a flat roof exactly where it is
+/// not taken off it, whichever way the house is turned: with its foot on the eave
+/// it is never both, and 3 cm past the eave it is told in every turn.
+#[test]
+fn a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted() {
+    let corners: [Corner; 4] = [
+        (0.0, 0.0, 0.5),
+        (12.0, 0.0, 0.5),
+        (12.0, 8.0, 0.5),
+        (0.0, 8.0, 0.5),
+    ];
+    let mut both = Vec::new();
+    for step in 0..72 {
+        let deg = f64::from(step) * 5.0;
+        for past in [0.0, 0.03] {
+            let foot = turned(&[(5.123, -0.5 - past, 0.0)], deg, (0.0, 0.0))[0];
+            let mut p = house(&turned(&corners, deg, (0.0, 0.0)));
+            p.windows.push(RoofWindow {
+                x: foot.0,
+                y: foot.1,
+                width: 0.78,
+                height: 1.18,
+            });
+            let geo = &generate_project(&p)[0];
+            let told = (geo.warnings.iter()).any(|w| w.kind == WarningKind::WindowOffRoof);
+            let taken = !geo.window_cuts.is_empty();
+            if past > 0.0 {
+                assert!(told && !taken, "{deg} degrees, {past} m past the eave");
+            } else if told && taken {
+                both.push(deg);
+            }
+        }
+    }
+    assert!(both.is_empty(), "{} of 72 both: {both:?}", both.len());
+}
