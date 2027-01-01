@@ -53,6 +53,24 @@ export function exclusive<A extends unknown[]>(fn: (...args: A) => Promise<unkno
 }
 
 /**
+ * Runs one action of each kind at a time: a call while one of its kind is
+ * under way does nothing and resolves to undefined (a second press of Delete
+ * while its question is open asks nothing more, EDUI-05).
+ */
+export function oncePerKind(): <R>(kind: string, run: () => Promise<R>) => Promise<R | undefined> {
+  const open = new Set<string>();
+  return async (kind, run) => {
+    if (open.has(kind)) return undefined;
+    open.add(kind);
+    try {
+      return await run();
+    } finally {
+      open.delete(kind);
+    }
+  };
+}
+
+/**
  * Browser noise that is not an error of the app: Chromium (WebView2 on
  * Windows) reports a ResizeObserver callback that resized again as a window
  * error. Nothing is lost; the observer runs again on the next frame (UI-019).

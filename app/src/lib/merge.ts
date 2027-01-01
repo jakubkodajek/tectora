@@ -16,7 +16,7 @@ const PROTO = "__proto__";
 const isObject = (v: Json): v is Record<string, Json> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Drops what the store leaves out of its files (null, empty lists), so the comparison ignores it. */
-function canon(v: Json): Json {
+export function canon(v: Json): Json {
   if (Array.isArray(v)) return v.map(canon);
   if (isObject(v)) {
     const out: Record<string, Json> = {};

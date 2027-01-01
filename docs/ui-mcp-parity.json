@@ -208,6 +208,8 @@
     "lib/manual.ts": { "mcp": ["set_manual", "get_project"] },
     "lib/materials.ts": { "mcp": ["get_project"], "note": "materials" },
     "lib/merge.ts": { "no_data": "merging an external edit into unsaved local edits" },
+    "lib/outsidesteps.ts": { "no_data": "an external edit put under the undo steps of an open object window" },
+    "lib/copychain.ts": { "mcp": ["transform_items"], "note": "the order of Duplicate presses; the copies are transform_items with copies" },
     "lib/missed.ts": { "mcp": ["get_history"] },
     "lib/modalcount.ts": { "no_data": "dialog count" },
     "lib/notify.svelte.ts": { "no_data": "notices" },
