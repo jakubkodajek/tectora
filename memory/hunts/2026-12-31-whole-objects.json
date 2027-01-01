@@ -101,14 +101,15 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "default_angle for a start off the roof looks straight out of the nearest eave wall and never turns the dormer to fit; INP-007 dormer_direction says so",
     "package": "DORM",
     "oracle": [
       "a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall",
       "a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
   },
   {
     "id": "DORM-02",
@@ -116,7 +117,7 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "fixed",
+    "status": "reopened",
     "decision": "refuse",
     "decision_text": "dormer_below_roof also refuses a front corner under a roof that is higher there than the plane under the middle of the front (a valley); a dormer turned on one plain face stays accepted; a stored dormer stays",
     "package": "DORM",
@@ -125,7 +126,8 @@
       "a_front_turned_on_one_face_is_taken",
       "a_stored_dormer_with_a_corner_under_the_roof_stays_editable",
       "a_dormer_across_a_valley_is_refused_and_saves_nothing"
-    ]
+    ],
+    "reopened_because": "The valley repro is refused, but three dormers without a valley are refused too: a front corner under a taller neighbour's overhang, a turned front on a mansard face near the break, a straight front beside a hip of unequal pitches (verify-fixed/dorm/d03.py, d06.py)"
   },
   {
     "id": "DORM-03",
