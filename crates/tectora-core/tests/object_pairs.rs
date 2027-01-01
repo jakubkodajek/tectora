@@ -10,7 +10,7 @@ use tectora_core::check::WarningKind;
 use tectora_core::commands;
 use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
 use tectora_core::edit::plain_edge;
-use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_items};
+use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_items, transform_part};
 use tectora_core::geom::Point2;
 use tectora_core::model::{Chimney, Dormer, Project, RoofPart, RoofWindow};
 use tectora_core::tower::Tower;
@@ -454,5 +454,99 @@ fn an_object_off_the_roof_is_no_nearer_on_other_walls() {
         after.chimneys = vec![sq(x)];
         let why = refusal(&stored, &after);
         assert_eq!(why.is_none(), ok, "{x}: {why:?}");
+    }
+}
+
+/// PAIR-05, reopened: made smaller in the same write an object 0.4 m past the
+/// verge at 14 has less area off the roof wherever it is put. It stays partly
+/// on the roof, and no larger share of it lies beside.
+#[test]
+fn an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller() {
+    let (house, past) = (house(), block(13.6, 2.0, 0.8, 0.8));
+    for (x, y, w, d) in [
+        // Wholly beside it, near and 1 m away.
+        (15.0, 2.0, 0.5, 0.5),
+        (14.0, 2.0, 0.4, 0.8),
+        // Three quarters of it beside, by moving out or by its inner side.
+        (13.9, 2.0, 0.4, 0.4),
+        (13.8, 2.0, 0.6, 0.8),
+    ] {
+        let mut before = house.clone();
+        before.chimneys = vec![past.clone()];
+        let mut after = house.clone();
+        after.chimneys = vec![block(x, y, w, d)];
+        refused_as(&before, &after, "object_off_roof: chimney 0");
+        let mut before = house.clone();
+        before.roof_openings = vec![past.clone()];
+        let mut after = house.clone();
+        after.roof_openings = vec![block(x, y, w, d)];
+        refused_as(&before, &after, "object_off_roof: roof opening 0");
+        let on_slope = |x, y, width, height| RoofWindow {
+            x,
+            y,
+            width,
+            height,
+        };
+        let mut before = house.clone();
+        before.windows = vec![on_slope(13.6, 2.0, 0.8, 0.8)];
+        let mut after = house.clone();
+        after.windows = vec![on_slope(x, y, w, d)];
+        refused_as(&before, &after, "object_off_roof: roof window 0");
+    }
+    // Past the corner of the roof, 0.7 m before the eave: its depth alone
+    // takes it off.
+    let corner = |w, d| with_chimneys(&[block(13.6, -0.7, w, d)]);
+    refused_as(
+        &corner(0.8, 0.8),
+        &corner(0.8, 0.3),
+        "object_off_roof: chimney 0",
+    );
+    // Smaller and nearer it comes back in steps.
+    let mut p = with_chimneys(&[past]);
+    for next in [
+        block(13.6, 2.0, 0.6, 0.8),
+        block(13.5, 2.0, 0.6, 0.6),
+        block(13.4, 2.0, 0.6, 0.6),
+    ] {
+        let next = with_chimneys(&[next]);
+        assert_eq!(refusal(&p, &next), None);
+        p = next;
+    }
+}
+
+/// PAIR-02, reopened: on a turned house the corners of a dormer moved along the
+/// verge are rounded to millimetres, which is no way off the building; 2 mm
+/// out is.
+#[test]
+fn a_stored_dormer_moves_along_the_verge_of_a_turned_house() {
+    let mut drawn = house();
+    drawn.dormers.push(dormer(12.3));
+    for deg in [0.0, 7.0, 33.0, -12.34] {
+        let mut stored = drawn.clone();
+        let centre = Point2::new(0.0, 0.0);
+        transform_part(&mut stored, 0, PlanMap::Rotate { centre, deg }, 0);
+        let (sin, cos) = f64::to_radians(deg).sin_cos();
+        let moved = |out: f64, along: f64| {
+            let mut p = stored.clone();
+            let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+            let by = PlanMap::Move {
+                dx: mm(out * cos - along * sin),
+                dy: mm(out * sin + along * cos),
+            };
+            let it = ItemRef {
+                kind: ItemKind::Dormer,
+                index: 0,
+            };
+            transform_items(&mut p, &[it], by, 0).unwrap();
+            p
+        };
+        for i in 1..=20 {
+            let along = 0.04 * f64::from(i);
+            let why = refusal(&stored, &moved(0.0, along));
+            assert_eq!(why, None, "{deg} degrees, {along} m along");
+        }
+        for along in [0.0, 0.2, 0.8] {
+            refused_as(&stored, &moved(0.002, along), "object_off_roof: dormer 0");
+        }
     }
 }
