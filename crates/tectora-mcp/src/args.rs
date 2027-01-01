@@ -30,7 +30,6 @@ pub(crate) fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a Value, String> {
 /// of them (PAR-009). Which ones a call needs may depend on its kind.
 ///
 /// `require(args, &["type", "length"])?;`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn require(args: &Value, keys: &[&str]) -> Result<(), String> {
     keys.iter().try_for_each(|k| arg(args, k).map(|_| ()))
 }
@@ -148,7 +147,6 @@ pub(crate) fn whole_arg<T: TryFrom<i128>>(
 /// A required whole number from `min` to `max` ([`whole`], PAR-009).
 ///
 /// `let ts: u64 = whole_req(args, "ts_ms", 0, u64::MAX)?;`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn whole_req<T: TryFrom<i128>>(
     args: &Value,
     key: &str,
@@ -212,7 +210,6 @@ pub(crate) fn index_list(
 /// chimney needs at least 3 corners".
 ///
 /// `read(c).map_err(|e| at_item("chimneys", i, e))?`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn at_item(list: &str, i: usize, refusal: impl std::fmt::Display) -> String {
     format!("`{list}[{i}]`: {refusal}")
 }
@@ -222,7 +219,6 @@ pub(crate) fn at_item(list: &str, i: usize, refusal: impl std::fmt::Display) -> 
 /// before them for an item of a list (`tiers[2]`), "" for the call itself.
 ///
 /// `let unused = not_used(args, "", &["pitch_deg", "sides"]);`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn not_used(args: &Value, path: &str, names: &[&str]) -> Vec<String> {
     names
         .iter()
@@ -235,7 +231,6 @@ pub(crate) fn not_used(args: &Value, path: &str, names: &[&str]) -> Vec<String> 
 }
 
 /// "`a` is" / "`a`, `b` are" of the arguments `unused`.
-#[allow(dead_code)] // for the tools that switch to it
 fn named(unused: &[String]) -> String {
     let list: Vec<String> = unused.iter().map(|k| format!("`{k}`")).collect();
     let verb = if list.len() == 1 { "is" } else { "are" };
@@ -247,7 +242,6 @@ fn named(unused: &[String]) -> String {
 /// itself; [`not_used_into`] says it for an answer of `commit`.
 ///
 /// `return Ok(json!({ "id": id, "saved": false, "note": nothing_changed(&unused, "a round tower") }));`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn nothing_changed(unused: &[String], what: &str) -> String {
     format!(
         "Nothing changed: {} not used by {what}, and the job already has every other value given, so nothing was saved.",
@@ -261,7 +255,6 @@ pub(crate) fn nothing_changed(unused: &[String], what: &str) -> String {
 /// already has these values". Nothing is added when `unused` is empty.
 ///
 /// `let mut out = self.commit(…)?; not_used_into(&mut out, &unused, "a window");`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn not_used_into(out: &mut Value, unused: &[String], what: &str) {
     let Some(o) = out.as_object_mut().filter(|_| !unused.is_empty()) else {
         return;
@@ -488,7 +481,6 @@ pub(crate) fn parse_points(v: &Value) -> Result<Vec<Point2>, String> {
 /// names: "a chimney needs at least 3 corners".
 ///
 /// `footprint(c, "corners", "a chimney").map_err(|e| at_item("chimneys", i, e))?`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn footprint(args: &Value, key: &str, what: &str) -> Result<Vec<Point2>, String> {
     let few = format!("{what} needs at least 3 corners");
     corners_of(key, arg(args, key)?, &few)
@@ -821,7 +813,6 @@ pub(crate) fn whole_numbers(v: &Value) -> Value {
 /// read into a type of their own at once. Not where null means "clear".
 ///
 /// `serde_json::from_value::<Query>(without_nulls(&whole_numbers(args)))`
-#[allow(dead_code)] // for the tools that switch to it
 pub(crate) fn without_nulls(v: &Value) -> Value {
     match v {
         Value::Array(a) => a.iter().map(without_nulls).collect(),
