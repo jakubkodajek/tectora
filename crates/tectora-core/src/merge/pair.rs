@@ -316,6 +316,14 @@ impl Pair<'_> {
         (self.ways && known && here && !line).then_some((Fit::Same, false))
     }
 
+    /// Whether one vector takes every corner to the one of its number: the
+    /// building stands or was moved, nothing else.
+    fn moved_only(&self) -> bool {
+        step(self.a.len());
+        let by = self.a[0].to(self.b[0]);
+        (self.a.iter().zip(&self.b)).all(|(p, q)| by.to(p.to(*q)).len() <= FIT)
+    }
+
     fn fits(&self) -> Vec<Fit> {
         let (n, m) = (self.base.len(), self.a.len());
         let own = self.in_order();
@@ -348,10 +356,10 @@ impl Pair<'_> {
             return Vec::new();
         }
         match least {
-            // Moved or edited in place, unless another way explains it better.
-            Some(l) if l >= cost && fit == Fit::Same => vec![fit],
-            // Turned, mirrored or listed from another corner: all the same to
-            // an even outline.
+            // Only moved, unless another way explains it better.
+            Some(l) if l >= cost && self.moved_only() => vec![fit],
+            // Resized, turned, mirrored or listed from another corner: all the
+            // same to an even outline.
             Some(l) if l < cost && !stands => others,
             Some(l) if l > cost => vec![fit],
             Some(_) => [vec![fit], others].concat(),
@@ -386,8 +394,8 @@ impl Pair<'_> {
 /// The ways the walls `side` can have come from as many walls `base`, the ones
 /// that take the fewest edits: more than one where the outline does not tell
 /// them apart, none where it is another one or corners were deleted and put in.
-/// Of ways that are as good the one that keeps every wall's number and direction
-/// is the answer: a building that was only moved is never in doubt. Walls that stand
+/// Of ways that are as good, the one that moves every corner by one vector is the
+/// answer: a building that was only moved is never in doubt. Walls that stand
 /// where they stood are always among the answers, with what would explain the
 /// edits better. `None`: the walls have no places to tell them by.
 pub(super) fn fits(base: &Walls, side: &Walls) -> Option<Vec<Fit>> {
@@ -418,6 +426,18 @@ enum Kind {
     Plain,
 }
 
+/// Whether the list at `path` holds the walls of a building or a dormer, the
+/// only ones told by their outline; `edges` is that of one merged on its own. A
+/// job may carry unknown keys of any name and depth.
+pub(super) fn walls_at(path: &str) -> bool {
+    let item = (path.strip_prefix("parts[")).or_else(|| path.strip_prefix("dormers["));
+    path == "edges"
+        || item
+            .and_then(|rest| rest.strip_suffix("].edges"))
+            .is_some_and(|i| i.parse::<usize>().is_ok())
+}
+
+/// How the items of the list at the path `list` are told.
 fn kind(list: &str) -> Kind {
     match list {
         "parts" | "dormers" => Kind::Walled,
@@ -588,7 +608,7 @@ pub(super) struct Items<'a> {
 }
 
 impl<'a> Items<'a> {
-    /// The list named `list` in both versions.
+    /// The list at the path `list` in both versions.
     pub(super) fn new(list: &str, base: &'a [Value], side: &'a [Value]) -> Items<'a> {
         Items {
             kind: kind(list),

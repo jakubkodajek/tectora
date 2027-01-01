@@ -544,6 +544,64 @@ fn a_wall_of_the_ai_split_over_the_start_of_the_list_is_never_reverted_by_half()
     }
 }
 
+/// The AI makes every wall alike, the user mirrors the house on a diagonal, or
+/// turns it and mirrors it upright: its walls run the same ways by number as
+/// before, but every one is another wall (A-R3).
+#[test]
+fn a_house_mirrored_on_a_diagonal_never_gets_its_pitches_on_the_wrong_walls() {
+    const RECT: Corners = &[(0., 0.), (12., 0.), (12., 8.), (0., 8.)];
+    const HALL: Corners = &[(0., 0.), (30., 0.), (30., 15.), (0., 15.)];
+    const L: Corners = &[
+        (0., 0.),
+        (14., 0.),
+        (14., 7.),
+        (7., 7.),
+        (7., 12.),
+        (0., 12.),
+    ];
+    let centre = Point2::new(6.0, 4.0);
+    let turn = PlanMap::Rotate { centre, deg: 90.0 };
+    let ways: [&[PlanMap]; 4] = [
+        &[mirror(45.0)],
+        &[mirror(135.0)],
+        &[turn, mirror(90.0)],
+        &[turn, mirror(0.0)],
+    ];
+    for corners in [RECT, HALL, L] {
+        let mut design = outline(corners);
+        for (i, e) in design.parts[0].edges.iter_mut().enumerate() {
+            e.pitch_deg = [35.0, 90.0][i % 2];
+        }
+        let n = corners.len();
+        for maps in ways {
+            for (name, revert) in REVERTS {
+                let what = format!("{corners:?} {maps:?} {name}");
+                let store = temp_store("diagonal");
+                let id = waiting(&store, &design, |p| {
+                    (0..n).for_each(|i| set_pitch(p, 0, &[i], 40.0));
+                });
+                let mut want = design.clone();
+                for map in maps {
+                    transform_part(&mut want, 0, *map, 0);
+                    user(&store, &id, |p| {
+                        transform_part(p, 0, *map, 0);
+                    });
+                }
+                let now = store.load(&id).unwrap();
+                assert!(store.pending_review(&id).unwrap().is_some(), "{what}");
+                match revert(&store, &id) {
+                    Ok(r) => assert_eq!(r.project.parts, want.parts, "{what}"),
+                    Err(e) => {
+                        assert_eq!(e.code(), "revert_conflict", "{what}");
+                        assert_eq!(store.load(&id).unwrap(), now, "{what}");
+                    }
+                }
+                let _ = fs::remove_dir_all(&store.dir);
+            }
+        }
+    }
+}
+
 /// A square mirrored over its own middle may as well have been turned: the one
 /// wall the AI made like the others is not told from them.
 #[test]
@@ -594,11 +652,19 @@ fn a_wall_of_the_ai_split_at_a_new_corner_is_never_reverted_by_half() {
 #[test]
 fn a_revert_that_says_it_undid_a_change_changed_that_and_nothing_else() {
     type Edit = (&'static str, fn(&mut Project));
-    const EDITS: [Edit; 13] = [
+    const EDITS: [Edit; 15] = [
         ("mirror 0", |p| {
             transform_part(p, 0, mirror(0.0), 0);
         }),
         ("mirror 90", |p| {
+            transform_part(p, 0, mirror(90.0), 0);
+        }),
+        ("mirror on a diagonal", |p| {
+            transform_part(p, 0, mirror(45.0), 0);
+        }),
+        ("turn 90 then mirror", |p| {
+            let centre = Point2::new(6.0, 4.0);
+            transform_part(p, 0, PlanMap::Rotate { centre, deg: 90.0 }, 0);
             transform_part(p, 0, mirror(90.0), 0);
         }),
         ("turn", |p| {
