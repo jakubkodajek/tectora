@@ -68,7 +68,7 @@
   import { changedEdges, changedItems, describeChanges, describeFigure, ghostOf } from "./changes";
   import { wallNotes } from "./wallnotes";
   import { merge3, sameJob } from "./merge";
-  import { rebaseSteps } from "./outsidesteps";
+  import { ontoOutside, rebaseSteps } from "./outsidesteps";
   import { copyChain, type Copying } from "./copychain";
   import { wallRefusalOf, wallRuleReason, wallRuleText, type WallRefusal } from "./wallrules";
   import { keepMissedNotice, takeMissedNotice } from "./missed";
@@ -325,8 +325,11 @@
    * Revert in the review), or reverts every change from the AI's entry
    * `from` on (the AI's outside save). `redoVia[i]`: leaving step `i`
    * forwards takes back the revert logged at that time (the Undo's own).
+   * `mine`: the AI's save met a save of the editor's, so the user's `step`
+   * since the file `base` was never in a file and the core's revert does not
+   * know it: it is put onto the answer.
    */
-  type CoreUndo = { take: number } | { from: number };
+  type CoreUndo = { take: number } | { from: number; mine?: { base: string; step: string } };
   let undoVia: (CoreUndo | undefined)[] = [];
   let redoVia: (number | undefined)[] = [];
   /**
@@ -1107,7 +1110,7 @@
               saveSteps.reset();
               mergedOutside = true;
               closeStaleDialogs();
-              pushOutside(file, r.current, freshAi(), false);
+              pushOutside(file, r.current, freshAi(), false, true);
               seenTs = newestRead() ?? seenTs;
               recalc();
               clearFailedSave();
@@ -1124,7 +1127,7 @@
             // The outside save's entries are in the job now (TEST-1905).
             mergedOutside = true;
             closeStaleDialogs();
-            pushOutside(file, r.current, freshAi());
+            pushOutside(file, r.current, freshAi(), true, true);
             seenTs = newestRead() ?? seenTs;
             recalc();
             continue;
@@ -1263,10 +1266,13 @@
    * entry, logged, never an unlogged save of the job before it (UX-1601,
    * design A3; SEQ-04). With an object's window open the save goes under the
    * window's own steps (`rebaseSteps`), so Cancel leaves it (SEQ-01); `keep`
-   * false: the edits not saved yet were not taken.
+   * false: the edits not saved yet were not taken. `inSave`: it met a save
+   * of the editor's, whose edits Undo then brings back (`CoreUndo`).
    */
-  function pushOutside(file: string, remote: Project, fresh: ActivityItem[], keep = true) {
-    const via: CoreUndo | undefined = fresh.length ? { from: fresh[fresh.length - 1].ts_ms } : undefined;
+  function pushOutside(file: string, remote: Project, fresh: ActivityItem[], keep = true, inSave = false) {
+    const before = history[objWin ? objDlgAt : at];
+    const mine = inSave && file ? { base: file, step: before } : undefined;
+    const via: CoreUndo | undefined = fresh.length ? { from: fresh[fresh.length - 1].ts_ms, mine } : undefined;
     if (!objWin || !file) {
       if (pushHistory() && via) undoVia[at] = via;
       return;
@@ -1511,6 +1517,16 @@
           if (at !== from || !history[to]) {
             pushHistory();
             return;
+          }
+          // The user's own value under the AI's comes back with the Undo, and is saved.
+          const mine = "from" in via ? via.mine : undefined;
+          if (mine && project) {
+            const kept = ontoOutside(JSON.parse(mine.base) as Project, JSON.parse(mine.step) as Project, plain(project));
+            if (!sameJob(kept, plain(project))) {
+              project = kept;
+              saveSteps.note(snapshot());
+              scheduleSave();
+            }
           }
           history[to] = snapshot();
           at = to;

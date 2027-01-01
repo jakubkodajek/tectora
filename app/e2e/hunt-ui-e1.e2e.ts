@@ -323,6 +323,25 @@ test("SEQ-04: Undo of an AI edit merged in during a save is a logged revert", as
   await waitForProject(id, (p) => p.parts[0].edges[2].pitch_deg === 33 && p.parts[0].edges[0].overhang === 0.8);
 });
 
+test("SEQ-04: Undo of an AI value merged over the user's brings the user's back, saved, with the revert logged", async ({ app, page, mcp }) => {
+  const id = await open(app, "Sloučeno stejné", null);
+  await selectWall(page, 0);
+  const gate = await holdBefore(page, "save_project_checked");
+  await setField(bar(page, "def.title").getByLabel(cs("edge.pitch")).first(), 30);
+  await expect.poll(gate.held).toBeGreaterThan(0);
+  await mcp.call("update_edges", { id, changes: [{ index: 0, pitch_deg: 41 }], summary: "Pitch 41." });
+  gate.release();
+  await expect(bar(page, "def.title").getByLabel(cs("edge.pitch")).first()).toHaveValue("41");
+  await app.saved();
+  await tool(page, "editor.undo").click();
+  await waitForProject(id, (p) => p.parts[0].edges[0].pitch_deg === 30);
+  expect((await entries(id)).filter((a) => a.summary === "Pitch 41." && !a.undone)).toHaveLength(0);
+  await app.saved();
+  // One more Undo is the user's own step.
+  await tool(page, "editor.undo").click();
+  await waitForProject(id, (p) => p.parts[0].edges[0].pitch_deg === 40);
+});
+
 test.describe("EDUI-05: Delete asks once", () => {
   test("a building: a second press while the question is open does nothing", async ({ app, page }) => {
     const id = await createExample("gable", "Jedna otázka");
