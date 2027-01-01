@@ -271,6 +271,11 @@ test("the rotation field steps by one degree, ArrowDown undoes ArrowUp and it sh
   await waitForProject(id, (p) => Math.abs(stored(p) - 10) < 0.15);
   for (let i = 0; i < 10; i++) await field.press("ArrowDown");
   await waitForProject(id, (p) => Math.abs(stored(p)) < 0.15);
+  // A step right after typing goes on from the number typed, its decimals too.
+  await expect(field).toHaveValue("0");
+  await field.fill("5,5");
+  await field.press("ArrowUp");
+  await waitForProject(id, (p) => Math.abs(stored(p) - 6.5) < 0.15);
 });
 
 // ----------------------------------------------------------------- CUT-02

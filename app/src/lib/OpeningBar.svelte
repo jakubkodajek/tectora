@@ -157,7 +157,8 @@
   let asked: { key: string; deg: number } | null = null;
   let stepping = false;
   function rotationTyping() {
-    stepping = true;
+    // A step from text still being typed goes on from that number as it is.
+    stepping = !document.activeElement?.hasAttribute("data-typing");
     queueMicrotask(() => (stepping = false));
   }
   function setRotation(v: number) {
