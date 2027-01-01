@@ -8,8 +8,14 @@
     "decision": "fix",
     "decision_text": "A roof window whose foot corner lies on no face but within INP-006's 2 cm of a face's edge stands on that nearest face; MODEL-019 takes off what lies on the face.",
     "package": "win",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_window_on_an_eave_or_a_verge_is_deducted_in_every_pose",
+      "a_window_on_a_pitch_break_is_deducted_from_the_upper_plane_in_every_pose",
+      "a_window_on_a_hip_is_deducted_from_one_plane_in_every_pose",
+      "a_window_a_hair_past_the_edge_stands_on_the_face_behind_it",
+      "a_window_a_hair_beside_a_hip_lies_on_the_same_plane"
+    ],
+    "status": "fixed"
   },
   {
     "id": "CUT-01B",
@@ -20,8 +26,12 @@
     "decision": "fix",
     "decision_text": "planar::window_face and the kernel's window_plan give the same face for the same window in every direction; no laying towards +y as on a level roof within the 2 cm.",
     "package": "win",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side",
+      "a_window_farther_past_an_eave_is_refused_on_both_sides",
+      "a_window_is_drawn_on_the_face_it_is_deducted_from"
+    ],
+    "status": "fixed"
   },
   {
     "id": "DORM-09",
@@ -297,8 +307,14 @@
     "decision": "refuse",
     "decision_text": "INP-002 as written: a new pitch break below its eave is refused (break_below_eave) with float slack only; a stored break up to 5 mm below the eave may stay and is calculated as the break at the eave.",
     "package": "model",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_stored_break_a_hair_below_the_eave_is_the_break_at_the_eave",
+      "a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it",
+      "a_write_refuses_a_break_a_hair_below_the_eave",
+      "a_break_a_hair_below_the_eave_is_refused_on_every_route",
+      "a_stored_break_a_hair_below_the_eave_stops_no_other_edit"
+    ],
+    "status": "fixed"
   },
   {
     "id": "MATH-R1-03",
@@ -309,8 +325,14 @@
     "decision": "fix",
     "decision_text": "The step between two continuing walls is left out in every pose: where several outer pieces start at the corner, the choice follows the geometry (the piece along the next continuing wall's edge), never the list order.",
     "package": "cont",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_step_beside_a_verge_at_its_end_is_left_out_in_every_pose",
+      "a_step_of_swapped_overhangs_is_left_out_in_every_pose",
+      "a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose",
+      "the_eave_of_a_jog_that_does_not_continue_stays_counted_in_every_pose",
+      "equal_overhangs_at_an_inside_corner_have_no_step"
+    ],
+    "status": "fixed"
   },
   {
     "id": "MATH-R1-04",
@@ -433,5 +455,65 @@
     "package": "cross",
     "oracle": [],
     "status": "decided"
+  },
+  {
+    "id": "WIN-R1-01",
+    "title": "A flat roof deducts nothing for a roof window whose corner is a hair outside the outline, so a turn can lose it as on a pitched roof (seen by the win fixer, by reading)",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-core/reports/win.md",
+    "repro": "",
+    "decision": "",
+    "decision_text": "",
+    "package": "",
+    "oracle": [],
+    "status": "open"
+  },
+  {
+    "id": "GAP-CONT-R1-01",
+    "title": "PROD-013 does not say what an eave along a continuing gable's own edge is (U house whose three recess walls continue: counted with an overhang on the back, left out without)",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-core/cont-d/",
+    "repro": "target/work/2026-12-31-whole-core/cont-d/65_0.tectora",
+    "decision": "owner",
+    "decision_text": "Spec gap seen by the cont fixer; now the same in every pose and to the counted side. The owner or the spec decides whether such an eave is left out.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "MODEL-R1-01",
+    "title": "A stored pitch break up to 5 mm below its eave is now calculated as the break at the eave without any notice",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-core/reports/",
+    "repro": "",
+    "decision": "owner",
+    "decision_text": "No warning code for a stored wall-rule violation exists apart from the problem code, and a new code with texts in four languages is the owner's call; the figures are the right ones.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "MODEL-R1-02",
+    "title": "Height and pitch helpers and the dormer profile read a break exactly at the eave with the wall's pitch where the roof uses the break's (edit/calc.rs::profile and ::triangle, edit/dormers.rs::profile, app/src/lib/dormers.ts)",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-core/reports/",
+    "repro": "",
+    "decision": "other_thread",
+    "decision_text": "Older than this run; edit/calc.rs and edit/dormers.rs belong to sections export and objects, dormers.ts to ui: reported to the main thread.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread"
+  },
+  {
+    "id": "HEIGHT-DEC",
+    "title": "set_part_height 3.1235 stores the height unrounded and the eaves rounded (edit/height.rs:199-202); from section ui",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-core/reports/",
+    "repro": "",
+    "decision": "other_thread",
+    "decision_text": "edit/height.rs is outside section core's code (model/, wallrules, corners, own, roof kernel); returned to the main thread.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread"
   }
 ]
