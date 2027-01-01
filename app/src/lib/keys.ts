@@ -55,6 +55,19 @@ export function undoKey(e: KeyLike): "undo" | "redo" | null {
   return null;
 }
 
+/**
+ * Whether Enter, pressed while an outline is drawn, belongs to the button
+ * (or link) with the focus and not to the outline: closing it instead made
+ * Cancel and Back store the building they should leave (EDUI-01).
+ * `steppedFrom`: the element that had the focus when the last wall was added
+ * with a direction arrow; there Enter goes on to close the outline, as the
+ * bar's hint says. The plan's shapes and the fields are no buttons.
+ */
+export function buttonTakesEnter(e: Pick<KeyboardEvent, "key"> & { target: unknown }, steppedFrom: unknown): boolean {
+  if (e.key !== "Enter" || !e.target || e.target === steppedFrom) return false;
+  return !!(e.target as Partial<Element>).closest?.("button, a[href], summary");
+}
+
 /** The parts of a focused element the editor looks at. */
 export interface FieldLike {
   tagName: string;

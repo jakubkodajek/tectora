@@ -13,7 +13,7 @@
   import { anyWriterOpen } from "./dragsession";
   import { dialogOpen } from "./modalcount";
   import { MAX_ANGLE, angledStep, lengthKey, type Step } from "./drawstep";
-  import { drawCloseKeys, drawUndoKeys, zoomKey } from "./keys";
+  import { buttonTakesEnter, drawCloseKeys, drawUndoKeys, zoomKey } from "./keys";
 
   let {
     count,
@@ -99,6 +99,12 @@
     { key: "", dx: Math.SQRT1_2, dy: -Math.SQRT1_2, rot: 45, name: "draw.dirDownRight" },
   ];
 
+  /**
+   * What had the focus when a direction arrow (button or key) added the last
+   * wall: Enter there still closes the building, until Tab moves the focus on.
+   */
+  let steppedFrom: Element | null = null;
+
   /** The length to draw: the typed text when it is a valid length, else null (the field says why). */
   function typedLength(): number | null {
     if (!lengthInput) return length;
@@ -119,6 +125,7 @@
     length = l;
     typed = false;
     onstep(+(dx * l).toFixed(3), +(dy * l).toFixed(3));
+    steppedFrom = document.activeElement;
     selectLength();
   }
 
@@ -174,6 +181,7 @@
     angle = a;
     typed = false;
     onstep(s.dx, s.dy);
+    steppedFrom = document.activeElement;
     selectLength();
   }
 
@@ -195,6 +203,8 @@
     // being drawn behind it (toolbar check U2).
     if (dialogOpen()) return;
     if (routeToLength(e)) return;
+    if (e.key === "Tab") steppedFrom = null;
+    if (buttonTakesEnter(e, steppedFrom)) return;
     const d = DIRS.find((d) => d.key && d.key === e.key);
     const inLength = !!lengthInput && e.target === lengthInput;
     if (angleInput && e.target === angleInput) {

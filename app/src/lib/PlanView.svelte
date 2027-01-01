@@ -18,7 +18,7 @@
   import { boxInView, boxOf, contentPoints, draftLeavesView, fitView, resizedView } from "./planfit";
   import { hostIndex, isDormerFace } from "./dormers";
   import { dormerWallLines, onWallLine } from "./scene3d";
-  import { boxMeetsRings, chooseLabels, insidePolygon, placeDimSpots, rotatedBox, segCrossesBox, segIndex, wallNoteSpots, wallNumber, type Box, type DimSpot, type Seg } from "./planlabels";
+  import { boxMeetsRings, chooseLabels, insidePolygon, placeDimSpots, rotatedBox, segCrossesBox, segIndex, tagPlaces, wallNoteSpots, wallNumber, type Box, type DimSpot, type Seg, type TagPlace } from "./planlabels";
   import { draftWalls } from "./drawstep";
   import { coveredPieces, visibleFaceTags } from "./planjoin";
   import { numberLocale } from "./i18n.svelte";
@@ -309,6 +309,8 @@
     lineMarks.map((m) => result?.parts[m.part]?.geometry.lines[m.index]).filter((l) => !!l),
   );
   const hovering = () => !drag && !objDrag && !pan && !placing && !drawing;
+  /** Each roof window's outline in plan. */
+  const windowOutlines = $derived((project.windows ?? []).map((w) => windowOutline(result, w)));
   // Pitch and area of every calculated face, written at its centre.
   // A face under another building's higher roof gets no label: it would be
   // written over the roof that covers it (UX-012).
@@ -1121,17 +1123,23 @@
     // A face label that does not fit with its area falls back to the pitch
     // alone; both may move off the centre (up or down the slope), and never
     // sit across another building's walls, e.g. one drawn inside this roof (UI-005).
-    const tagBoxes = tags.map((tag, k) => {
+    // The chimneys, openings and windows on screen, looked up by their box
+    // (as the diagonal of it): a label is placed clear of them (EDUI-04).
+    const objects = [...project.chimneys.map((c) => c.corners), ...(project.roof_openings ?? []).map((c) => c.corners), ...windowOutlines].filter((o) => o.length >= 3).map((o) => o.map((p) => ({ x: sx(p.x), y: sy(p.y) })));
+    const objectBoxes = segIndex(objects.map((o): Seg => [minOf(o, (p) => p.x), minOf(o, (p) => p.y), maxOf(o, (p) => p.x), maxOf(o, (p) => p.y)]), view);
+    const onObject = (b: Box) => boxMeetsRings(b, objectBoxes.nearAt(b).map((i) => objects[i]));
+    const tagCands = tags.map((tag, k) => {
       const m = modes[k];
       if (!m) return [];
       const clear = (b: ReturnType<typeof rotatedBox>) =>
         walls.nearAt(b).some((i) => (work.lines++, wallPart[i] !== tag.part && segCrossesBox(wallSegs[i], b))) || boxMeetsRings(b, towerRings) ? null : b;
       const pw = textPx(pitchText(tag.pitch_deg), 16);
       const fw = Math.max(pw, textPx(areaText(tag.area), 12.5));
-      return tag.spots.flatMap((p) => {
+      const places = tag.spots.flatMap((p, spot): TagPlace[] => {
         const pitchBox = clear(rotatedBox(sx(p.x), sy(p.y), pw, TAG_PITCH_H, -tag.angle_deg));
-        return m === "pitch" ? [null, pitchBox] : [clear(rotatedBox(sx(p.x), sy(p.y), fw, TAG_FULL_H, -tag.angle_deg)), pitchBox];
+        return [{ spot, full: true, box: m === "pitch" ? null : clear(rotatedBox(sx(p.x), sy(p.y), fw, TAG_FULL_H, -tag.angle_deg)) }, { spot, full: false, box: pitchBox }];
       });
+      return tagPlaces(places, onObject);
     });
     // Tower names last: at the tower's middle when it is free, else above,
     // below, right or left of its outline, never over a face's area, a
@@ -1158,7 +1166,7 @@
       : [];
     const P = placeDims.length;
     const chosen = chooseLabels(
-      [...placeDims.map((d) => d.spots.map((sp) => sp.box)), ...notes.map((n) => n.map((c) => c?.box ?? null)), ...flat.map((d) => (d ?? []).map((c) => c?.box ?? null)), ...tagBoxes, ...towerCands],
+      [...placeDims.map((d) => d.spots.map((sp) => sp.box)), ...notes.map((n) => n.map((c) => c?.box ?? null)), ...flat.map((d) => (d ?? []).map((c) => c?.box ?? null)), ...tagCands.map((c) => c.map((p) => p.box)), ...towerCands],
       (i) => (i < P ? NO_LINES : i < P + notes.length + flat.length ? inner : walls),
       work,
     );
@@ -1172,10 +1180,10 @@
       }),
     );
     const tagShown = tags.map((tag, j) => {
-      const c = chosen[k + j];
-      if (c < 0 || !modes[j]) return null;
-      const at = tag.spots[Math.floor(c / 2)];
-      return { mode: c % 2 === 0 ? modes[j]! : ("pitch" as const), x: at.x, y: at.y };
+      const place = tagCands[j][chosen[k + j]];
+      if (!place || !modes[j]) return null;
+      const at = tag.spots[place.spot];
+      return { mode: place.full ? modes[j]! : ("pitch" as const), x: at.x, y: at.y };
     });
     const T = k + tags.length;
     const towerShown = towerCands.map((cands, j) => {
@@ -1290,21 +1298,6 @@
       <path class="mark" d={"M" + mark.polygon.map((p) => `${sx(p[0])},${sy(p[1])}`).join("L") + "Z"} />
     {:else if mark && "line" in mark}
       <line class="mark-line" x1={sx(mark.line[0][0])} y1={sy(mark.line[0][1])} x2={sx(mark.line[1][0])} y2={sy(mark.line[1][1])} />
-    {/if}
-    {#if showDims && !faceLabels.length}
-      {#each tags as tag, k}
-        {@const shown = labels.tags[k]}
-        {#if shown}
-          <g class="face-tag" transform="translate({sx(shown.x)} {sy(shown.y)}) rotate({-tag.angle_deg})">
-            {#if shown.mode === "full"}
-              <text class="pitch" y="-8">{pitchText(tag.pitch_deg)}</text>
-              <text class="area" y="9">{areaText(tag.area)}</text>
-            {:else}
-              <text class="pitch">{pitchText(tag.pitch_deg)}</text>
-            {/if}
-          </g>
-        {/if}
-      {/each}
     {/if}
     {#each faceLabels as l}
       <text class="face-no" x={sx(l.x)} y={sy(l.y)}>{l.text}</text>
@@ -1448,10 +1441,26 @@
     {/each}
     {#each project.windows ?? [] as w, wi}
       <path class="opening window" class:sel={openSel?.kind === "window" && openSel.index === wi} class:refused={isRefused("window", wi)} class:changed={highlightItems.has(`window:${wi}`)}
-        d={"M" + windowOutline(result, w).map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
+        d={"M" + windowOutlines[wi].map((p) => `${sx(p.x)},${sy(p.y)}`).join("L") + "Z"}
         role="button" tabindex="-1" aria-label={t("opening.windowN", { n: wi + 1 })}
         onpointerdown={(ev) => press(ev, { on: "item", item: { kind: "window", index: wi } })} />
     {/each}
+    <!-- Over the openings, chimneys and windows: a label with no clear place stays whole (EDUI-04). -->
+    {#if showDims && !faceLabels.length}
+      {#each tags as tag, k}
+        {@const shown = labels.tags[k]}
+        {#if shown}
+          <g class="face-tag" transform="translate({sx(shown.x)} {sy(shown.y)}) rotate({-tag.angle_deg})">
+            {#if shown.mode === "full"}
+              <text class="pitch" y="-8">{pitchText(tag.pitch_deg)}</text>
+              <text class="area" y="9">{areaText(tag.area)}</text>
+            {:else}
+              <text class="pitch">{pitchText(tag.pitch_deg)}</text>
+            {/if}
+          </g>
+        {/if}
+      {/each}
+    {/if}
     {#each project.manual_faces ?? [] as f, fi}
       <path class="manual-face" class:sel={manualSel?.kind === "face" && manualSel.index === fi} class:changed={highlightItems.has(`manual_face:${fi}`)}
         style:fill={tiledColour(f.material) ? undefined : `color-mix(in srgb, var(${materialToken(f.material ?? 1)}) 55%, transparent)`}

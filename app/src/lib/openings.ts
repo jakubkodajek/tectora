@@ -3,7 +3,7 @@
 
 import type { CalcResult, Chimney, Point2, Project, RoofWindow } from "./types";
 import { maxOf, minOf } from "./extent";
-import { slopeAt } from "./dormers";
+import { inside, isDormerFace, slopeOf, type RoofSlope } from "./dormers";
 
 export type OpeningKind = "chimney" | "window" | "hole";
 export type OpeningSel = { kind: OpeningKind; index: number } | null;
@@ -89,9 +89,74 @@ export function openingBox(corners: Point2[]): OpeningBox | null {
   return { x: r3(f.origin.x), y: r3(f.origin.y), width: r3(width), depth: r3(depth), rotation: r4((Math.atan2(f.u.y, f.u.x) * 180) / Math.PI) };
 }
 
-/** Plan outline of a roof window lying in the face under its corner. */
+/**
+ * The angle one step of the rotation field turns to: `v` (the shown angle
+ * and a whole number of degrees) moved to the nearest angle a whole number
+ * of degrees from the one asked for last (`asked`), or from a whole degree.
+ * The corners are rounded to the millimetre, so an object asked for 1° has
+ * 0.95° or 1.1°; a step from there would never come back to where the user
+ * began (FIELD-02). An angle further off than that rounding explains (typed
+ * elsewhere, undone, set over MCP) is a new start.
+ */
+export function turnTo(v: number, box: Pick<OpeningBox, "width" | "rotation">, asked: number | null): number {
+  // Both ends of the first side up to half a millimetre off in x and in y, and the shown decimal.
+  const slack = (Math.atan(1.5e-3 / box.width) * 180) / Math.PI + 0.05;
+  const off = (from: number) => box.rotation - from - Math.round(box.rotation - from);
+  const from = asked !== null && Math.abs(off(asked)) <= slack ? asked : Math.abs(off(0)) <= slack ? 0 : +box.rotation.toFixed(1);
+  return +(from + Math.round(v - from)).toFixed(4);
+}
+
+/** How far from its corner a window's face is looked for, m: as the core (`planar::window_face`), then over the core's rounding of corners to the millimetre. */
+const FACE_PROBES = [1e-4, 1e-3];
+
+/**
+ * The slope of the face among `faces` that the window `w` lies in, its
+ * height taken at the window's corner; null off the roof. As the core finds
+ * it: the face that holds a point just up its own slope from the corner, so
+ * a corner on an eave of any direction finds its face (CUT-02), else (a
+ * corner on a ridge) a face that has the corner on its edge. Of several,
+ * the highest; of equal ones the first.
+ */
+export function windowSlope(faces: Iterable<[number, number, number][]>, w: Pick<RoofWindow, "x" | "y">): RoofSlope | null {
+  const near: { s: RoofSlope; poly: [number, number, number][] }[] = [];
+  const reach = 2 * FACE_PROBES[1];
+  for (const poly of faces) {
+    if (poly.length < 3) continue;
+    if (minOf(poly, (p) => p[0]) > w.x + reach || maxOf(poly, (p) => p[0]) < w.x - reach) continue;
+    if (minOf(poly, (p) => p[1]) > w.y + reach || maxOf(poly, (p) => p[1]) < w.y - reach) continue;
+    const s = slopeOf(poly, w);
+    if (s) near.push({ s, poly });
+  }
+  const highest = (on: typeof near) => on.reduce<RoofSlope | null>((best, { s }) => (best && s.z <= best.z + 1e-6 ? best : s), null);
+  for (const d of FACE_PROBES) {
+    const up = near.filter(({ s, poly }) =>
+      [1, -1].some((k) => inside(poly, { x: w.x + d * (s.up.x + k * s.up.y), y: w.y + d * (s.up.y - k * s.up.x) })),
+    );
+    const found = highest(up.length ? up : near.filter(({ poly }) => onEdge(poly, w, d)));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Whether `p` lies within `d` of an edge of `poly` in plan. */
+function onEdge(poly: [number, number, number][], p: Point2, d: number): boolean {
+  return poly.some((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(a[0] + t * dx - p.x, a[1] + t * dy - p.y) <= d;
+  });
+}
+
+/** Every roof face of `result`, the dormers' own included unless `dormers` is false. */
+export function* roofFaces(result: CalcResult | null, dormers = true): Generator<[number, number, number][]> {
+  for (const part of result?.parts ?? []) for (const f of part.geometry.faces) if (dormers || !isDormerFace(f.edge)) yield f.polygon;
+}
+
+/** Plan outline of a roof window lying in the face its corner is on. */
 export function windowOutline(result: CalcResult | null, w: RoofWindow): Point2[] {
-  return windowOn(slopeAt(result, { x: w.x + 1e-3, y: w.y + 1e-3 }), w);
+  return windowOn(windowSlope(roofFaces(result), w), w);
 }
 
 /** Plan outline of a roof window laid along the eave of a face with the slope `s`; as on a level roof without one. */

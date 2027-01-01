@@ -9,7 +9,7 @@
   import { freshBar } from "./dblclick";
   import { numberLocale, t } from "./i18n.svelte";
   import type { CalcResult, Chimney, Placement, Point2, Project, RoofWindow } from "./types";
-  import { openingBox, openingList, outlineCrosses, windowOutline, type OpeningBox, type OpeningSel } from "./openings";
+  import { openingBox, openingList, outlineCrosses, turnTo, windowOutline, type OpeningBox, type OpeningSel } from "./openings";
   import { api } from "./api";
   import { notifyError } from "./notify.svelte";
   import type { BarEdit } from "./jobedits";
@@ -147,6 +147,26 @@
     return typeof r === "string" ? r : r === false ? t("num.refused") : undefined;
   }
 
+  /**
+   * The rotation typed or stepped. A step (an arrow key or ▲▼) goes to the
+   * next whole degree of the row the user turns in, not one degree on from
+   * the angle the rounded corners happen to hold, so ArrowDown undoes
+   * ArrowUp (FIELD-02). The field tells both through `ontyping`, and stores
+   * at once only for a step.
+   */
+  let asked: { key: string; deg: number } | null = null;
+  let stepping = false;
+  function rotationTyping() {
+    // A step from text still being typed goes on from that number as it is.
+    stepping = !document.activeElement?.hasAttribute("data-typing");
+    queueMicrotask(() => (stepping = false));
+  }
+  function setRotation(v: number) {
+    const deg = stepping && box ? turnTo(v, box, asked?.key === itemKey ? asked.deg : null) : v;
+    asked = { key: itemKey, deg };
+    return setBox({ rotation: deg });
+  }
+
   function step(d: number) {
     const next = sel ? stepIndex(sel.index, list.length, d) : null;
     if (sel && next !== null) sel = { kind: sel.kind, index: next };
@@ -187,10 +207,10 @@
   const del = $derived(t(sel?.kind === "chimney" ? "opening.deleteChimney" : sel?.kind === "window" ? "opening.deleteWindow" : "opening.deleteHole"));
 </script>
 
-{#snippet field(label: string, value: number, unit: string, set: (v: number) => unknown, opts: { min?: number; max?: number; title?: string; testid?: string } = {})}
+{#snippet field(label: string, value: number, unit: string, set: (v: number) => unknown, opts: { min?: number; max?: number; title?: string; testid?: string; step?: number; ontyping?: () => void } = {})}
   <label title={opts.title}>
     <span>{label}</span>
-    <div class="unit"><input type="text" data-testid={opts.testid} use:numeric={{ key: itemKey, value, step: 0.05, min: opts.min, max: opts.max ?? (opts.min !== undefined ? OBJECT_SIZE_MAX : undefined), accepted: acceptedStamp, onchange: set }} /><em>{unit}</em></div>
+    <div class="unit"><input type="text" data-testid={opts.testid} use:numeric={{ key: itemKey, value, step: opts.step ?? 0.05, ontyping: opts.ontyping, min: opts.min, max: opts.max ?? (opts.min !== undefined ? OBJECT_SIZE_MAX : undefined), accepted: acceptedStamp, onchange: set }} /><em>{unit}</em></div>
   </label>
 {/snippet}
 
@@ -275,7 +295,7 @@
       {#if chimney && box}
         {@render field(t("place.cornerX"), box.x, "m", (v) => setBox({ x: v }), { title: t("opening.cornerHint") })}
         {@render field(t("place.cornerY"), box.y, "m", (v) => setBox({ y: v }), { title: t("opening.cornerHint") })}
-        {@render field(t("opening.rotation"), +box.rotation.toFixed(1), "°", (v) => setBox({ rotation: v }), { title: t("opening.rotationHint") })}
+        {@render field(t("opening.rotation"), +box.rotation.toFixed(1), "°", setRotation, { title: t("opening.rotationHint"), step: 1, ontyping: rotationTyping })}
       {:else if win}
         {@render field(t("place.cornerX"), win.x, "m", (v) => sel && onwindow({ x: v }, sel.index), { title: t("opening.windowCornerHint") })}
         {@render field(t("place.cornerY"), win.y, "m", (v) => sel && onwindow({ y: v }, sel.index), { title: t("opening.windowCornerHint") })}
@@ -456,6 +476,21 @@
       gap: 10px;
     }
   }
+  /* Low window: the captions are left to screen readers, so both lines of
+     fields fit the height the editor gives the bar (EDUI-02). */
+  @media (max-height: 520px) {
+    .bar .obj-grp {
+      position: relative;
+    }
+    .bar .obj-grp .obj-cap {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
   /* Where the bar is short, Properties and Delete keep their tooltip and name but show only their icon. */
   @container (max-width: 1180px) {
     .del .label,
@@ -522,8 +557,13 @@
     color: var(--text-2);
     white-space: nowrap;
   }
-  .unit {
+  /* As wide as its input, not as a longer label above it: the unit sits in
+     the field ("Höhe in Dachneigung", EDUI-03). */
+  .unit,
+  .bar :global(.place .unit),
+  .dlg :global(.place .unit) {
     position: relative;
+    width: fit-content;
   }
   /* 8 + 39 (steppers and unit) + 2 (border) leave the text room: 88 px fit
      five characters ("12,35"), 80 px the four of "0,78" (UI-001). */
