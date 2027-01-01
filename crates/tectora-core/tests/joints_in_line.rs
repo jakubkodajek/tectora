@@ -177,9 +177,9 @@ fn bounds(p: &Project, pitch: f64) -> (f64, f64) {
     let n = edges.len();
     let at = |i: usize| edges[i % n].start;
     let (mut round, mut sharpest) = (0.0, f64::INFINITY);
-    for i in 0..n {
+    for (i, edge) in edges.iter().enumerate() {
         let (a, b, c) = (at(i), at(i + 1), at(i + 2));
-        round += a.distance(b) + 2.0 * edges[i].overhang;
+        round += a.distance(b) + 2.0 * edge.overhang;
         let (u, v) = ((a.x - b.x, a.y - b.y), (c.x - b.x, c.y - b.y));
         let angle = (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1).abs();
         sharpest = f64::min(sharpest, (angle / 2.0).sin());
