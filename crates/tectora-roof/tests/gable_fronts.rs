@@ -210,6 +210,38 @@ fn a_break_of_a_half_hip_in_its_overhang_is_kept() {
     report.finish("a break of a half-hip in its overhang");
 }
 
+/// Where a break line of the sides meets the hips on the gable's eave line, no
+/// two hips meet there, and the roof is decided: a house 10 x 8 whose sides, 40
+/// degrees from 3, break at 5 to 50, with a half-hip of 30 degrees from 5 in an
+/// overhang of 0.5. The sides get to 5 at `s = 2 / tan 40 = 2.3835` and rise by
+/// `h = 2.1165 tan 50 = 2.5223` to the ridge; the half-hip is the triangle
+/// `4.2330 * h / tan 30 / 2 = 9.2467` of plan.
+#[test]
+fn a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose() {
+    let side = (broken(40.0, 3.0, &[(5.0, 50.0)]), 0.5);
+    let house = House::new(
+        &rect(10.0, 8.0),
+        1,
+        vec![side.clone(), (eave(30.0, 5.0), 0.5), side, (gable(), 0.5)],
+    );
+    let s = 2.0 / tan(40.0);
+    let h = (4.5 - s) * tan(50.0);
+    let hip = (4.5 - s) * h / tan(30.0);
+    let (low, high) = (2.0 * s * 11.0, 9.0 * 11.0 - 2.0 * s * 11.0 - hip);
+    let hand = ByHand {
+        area: low / cos(40.0) + high / cos(50.0) + hip / cos(30.0),
+        top: 5.0 + h,
+        lines: vec![
+            (LineKind::Eave, 22.0 + 2.0 * (4.5 - s)),
+            (LineKind::Break, 22.0),
+            (LineKind::Ridge, 11.0 - h / tan(30.0)),
+        ],
+    };
+    let mut report = Report::default();
+    as_by_hand(&mut report, "break line to the eave line", &house, &hand);
+    report.finish("a break line that ends on a gable's eave line");
+}
+
 /// WALL-R1-02. A house 6 x 3, south 35 degrees from 3, east 35 from 2.9, west
 /// 60 from 3 with a break at 5.5 to 20, overhangs 0.5; the north gable with the
 /// overhang `v`.

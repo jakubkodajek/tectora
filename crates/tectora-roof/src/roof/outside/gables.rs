@@ -44,7 +44,7 @@ fn straight(frames: &[Frame], i: usize, v: f64, chains: &[Chain]) -> Option<Vec<
         .iter()
         .map(|c| {
             let ((p, p2), (q, q2)) = (c.lo_line?, c.hi_line?);
-            if f.s(p2) >= f.s(q2) || !inside(p2) || !inside(q2) {
+            if f.s(q2) - f.s(p2) <= POINT_EPS_X16 || !inside(p2) || !inside(q2) {
                 return None;
             }
             let on_its_segment = |x: V2| {
@@ -68,18 +68,19 @@ fn straight(frames: &[Frame], i: usize, v: f64, chains: &[Chain]) -> Option<Vec<
 /// Whether the faces on the wall line of the gable `f` leave the roof in front
 /// of it open: the line that bounds the first or the last of them runs in from
 /// the gable's end, and what lies beyond it is the plane of a face with no side
-/// on the wall line; or the two lines of a face meet on the eave line, where it
-/// is as much one whose lines cross as one whose do not (`MODEL-017`).
+/// on the wall line; or the two lines that bound the faces of one wall meet on the
+/// eave line, where they cross as much as they do not (`MODEL-017`).
 fn left_open(f: &Frame, chains: &[Chain]) -> bool {
     let end = |line: Option<(V2, V2)>| line.map(|(_, to)| f.s(to));
     let from = chains.first().and_then(|c| end(c.lo_line));
     let to = chains.last().and_then(|c| end(c.hi_line));
-    let meet = |c: &Chain| {
-        (end(c.lo_line).zip(end(c.hi_line))).is_some_and(|(a, b)| (a - b).abs() <= POINT_EPS_X16)
+    let meet = |of_one_wall: &[Chain]| {
+        let (a, b) = (&of_one_wall[0], &of_one_wall[of_one_wall.len() - 1]);
+        (end(a.lo_line).zip(end(b.hi_line))).is_some_and(|(a, b)| (a - b).abs() <= POINT_EPS_X16)
     };
     from.is_some_and(|s| s > POINT_EPS_X16)
         || to.is_some_and(|s| s < f.len - POINT_EPS_X16)
-        || chains.iter().any(meet)
+        || chains.chunk_by(|a, b| a.o == b.o).any(meet)
 }
 
 /// Each face on the wall line of the gable `f` as far as its own two lines and

@@ -1584,9 +1584,10 @@ the Front the next segment goes on from there (`MODEL-006`), so a half-hip has i
 eave at `H` also where its break lies in its overhang (`MODEL-007`; decided
 2026-12-31, WALL-R1-01 and -02: until then a house `10 x 8` at 40 degrees with a
 half-hip at 5.0 of 30 degrees and a break at 5.25 to 55 in an overhang of 0.44
-had its eave at 4.632 and 130.211 m² for 129.125 by hand). Where the two lines of a face meet
-on the gable's eave line, within the tolerance of one place (`POINT_EPS`, 16 of
-it), they count as lines that cross, in every pose; and where the line that bounds
+had its eave at 4.632 and 130.211 m² for 129.125 by hand). Where the two lines
+that bound the faces of one wall (two hips, not a hip and the wall's own break line)
+meet on the gable's eave line, within the tolerance of one place (`POINT_EPS`, 16
+of it), they count as lines that cross, in every pose; and where the line that bounds
 the first or the last face runs in from the gable's end, the plane beyond it has
 no side on the wall line and nothing here says how far it goes. In both the roof
 is not decided here either, and the sweep's stands, given whole as below (decided
@@ -3561,6 +3562,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang`
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::hips_that_meet_on_a_gables_eave_line_give_one_roof_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose`
 - Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_cut_off_below_the_overhangs_that_never_comes_in_does_not_refuse_the_roof`
