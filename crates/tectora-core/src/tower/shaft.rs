@@ -378,7 +378,7 @@ pub fn shaft(t: &Tower, project: &crate::Project, geos: &[crate::result::RoofGeo
             let q = Point2::new(p.x + d * k * (u.x + v.x), p.y + d * k * (u.y + v.y));
             faces_at(&faces, q)
         };
-        let roof = Some(at(ON_SIDE)).filter(|_| !at(BESIDE).is_empty());
+        let roof = (!at(BESIDE).is_empty()).then(|| at(ON_SIDE));
         let z = match roof.and_then(|here| highest(&here, p)) {
             Some(z) => {
                 on_roof = true;
