@@ -57,6 +57,17 @@ async function holdWhile(page: Page, cmd: string, on: () => boolean) {
   });
 }
 
+/**
+ * Selects the first dormer once Accept has closed the review banner. The plan
+ * is laid out anew in the frame after the banner has gone, so a place read in
+ * between is not where the dormer is drawn: `click()` waits until the shape
+ * stands still for two frames and lies under the pointer.
+ */
+async function selectDormerAfterAccept(page: Page) {
+  await expect(page.locator(".review")).toHaveCount(0);
+  await page.locator("g.dormer path.dormer-area").first().click();
+}
+
 const CORS = { "access-control-allow-origin": "*" };
 
 test.describe("round-3 audit: bars and dialogs", () => {
@@ -196,8 +207,7 @@ test.describe("round-3 audit: bars and dialogs", () => {
     await expect(page.locator("g.dormer")).toHaveCount(1);
     await page.getByRole("button", { name: cs("review.accept") }).first().click();
     const db = bar(page, "dormer.title");
-    const bb = (await page.locator("g.dormer path.dormer-area").first().boundingBox())!;
-    await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await selectDormerAfterAccept(page);
     await expect(db.locator(".which strong")).toHaveText(cs("dormer.n", { n: 1 }));
     const w0 = dormerWidth((await loadProject(id)).dormers[0]);
     await slow(page, "check_dormer", 400, () => true);
@@ -215,8 +225,7 @@ test.describe("round-3 audit: bars and dialogs", () => {
     await expect(page.locator("g.dormer")).toHaveCount(1);
     await page.getByRole("button", { name: cs("review.accept") }).first().click();
     const db = bar(page, "dormer.title");
-    const bb = (await page.locator("g.dormer path.dormer-area").first().boundingBox())!;
-    await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await selectDormerAfterAccept(page);
     await slow(page, "check_dormer", 600, () => true);
     await typeInto(page, db.getByLabel(cs("dormer.width")), "2,7");
     await page.keyboard.press("Tab");
@@ -274,8 +283,7 @@ test.describe("round-3 audit: bars and dialogs", () => {
     await expect(page.locator("g.dormer")).toHaveCount(1);
     await page.getByRole("button", { name: cs("review.accept") }).first().click();
     const db = bar(page, "dormer.title");
-    const bb = (await page.locator("g.dormer path.dormer-area").first().boundingBox())!;
-    await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await selectDormerAfterAccept(page);
     const segs = db.getByLabel(cs("round.segments"));
     await setField(segs, "0");
     // Read at once: a refusal marks the field only for a moment.

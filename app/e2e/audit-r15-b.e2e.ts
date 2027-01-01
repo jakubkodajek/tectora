@@ -110,8 +110,18 @@ test.describe("round 15, part B", () => {
     await noToast(app.toasts().filter({ hasText: de("res.warn.title") }));
     await expect(page.getByTestId("results-warned")).toHaveCount(0);
     // Below the building: refused, as MCP refuses it, and said at once.
+    // Before the plan has shown the place red: a click where it was red goes
+    // back with no notice (INP-006). The answers to the moving pointer are
+    // held until the press is made.
+    let pressed!: () => void;
+    const press = new Promise<void>((r) => (pressed = r));
+    await page.route("**/object_off_roof", async (route) => {
+      await press;
+      await route.continue();
+    });
     await winTool.click();
     await clickPlan(page, 6, -5);
+    pressed();
     const refused = app.toasts().filter({ hasText: de("opening.offRoof.title") });
     await expect(refused).toHaveCount(1);
     await expect(refused).toContainText(de("opening.window"));
