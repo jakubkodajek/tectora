@@ -1,5 +1,5 @@
 //! `tectora calc` on a job file whose evidence holds a number no job has,
-//! and on one with too many material names (hunt 2026-12-31-whole-jobs
+//! and on one with more material names than numbers (hunt 2026-12-31-whole-jobs
 //! FILES-03, FILES-05).
 
 use std::process::{Command, Output};
@@ -42,18 +42,21 @@ fn calc_takes_a_job_whose_evidence_has_a_number_out_of_its_type() {
 }
 
 #[test]
-fn calc_refuses_more_material_names_than_material_numbers() {
-    let out = calc("names", |v| {
-        v["material_names"] = serde_json::json!(vec![""; 256]);
-    });
-    assert!(!out.status.success(), "{out:?}");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        said.contains("too many material names: 256 (at most 255)"),
-        "{said}"
+fn calc_takes_a_stored_job_with_more_material_names_than_numbers() {
+    let named = |n: usize| {
+        calc(&format!("names{n}"), |v| {
+            for (i, m) in [1, 2, 3, 1].into_iter().enumerate() {
+                v["parts"][0]["edges"][i]["material"] = serde_json::json!(m);
+            }
+            let names: Vec<String> = (1..=n).map(|i| format!("n{i}")).collect();
+            v["material_names"] = serde_json::json!(names);
+        })
+    };
+    let (most, over) = (named(255), named(300));
+    assert!(most.status.success(), "{most:?}");
+    assert!(over.status.success(), "{over:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&over.stdout),
+        String::from_utf8_lossy(&most.stdout)
     );
 }
