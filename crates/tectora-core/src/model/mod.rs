@@ -306,7 +306,16 @@ impl Project {
         if let Some(e) = &mut p.evidence {
             e.repair();
         }
+        p.drop_unusable_names();
         Ok(p)
+    }
+
+    /// Leaves out the material names past the last material number
+    /// ([`MAX_MATERIAL_NAMES`]), which no wall can use: an earlier Tectora
+    /// wrote any number of them, and such a job opens (`INP-001`). A write
+    /// that sends more is refused ([`Project::check_input`]).
+    pub(crate) fn drop_unusable_names(&mut self) {
+        self.material_names.truncate(MAX_MATERIAL_NAMES);
     }
 
     /// Sets the job status. When the job leaves the draft status its result

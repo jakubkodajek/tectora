@@ -146,7 +146,7 @@ fn digest_of(project: &Project) -> Option<String> {
 /// `p`, a version kept beside the job (in the baseline file or the change log),
 /// as the job file is read, so that the two are compared alike: brought to this
 /// Tectora's format by the same migration (`DATA-001`), without a stored result
-/// no roof has (`INP-003`).
+/// no roof has (`INP-003`) and material names of no number (`INP-001`).
 fn as_file(p: &mut Project) {
     if p.schema_version < SCHEMA_VERSION
         && let Ok(text) = serde_json::to_string(p)
@@ -155,6 +155,7 @@ fn as_file(p: &mut Project) {
         *p = new;
     }
     drop_impossible(p);
+    p.drop_unusable_names();
 }
 
 fn is_ai(e: &ActivityEntry) -> bool {
@@ -1202,9 +1203,11 @@ impl Store {
         }
         // Read without an impossible stored result, the baseline may have got
         // one since, from the change log (`fold_outside`): it is never
-        // written back into the job (INP-003).
+        // written back into the job (INP-003). The same holds for material
+        // names of no number (INP-001).
         let mut b = b.clone();
         drop_impossible(&mut b.project);
+        b.project.drop_unusable_names();
         let b = &b;
         let (read, damaged) = self.load_to_replace(id)?;
         let now = read.map(|(p, _)| p);

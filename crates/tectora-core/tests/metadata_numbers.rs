@@ -166,3 +166,148 @@ fn a_value_of_a_wrong_type_is_refused_with_its_line_and_column() {
         "{e}"
     );
 }
+
+/// `n` own names: "n1", "n2", …
+fn names(n: usize) -> Vec<String> {
+    (1..=n).map(|i| format!("n{i}")).collect()
+}
+
+/// The gable with walls of the materials 1 to 3 and `n` own names.
+fn named(n: usize) -> Project {
+    let mut p = gable();
+    for (e, m) in p.parts[0].edges.iter_mut().zip([1, 2, 3, 1]) {
+        e.material = m;
+    }
+    p.material_names = names(n);
+    p
+}
+
+#[test]
+fn a_stored_job_with_names_past_the_last_material_number_opens_and_heals() {
+    let store = scratch("names");
+    let file = store.dir.join("old.tectora");
+    std::fs::write(&file, named(300).to_json().unwrap()).unwrap();
+    let mut p = store.load("old").unwrap();
+    assert_eq!(p, named(255), "only the names of no number are gone");
+    let calc = |p: &Project| {
+        serde_json::to_value(tectora_core::commands::calc(p).expect("calculates")).unwrap()
+    };
+    assert_eq!(calc(&p), calc(&named(255)));
+    p.notes = "saved".into();
+    store.save(Some("old".into()), &p).unwrap();
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(written["material_names"], json!(names(255)));
+    // A write that sends more is still refused, and changes nothing.
+    let before = std::fs::read(&file).unwrap();
+    p.material_names = names(256);
+    let e = tectora_core::jobcommands::save_project(&store, Some("old".into()), &p, None, None)
+        .unwrap_err();
+    assert_eq!(e.code, "too_many", "{e:?}");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    let _ = std::fs::remove_dir_all(&store.dir);
+}
+
+/// The change log and the review's baseline keep whole jobs of their own.
+#[test]
+fn a_revert_goes_past_names_no_material_number_has() {
+    for all in [false, true] {
+        let store = scratch("names-revert");
+        store.save(Some("old".into()), &named(255)).unwrap();
+        let mut p = store.load("old").unwrap();
+        p.notes = "by the AI".into();
+        (store.save_as(Some("old".into()), &p, "claude", "Edit")).unwrap();
+        // As an earlier Tectora left it: 300 names in the job, its log and
+        // the review's baseline.
+        fatten(&store.dir);
+        let got = if all {
+            let since = store.pending_review("old").unwrap().unwrap().since_ts_ms;
+            store
+                .revert_review("old", since, "user", None)
+                .unwrap()
+                .project
+        } else {
+            store.revert_last("old", "user", None).unwrap()
+        };
+        assert_eq!(got, named(255), "revert all: {all}");
+        assert_eq!(store.load("old").unwrap(), named(255));
+        let _ = std::fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// Gives every job in the files below `dir` 300 names, the job file as
+/// Tectora writes it and its digest in the baseline with it.
+fn fatten(dir: &std::path::Path) {
+    let mut job = Project::from_json(&read(&dir.join("old.tectora"))).unwrap();
+    job.material_names = names(300);
+    let job = job.to_json().unwrap();
+    std::fs::write(dir.join("old.tectora"), &job).unwrap();
+    // FNV-1a and the length, as the store keeps it (`baseline::job_digest`).
+    let fnv = job.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let digest = format!("{fnv:016x}-{}", job.len());
+    let (mut jobs, mut digests) = (0, 0);
+    for path in std::fs::read_dir(dir.join(".activity")).unwrap() {
+        let path = path.unwrap().path();
+        if !path.is_file() {
+            continue;
+        }
+        // The log has a job per line, the baseline file is one value.
+        let text = read(&path);
+        let mut out = String::new();
+        for v in serde_json::Deserializer::from_str(&text).into_iter::<Value>() {
+            let mut v = v.unwrap();
+            fatten_value(&mut v, &digest, &mut jobs, &mut digests);
+            out += &(v.to_string() + "\n");
+        }
+        std::fs::write(&path, out).unwrap();
+    }
+    assert!(jobs >= 3 && digests == 1, "{jobs} jobs, {digests} digests");
+}
+
+fn fatten_value(v: &mut Value, digest: &str, jobs: &mut usize, digests: &mut usize) {
+    match v {
+        Value::Object(o) => {
+            for (k, v) in o {
+                if k == "material_names" {
+                    *v = json!(names(300));
+                    *jobs += 1;
+                } else if k == "job_digest" {
+                    *v = json!(digest);
+                    *digests += 1;
+                } else {
+                    fatten_value(v, digest, jobs, digests);
+                }
+            }
+        }
+        Value::Array(a) => {
+            for v in a {
+                fatten_value(v, digest, jobs, digests);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn read(path: &std::path::Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// `list_projects` of a folder that cannot be listed (here: gone) answered
+/// "No such file or directory" without saying which.
+#[test]
+fn a_library_folder_that_cannot_be_listed_is_named() {
+    let store = scratch("unlisted");
+    std::fs::remove_dir_all(&store.dir).unwrap();
+    let e = store.scan().unwrap_err().to_string();
+    assert!(e.contains(&store.dir.display().to_string()), "{e}");
+}
+
+fn scratch(name: &str) -> tectora_core::store::Store {
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-meta-{name}-{}-{}",
+        std::process::id(),
+        tectora_core::store::now_ms()
+    ));
+    tectora_core::store::Store::new(dir).unwrap()
+}

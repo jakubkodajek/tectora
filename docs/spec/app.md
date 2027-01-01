@@ -8,15 +8,23 @@ Precedence and the rule format are in [`README.md`](README.md).
 
 Job files, bundles, Tauri commands and MCP calls are untrusted. Ids, counts,
 sizes and coordinate ranges (`model::MAX_COORD`, `model/limits.rs`) are
-checked first; everything after runs inside `model::guarded`.
+checked first; everything after runs inside `model::guarded`. A job has at most
+255 material names, one for each material number: a write that sends more is
+refused. An earlier Tectora wrote more, so reading a job (its file, a bundle, a
+version in the change log or the review's baseline) leaves out the names past
+the 255th, which no wall can use, and the next save writes the rest.
 
 - Status: enforced
 - Kind: invariant
-- Source: `AGENTS.md` rules; lessons 2026-11-02
+- Source: `AGENTS.md` rules; lessons 2026-11-02; hunt 2026-12-31-whole-jobs
+  (FILES-05, E-R1)
 - Oracle: `crates/tectora-core/tests/invariants.rs::huge_coordinates_are_rejected`
 - Oracle: `crates/tectora-core/tests/schema.rs::unknown_keys_are_bounded_and_never_reach_the_calculation`
 - Oracle: `crates/tectora-core/tests/input_checks.rs`
 - Oracle: `crates/tectora-core/tests/metadata_numbers.rs::more_material_names_than_there_are_material_numbers_are_refused`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_stored_job_with_names_past_the_last_material_number_opens_and_heals`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_revert_goes_past_names_no_material_number_has`
+- Oracle: `crates/tectora-mcp/src/tests/material_names.rs::a_stored_job_with_300_material_names_opens_and_is_saved_with_255`
 
 ### INP-002 The wall rules run on every write
 
