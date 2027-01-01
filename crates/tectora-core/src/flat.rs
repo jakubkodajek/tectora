@@ -12,8 +12,9 @@
 use geo::{Area, MultiPolygon};
 
 use crate::check::{boxes_apart, clip, plan_box};
+use crate::edit::onroof::MIN_WIDTH;
 use crate::geom::{Point2, signed_area};
-use crate::model::{Chimney, EdgeDef, Project, RoofPart, RoofWindow};
+use crate::model::{Chimney, Project, RoofPart, RoofWindow};
 use crate::own::{DRAWN_EPS, LEVEL_SLACK};
 use crate::planar::{near_boundary, to_geo, window_outline};
 use crate::result::{LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, WindowCut};
@@ -30,21 +31,57 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
     // The walls on common lines, as those of a pitched roof (`MODEL-026`).
     let walls = crate::own::straighten(project).job;
     let outlines: Vec<Vec<Point2>> = walls.parts.iter().map(eave_outline).collect();
-    let geos = (walls.parts.iter().zip(&outlines))
-        .map(|(p, poly)| part(p, poly, &holes, &project.windows))
-        .collect();
-    let drawn = project.parts.iter().map(|p| p.edges.clone());
-    OUTLINES.with(|o| *o.borrow_mut() = drawn.zip(outlines).collect());
-    geos
+    let mut windows: Vec<Vec<usize>> = vec![Vec::new(); outlines.len()];
+    for (i, w) in project.windows.iter().enumerate() {
+        roofs_of(w, &outlines)
+            .into_iter()
+            .for_each(|k| windows[k].push(i));
+    }
+    (walls.parts.iter().zip(&outlines).zip(&windows))
+        .map(|((p, poly), its)| {
+            let its = its.iter().map(|&i| (i, &project.windows[i]));
+            part(p, poly, &holes, its)
+        })
+        .collect()
 }
 
-thread_local! {
-    /// The walls of every building of the flat roofs calculated last on this
-    /// thread, as drawn, with its outline: [`takes`] is asked for each object
-    /// right after, and answers by the roof there is.
-    static OUTLINES: std::cell::RefCell<Vec<(Vec<EdgeDef>, Vec<Point2>)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+/// The roofs among `outlines` the window `w` is taken off: each that its corner
+/// lies well within (buildings on each other each have their own roof), else the
+/// one it stands on at the edge, by the distances of `MODEL-019`. Of roofs it is
+/// as near to that is the one most of it lies on.
+fn roofs_of(w: &RoofWindow, outlines: &[Vec<Point2>]) -> Vec<usize> {
+    let at = Point2::new(w.x, w.y);
+    if !(w.width > 0.0 && w.height > 0.0) {
+        return Vec::new();
+    }
+    crate::work::tick(outlines.iter().map(Vec::len).sum());
+    let well_within = |poly: &[Point2]| inside(poly, at) && !near_boundary(poly, at, ON_LINE);
+    let all = (0..outlines.len()).filter(|&k| outlines[k].len() >= 3);
+    let within: Vec<usize> = (all.clone().filter(|&k| well_within(&outlines[k]))).collect();
+    if !within.is_empty() {
+        return within;
+    }
+    let laid = shape(&window_outline(&[], w));
+    for reach in [ON_LINE, MIN_WIDTH + LEVEL_SLACK] {
+        let held = (all.clone())
+            .filter(|&k| near_boundary(&outlines[k], at, reach))
+            .map(|k| {
+                let on = clip::intersection(&laid, &shape(&outlines[k])).unsigned_area();
+                (k, on)
+            });
+        let most = held
+            .filter(|(_, on)| *on > SAME_AREA)
+            .reduce(|a, b| if b.1 > a.1 + SAME_AREA { b } else { a });
+        if let Some((k, _)) = most {
+            return vec![k];
+        }
+    }
+    Vec::new()
 }
+
+/// A window's corner no farther than this from the edge of a roof lies on it
+/// (`WindowPlan::ON_LINE`, `MODEL-019`).
+const ON_LINE: f64 = 1.5e-3;
 
 /// Areas closer than this are one, m²: the clipper puts corners on a grid.
 const SAME_AREA: f64 = 1e-5;
@@ -89,168 +126,91 @@ fn area_of(m: &MultiPolygon<f64>, whole: f64) -> f64 {
     }
 }
 
-/// The outline of the flat roof of `part`, a building as it is drawn, for `ask`.
-fn with_outline<T>(part: &RoofPart, ask: impl Fn(&[Point2]) -> T) -> T {
-    let known = OUTLINES.with(|o| {
-        let all = o.borrow();
-        crate::work::tick(all.len());
-        (all.iter().find(|(walls, _)| *walls == part.edges)).map(|(_, poly)| ask(poly))
-    });
-    known.unwrap_or_else(|| {
-        let mut alone = Project::new("");
-        alone.parts.push(part.clone());
-        let walls = crate::own::straighten(&alone).job;
-        ask(&walls.parts.first().map_or_else(Vec::new, eave_outline))
-    })
+/// The outline moved out by the overhangs, counter-clockwise: the eave outline
+/// the kernel gives the pitched roof on these walls (`MODEL-002`), `part` with
+/// its walls on common lines (`MODEL-026`). Zero-length walls (direction
+/// markers) are left out. A courtyard the overhangs close is joined to the
+/// outline by a cut without width, there and back ([`is_cut`]).
+fn eave_outline(part: &RoofPart) -> Vec<Point2> {
+    let Some(loops) = crate::own::eave_outline(part) else {
+        return corner_by_corner(part);
+    };
+    let mut loops = loops.into_iter();
+    let mut ring = loops.next().unwrap_or_default();
+    // It starts where the drawing does.
+    if let Some(first) = part.edges.first().map(|e| e.start) {
+        let at = nearest(&ring, first);
+        ring.rotate_left(at);
+    }
+    for mut yard in loops {
+        crate::work::tick(ring.len() * yard.len());
+        let ends = (yard.iter().enumerate())
+            .map(|(k, &q)| (nearest(&ring, q), k))
+            .min_by(|a, b| {
+                let len = |&(i, k): &(usize, usize)| ring[i].distance(yard[k]);
+                len(a).total_cmp(&len(b))
+            });
+        let Some((at, k)) = ends else { continue };
+        yard.rotate_left(k);
+        yard.extend([yard[0], ring[at]]);
+        ring.splice(at + 1..at + 1, yard);
+    }
+    ring
+}
+
+/// The corner of `ring` nearest to `q`.
+fn nearest(ring: &[Point2], q: Point2) -> usize {
+    let off = |i: &usize| ring[*i].distance(q);
+    (0..ring.len())
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .unwrap_or(0)
+}
+
+/// Whether the side of `ring` from its corner `i` is a cut to a courtyard, no
+/// eave: the ring comes back along it.
+fn is_cut(ring: &[Point2], i: usize) -> bool {
+    let n = ring.len();
+    let (a, b) = (ring[i], ring[(i + 1) % n]);
+    crate::work::tick(n);
+    (0..n).any(|k| ring[k] == b && ring[(k + 1) % n] == a)
+}
+
+/// The outline of walls the kernel does not take (some cross or touch each
+/// other, which a flat roof does not refuse): each corner where the lines of
+/// its two walls, moved out, meet; a step where they run in one direction.
+fn corner_by_corner(part: &RoofPart) -> Vec<Point2> {
+    let mut p = part.clone();
+    p.normalize_ccw();
+    let ends = p.edges.iter().skip(1).chain(p.edges.first());
+    // Each wall by a point, its direction and its overhang.
+    let walls: Vec<(Point2, Point2, f64)> = (p.edges.iter().zip(ends))
+        .filter_map(|(e, next)| {
+            let (a, b) = (e.start, next.start);
+            let len = a.distance(b);
+            let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
+            (len > 1e-9).then_some((a, u, e.overhang))
+        })
+        .collect();
+    let out_by = |a: Point2, u: Point2, by: f64| Point2::new(a.x + u.y * by, a.y - u.x * by);
+    let mut out = Vec::with_capacity(walls.len());
+    for (i, &(a, u, over)) in walls.iter().enumerate() {
+        let (_, v, before) = walls[(i + walls.len() - 1) % walls.len()];
+        let (p, q) = (out_by(a, v, before), out_by(a, u, over));
+        let turn = v.x * u.y - v.y * u.x;
+        if turn.abs() <= PARALLEL_EPS {
+            out.push(p);
+            out.push(q);
+        } else {
+            let s = ((q.x - p.x) * u.y - (q.y - p.y) * u.x) / turn;
+            out.push(Point2::new(p.x + v.x * s, p.y + v.y * s));
+        }
+    }
+    out
 }
 
 /// Two walls whose directions turn by no more than this run in one direction:
 /// `PARALLEL_EPS` of `MODEL-013`, by which the kernel tells it.
 const PARALLEL_EPS: f64 = 1e-9;
-
-/// A wall that moves out to its overhang.
-#[derive(Clone, Copy)]
-struct Moving {
-    /// A point of the wall, and the direction it runs in.
-    at: Point2,
-    u: Point2,
-    overhang: f64,
-    /// Where it begins at the wall before it: the corner of the two, or the
-    /// place where the last wall between them went.
-    joint: Point2,
-}
-
-impl Moving {
-    /// The line of the wall after the part `t` of its way: `q` moved onto it.
-    fn line(&self, q: Point2, t: f64) -> Point2 {
-        let (n, by) = (Point2::new(self.u.y, -self.u.x), self.overhang * t);
-        let off = (q.x - self.at.x) * n.x + (q.y - self.at.y) * n.y;
-        Point2::new(q.x + n.x * (by - off), q.y + n.y * (by - off))
-    }
-
-    /// Where the wall ends and `next` begins after the part `t` of their way:
-    /// where their lines meet; at a joint in line each square out from it.
-    fn corner(&self, next: &Moving, t: f64) -> [Point2; 2] {
-        let turn = cross(self.u, next.u);
-        let (p, q) = (self.line(next.joint, t), next.line(next.joint, t));
-        if turn.abs() <= PARALLEL_EPS {
-            return [p, q];
-        }
-        let s = cross(Point2::new(q.x - p.x, q.y - p.y), next.u) / turn;
-        [Point2::new(p.x + self.u.x * s, p.y + self.u.y * s); 2]
-    }
-}
-
-fn cross(a: Point2, b: Point2) -> f64 {
-    a.x * b.y - a.y * b.x
-}
-
-/// The outline moved out by the overhangs, counter-clockwise, by the rule of the
-/// pitched roof (`MODEL-002`), `part` with its walls on common lines
-/// (`MODEL-026`): all walls move out together, one that has shrunk to a point
-/// between its neighbours is gone, and a joint in line is a step. Zero-length
-/// walls (direction markers) are left out.
-fn eave_outline(part: &RoofPart) -> Vec<Point2> {
-    let mut p = part.clone();
-    p.normalize_ccw();
-    let ends = p.edges.iter().skip(1).chain(p.edges.first());
-    let mut walls: Vec<Moving> = (p.edges.iter().zip(ends))
-        .filter_map(|(e, next)| {
-            let (a, b) = (e.start, next.start);
-            let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
-            (len > 1e-9).then(|| Moving {
-                at: a,
-                u: Point2::new((b.x - a.x) / len, (b.y - a.y) / len),
-                overhang: e.overhang,
-                joint: a,
-            })
-        })
-        .collect();
-    let mut now = 0.0;
-    while let Some((k, t, place)) = next_gone(&walls, now) {
-        take_out(&mut walls, k, place);
-        shut(&mut walls, k, t);
-        now = t;
-    }
-    let mut out = Vec::with_capacity(walls.len());
-    for (i, w) in walls.iter().enumerate() {
-        let before = &walls[(i + walls.len() - 1) % walls.len()];
-        let [end, start] = before.corner(w, 1.0);
-        if end.distance(start) > LEVEL_SLACK {
-            out.push(end);
-        }
-        out.push(start);
-    }
-    out
-}
-
-/// Takes out the wall `k`, which ended at `place`: its neighbours meet there.
-fn take_out(walls: &mut Vec<Moving>, k: usize, place: Point2) {
-    walls.remove(k);
-    let after = k % walls.len();
-    walls[after].joint = place;
-}
-
-/// Whether two walls run against each other, side by side.
-fn against(a: &Moving, b: &Moving) -> bool {
-    cross(a.u, b.u).abs() <= PARALLEL_EPS && a.u.x * b.u.x + a.u.y * b.u.y < 0.0
-}
-
-/// The back of a recess, the wall `k` until now, is gone after the part `t` of
-/// the way. Where its sides ran against each other they lie on each other now
-/// and close it (`MODEL-002`): the shorter is gone too, both where they are
-/// equally long, and the outline goes on where it began.
-fn shut(walls: &mut Vec<Moving>, k: usize, t: f64) {
-    let mut k = k;
-    while walls.len() > 4 {
-        let n = walls.len();
-        let (one, other) = ((k + n - 1) % n, k % n);
-        if !against(&walls[one], &walls[other]) {
-            return;
-        }
-        crate::work::tick(1);
-        let place = walls[other].joint;
-        let from = walls[(one + n - 1) % n].corner(&walls[one], t)[1];
-        let to = walls[other].corner(&walls[(other + 1) % n], t)[0];
-        let longer = to.distance(place) - from.distance(place);
-        if longer.abs() <= DRAWN_EPS {
-            take_out(walls, other, to);
-            let one = if other < one { one - 1 } else { one };
-            take_out(walls, one, to);
-            k = one;
-        } else if longer > 0.0 {
-            take_out(walls, one, from);
-            k = one;
-        } else {
-            take_out(walls, other, to);
-            k = other;
-        }
-    }
-}
-
-/// The first of `walls` to shrink to a point after the part `now` of their way,
-/// with the part it does at and the place.
-fn next_gone(walls: &[Moving], now: f64) -> Option<(usize, f64, Point2)> {
-    let n = walls.len();
-    crate::work::tick(n);
-    if n <= 3 {
-        return None;
-    }
-    let gone = (0..n).filter_map(|i| {
-        let (before, w, next) = (&walls[(i + n - 1) % n], &walls[i], &walls[(i + 1) % n]);
-        let long = |t: f64| {
-            let (a, b) = (before.corner(w, t)[1], w.corner(next, t)[0]);
-            (b.x - a.x) * w.u.x + (b.y - a.y) * w.u.y
-        };
-        // Both its ends move evenly, so its length changes evenly.
-        let (is, last) = (long(now).max(0.0), long(1.0));
-        (last < -LEVEL_SLACK).then(|| {
-            let t = now + (1.0 - now) * is / (is - last);
-            (i, t, before.corner(w, t)[1])
-        })
-    });
-    gone.min_by(|a, b| a.1.total_cmp(&b.1))
-}
 
 fn inside(poly: &[Point2], q: Point2) -> bool {
     let mut c = false;
@@ -264,19 +224,19 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Whether the flat roof of `part` takes something off for an object with
-/// these corners: some of its plan lies within the outline (a window is given
-/// by its one corner, which has to).
-pub(crate) fn takes(part: &RoofPart, corners: &[Point2]) -> bool {
-    with_outline(part, |poly| match corners {
-        _ if poly.len() < 3 => false,
-        [] => false,
-        [q] => inside(poly, *q),
-        _ => {
-            !boxes_apart(&bounds(corners), &bounds(poly))
-                && clip::intersection(&shape(corners), &shape(poly)).unsigned_area() > SAME_AREA
-        }
-    })
+/// Whether the flat roof `geo` takes something off for a chimney or an opening
+/// with these corners: some of its plan lies within the outline.
+pub(crate) fn takes(geo: &RoofGeometry, corners: &[Point2]) -> bool {
+    let Some(face) = geo.faces.first() else {
+        return false;
+    };
+    let poly: Vec<Point2> = face
+        .polygon
+        .iter()
+        .map(|q| Point2::new(q[0], q[1]))
+        .collect();
+    !boxes_apart(&bounds(corners), &bounds(&poly))
+        && clip::intersection(&shape(corners), &shape(&poly)).unsigned_area() > SAME_AREA
 }
 
 /// What a hole takes off one roof.
@@ -415,7 +375,14 @@ fn sides_on_roof(blocks: &MultiPolygon<f64>, poly: &[Point2]) -> Vec<(Point2, Po
     out
 }
 
-fn part(part: &RoofPart, poly: &[Point2], holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry {
+/// The flat roof of `part` with the outline `poly`, less the `holes` on it and
+/// its own `windows`, each with its number in the job.
+fn part<'a>(
+    part: &RoofPart,
+    poly: &[Point2],
+    holes: &[Hole],
+    windows: impl Iterator<Item = (usize, &'a RoofWindow)>,
+) -> RoofGeometry {
     let z = part
         .edges
         .iter()
@@ -427,7 +394,7 @@ fn part(part: &RoofPart, poly: &[Point2], holes: &[Hole], windows: &[RoofWindow]
     }
     let p3 = |p: Point2| [p.x, p.y, z];
     let n = poly.len();
-    for i in 0..n {
+    for i in (0..n).filter(|&i| !is_cut(poly, i)) {
         geo.lines.push(RoofLine {
             kind: LineKind::Eave,
             a: p3(poly[i]),
@@ -467,12 +434,7 @@ fn part(part: &RoofPart, poly: &[Point2], holes: &[Hole], windows: &[RoofWindow]
             side: None,
         });
     }
-    crate::work::tick(windows.len());
-    for (window, w) in windows.iter().enumerate() {
-        let sized = w.width > 0.0 && w.height > 0.0;
-        if !sized || !inside(poly, Point2::new(w.x, w.y)) {
-            continue;
-        }
+    for (window, w) in windows {
         let whole = w.width * w.height;
         let outline = window_outline(&[], w);
         let lying = clip::intersection(&shape(&outline), &roof);

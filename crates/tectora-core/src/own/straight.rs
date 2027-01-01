@@ -63,9 +63,10 @@ impl Straightened<'_> {
 /// they are drawn exactly, and each building with the step it is drawn to
 /// ([`crate::model::RoofPart::drawn_to`]).
 ///
-/// This is the one place where the own core straightens. Each of its three
+/// This is the one place where the own core straightens. Each of its four
 /// entries calls it once, first of all, and hands only its result on: the
-/// calculation ([`crate::calc::generate_project`]), the wall area
+/// calculation ([`crate::calc::generate_project`]), the flat roof
+/// ([`crate::flat::generate_project`]), the wall area
 /// ([`crate::calc::wall_area`]) and the core without the pipeline round
 /// it ([`super::generate_project`]). A dormer that names a wall by its two
 /// corners names it where it has gone.

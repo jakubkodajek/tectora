@@ -10,6 +10,7 @@
 
 mod continues;
 mod dormer;
+mod eave_outline;
 mod far;
 mod gap;
 mod joined;
@@ -29,6 +30,7 @@ use crate::check::{RoofWarning, WarningKind};
 use crate::model::{Dormer, EdgeDef, Project};
 use crate::result::RoofGeometry;
 
+pub(crate) use eave_outline::eave_outline;
 pub use gap::Gap;
 use joined::generate_joined;
 pub(crate) use left_out::generate_or_say_why;

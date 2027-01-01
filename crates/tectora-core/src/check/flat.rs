@@ -68,10 +68,12 @@ fn not_taken(
             (w.kind == off && w.item == Some(index))
                 || (w.kind == WarningKind::ObjectPartlyOffRoof && w.objects.contains(&it))
         };
-        crate::work::tick(project.parts.iter().map(|p| p.edges.len()).sum());
-        if (project.parts.iter()).any(|p| crate::flat::takes(p, corners))
-            || told.iter().any(|(_, w)| known(w))
-        {
+        crate::work::tick(geos.iter().map(|g| g.lines.len()).sum());
+        let takes = |g: &RoofGeometry| match kind {
+            ItemKind::Window => g.window_cuts.iter().any(|c| c.window == index),
+            _ => crate::flat::takes(g, corners),
+        };
+        if geos.iter().any(takes) || told.iter().any(|(_, w)| known(w)) {
             return;
         }
         if let Some(part) = corners
