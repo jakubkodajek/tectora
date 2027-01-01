@@ -26,11 +26,25 @@ write that introduces a violation, from the app, the bars, apply-to-all, MCP
 merged saves and reverts (`edit::check_written`). A stored violation only
 warns, and Undo or a revert back to it is never refused.
 
+A pitch break is below the eave when it is lower by more than the last digits of
+the two heights (`LEVEL_SLACK`, `MODEL-013`). One a job was stored with up to 5 mm
+(`DRAWN_EPS`) below its eave stops neither opening nor calculating: it is
+calculated as the break at the eave (`MODEL-006`), and it has no warning of its
+own. One stored farther below is a wrong input, and its building has no roof
+(`break_below_eave`). A half-hip counts as below the eave from 5 mm on: nearer,
+its roof differs from the one at the eave by no more than those millimetres.
+
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
 - Kind: decision
-- Source: owner decision 2026-12-01
+- Source: owner decision 2026-12-01; orchestrator decision 2026-12-31 (a break up
+  to 5 mm below the eave, MATH-R1-02)
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::each_rule_a_write_introduces_is_refused`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_write_refuses_a_break_a_hair_below_the_eave`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_edit`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_half_hip_a_hair_below_the_eave_is_nearly_the_one_at_the_eave`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_break_a_hair_below_the_eave_is_refused_on_every_route`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_tool`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::roof_continues_belongs_to_a_plain_gable_of_a_building`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_stored_break_passes_an_unrelated_edit_a_move_and_a_copy`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_breaks_a_wall_rule_is_refused`

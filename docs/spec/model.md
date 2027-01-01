@@ -331,9 +331,21 @@ From the height of a break on, the wall's plane continues at the break's
 pitch from where it has got to. The line at that height is a break line, and
 the parts below and above are two faces.
 
+A break at the wall's eave has no part below it: the wall rises at the break's
+pitch from the eave, without a break line. A stored break below the eave by no more
+than `DRAWN_EPS` (with `LEVEL_SLACK`) is the break at the eave, for everything
+that stands on the wall's profile (a new one is refused, `INP-002`). Taken at its own height
+it would make the band up to the eave rise at the break's pitch and the roof
+above it at the wall's, the two the wrong way round: a house of 10 x 8 m at 40
+degrees with one long wall broken to 60 at the eave has 112.85 m², and had
+104.44 with the break 2 mm lower.
+
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry
+- Source: plane geometry; orchestrator decision 2026-12-31 (MATH-R1-02)
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_is_the_break_at_the_eave`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::the_breaks_above_a_stored_one_at_the_eave_stay`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_dormer_on_a_wall_with_a_stored_break_at_the_eave_keeps_its_host`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mansard_hip`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gambrel`
 
@@ -348,6 +360,11 @@ the two planes runs in under the other's overhang to the wall. (Until
 2026-12-23 the gable stood upright on its eave line there too, which cut the
 lower roof off; roofs out of the scope of `MODEL-017` or undecided there still
 do, `OPEN-008`.)
+
+A stored pitch break below the half-hip by no more than `DRAWN_EPS` (with
+`LEVEL_SLACK`) is the break at the half-hip, as one at the eave (`MODEL-006`): the
+plane rises at the break's pitch. One farther below starts the plane at its own
+height, with the warning `break_below_half_hip`.
 
 A gable drawn as several walls in one line is one gable. Gables in one line
 with one overhang, next to each other or with only walls between them that
@@ -366,6 +383,7 @@ height. The port gives the same (it writes a half-hip for a gable only).
 - Status: enforced
 - Kind: closed-form
 - Source: plane geometry; Fable decision 2026-12-14 (one gable from several walls)
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::half_hip`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_wall_of_a_gable_clips_the_whole_gable`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_arm_does_not_clip_the_other`
@@ -1118,8 +1136,8 @@ Every geometric decision of the own core's kernel is made in
 | `RIDGE_TURN`, `RIDGE_TURN_SLACK` | 5e-2, 1e-6 | the sine of the angle in plan between a wall and a convex line of its plane: below it to both its walls, which do not meet at a corner, the line is a ridge (`MODEL-010`); the sine of the angle between the eaves of two buildings up to which their faces of one pitch can be one surface (`MODEL-018`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m + `LEVEL_SLACK` | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals, and two that differ by the last one are on this in every pose (decided 2026-12-24, math review own-core-94, MATH-002: on mixed roof 3/21/323 with its first wall at 3.5061 the 9 m seam of its two planes was no line as drawn, 3.615257 m of `WallValley`, and one once turned, 12.615257) |
-| `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
-| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, or two planes one, up to a tolerance and this in every pose (`MODEL-008`, `MODEL-012`) |
+| `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); a stored pitch break this near below its eave or half-hip is at it (`MODEL-006`, `MODEL-007`); an eave or an overhang typed to the centimetre is up to half of one off |
+| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, or two planes one, up to a tolerance and this in every pose (`MODEL-008`, `MODEL-012`); a pitch break that is written is below its eave by more than this (`INP-002`) |
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves, and never to more than `GRID_PART` of the square of the step (`MODEL-026`) |
 | `GRID_PART` | 0.02 | the most a product of two walls may be off a whole number of `g²`, of `g²`: from 50 m of walls on `GRID_EPS` times their length is half of the square of 0.1 mm, and every product would pass (decided 2026-12-30, math review whole-centimetres-r2, MATH-003; `MODEL-026`) |

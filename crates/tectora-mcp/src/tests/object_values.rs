@@ -403,6 +403,87 @@ fn a_revert_that_breaks_a_wall_rule_is_refused() {
     );
 }
 
+/// `INP-002`: a pitch break up to 5 mm below the eave is below it on every
+/// route: an edit, a revert and a merged save. The eave itself is taken.
+#[test]
+fn a_break_a_hair_below_the_eave_is_refused_on_every_route() {
+    let mut s = server();
+    let id = house(&mut s);
+    let breaks = |h: f64| json!({ "part": 0, "changes": [{ "index": 0, "breaks": [{ "height": h, "pitch_deg": 20 }] }] });
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            ("break_below_eave", "update_edges", breaks(2.998)),
+            ("break_below_eave", "update_edges", breaks(2.9999999)),
+        ],
+    );
+    for h in [3.001, 3.0] {
+        call(&mut s, &id, "update_edges", breaks(h)).unwrap();
+    }
+    // The AI takes the break off, the user raises the eave by 2 mm.
+    call(
+        &mut s,
+        &id,
+        "update_edges",
+        json!({ "part": 0, "changes": [{ "index": 0, "breaks": [] }] }),
+    )
+    .unwrap();
+    let low = s.store.load(&id).unwrap();
+    let mut raised = low.clone();
+    raised.parts[0].edges[0].eave_height = 3.002;
+    s.store.save(Some(id.clone()), &raised).unwrap();
+    let kept = s.store.load(&id).unwrap();
+    let e = call(&mut s, &id, "revert_last_change", json!({})).unwrap_err();
+    assert!(e.contains("break_below_eave"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), kept);
+    // An AI that read the job before that puts a break at the old eave.
+    let mut ai = low.clone();
+    ai.parts[0].edges[0].breaks = vec![tectora_core::model::PitchBreak {
+        height: 3.0,
+        pitch_deg: 20.0,
+    }];
+    let e = s
+        .commit(Some(&id), Some(&low), &ai, "AI breaks the pitch")
+        .unwrap_err();
+    assert!(e.contains("break_below_eave"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), kept);
+}
+
+/// A job stored with such a break takes other edits, a move and a copy.
+#[test]
+fn a_stored_break_a_hair_below_the_eave_stops_no_other_tool() {
+    let mut s = server();
+    let id = house(&mut s);
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges[0].breaks = vec![tectora_core::model::PitchBreak {
+        height: 2.998,
+        pitch_deg: 20.0,
+    }];
+    s.store.save(Some(id.clone()), &p).unwrap();
+    for (tool, args) in [
+        (
+            "update_edges",
+            json!({ "part": 0, "changes": [{ "index": 2, "overhang": 0.6 }] }),
+        ),
+        (
+            "transform_part",
+            json!({ "part": 0, "op": "move", "dx": 1, "dy": 2 }),
+        ),
+        (
+            "transform_part",
+            json!({ "part": 0, "op": "move", "dx": 30, "dy": 0, "copies": 1 }),
+        ),
+    ] {
+        call(&mut s, &id, tool, args.clone()).unwrap_or_else(|e| panic!("{tool} {args}: {e}"));
+    }
+    let after = s.store.load(&id).unwrap();
+    for part in &after.parts {
+        assert_eq!(part.edges[0].breaks, p.parts[0].edges[0].breaks);
+    }
+    assert_eq!(after.parts.len(), 2);
+}
+
 /// `section.above_roof` in `get_project` is the height `calc` warns of: a
 /// ridge of 7.276 + 1 m over the house's 3 + 4.5 tan 40 = 6.776 m, a shed roof
 /// that meets the roof plane beyond the ridge, and none for a low dormer.
