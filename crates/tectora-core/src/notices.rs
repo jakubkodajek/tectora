@@ -459,7 +459,7 @@ pub fn object_notices(
             continue;
         }
         crate::work::tick(bare.iter().map(|g| g.faces.len()).sum());
-        for f in faults_on(bare, &params) {
+        for f in faults_on((&project.parts, bare), &params) {
             match f.code {
                 "dormer_below_roof" => add!("dormer_below_roof", ItemKind::Dormer, i, f.by),
                 "dormer_direction" => {

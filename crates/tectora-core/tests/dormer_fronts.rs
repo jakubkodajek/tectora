@@ -238,6 +238,37 @@ fn a_front_that_ends_at_a_higher_building_is_taken() {
     }
 }
 
+/// DORM-02, regression: the corner is at 4.839 m and a house 3 m higher beside
+/// it has its overhang over it, 1.4 m up. That house does not stand there, so
+/// its roof is no valley: nothing is refused nor told, added, edited or moved.
+#[test]
+fn a_front_corner_under_a_neighbours_overhang_is_taken() {
+    for (ends, sides) in [(40.0, 90.0), (90.0, 40.0)] {
+        for overhang in [0.5, 1.0] {
+            let at = [
+                (12., 0., sides),
+                (20., 0., ends),
+                (20., 8., sides),
+                (12., 8., ends),
+            ];
+            let mut tall = building(&at, 0.0);
+            for e in &mut tall.edges {
+                (e.eave_height, e.overhang) = (6.0, overhang);
+            }
+            let p = job(vec![house(90.0), tall]);
+            let d = dormer(&p, DormerKind::Gable, (9.8, 1.0), 0.0, 1.0);
+            let there = with(&p, &d);
+            check_dormer(&there, 0).unwrap_or_else(|e| panic!("{}", e.detail));
+            let notices = input_notices(&there, &generate_project(&there));
+            assert!(notices.iter().all(|n| n.kind != "dormer_below_roof"));
+            let mut before = d.clone();
+            before.start.x = 5.0;
+            check_dormer_edit(Some(&with(&p, &before)), &there, 0)
+                .unwrap_or_else(|e| panic!("moved: {}", e.detail));
+        }
+    }
+}
+
 /// A stored dormer across a valley stays, is told and may be edited, only not
 /// further under the roof.
 #[test]
