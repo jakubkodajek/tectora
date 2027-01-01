@@ -730,19 +730,30 @@ that tier's covering.
 The cladding of a tower's shaft (`shaft.wall_area`) is, side by side, the area
 between the roof under that side's own line and the tower's base height. Where
 no roof lies under the line, beyond an eave or a verge, it is measured from the
-ground (height 0). A side that crosses an eave, a verge, a ridge or a step is
-cut there. Where several faces lie under a side the highest counts, and roof
-above the base height takes nothing off.
+ground (height 0), however near the roof is. A side that crosses an eave, a
+verge, a ridge or a step is cut where its own line crosses it, at any angle.
+Where several faces lie under a side the highest counts, and roof above the base
+height takes nothing off.
 
-The roof under a side is the one that meets it from outside, since the shaft
-itself is cut out of the roof (`MODEL-019`). A strip of roof narrower than 5 mm
-is none (`MODEL-018`), so a side on the eave line, with the shaft inside, is
-clad from the ground; a side with roof before it, however near the eave or the
-ridge, is clad from that roof. The area is part of no roof total and of no list.
+The shaft itself is cut out of the roof (`MODEL-019`), so the roof under a side
+is the one that meets its line from outside. It counts when it goes on for 5 mm
+before the side, square to it, somewhere between the two edges of the roof (or
+corners of the shaft) that bound it; narrower roof is none (`MODEL-018`). So:
+
+- a side on the eave or verge line or up to 5 mm inside it, with the shaft
+  inside, is clad from the ground,
+- a side farther inside, or with the shaft beyond the edge and roof under its
+  line, is clad from that roof, on the line too,
+- a side beyond the edge, be it by a millimetre, is clad from the ground.
+
+The heights of the shaft's corners follow the same rule. The area is part of no
+roof total and of no list.
 
 - Status: enforced
 - Kind: closed-form
-- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01); plane geometry
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01) and 2027-01-01 (review finding CODE-003: the cut at a small angle, the side just beside an edge); plane geometry
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_is_clad_from_the_roof_under_its_own_line`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_along_a_verge_needs_roof_under_and_before_it`

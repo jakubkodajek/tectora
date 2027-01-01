@@ -200,6 +200,11 @@ pub(super) fn distance_to_outline(poly: &[Point2], p: Point2) -> f64 {
 /// this is none: the roof core's `DRAWN_EPS` (`MODEL-013`, `MODEL-018`).
 const BESIDE: f64 = 0.005;
 
+/// How far outside a side the roof under its own line is read, m: the roof is
+/// cut out up to the side, so on the line itself only its outline lies. A
+/// hundredth of a millimetre, above the noise of turned coordinates.
+const ON_SIDE: f64 = 1e-5;
+
 /// The faces of `geos` whose plan comes near the shaft `fp`.
 fn faces_near(geos: &[crate::result::RoofGeometry], fp: &[Point2]) -> Vec<PlanFace> {
     let span = |pts: &[Point2]| {
@@ -225,10 +230,10 @@ struct SideWall {
 
 /// The wall of the shaft's side `a` to `b`, `out` its outward normal, up to
 /// `base` (`GEO-015`): from the roof under the side's own line, from the
-/// ground where there is none. The faces are found on the line `BESIDE`
-/// outside; between two of its crossings with their outlines they are the
-/// same ones, so an eave, verge or ridge across the side is met where it
-/// lies and not to the next sample.
+/// ground where there is none. The side is cut where the outlines of the
+/// faces meet its own line, at any angle; between two cuts the same faces
+/// lie under it. Roof that nowhere goes on for `BESIDE` before the side,
+/// from one edge of the roof to the next, is none.
 fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -> SideWall {
     let len = a.distance(b);
     let mut wall = SideWall {
@@ -240,11 +245,9 @@ fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -
     }
     let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
     let at = |s: f64, d: f64| Point2::new(a.x + u.x * s + out.x * d, a.y + u.y * s + out.y * d);
-    // The crossings as (along the line outside, along the side): an outline
-    // that ends at the shaft is carried on to the side in its own direction,
-    // unless it runs almost along it.
-    let reach = 10.0 * BESIDE;
-    let mut cuts = vec![(-reach, 0.0), (len + reach, len)];
+    // Where the outlines meet the side, and where they cross the line
+    // `BESIDE` before it, m along the side.
+    let (mut cuts, mut before) = (vec![0.0, len], Vec::new());
     for f in faces {
         crate::work::tick(f.plan.len());
         for i in 0..f.plan.len() {
@@ -253,49 +256,87 @@ fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -
                 (x * u.x + y * u.y, x * out.x + y * out.y)
             };
             let (p, q) = (local(f.plan[i]), local(f.plan[(i + 1) % f.plan.len()]));
-            if (p.1 > BESIDE) == (q.1 > BESIDE) {
-                continue;
+            let cross = |d: f64| p.0 + (d - p.1) * (q.0 - p.0) / (q.1 - p.1);
+            if (p.1 > ON_SIDE) != (q.1 > ON_SIDE) {
+                // An outline cut off at the side may end a hair before it:
+                // never past its own end.
+                let s = cross(0.0).clamp(p.0.min(q.0), p.0.max(q.0));
+                if s > 0.0 && s < len {
+                    cuts.push(s);
+                }
             }
-            let per = (q.0 - p.0) / (q.1 - p.1);
-            let s = p.0 + (BESIDE - p.1) * per;
-            if !(s > -reach && s < len + reach) {
-                continue;
+            if (p.1 > BESIDE) != (q.1 > BESIDE) {
+                let s = cross(BESIDE);
+                if s > 0.0 && s < len {
+                    before.push(s);
+                }
             }
-            let shift = BESIDE * per;
-            let own = if shift.abs() <= reach { s - shift } else { s };
-            cuts.push((s, own.clamp(0.0, len)));
         }
     }
-    cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let mut from = 0.0;
-    for w in cuts.windows(2) {
-        let to = w[1].1;
-        if !(to - from > 1e-9) {
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|x, y| *x - *y <= 1e-9);
+    before.sort_by(f64::total_cmp);
+    // The stretches with the faces under them; those without, and roof too
+    // narrow, from the ground.
+    let stretches: Vec<(f64, f64, Vec<&PlanFace>)> = cuts
+        .windows(2)
+        .map(|w| {
+            let here = faces_at(faces, at((w[0] + w[1]) / 2.0, ON_SIDE));
+            (w[0], w[1], here)
+        })
+        .collect();
+    for run in stretches.chunk_by(|x, y| x.2.is_empty() == y.2.is_empty()) {
+        let (Some(first), Some(last)) = (run.first(), run.last()) else {
             continue;
-        }
-        let here = faces_at(faces, at((w[0].0 + w[1].0) / 2.0, BESIDE));
-        // Under several faces the highest counts, which may change on the
-        // way: steps of at most 5 cm, as one plane needs only one.
-        let steps = if here.len() > 1 {
-            (((to - from) / 0.05).ceil() as usize).clamp(1, 400)
-        } else {
-            1
         };
-        let roof = |k: usize| {
-            let s = from + (to - from) * k as f64 / steps as f64;
-            highest(&here, at(s, 0.0)).unwrap_or(0.0)
-        };
-        let mut z0 = roof(0);
-        wall.highest = wall.highest.max(z0);
-        for k in 1..=steps {
-            let z1 = roof(k);
-            wall.highest = wall.highest.max(z1);
-            wall.area += (to - from) / steps as f64 * mean_above(base - z0, base - z1);
-            z0 = z1;
+        let roofed = !first.2.is_empty() && goes_on(faces, &before, (first.0, last.1), &at);
+        for (from, to, here) in run {
+            if !roofed {
+                wall.area += (to - from) * base.max(0.0);
+                continue;
+            }
+            // Under several faces the highest counts, which may change on
+            // the way: steps of at most 5 cm, as one plane needs only one.
+            let steps = if here.len() > 1 {
+                (((to - from) / 0.05).ceil() as usize).clamp(1, 400)
+            } else {
+                1
+            };
+            let roof = |k: usize| {
+                let s = from + (to - from) * k as f64 / steps as f64;
+                highest(here, at(s, 0.0)).unwrap_or(0.0)
+            };
+            let mut z0 = roof(0);
+            wall.highest = wall.highest.max(z0);
+            for k in 1..=steps {
+                let z1 = roof(k);
+                wall.highest = wall.highest.max(z1);
+                wall.area += (to - from) / steps as f64 * mean_above(base - z0, base - z1);
+                z0 = z1;
+            }
         }
-        from = to;
     }
     wall
+}
+
+/// Whether the roof goes on for `BESIDE` before a side somewhere between
+/// `from` and `to` along it; `before` is where the outlines of `faces` cross
+/// the line that far before it, in order.
+fn goes_on(
+    faces: &[PlanFace],
+    before: &[f64],
+    (from, to): (f64, f64),
+    at: &impl Fn(f64, f64) -> Point2,
+) -> bool {
+    let inner = before.iter().copied().filter(|&s| s > from && s < to);
+    let mut prev = from;
+    for s in inner.chain([to]) {
+        if s - prev > 1e-9 && !faces_at(faces, at((prev + s) / 2.0, BESIDE)).is_empty() {
+            return true;
+        }
+        prev = s;
+    }
+    false
 }
 
 /// The mean of a height that runs straight from `h0` to `h1`, its part below
@@ -329,11 +370,16 @@ pub fn shaft(t: &Tower, project: &crate::Project, geos: &[crate::result::RoofGeo
     let mut below = false;
     let mut bottom = Vec::with_capacity(n);
     for (i, &p) in fp.iter().enumerate() {
-        // `BESIDE` out from both sides that meet here.
+        // Out from both sides that meet here: the roof at the corner, if it
+        // goes on for `BESIDE`, as under a side (`side_wall`).
         let (u, v) = (out[(i + n - 1) % n], out[i]);
-        let k = BESIDE / (1.0 + u.x * v.x + u.y * v.y).max(0.1);
-        let q = Point2::new(p.x + k * (u.x + v.x), p.y + k * (u.y + v.y));
-        let z = match highest(&faces_at(&faces, q), p) {
+        let k = 1.0 / (1.0 + u.x * v.x + u.y * v.y).max(0.1);
+        let at = |d: f64| {
+            let q = Point2::new(p.x + d * k * (u.x + v.x), p.y + d * k * (u.y + v.y));
+            faces_at(&faces, q)
+        };
+        let roof = (!at(BESIDE).is_empty()).then(|| at(ON_SIDE));
+        let z = match roof.and_then(|here| highest(&here, p)) {
             Some(z) => {
                 on_roof = true;
                 z
