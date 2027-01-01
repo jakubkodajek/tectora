@@ -1752,13 +1752,23 @@ first place only and else takes the place it has when none is free. The sheet is
 drawn, never refused, and the same on every machine; the largest ordinary jobs
 (200 houses) stay below the bound.
 
+Texts of the job, of the caller and the stamp are written so that every reader
+takes the sheet. Characters XML 1.0 forbids (control characters other than tab,
+line feed and carriage return, U+FFFE, U+FFFF) are left out of the SVG and of the
+PDF. The PDF composes a text (Unicode NFC) before it encodes it, so decomposed
+accents print as their letters; a mark that makes no letter with its base is left
+out, a line break is a space, and the capital sharp s (U+1E9E), which its fonts
+lack, prints as `SS`.
+
 - Status: enforced
 - Kind: decision
 - Source: orchestrator decision 2026-12-31 on the hunt of the export section
-  (PLAN-01, PLAN-02, PLAN-06, PLAN-07)
+  (PLAN-01 to PLAN-04, PLAN-06, PLAN-07, ERR-08); XML 1.0, production 2 (`Char`)
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_tower_past_the_roof_is_drawn_between_head_and_foot`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::every_label_lies_between_head_and_foot`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::many_coverings_leave_room_for_the_drawing_and_keep_every_total`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::the_most_coverings_a_job_can_name_fit_the_foot`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::placing_the_labels_takes_a_bounded_number_of_steps`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::ordinary_jobs_stay_far_below_the_bound_on_placing`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_text_with_characters_xml_forbids_gives_a_well_formed_sheet`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::decomposed_accents_print_as_their_letters_in_the_pdf`

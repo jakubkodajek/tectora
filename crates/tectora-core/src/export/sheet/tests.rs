@@ -324,6 +324,88 @@ fn the_most_coverings_a_job_can_name_fit_the_foot() {
     }
 }
 
+/// A character XML 1.0 allows in a document (its production 2).
+fn in_xml(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)
+}
+
+#[test]
+fn a_text_with_characters_xml_forbids_gives_a_well_formed_sheet() {
+    // PLAN-03, ERR-08: no preview, PNG or copied image of such a job.
+    let forbidden = (0..0x20u32)
+        .filter(|c| ![9, 10, 13].contains(c))
+        .chain([0xfffe, 0xffff])
+        .map(|c| char::from_u32(c).unwrap());
+    for c in forbidden {
+        assert_eq!(esc_xml(&format!("a{c}b & <c>")), "ab &amp; &lt;c&gt;");
+        assert_eq!(ansi(&format!("a{c}b")), b"ab", "{c:?} in the PDF");
+        assert_eq!(ascii_fold(&format!("a{c}b")), "ab", "{c:?} in the title");
+        let mut p = hips(&format!("a{c}b dům"), &[[0.0, 0.0, 10.0, 8.0, 35.0]]);
+        p.job.number = format!("1{c}");
+        p.job.customer = format!("Nov{c}ák");
+        p.job.address = format!("Ulice 1{c}\nPraha");
+        p.parts[0].edges[0].material = 2;
+        p.material_names = vec![format!("Taš{c}ka"), format!("Ple{c}ch")];
+        let names = [("T".to_string(), format!("Oka{c}py"))].into();
+        let stamped = SheetInfo {
+            stamp: format!("31.12.{c}2026"),
+            decimals: 3,
+        };
+        let svg = sheet_svg(&plan_sheet_named(&p, &stamped, &names));
+        assert!(svg.chars().all(in_xml), "{c:?}");
+        for shown in ["ab dům", "Novák, ", "Taška", "Plech", "Okapy", "31.12.2026"] {
+            assert!(svg.contains(shown), "{c:?}: {shown}");
+        }
+    }
+    // What XML allows stays, and a line break is a space in the PDF, as an
+    // SVG shows it.
+    let odd = "a\tb\nc\rd\u{7f}\u{85}\u{fdd0}\u{1fffe}\u{10ffff}";
+    assert_eq!(esc_xml(odd), odd);
+    assert_eq!(ansi("a\tb\nc\rd"), b"a b c d");
+}
+
+#[test]
+fn decomposed_accents_print_as_their_letters_in_the_pdf() {
+    // PLAN-04: a name from a macOS file name printed "Nova?k R?i?ha".
+    let composed = "ěščřžýáíéúůďťňóľĺŕôäöüßőű ĚŠČŘŽÝÁÍÉÚŮĎŤŇÓĽĹŔÔÄÖÜŐŰ";
+    let split: String = composed.chars().fold(String::new(), |mut s, c| {
+        let mark = |base: char, mark: char| [base, mark];
+        let parts: Vec<char> = (0x300..=0x30cu32)
+            .filter_map(char::from_u32)
+            .flat_map(|m| {
+                crate::nfc::base_letter(c)
+                    .map(|b| mark(b, m))
+                    .into_iter()
+                    .filter(|p| *crate::nfc::nfc(&String::from_iter(p)) == *c.to_string())
+                    .collect::<Vec<_>>()
+            })
+            .flatten()
+            .collect();
+        if parts.is_empty() {
+            s.push(c);
+        } else {
+            s.extend(parts);
+        }
+        s
+    });
+    assert!(split.chars().count() > composed.chars().count() + 40);
+    assert_eq!(ansi(&split), ansi(composed));
+    assert!(!ansi(&split).contains(&b'?'));
+    let name = "Nova\u{301}k R\u{30c}i\u{301}ha";
+    let p = hips(name, &[[0.0, 0.0, 10.0, 8.0, 35.0]]);
+    let pdf = sheet_pdf(&plan_sheet(&p, &info()), &p.name);
+    let s: String = pdf.iter().map(|&b| char::from(b)).collect();
+    // á is octal 341, Ř is the 14th extra letter (octal 016), í is 355.
+    assert!(s.contains("(Nov\\341k \\016\\355ha) Tj"), "{s}");
+    assert!(!s.contains("Nova?k") && !s.contains("i?ha"));
+    // A mark that makes no letter with its base is left out, and the capital
+    // sharp s, which no sheet font has, is spelt as German spells it.
+    assert_eq!(ansi("m\u{30c}"), b"m");
+    assert_eq!(ansi("GRO\u{1e9e}E"), b"GROSSE");
+    // The ohm sign composes to the Greek letter and is spelt the same.
+    assert_eq!(ansi("\u{2126} \u{3a9}"), b"Ohm Ohm");
+}
+
 /// `n` hand-drawn faces, diamonds all in one place, under `n` lines 6 cm
 /// apart: no face has room for its label.
 fn stacked_diamonds(n: usize) -> Project {
