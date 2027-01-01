@@ -101,11 +101,14 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "default_angle for a start off the roof looks straight out of the nearest eave wall and never turns the dormer to fit; INP-007 dormer_direction says so",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall",
+      "a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction"
+    ]
   },
   {
     "id": "DORM-02",
@@ -113,11 +116,16 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "refuse+warn",
-    "decision_text": "dormer_below_roof judges both front corners as well as the middle, same outcome as the middle has today; a stored dormer stays",
+    "status": "fixed",
+    "decision": "refuse",
+    "decision_text": "dormer_below_roof also refuses a front corner under a roof that is higher there than the plane under the middle of the front (a valley); a dormer turned on one plain face stays accepted; a stored dormer stays",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_dormer_with_a_front_corner_under_the_roof_is_refused",
+      "a_front_turned_on_one_face_is_taken",
+      "a_stored_dormer_with_a_corner_under_the_roof_stays_editable",
+      "a_dormer_across_a_valley_is_refused_and_saves_nothing"
+    ]
   },
   {
     "id": "DORM-03",
@@ -161,10 +169,10 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "Changing segments keeps the front wall where it is, like kind or pitch (INP-007)",
-    "package": "DORM",
+    "status": "other_thread",
+    "decision": "other_thread",
+    "decision_text": "The core keeps the front wall (test another_number_of_segments_keeps_the_front_wall, INP-007 text); the callers do not ask it: section mcp tools/objects.rs:1485, section ui DormerBar.svelte:92 and DormerDialog.svelte:231",
+    "package": "",
     "oracle": []
   },
   {
@@ -173,10 +181,10 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "object_off_roof for a dormer must not call the width of the front without roof a distance beside; if the text is not in the core, section ui",
-    "package": "DORM",
+    "status": "other_thread",
+    "decision": "other_thread",
+    "decision_text": "The text is in the app: section ui i18n.svelte.ts opening.dormerOffRoof; the English core message at edit/onroof.rs:745 follows in round 2",
+    "package": "",
     "oracle": []
   },
   {
@@ -345,8 +353,13 @@
     "decision": "refuse",
     "decision_text": "The dormer filter joins the boxes of every building the dormer's walls meet, the named host wall's building and the nearest one; objects_overlap on every route",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too",
+      "a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too",
+      "an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "PAIR-02",
@@ -357,8 +370,12 @@
     "decision": "refuse",
     "decision_text": "The 2 cm of INP-006 for a dormer beside its building is absolute, not granted again per write",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_dormer_does_not_creep_off_its_building",
+      "a_dormer_nudged_past_the_verge_is_stopped_and_not_saved"
+    ],
+    "status": "reopened",
+    "reopened_because": "The creep is stopped, but a stored dormer moved along the verge of a house turned by 7 or 33 degrees is refused in 11 of 20 moves by millimetre rounding (verify-fixed/pair/var.py)"
   },
   {
     "id": "PAIR-03",
@@ -369,8 +386,12 @@
     "decision": "fix",
     "decision_text": "A write that deletes one object and pulls a stored overlapping pair apart is accepted whatever the list order",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_stored_pair_comes_apart_while_another_object_is_deleted",
+      "a_deletion_excuses_no_deeper_and_no_other_pair"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "PAIR-04",
@@ -381,8 +402,12 @@
     "decision": "refuse",
     "decision_text": "A stored object off the roof excuses one equal object, not any number",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_stored_object_off_the_roof_excuses_no_copy",
+      "a_copy_of_a_chimney_stored_off_the_roof_is_refused_and_not_saved"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "PAIR-05",
@@ -391,10 +416,14 @@
     "source": "target/work/2026-12-31-whole-objects/pair.md",
     "repro": "target/work/2026-12-31-whole-objects/pair/pair02_06.py",
     "decision": "fix",
-    "decision_text": "An edit of an object partly off the roof is refused only when the area off the roof grows (memory/decisions.md: may be edited towards better)",
+    "decision_text": "An edit of an object partly off the roof is refused only when the area off the roof grows (memory/decisions.md: may be edited towards better). Holds when the object lay partly on the roof, the write leaves the walls alone and the object is not one Undo put back and that was edited since (INP-006)",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_object_partly_off_the_roof_comes_nearer_and_goes_no_further",
+      "a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step"
+    ],
+    "status": "reopened",
+    "reopened_because": "A chimney 0.8 x 0.8 lying 0.4 m past the verge, made 0.5 x 0.5 and moved to x 15 in one write, is saved 5 m beside the house (verify-fixed/pair/hole.py)"
   },
   {
     "id": "PAIR-06",
@@ -405,8 +434,11 @@
     "decision": "warn",
     "decision_text": "calc warns of an overlap by the definition the edit refuses by (INP-005)",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_tower_in_a_dormer_is_told_exactly_when_it_is_refused"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "MATH-01",
