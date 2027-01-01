@@ -4023,7 +4023,16 @@ lies on the wall of another building where that building stands above it
 (just outside the eave is inside its walls, under a roof that is more
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave.
 An eave that ends no more than `DRAWN_EPS` short of the wall lies on it. DACAD books an
-eave there. So too a dormer's eave on the wall of another dormer that
+eave there. That holds for every edge of a building's roof on the wall of another
+building, in every pose and either order (decided 2026-12-31, hunt JOIN-R1-02):
+where that building's roof just inside its wall is more than `DRAWN_EPS` above the
+edge, measured on the edge, the top edge of a shed is `WV`, not `P`, and a verge `WS`.
+It is an abutment only as far as the wall goes and stands above it: a lean-to of 20
+degrees with its eave at 2.5 m, walls 6 m long and 3 m deep and 0.5 m of overhang,
+its top edge 3.77 m high on a house's wall of 5 m, has `WV` `6 + 2 · 0.5` = 7.0 m and no
+`P`; 2.5 m past the house's corner it has 4.5 m of `WV` and 2.5 m of `P`. Such an edge is no
+edge of the drawing: it stays counted where its wall says that the roof continues
+(`PROD-013`). So too a dormer's eave on the wall of another dormer that
 stands above it (a dormer 0.2 m higher wall to wall, or the upright
 cheek of a shed dormer, review own-core-44 GAP-MATH-002), and a
 dormer's eave on the wall of another building that stands above it,
@@ -4289,17 +4298,13 @@ under a second building that lies in the plane of the first once that
 building reaches the ridge (C63 to C65), and keeps it when the building is
 shorter (C60, C66); the roof ends at that eave in both.
 
-Open: a verge that lies on the wall of another building standing above it, or on
-that building's verge, has no rule. Drawn on it, both are booked as they
-are alone; a millimetre into the other building the wall makes it `WS`, and the
-other's overhang hides it. A gable house of 12 x 8 m at 35 degrees and a hipped
-building of 7.6 x 6.2 m at 48 degrees with its eave at 3.5 m, 0.8 m apart with 0.8 m of
-overhang, have 1.44 m of `OR` as drawn and of `WS` in 40 of 72 turns rounded to
-millimetres; two gable houses at 50 degrees, 1.2 m apart with 0.6 m each, the second from
-the first one's back wall on, have 25.98 m of `OL` as drawn and 24.11 in 36. The area is
-the same. Proposed: a verge on a wall that stands above it by more than
-`DRAWN_EPS` is `WS`, as an eave there is `WH`; of two verges within
-`DRAWN_EPS` of each other in plan the lower one is hidden.
+Open: a verge that lies on the verge of another building standing above it has no
+rule. Drawn on it, both are booked as they are alone; a millimetre into the other
+building the other's overhang hides it. Two gable houses at 50 degrees, 1.2 m apart
+with 0.6 m each, the second from the first one's back wall on, have 25.98 m of `OL` as
+drawn and 24.11 in 36 of 72 turns rounded to millimetres. The area is the same.
+Proposed: of two verges within `DRAWN_EPS` of each other in plan the lower one is
+hidden.
 
 Open: two fronts in one line, one askew, whose planes come more than
 `DRAWN_EPS` apart over the plan they share (from about half a degree on). They are two
