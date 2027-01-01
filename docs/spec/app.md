@@ -526,8 +526,8 @@ the building comes under a higher roof, which is told. So does a chimney,
 opening or window a wall edit left partly off the roof: as far off as it was, it
 is no new `object_off_roof`. A window stores no direction, and on a flat roof
 its sides stay along the axes, so that one at the edge may stand over it once
-the building is turned. An edit of the object itself is refused only when it
-lies further off the roof after it (`INP-006`). A chimney that lies under the roof keeps
+the building is turned. An edit of the object itself is judged by how far
+off the roof it lay and lies (`INP-006`). A chimney that lies under the roof keeps
 its depth when it follows the slope, so its height may become less than 0. What
 the rounding of corners to millimetres does, times the slope of the roof in
 height, is no fault.
@@ -834,11 +834,13 @@ measured from the building, not from where the dormer stood: a stored one that
 stands further out may stay, move along its building or come back, and no write
 gives it another 2 cm.
 
-A stored fault may stay and be healed, never made worse: a
-window, chimney or opening that lay partly off the roof is refused only when
-the area of it off the roof grows (by more than 1e-6 m², the noise of the
-arithmetic), a dormer only when more of its front lies beside the building. So
-it can be brought nearer in steps, made narrower or moved along the edge.
+A stored fault may stay and be healed, never made worse. An edit of a window,
+chimney or opening that lay partly off the roof is taken when it still lies
+partly on the roof (by more than 1 cm²) and neither the area of it off the roof
+nor the share of its plan off the roof grows (by more than 1e-6, the noise of
+the arithmetic). So it can be brought nearer in steps or made narrower on its
+outer side, not made smaller and put further out. A dormer is refused only
+when more of its front lies beside the building.
 An object wholly beside the roof has no nearer place there: it stays as it is
 or is put on the roof. A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
@@ -883,6 +885,8 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_off_the_roof_is_no_nearer_on_other_walls`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_chimney_past_the_verge_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_object_off_the_roof_excuses_no_copy`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::undo_brings_back_two_equal_objects_beside_the_roof`

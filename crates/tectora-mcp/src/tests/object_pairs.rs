@@ -168,3 +168,17 @@ fn a_copy_of_a_chimney_stored_off_the_roof_is_refused_and_not_saved() {
     let and_one = json!({ "id": id, "chimneys": [chimney(16.0), chimney(3.0)], "summary": "x" });
     taken(&mut s, "set_openings", &and_one);
 }
+
+/// PAIR-05, reopened: made smaller a chimney 0.4 m past the verge at 14 is not
+/// put a metre beside the house, in either tool.
+#[test]
+fn a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[13.6]);
+    let off = "object_off_roof: chimney 0";
+    let smaller = json!({ "id": id, "kind": "chimney", "index": 0, "x": 15, "width": 0.5, "depth": 0.5, "summary": "x" });
+    refused(&mut s, "update_opening", &smaller, off);
+    let list = json!([{ "x": 15, "y": 1, "width": 0.5, "depth": 0.5, "height": 9 }]);
+    let set = json!({ "id": id, "chimneys": list, "summary": "x" });
+    refused(&mut s, "set_openings", &set, off);
+}

@@ -786,35 +786,46 @@ fn objects_off<'s>(
         cut = cut.difference(s);
     }
     let cover_before = std::cell::OnceCell::new();
-    // How much of the object lay off the roof already, m²: only of one that
-    // lay on it in part (one wholly beside it is healed by putting it on), and
-    // on the same walls: how far off another roof it lay says nothing here.
-    let had = |item: ItemRef| -> f64 {
-        let Some((b, was)) = was_of(item) else {
-            return 0.0;
-        };
+    // What of an object lies off the roof, m² and as a share of it: only of one
+    // that lies on it in part.
+    let in_part = |(all, off): (f64, MultiPolygon<f64>)| -> Option<(f64, f64)> {
+        let area = solid_area(&off);
+        (all - off.unsigned_area() > SLACK).then_some((area, area / all))
+    };
+    // The same of the object it was in the job before, on the same walls: how
+    // far off another roof it lay says nothing here.
+    let had = |item: ItemRef| -> Option<(f64, f64)> {
+        let (b, was) = was_of(item)?;
         if b.p.parts != a.p.parts || b.p.flat_roof != a.p.flat_roof {
-            return 0.0;
+            return None;
         }
         b.measured(|| {
             let cover = cover_before.get_or_init(|| Cover::of(b)).as_ref()?;
             cover.beside(b, was, &cover.roof)
         })
-        .filter(|(all, off)| all - off.unsigned_area() > SLACK)
-        .map_or(0.0, |(_, off)| solid_area(&off))
+        .and_then(in_part)
+    };
+    // Whether what lay partly on the roof still does, no larger area and no
+    // larger share of it beside: by its area alone one made smaller could be put
+    // anywhere.
+    let no_further = |item: ItemRef, now: (f64, MultiPolygon<f64>)| {
+        in_part(now).is_some_and(|(area, share)| {
+            had(item).is_some_and(|(a, s)| area <= a + NOISE && share <= s + NOISE)
+        })
     };
     judged.iter().copied().find_map(|item| {
         let into_shaft = !a.shafts.is_empty() && {
             let o = a.overlap(item);
             grew(b, a, item, o.total)
         };
-        let (_, off) = cover.beside(a, item, if into_shaft { &cut } else { &cover.roof })?;
+        let (all, off) = cover.beside(a, item, if into_shaft { &cut } else { &cover.roof })?;
         let off_area = solid_area(&off);
         // A stored fault may stay as large as it is or be healed, and taken
         // along by its building the object lies as far off as it did.
         let stood = || {
             !into_shaft
-                && (off_area <= had(item) + NOISE || b.is_some_and(|b| went_along(b, a, item)))
+                && (no_further(item, (all, off.clone()))
+                    || b.is_some_and(|b| went_along(b, a, item)))
         };
         (off_area > SLACK && !stood()).then(|| OffRoof {
             item,

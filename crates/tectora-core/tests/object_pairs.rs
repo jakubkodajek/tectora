@@ -456,3 +456,60 @@ fn an_object_off_the_roof_is_no_nearer_on_other_walls() {
         assert_eq!(why.is_none(), ok, "{x}: {why:?}");
     }
 }
+
+/// PAIR-05, reopened: made smaller in the same write an object 0.4 m past the
+/// verge at 14 has less area off the roof wherever it is put. It stays partly
+/// on the roof, and no larger share of it lies beside.
+#[test]
+fn an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller() {
+    let (house, past) = (house(), block(13.6, 2.0, 0.8, 0.8));
+    for (x, y, w, d) in [
+        // Wholly beside it, near and 1 m away.
+        (15.0, 2.0, 0.5, 0.5),
+        (14.0, 2.0, 0.4, 0.8),
+        // Three quarters of it beside, by moving out or by its inner side.
+        (13.9, 2.0, 0.4, 0.4),
+        (13.8, 2.0, 0.6, 0.8),
+    ] {
+        let mut before = house.clone();
+        before.chimneys = vec![past.clone()];
+        let mut after = house.clone();
+        after.chimneys = vec![block(x, y, w, d)];
+        refused_as(&before, &after, "object_off_roof: chimney 0");
+        let mut before = house.clone();
+        before.roof_openings = vec![past.clone()];
+        let mut after = house.clone();
+        after.roof_openings = vec![block(x, y, w, d)];
+        refused_as(&before, &after, "object_off_roof: roof opening 0");
+        let on_slope = |x, y, width, height| RoofWindow {
+            x,
+            y,
+            width,
+            height,
+        };
+        let mut before = house.clone();
+        before.windows = vec![on_slope(13.6, 2.0, 0.8, 0.8)];
+        let mut after = house.clone();
+        after.windows = vec![on_slope(x, y, w, d)];
+        refused_as(&before, &after, "object_off_roof: roof window 0");
+    }
+    // Past the corner of the roof, 0.7 m before the eave: its depth alone
+    // takes it off.
+    let corner = |w, d| with_chimneys(&[block(13.6, -0.7, w, d)]);
+    refused_as(
+        &corner(0.8, 0.8),
+        &corner(0.8, 0.3),
+        "object_off_roof: chimney 0",
+    );
+    // Smaller and nearer it comes back in steps.
+    let mut p = with_chimneys(&[past]);
+    for next in [
+        block(13.6, 2.0, 0.6, 0.8),
+        block(13.5, 2.0, 0.6, 0.6),
+        block(13.4, 2.0, 0.6, 0.6),
+    ] {
+        let next = with_chimneys(&[next]);
+        assert_eq!(refusal(&p, &next), None);
+        p = next;
+    }
+}
