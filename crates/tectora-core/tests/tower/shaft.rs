@@ -770,3 +770,84 @@ fn shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding() {
     }
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// GEO-015, CODE-003: a side that crosses a verge, an eave or the ridge at a
+/// few degrees is cut where it crosses, not where a line beside it does. A
+/// shaft 2 m wide whose side lies near the line, turned by 0.5 to 10 degrees.
+#[test]
+fn a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses() {
+    // The reviewer's four figures, so that the closed form is checked too.
+    for (x, rot, want) in [
+        (9.5, 1.0, 37.552),
+        (11.5, 1.0, 73.449),
+        (9.5, 3.0, 37.653),
+        (11.5, 5.0, 73.270),
+    ] {
+        let mut t = Tower::pyramid(Point2::new(x, 2.5), 2.0, 10.0, 1.0);
+        t.rotation_deg = rot;
+        let exact = cladding_on_gable_45(&t);
+        assert!((exact - want).abs() < 1e-3, "{x} {rot}: {exact} vs {want}");
+    }
+    let mut bad = Vec::new();
+    for (x, y) in [
+        // Across the verge x = 10.5 from inside and from beyond it.
+        (9.5, 2.5),
+        (9.497, 2.5),
+        (9.503, 2.5),
+        (11.5, 2.5),
+        (11.497, 2.5),
+        (11.503, 2.5),
+        // The same at the ridge's end, the eave y = -0.5 and the ridge y = 4.
+        (9.5, 4.3),
+        (11.5, 4.3),
+        (5.0, 0.5),
+        (5.0, -1.5),
+        (5.0, 3.0),
+        (5.0, 5.0),
+    ] {
+        for k in 1..=20 {
+            for turn in [0.0, 90.0] {
+                let mut t = Tower::pyramid(Point2::new(x, y), 2.0, 10.0, 1.0);
+                t.rotation_deg = f64::from(k) * 0.5 + turn;
+                let (got, want) = (cladding(&t), cladding_on_gable_45(&t));
+                if !got.is_finite() || (got - want).abs() >= 1e-4 {
+                    bad.push(format!("{x} {y} {} deg: {got} vs {want}", t.rotation_deg));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// GEO-015, CODE-003: a side along the verge x = 10.5. It is clad from the
+/// roof when roof lies under its own line and goes on for 5 mm before it. The
+/// shaft is 2 m wide, y 1.5..3.5, base 10; the roof there is 3.5 + y high, so
+/// a side along y stands 4 m high on it, the one at y 1.5 5 m, at 3.5 3 m.
+#[test]
+fn a_shaft_side_along_a_verge_needs_roof_under_and_before_it() {
+    for (x, want) in [
+        // The shaft inside, its east side 6 and 3 mm before the verge, on it.
+        (9.494, 8.0 + 10.0 + 6.0 + 8.0),
+        (9.497, 8.0 + 10.0 + 6.0 + 20.0),
+        (9.5, 8.0 + 10.0 + 6.0 + 20.0),
+        // Beyond, its west side 3 mm inside the verge, on it, 3 mm outside.
+        (
+            11.497,
+            8.0 + (20.0 - 0.003 * 5.0) + (20.0 - 0.003 * 7.0) + 20.0,
+        ),
+        (11.5, 8.0 + 20.0 + 20.0 + 20.0),
+        (11.503, 80.0),
+    ] {
+        let t = Tower::pyramid(Point2::new(x, 2.5), 2.0, 10.0, 1.0);
+        let got = cladding(&t);
+        assert!((got - want).abs() < 1e-6, "centre x {x}: {got} vs {want}");
+    }
+    // The corners of the drawn shaft agree: 3 mm beyond, all on the ground.
+    let mut p = gable_45();
+    p.towers
+        .push(Tower::pyramid(Point2::new(11.503, 2.5), 2.0, 10.0, 1.0));
+    let v = calc(&p);
+    for c in v["towers"][0]["shaft"]["bottom"].as_array().unwrap() {
+        assert_eq!(f(&c[2]), 0.0, "{c}");
+    }
+}
