@@ -472,8 +472,17 @@ pub(crate) fn clean(pts: &[V2]) -> Vec<V2> {
 
 /// The triangles of the simple polygon `p` (ear clipping); a side of a
 /// triangle that is side `i` of `p` is tagged by `outer(i)`, a diagonal is
-/// an inner cut.
+/// an inner cut. Each has an area (MODEL-018); an outline that cannot be cut
+/// so, a slot or a strip no wider than a point in it, is cut with any ear
+/// that turns left.
 pub(crate) fn triangles(p: &[V2], outer: impl Fn(usize) -> Tag) -> Result<Vec<Poly>, RoofError> {
+    ears(p, &outer, true).or_else(|_| ears(p, &outer, false))
+}
+
+/// The ears of `p`, one after the other, each a corner less. `wide`: three
+/// corners in line, as `clean` asks it, are no ear, and no corner lies within
+/// `POINT_EPS` of an ear's new side: cut off there it would be left in line.
+fn ears(p: &[V2], outer: &impl Fn(usize) -> Tag, wide: bool) -> Result<Vec<Poly>, RoofError> {
     let n = p.len();
     let mut idx: Vec<usize> = (0..n).collect();
     let mut out = Vec::with_capacity(n.saturating_sub(2));
@@ -489,13 +498,22 @@ pub(crate) fn triangles(p: &[V2], outer: impl Fn(usize) -> Tag) -> Result<Vec<Po
         let ear = (0..m).find(|&k| {
             crate::work::tick(m);
             let (a, b, c) = (p[idx[(k + m - 1) % m]], p[idx[k]], p[idx[(k + 1) % m]]);
-            if (b - a).cross(c - b) <= POINT_EPS_SQ {
+            let (u, v) = (b - a, c - b);
+            let least = if wide {
+                POINT_EPS * (u.len() + v.len())
+            } else {
+                POINT_EPS_SQ
+            };
+            if u.cross(v) <= least {
                 return false;
             }
             // No other corner inside the ear or on its new side, within
             // `POINT_EPS` of a side; of one shorter than a metre too, or a slot a
             // tenth of a millimetre wide shuts every ear beside it.
-            let near = [b - a, c - b, a - c].map(|s| -POINT_EPS * s.len().min(1.0));
+            let mut near = [u, v, a - c].map(|s| -POINT_EPS * s.len().min(1.0));
+            if wide {
+                near[2] = -POINT_EPS * (a - c).len();
+            }
             idx.iter().all(|&j| {
                 let q = p[j];
                 if [a, b, c].iter().any(|v| (*v - q).len() <= POINT_EPS) {
