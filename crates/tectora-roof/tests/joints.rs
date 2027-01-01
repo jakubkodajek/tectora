@@ -9,6 +9,9 @@ mod common;
 use common::*;
 use tectora_roof::{V2, straightened};
 
+/// An outline, its joints and the two ends of the wall they lie in.
+type Case<'a> = (&'a [(f64, f64)], &'a [usize], [usize; 2]);
+
 const TWO_R: f64 = 1e-3 * std::f64::consts::SQRT_2;
 
 /// No two walls square to each other; corner 2 on the line from 1 to 3.
@@ -81,8 +84,7 @@ fn a_joint_goes_back_onto_its_wall_where_no_frame_says_so() {
         (10.0, 9.0),
         (1.0, 7.0),
     ];
-    let cases: [(&[(f64, f64)], &[usize], [usize; 2]); 2] =
-        [(&FREE, &[2], [1, 3]), (&two, &[1, 2], [0, 3])];
+    let cases: [Case; 2] = [(&FREE, &[2], [1, 3]), (&two, &[1, 2], [0, 3])];
     for (pts, joints, ends) in cases {
         for k in 0..3600 {
             let deg = f64::from(k) / 10.0;
