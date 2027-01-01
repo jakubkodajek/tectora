@@ -1839,6 +1839,22 @@ fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), Chec
     if input.rechecked.len() > MAX_FINDINGS_KEPT * 2 {
         return Err(refusal("out_of_range", "too many rechecked answers"));
     }
+    // Of two answers that contradict each other the last one counted.
+    let mut seen = std::collections::BTreeSet::new();
+    let twice: std::collections::BTreeSet<u32> = (input.rechecked.iter())
+        .map(|r| r.finding)
+        .filter(|id| !seen.insert(*id))
+        .collect();
+    if !twice.is_empty() {
+        let ids: Vec<String> = twice.iter().map(u32::to_string).collect();
+        return Err(refusal(
+            "checklist_mismatch",
+            format!(
+                "`rechecked` answers finding {} more than once; answer every finding once",
+                ids.join(", ")
+            ),
+        ));
+    }
     let cut = input.cuts();
     input.summary = line(&input.summary, SUMMARY);
     for a in &mut input.checklist {

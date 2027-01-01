@@ -34,12 +34,14 @@ app, restart the AI app, and try again.
    compare the verges as OL + OR + OS together, and correct the one job
    (`set_outline`, `update_edges`) instead of creating trial jobs.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings
-   inbox). `get_settings` gives the user's usual `roof_defaults` (pitch, eave
+   inbox; its `note` says when the list is not complete or the inbox cannot
+   be read). `get_settings` gives the user's usual `roof_defaults` (pitch, eave
    height, overhang); say when you used one. Do not change them with
    `update_settings` for one roof: the user sees every settings change and
    may revert it. `drawing_info` says per page whether it has a text layer, is a
-   vector plot with outlined text, or a scan. A page with an `error` instead
-   of a size has no usable size and cannot be read; the others can.
+   vector plot with outlined text, or a scan; with `file_truncated: true` the
+   PDF is cut off before its end: ask the user for the whole file. A page
+   with an `error` instead of a size has no usable size and cannot be read; the others can.
 3. Read it with `view_drawing`: the whole page first (turn sideways sheets
    with `rotate` until the text is upright), then sharp crops (about 300 dpi)
    of the dimensions, pitch and height labels, title block. Do not read
@@ -47,7 +49,9 @@ app, restart the AI app, and try again.
    grid on every image.
 4. Get lengths from the drawing, not from pixels: `drawing_dimensions` gives
    every dimension's drawn length, `trace_outline` the exact outline in
-   metres. First work out the plot scale from two or three long dimensions
+   metres (counter-clockwise: with `order_turned: true` match edges by the
+   returned `points`, not by the ones you gave). First work out the plot
+   scale from two or three long dimensions
    (written value / `sheet_mm`): sheets are often printed at another scale
    than the title block says. Say which written values disagree with the
    drawing; on scans say which values are only read, not measured. On a
@@ -77,7 +81,10 @@ app, restart the AI app, and try again.
    `review_pending: true` lists those jobs). A similar roof made before
    can be the starting point: `duplicate_project` with the new `job` data and
    `with_files: false`. Jobs listed under `broken` cannot be read (damaged or
-   from a newer Tectora): tell the user instead of starting a new one.
+   from a newer Tectora): tell the user instead of starting a new one. A call
+   refused `jobs_folder_missing` means the jobs folder is gone (moved,
+   deleted, or its drive is not connected): ask the user, do not create the
+   job again.
 6. Build in the six steps of the guide: read and check, then one save each for
    the footprint (`create_project` with `job`, then `attach_file` the
    drawings; wings with one pitch and one eave height are one outline, even
@@ -119,7 +126,8 @@ app, restart the AI app, and try again.
    corner with `change_corner_radius` (new radius), or either taken back with
    `straighten_arc` on any of its walls (a rounded corner comes back sharp;
    an apse bent from a gable comes back as an eave: set the gable again).
-   A tier whose section
+   A `preset` on a tower that exists replaces its shape, `sides`, `depth`,
+   `corner_radius` and `tiers`. A tier whose section
    gives a pitch, not a height, takes `pitch_deg` in place of `rise`.
    A cone on a round building whose roof overhangs the wall takes the
    wall's diameter as `width` and the overhang as `overhang` (the same

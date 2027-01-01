@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::checksession::CutText;
 use crate::model::{
     Evidence, EvidenceSheet, MAX_ABS_VALUE, MAX_EVIDENCE_SHEETS, MAX_READING_ID, MAX_READINGS,
     MAX_SHEET_PAGE, Project, Reading, ReadingKind, SHEET_SCALE, SheetRole,
@@ -79,6 +80,27 @@ pub struct EvidenceInput {
     pub sheets: Vec<SheetInput>,
     #[serde(default)]
     pub readings: Vec<ReadingInput>,
+}
+
+impl EvidenceInput {
+    /// The texts [`set_evidence`] keeps cut: `sheets[0].title`,
+    /// `readings[2].note`, ….
+    pub fn cuts(&self) -> Vec<CutText> {
+        let cut = |field: String, text: &str, max: usize| {
+            let given = clean_line(text, usize::MAX).chars().count();
+            let kept = clean_line(text, max).chars().count();
+            (kept < given).then_some(CutText { field, kept, given })
+        };
+        let titles = (self.sheets.iter().enumerate())
+            .map(|(i, s)| cut(format!("sheets[{i}].title"), &s.title, MAX_LABEL_CHARS));
+        let texts = self.readings.iter().enumerate().flat_map(|(i, r)| {
+            [
+                cut(format!("readings[{i}].text"), &r.text, MAX_LABEL_CHARS),
+                cut(format!("readings[{i}].note"), &r.note, MAX_JOB_TEXT_CHARS),
+            ]
+        });
+        titles.chain(texts).flatten().collect()
+    }
 }
 
 fn in_range(v: f64) -> bool {

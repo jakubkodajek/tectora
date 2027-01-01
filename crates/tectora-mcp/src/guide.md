@@ -217,9 +217,9 @@ The tools cover every operation of the Tectora editor:
   `clear_roof` (remove everything drawn, towers included, and start on an
   empty canvas),
   `set_part_height` (the editor's "Building height": `height` is the top of
-  the walls; the roof, breaks, half-hips, dormers and chimneys move with it
-  and each wall keeps its own eave; or `eave_height` for every wall at one
-  eave height). The building height is not the eave height: an eave is
+  the walls, stored to the millimetre; the roof, breaks, half-hips, dormers
+  and chimneys move with it and each wall keeps its own eave; or
+  `eave_height` for every wall at one eave height). The building height is not the eave height: an eave is
   measured at the overhang line and is usually lower than the wall top, and
   it changes no roof figure. The roofs are calculated and joined by the
   walls' eave heights, so a lower wing gets lower eaves.
@@ -274,7 +274,9 @@ The tools cover every operation of the Tectora editor:
   A face pitch is 0 to 89.9 degrees and a typed line length
   0 or more, and a line's ends lie apart (a line on one point, which the
   editor cannot draw, is refused; one the job already holds stays);
-  anything else is refused. A line's end given as `[x, y]` lies on the roof
+  anything else is refused. A line sent without `code` is stored as M, a
+  dimension line that is in no total; `lines_without_code` lists them. A
+  line's end given as `[x, y]` lies on the roof
   under it, as a click in the editor does (a roof point within 0.25 m, else
   the height `roof_at` gives, else on the eave or verge within 0.25 m), and at
   height 0 only farther from every roof; with both ends so along one
@@ -289,9 +291,12 @@ The tools cover every operation of the Tectora editor:
   this changed; a corner the job already holds stays, and so does a face that
   would fold (a strip narrower than that: two corners on one point, or an area
   under three quarters or over twice the given one). Give a face's corners in order
-  around it, each corner once: an outline that crosses itself (a bow tie),
-  touches itself at a corner or folds back along an edge is refused, and a
-  stored one gets the `manual_face_crosses` warning (its `face` index).
+  around it, each corner once: an outline that crosses itself (a bow tie,
+  also with the crossing point given as a corner), folds back along an edge
+  or lies on one line is refused; two parts that only meet in a point and
+  turn the same way (two squares corner to corner) are taken. A stored one
+  that crosses or folds over itself gets the `manual_face_crosses` warning
+  (its `face` index).
   Two hand-drawn faces lying on each other in plan get the
   `manual_faces_overlap` warning (`face`, `other_face`, `value` the plan m²
   counted twice); a hand-drawn face over the calculated roof gets the
@@ -320,12 +325,16 @@ The tools cover every operation of the Tectora editor:
   plan. A dormer's `section.above_roof` says how far it rises above the
   roof it stands on. `place_item` moves one object to such distances:
   `from_eave` and one of `from_left` / `from_right`, each optional, in one
-  save.
+  save. A distance of 0 puts the object at the very edge, up to 1 mm inside
+  its face.
 - `add_object` adds one chimney, roof window or opening at a plan point
   with the editor's defaults (chimney 0.6 × 0.6 m, top 1 m above the roof;
   opening 1 × 1 m; both along the nearest eave wall; window 0.78 × 1.18 m),
-  keeping the others. `roof_at` gives the roof's height and pitch at plan
-  points (null off the roof and inside a tower's shaft).
+  keeping the others. `x`, `y` of a chimney or opening is the corner where
+  the width starts, not its centre. `roof_at` gives the roof's height and
+  pitch at plan points (null off the roof and inside a tower's shaft;
+  `roof: not_calculated` means the building under the point has no roof
+  yet).
 - Everything the app shows is readable here (`docs/ui-mcp-parity.json`
   lists where): `calc` and `get_project` add `input_notices` (unusually
   large values, also a hand-drawn line's length, a plane steeper than 75°
@@ -349,11 +358,22 @@ The tools cover every operation of the Tectora editor:
   AI tag and notes; `export_list` gives the Export dialog's tables as
   `summary`; `roof_helper` tool `context` gives what the calculation
   dialog shows before anything is typed.
-- Flat roof and material names: `set_roof_options`.
+- `show_project` brings a job to the front in the app; `shown: false` says
+  why the user does not see it: tell them where the job is. In
+  `get_project`, `quantities.roof` `partial` or `not_calculated` means the
+  area is not the whole roof's (`roof_note` says which buildings): never
+  quote it. `files: null` with `files_error`: the attached files cannot be
+  listed, not that there are none.
+- Flat roof and material names: `set_roof_options`. Roof material numbers
+  go from 1 to 255.
 - Calculation helpers of the roof definition: `roof_helper` (simple
   triangle, two parallel walls, point in space, merge faces, hip/valley,
   build-up thickness, round roof). It shows the values first; pass
-  `apply: true` to save them. Values no wall takes (an eave wall's pitch
+  `apply: true` to save them. Merge takes only the walls `context` lists as
+  `mates`; any other wall is refused. A gable has no roof plane: `current`
+  is null, and parallel and merge are refused on it. In the triangle `ridge`
+  is a height above ±0.00 and `rafter` includes the overhang. Values no wall
+  takes (an eave wall's pitch
   of 90° or more, an overhang over 20 m, an eave outside 0 to 1000 m) are
   refused and nothing is saved; usually a length was typed in the wrong
   unit.
@@ -608,7 +628,10 @@ The tools cover every operation of the Tectora editor:
   every change of slope or curvature is a new tier; a cornice that juts out
   is a short tier wider at the top. The cross, ball and weathervane are no
   tier. Start from a `preset` (pyramid, octagon, cone, helm, onion, baroque)
-  and give your own `tiers` when the drawing dimensions them.
+  and give your own `tiers` when the drawing dimensions them. A `preset` on a
+  tower that exists replaces its shape, sides, depth, corner radius and
+  tiers; place, width, base height, label, turn and overhang stay. A refusal
+  names a tier as `tiers[N]`, from 0 at the bottom.
 - `base_height` is the roof over the shaft's wall line. `overhang` (m,
   default 0) carries the first tier on beyond the shaft to the eave, the
   same distance out from every side (square to it; a rounded corner's
@@ -815,8 +838,9 @@ heights of its ends above the ground (`z_low`, `z_high`: e.g. the ridge
 height, the eave height) and the faces it bounds with their pitch and
 material. `counted_length` is what the results count (a chimney or hole on
 the line takes its part off, and so does a tower's shaft); per code it adds
-up to `calc`'s line totals without hand-drawn lines. Each tower's lines
-(eave T, pitch break c, P, hip G) follow with `tower` and `tier` instead of
+up to `calc`'s line totals without hand-drawn lines. `uncounted` lists the
+edges along gables with `roof_continues` apart; they are in no total.
+Each tower's lines (eave T, pitch break c, P, hip G) follow with `tower` and `tier` instead of
 `part` and `faces`, and `closed` for a ring; `part` leaves them out. Buildings without a roof are named in
 `not_calculated`. Filter with `part` and `code` (`"F"` ridges, `"O"` all
 verges). Use it for "how high is the ridge / this eave", "which pitches meet
@@ -1109,7 +1133,8 @@ cannot be listed), `evidence` (`evidence_reading`, with `cannot_check` reasons
 roof), `no_pitch_group`, `gable_wall` for a pitch read on a gable wall
 without a half-hip, `out_of_range` for a value out of range in the job
 file; `evidence_missing`; `evidence_over_limit`, below) and `process`,
-for jobs with evidence (`sheet_not_attached`, `job_data_missing`,
+for jobs with evidence (`sheet_not_attached`, `job_data_missing`
+(`detail` names the blank fields: number, customer, address),
 `notes_empty`, and `files_not_listed` (`cannot_check`, reason
 `files_unreadable`) when the job's files cannot be listed: then no sheet
 is called not attached; `list_files` gives the reason, tell the user). A `pitch`
@@ -1149,8 +1174,9 @@ only its `not_calculated` item (`detail` `too_many` or `out_of_range`).
 `set_evidence` refusals end with `evidence_limit`, `evidence_file`,
 `evidence_sheet`, `evidence_target`, `evidence_duplicate_id` or
 `out_of_range`; a pitch must be 0 to 90, an area or a length above 0, an
-overhang not below 0. Reading ids are stable and never reused: a reading you
-add without `id` gets the job's next id (`evidence.next_reading_id`,
+overhang not below 0. A title, text or note that is too long is kept cut and
+named in the answer's `cut` (`field`, characters `kept` and `given`).
+Reading ids are stable and never reused: a reading you add without `id` gets the job's next id (`evidence.next_reading_id`,
 which only goes up, also when you remove readings or the whole evidence);
 pass the ids back to keep them. Ids run from 1 to 2147483647 (the
 counter then stands at 2147483648 and a new reading without `id` is
@@ -1170,11 +1196,17 @@ it against that sheet.
 into outlines: there is no text to extract, and a whole sheet scaled down to
 an image makes dimension text unreadable. Use the drawing tools:
 
-- `list_drawings` lists the PDFs in the drawings inbox; `drawing_info` tells
-  each page's size and kind (`vector_with_text`, `vector_outlined_text`,
-  `raster` for scans). A file can hold many pages (plans, sections,
-  elevations); find the roof plan first. A page with an `error` instead of a
-  size has no usable size and cannot be read; the others can.
+- `list_drawings` lists the PDFs in the drawings inbox: it looks into the
+  inbox and three folder levels below it and lists the 500 newest; `note`
+  says when something is missing from the list or the inbox cannot be read.
+  `drawing_info` tells each page's size and kind (`vector_with_text`,
+  `vector_outlined_text`, `raster` for scans, `empty`: no picture and fewer
+  than 50 line segments; a small drawing can still be read with
+  `drawing_lines`). `file_truncated: true` means the PDF is cut off before
+  its end: ask the user for the whole file before you read numbers from it.
+  A file can hold many pages (plans, sections, elevations); find the roof
+  plan first. A page with an `error` instead of a size has no usable size
+  and cannot be read; the others can.
 - `view_drawing` renders a page or a region with an orange grid labelled in
   sheet mm (`x…`, `y…`). Look at the whole page first, then crop to about
   300 dpi to read numbers, and read every coordinate you need off the grid.
@@ -1194,9 +1226,14 @@ an image makes dimension text unreadable. Use the drawing tools:
   means a corner snapped to a pattern or to a parallel line such as a
   gutter. Corners read off a whole-page image are often 1–2 mm out, which
   is enough for that; read them from a sharp crop, or take them from the
-  long outline lines that `drawing_lines` lists, and trace again.
+  long outline lines that `drawing_lines` lists, and trace again. The
+  answer is counter-clockwise; with `order_turned: true` your corners were
+  turned round, so match edges by the returned `points`, not by the ones you
+  gave.
 - `measure_drawing` measures between two points; `drawing_lines` lists the
-  drawn lines of a region and the text of PDFs that have a text layer. On a
+  drawn lines of a region and the text of PDFs that have a text layer. It
+  joins only pieces drawn with one pen, so a wall and the thin extension line
+  at its corner are two lines with their own `width_mm`. On a
   hatched or tiled roof plan the pattern fills the list: pass
   `directions_deg` (e.g. `[0, 90]`) to keep only the lines along the walls.
   When a page has a text layer (`vector_with_text`), take every number
@@ -1659,7 +1696,10 @@ can then no longer pass), `out_of_range`; of `finish_check`:
 `checklist_incomplete`, `checklist_mismatch`, `scale_evidence`,
 `counts_missing`, `readings_unanswered`, `findings_unanswered`,
 `finding_unknown`, `finding_unchanged`; of both, `check_arguments` (an
-argument missing, misspelled or of the wrong type). A refused call saves
+argument missing, misspelled or of the wrong type). `checklist_mismatch` is
+also an item, or a finding in `rechecked`, answered more than once. A text
+that is too long is kept cut and named in the answer's `cut` (`field`,
+characters `kept` and `given`). A refused call saves
 nothing of its input, the check stays open, and a call with your
 `check_id` keeps it from expiring whatever it was refused for.
 
@@ -1761,7 +1801,9 @@ the inbox where the user puts technical drawings to build roofs from. Use the
 value, and say so in the summary. `update_settings` changes the same values as
 the app's Settings screen. A new jobs folder or drawings inbox is only a
 request: the app asks the user to allow it, and until they do the folders
-stay as they are (`settings.folder_request` shows the open request). Every
+stay as they are (`settings.folder_request` shows the open request). Only
+one folder request waits at a time: ask for `projects_dir` and
+`drawings_dir` in one `update_settings` call. Every
 other change applies at once and is recorded in `settings.ai_changes` with
 your name, your `summary` and the values before and after; the app shows it
 to the user, who accepts it or reverts it (the previous values come back;
@@ -1788,7 +1830,9 @@ both folders named (an id from before may name another job there, or
 none), any other call carries `folder_changed` (`from`, `to`). Call
 `list_projects` and `get_project` again before you go on. While the
 settings file cannot be read the library tools are refused and the folder
-stays as it was.
+stays as it was. `jobs_folder_missing`: the jobs folder is gone (moved,
+deleted, or its drive is not connected). Nothing was done and no new folder
+was made: ask the user, do not create the job again.
 
 Files: `path` arguments (drawing tools, `attach_file`, `import_job`) take
 files in the jobs folder and the drawings inbox; a folder, device or named

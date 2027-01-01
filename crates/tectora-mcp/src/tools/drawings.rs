@@ -105,7 +105,7 @@ pub(crate) fn tools() -> Vec<Value> {
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
-                "min_length_mm": { "type": "number", "description": "Skip dimensions shorter than this on the sheet (default 2 mm)." },
+                "min_length_mm": { "type": "number", "description": "Skip dimensions shorter than this on the sheet, 0 or more (default 2 mm)." },
             })), &[]),
         }),
         json!({
@@ -123,7 +123,7 @@ pub(crate) fn tools() -> Vec<Value> {
             "description": "The straight lines drawn in a region of a vector PDF, in sheet mm, longest first (collinear pieces merged), and the text of the PDF's text layer in that region. Use it to find wall lines, dimension lines and their exact ends. For the labels only, pass `limit: 0` and `text_contains`, e.g. [\"+\", \"°\"] for every height and pitch label of a sheet.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
-                "min_length_mm": { "type": "number", "description": "Shortest line returned (default 2 mm)." },
+                "min_length_mm": { "type": "number", "description": "Shortest line returned, 0 or more (default 2 mm)." },
                 "limit": { "type": "integer", "description": "Most lines returned, 0 or more (default 200; above 2000 counts as 2000; 0 = no lines, texts only)." },
                 "text_limit": { "type": "integer", "description": "Most texts returned, 0 or more (default 1000; above 5000 counts as 5000; 0 = no texts, lines only). `texts_total` says how many the region has." },
                 "text_contains": { "type": "array", "items": { "type": "string" }, "description": "Keep only texts that contain one of these strings (at most 8), e.g. [\"+\", \"°\"]." },
@@ -476,7 +476,7 @@ impl Server {
     pub(crate) fn drawing_lines(&self, args: &Value) -> ToolResult {
         let (d, page) = self.open_page(args)?;
         let region = region_on_page(&d, page, args)?.ok_or("missing argument `region`")?;
-        let min_len = arg_f64(args, "min_length_mm")?.unwrap_or(2.0).max(0.0);
+        let min_len = min_length_arg(args)?;
         let most = |key: &str, default: usize, max: usize| {
             whole_arg(args, key, 0, u64::MAX).map(|n: Option<u64>| {
                 n.map_or(default, |n| usize::try_from(n).unwrap_or(max).min(max))
@@ -586,7 +586,7 @@ impl Server {
         let (d, page) = self.open_page(args)?;
         let region = region_on_page(&d, page, args)?;
         let scale = scale_arg(args)?;
-        let min_len = arg_f64(args, "min_length_mm")?.unwrap_or(2.0).max(0.0);
+        let min_len = min_length_arg(args)?;
         let content = d.content(page).map_err(|e| e.to_string())?;
         let search = content.find_dimensions(region);
         let found = search.chains.len();
@@ -961,6 +961,18 @@ fn real_enough(args: &Value, sheet_mm: f64, scale: f64) -> Result<(), String> {
         "`scale` {} is too small: {} mm on the sheet would be 0 m; give the denominator, e.g. 50 for 1:50",
         shown(&args["scale"]),
         round(sheet_mm, 2)
+    ))
+}
+
+/// The shortest length `min_length_mm` asked for, mm on the sheet.
+fn min_length_arg(args: &Value) -> Result<f64, String> {
+    let min = arg_f64(args, "min_length_mm")?.unwrap_or(2.0);
+    if min >= 0.0 {
+        return Ok(min);
+    }
+    Err(format!(
+        "`min_length_mm` must be 0 or more (mm on the sheet), not {}",
+        shown(&args["min_length_mm"])
     ))
 }
 

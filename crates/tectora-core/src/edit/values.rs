@@ -406,6 +406,14 @@ fn short_side(c: &Chimney) -> Option<f64> {
     Some(b.width.min(b.depth))
 }
 
+/// Whether `held` has a chimney or opening under [`MIN_OBJECT_SIDE`] as
+/// narrow as `side`, to the millimetre its corners are rounded to: an older
+/// job's, which may be sent back (`INP-007`).
+pub(super) fn holds_as_small(held: &[Chimney], side: f64) -> bool {
+    held.iter()
+        .any(|c| short_side(c).is_some_and(|s| too_small(c, s) && (s - side).abs() <= 1e-3 + 1e-9))
+}
+
 /// Whether the first side of `c` runs along an axis.
 fn straight(c: &Chimney) -> bool {
     opening_box(&c.corners).is_some_and(|b| {
