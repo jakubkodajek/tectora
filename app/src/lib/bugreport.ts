@@ -23,6 +23,14 @@ export interface Include {
   log: boolean;
 }
 
+/**
+ * What the dialog's ticks ask for: the drawings only when their list was read
+ * and shown, never ones the user could not see there (ERRUI-10).
+ */
+export function shownInclude(include: Include, files: { count: number } | null): Include {
+  return { ...include, files: include.files && !!files?.count };
+}
+
 export interface UiState {
   locale: string;
   theme: string;

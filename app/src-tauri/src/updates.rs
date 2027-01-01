@@ -1,10 +1,11 @@
 //! Updates of the app itself. The job library asks whether the update
-//! server offers a newer version (`update_check`) and installs it on the
-//! user's go (`update_install`), which ends the app and starts the new
-//! version. The library offers it only while no job is open in the editor,
-//! so nothing unsaved is lost. Each update is signed with the release key,
-//! and the download is checked against its public half (`plugins.updater`
-//! in tauri.conf.json) before anything is installed (docs/releasing.md).
+//! server offers a newer version (`update_check`) and gets it ready on the
+//! user's go (`update_install`). The app goes on meanwhile and a job may be
+//! opened, so only `update_restart` ends it and starts the new version: the
+//! UI calls that once the open job may be left, as on closing the window
+//! (HOME-03). Each update is signed with the release key, and the download
+//! is checked against its public half (`plugins.updater` in tauri.conf.json)
+//! before anything is installed (docs/releasing.md).
 
 use std::time::Duration;
 
@@ -50,11 +51,29 @@ enum Checked {
     Current,
 }
 
-/// The first answer the update server gave in this run, kept so that what
-/// is installed is what the user was offered. A check that fails is not
-/// kept: the next one asks again, as the network may come up later.
+/// Whether installing ends the app: on Windows the updater starts the
+/// installer and exits the process (`Update::install`), so there it is left
+/// to `update_restart`.
+const INSTALLING_ENDS_APP: bool = cfg!(windows);
+
+/// An update that only needs the app to end.
+enum Ready {
+    /// Downloaded and verified; installing it ends the app (Windows).
+    Downloaded(Box<Update>, Vec<u8>),
+    /// In place; the next start runs it.
+    Installed,
+}
+
 #[derive(Default)]
-pub struct Updates(Mutex<Option<Checked>>);
+pub struct Updates {
+    /// The first answer the update server gave in this run, kept so that
+    /// what is installed is what the user was offered. A check that fails
+    /// is not kept: the next one asks again, as the network may come up
+    /// later.
+    checked: Mutex<Option<Checked>>,
+    /// What `update_install` got ready for `update_restart`.
+    ready: Mutex<Option<Ready>>,
+}
 
 /// The newer version the update server offers, if any. The server is asked
 /// until it answers once; later checks give that answer. Debug builds,
@@ -64,7 +83,7 @@ pub async fn update_check(
     app: AppHandle,
     updates: State<'_, Updates>,
 ) -> Result<Option<AvailableUpdate>, AppError> {
-    let mut checked = updates.0.lock().await;
+    let mut checked = updates.checked.lock().await;
     if checked.is_none() {
         let answer = check(&app)
             .await
@@ -99,22 +118,24 @@ fn available(update: &Update) -> AvailableUpdate {
     }
 }
 
-/// Downloads the update the check found, verifies its signature and
-/// installs it, telling `progress` how the download goes. On Windows the
-/// installer closes the app and starts the new version; elsewhere the app
-/// starts again once the new version is in place.
+/// Downloads the update the check found, verifies its signature and gets it
+/// ready, telling `progress` how the download goes. The app goes on: where
+/// installing would end it (`INSTALLING_ENDS_APP`), that waits for
+/// `update_restart`.
 #[tauri::command]
 pub async fn update_install(
-    app: AppHandle,
     updates: State<'_, Updates>,
     progress: Channel<UpdateProgress>,
 ) -> Result<(), AppError> {
     // Held to the end, so a second install waits for this one.
-    let checked = updates.0.lock().await;
-    let Some(Checked::Newer(update)) = checked.as_ref() else {
-        return Err(AppError::new("no_update"));
+    let mut ready = updates.ready.lock().await;
+    if ready.is_some() {
+        return Ok(());
+    }
+    let mut update = match updates.checked.lock().await.as_ref() {
+        Some(Checked::Newer(update)) => update.clone(),
+        _ => return Err(AppError::new("no_update")),
     };
-    let mut update = Update::clone(update);
     update.timeout = Some(DOWNLOAD_TIMEOUT);
     let mut downloaded = 0;
     let bytes = update
@@ -136,22 +157,52 @@ pub async fn update_install(
                 update.version
             )
         })?;
-    // Installing may wait for a password dialog on macOS, which needs the
-    // main thread free.
-    tauri::async_runtime::spawn_blocking(move || {
-        log_err!(
-            "tectora: installing version {} over {}",
-            update.version,
-            update.current_version
-        );
-        // On Windows the installer takes over and the app ends here.
-        update.install(&bytes).inspect_err(|e| {
-            log_err!("tectora: installing version {} failed: {e}", update.version)
-        })?;
+    *ready = Some(if INSTALLING_ENDS_APP {
+        Ready::Downloaded(update, bytes)
+    } else {
+        // Installing may wait for a password dialog on macOS, which needs
+        // the main thread free.
+        tauri::async_runtime::spawn_blocking(move || install(&update, &bytes))
+            .await
+            .map_err(|e| AppError::new("internal").detail(e.to_string()))??;
+        Ready::Installed
+    });
+    Ok(())
+}
+
+fn install(update: &Update, bytes: &[u8]) -> tauri_plugin_updater::Result<()> {
+    log_err!(
+        "tectora: installing version {} over {}",
+        update.version,
+        update.current_version
+    );
+    update
+        .install(bytes)
+        .inspect_err(|e| log_err!("tectora: installing version {} failed: {e}", update.version))
+}
+
+/// Ends the app and starts the version `update_install` got ready. The UI
+/// asks the open job's guard first (`mayLeave`): nothing is saved from here
+/// on. An update that does not install stays ready, to be tried again.
+#[tauri::command]
+pub async fn update_restart(app: AppHandle, updates: State<'_, Updates>) -> Result<(), AppError> {
+    let mut slot = updates.ready.lock().await;
+    let Some(ready) = slot.take() else {
+        return Err(AppError::new("no_update"));
+    };
+    // Off the main thread, where installing and `restart` may wait.
+    let (failed, ready) = tauri::async_runtime::spawn_blocking(move || {
+        if let Ready::Downloaded(update, bytes) = &ready
+            && let Err(e) = install(update, bytes)
+        {
+            return (e, ready);
+        }
         app.restart()
     })
     .await
-    .map_err(|e| AppError::new("internal").detail(e.to_string()))?
+    .map_err(|e| AppError::new("internal").detail(e.to_string()))?;
+    *slot = Some(ready);
+    Err(failed.into())
 }
 
 /// Whether the download reports its progress on going from `before` to
@@ -198,6 +249,26 @@ mod tests {
     fn a_tiny_update_reports_every_byte() {
         assert!(progress_step_crossed(0, 1, Some(50)));
         assert!(progress_step_crossed(1, 2, Some(50)));
+    }
+
+    /// HOME-03: a job may be open when the download ends, so only
+    /// `update_restart`, which the UI calls after the open job's guard, may
+    /// end the app; on Windows installing ends it too.
+    #[test]
+    fn getting_an_update_ready_never_ends_the_app() {
+        let src = include_str!("updates.rs").replace("\r\n", "\n");
+        let body = |name: &str| {
+            let at = src.find(&format!("pub async fn {name}(")).unwrap();
+            let end = src[at..].find("\n}\n").unwrap();
+            src[at..at + end].to_string()
+        };
+        let install = body("update_install");
+        assert!(!install.contains("restart()"));
+        assert!(!install.contains("exit("));
+        let waits = install.find("if INSTALLING_ENDS_APP {").unwrap();
+        assert!(waits < install.find("install(&update").unwrap());
+        assert!(body("update_restart").contains("app.restart()"));
+        assert_eq!(INSTALLING_ENDS_APP, cfg!(windows));
     }
 
     fn config() -> serde_json::Value {

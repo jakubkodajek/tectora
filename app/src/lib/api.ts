@@ -139,15 +139,25 @@ export interface BugReportOutbox {
   sent: string[];
 }
 
+/** What became of files chosen together: the names of the attached ones, and the refused ones with their reason. */
+export interface Attached {
+  attached: string[];
+  refused: { path: string; error: AppError }[];
+}
+
 export const api = {
   /** A newer version of the app, if the update server offers one. */
   updateCheck: () => invoke<AvailableUpdate | null>("update_check"),
-  /** Downloads and installs the update the check found; the app then restarts. */
+  /** Downloads the update the check found and gets it ready; the app goes on until `updateRestart`. */
   updateInstall: (onProgress: (p: UpdateProgress) => void) => {
     const progress = new Channel<UpdateProgress>();
     progress.onmessage = onProgress;
     return invoke<void>("update_install", { progress });
   },
+  /** Ends the app and starts the version that is ready: only after `mayLeave` (updateflow.svelte.ts). */
+  updateRestart: () => invoke<void>("update_restart"),
+  /** Names the app's menu bar in the UI's language. */
+  setMenuTexts: (texts: Record<string, string>) => invoke<void>("set_menu_texts", { texts }),
   projectsDir: () => invoke<string>("projects_dir"),
   listProjects: () => invoke<Library>("list_projects"),
   startupWarnings: () => invoke<AppError[]>("startup_warnings"),
@@ -387,7 +397,7 @@ export const api = {
   answerAiChange: (id: number, revert: boolean) => invoke<AppSettingsView>("answer_ai_change", { id, revert }),
   openFolder: (which: "projects" | "drawings" | "settings") => invoke<void>("open_folder", { which }),
   listAttachments: (id: string) => invoke<Attachment[]>("list_attachments", { id }),
-  attachFiles: (id: string, paths: string[]) => invoke<string[]>("attach_files", { id, paths }),
+  attachFiles: (id: string, paths: string[]) => invoke<Attached>("attach_files", { id, paths }),
   removeAttachment: (id: string, name: string) => invoke<void>("remove_attachment", { id, name }),
   /** False: the file's type does not open directly; its folder was shown. */
   openAttachment: (id: string, name: string) => invoke<boolean>("open_attachment", { id, name }),

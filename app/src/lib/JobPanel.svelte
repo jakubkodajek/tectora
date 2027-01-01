@@ -1,5 +1,6 @@
 <script lang="ts">
   import { info, notify, notifyError } from "./notify.svelte";
+  import { describeError, type Described } from "./errors";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -10,6 +11,8 @@
   import type { Attachment, JobStatus, Project, ResultSnapshot } from "./types";
   import { JOB_STATUSES } from "./types";
   import { DACAD_MATERIALS, defaultMaterialName } from "./materials";
+  import { COVERING_NAME_MAX } from "./limits";
+  import { refusedFiles } from "./attached";
   import { textfield } from "./textfield";
   import { fileSize, m2 } from "./format";
   import { hasBuilding, snapshotDifferences } from "./offer";
@@ -206,14 +209,20 @@
   let files = $state<Attachment[]>([]);
   /** Only the newest listing of this job's files is shown, never one of the job before (audit 2026-11-24 ERR-1904). */
   const fileReads = sequence();
+  /** Why the job's files could not be listed: said in place of "no files" (ERRUI-08). */
+  let filesError = $state<Described | null>(null);
   async function loadFiles() {
     const k = fileReads.next();
     const of = id;
     try {
       const listed = await api.listAttachments(of);
-      if (fileReads.current(k) && of === id) files = listed;
+      if (!fileReads.current(k) || of !== id) return;
+      files = listed;
+      filesError = null;
     } catch (e) {
-      if (fileReads.current(k) && of === id) notifyError(e, "files");
+      if (!fileReads.current(k) || of !== id) return;
+      files = [];
+      filesError = describeError(e, "files");
     }
   }
   $effect(() => {
@@ -222,11 +231,15 @@
   });
 
   async function addFiles() {
-    const sel = await open({ multiple: true });
-    const paths = Array.isArray(sel) ? sel : sel ? [sel] : [];
-    if (!paths.length) return;
     try {
-      await api.attachFiles(id, paths);
+      const sel = await open({ multiple: true });
+      const paths = Array.isArray(sel) ? sel : sel ? [sel] : [];
+      if (!paths.length) return;
+      const { refused } = await api.attachFiles(id, paths);
+      if (refused.length) {
+        const { code, title, message, detail } = refusedFiles(refused);
+        notify({ kind: "error", code, title, message, detail });
+      }
     } catch (e) {
       notifyError(e, "files");
     }
@@ -256,12 +269,12 @@
   }
 
   async function exportJob() {
-    const path = await save({
-      defaultPath: `${safeFileName(project.name, "job")}.tectorajob`,
-      filters: [{ name: "Tectora", extensions: ["tectorajob"] }],
-    });
-    if (!path) return;
     try {
+      const path = await save({
+        defaultPath: `${safeFileName(project.name, "job")}.tectorajob`,
+        filters: [{ name: "Tectora", extensions: ["tectorajob"] }],
+      });
+      if (!path) return;
       // A failed save keeps the edits only in memory: the bundle would hold
       // the older file (ERR-003). The save has shown its own error.
       if (!(await onsave())) {
@@ -269,6 +282,7 @@
         return;
       }
       await api.exportJob(id, path);
+      notify({ kind: "info", title: t("export.saved"), message: path });
       // A warning that stays long enough to be read, naming the job and the
       // way to send the offer's own figures (UX-1101).
       if (recalculated) {
@@ -320,7 +334,12 @@
   <label><span>{t("job.address")}</span><input type="text" use:textfield={{ value: project.job.address, onchange: setText((p, v) => (p.job.address = v)) }} /></label>
   <label><span>{t("job.notes")}</span><textarea rows="5" use:textfield={{ value: project.notes, raw: true, onchange: setText((p, v) => (p.notes = v)) }}></textarea></label>
   <h4>{t("files.title")}</h4>
-  {#if files.length}
+  {#if filesError}
+    <div class="unread" role="status" data-testid="files-unread">
+      <p><span class="mark" aria-hidden="true"></span>{t("files.unread")} <code title={filesError.detail}>{filesError.code}</code></p>
+      <button class="btn sm" onclick={loadFiles}>{t("err.retry")}</button>
+    </div>
+  {:else if files.length}
     <ul class="files">
       {#each files as f (f.name)}
         <li>
@@ -341,7 +360,7 @@
   {#each ids as m}
     <label class="mat">
       <span>{m}</span>
-      <input type="text" placeholder={defaultMaterialName(m)} aria-label={t("job.materialName", { n: m })}
+      <input type="text" placeholder={defaultMaterialName(m)} aria-label={t("job.materialName", { n: m })} maxlength={COVERING_NAME_MAX}
         use:textfield={{ value: project.material_names?.[m - 1] ?? "", onchange: (v) => setName(m, v) }} />
     </label>
   {/each}
@@ -419,6 +438,29 @@
   }
   .icon:hover {
     color: var(--danger);
+  }
+  .unread {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+  .unread p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .unread .mark {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 7px;
+    border-radius: 1px;
+    background: var(--danger);
+    vertical-align: 1px;
+  }
+  .unread code {
+    color: var(--text-2);
   }
   .hint {
     margin: 0;

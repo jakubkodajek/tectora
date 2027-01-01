@@ -4,7 +4,7 @@
 // (`description`, `job_id`, `include`, `plan_svg`, `model_png`, `client`, ...).
 import { describe, expect, it, vi } from "vitest";
 import { DICTS } from "./i18n.svelte";
-import { buildRequest, fitPng, leftOutText, reportStamp, standalonePlanSvg } from "./bugreport";
+import { buildRequest, fitPng, leftOutText, reportStamp, shownInclude, standalonePlanSvg, type Include } from "./bugreport";
 import { i18n, setLocale, t } from "./i18n.svelte";
 import { logAction, logNotice, resetReportLog } from "./reportlog";
 
@@ -174,5 +174,15 @@ describe("texts, fix round 1", () => {
     // checks that they are gone and the new ones are there.
     const keys = ["report.passOn", "report.libraryHint"];
     for (const [loc, dict] of Object.entries(DICTS)) expect(keys.filter((k) => !(k in dict)), loc).toEqual([]);
+  });
+});
+
+describe("the attached drawings in a report (ERRUI-10)", () => {
+  const all: Include = { job: true, customer: true, files: true, history: true, snapshot: true, log: true };
+
+  it("are in it only when the dialog listed them", () => {
+    expect(shownInclude(all, { count: 2 })).toEqual(all);
+    for (const unlisted of [null, { count: 0 }]) expect(shownInclude(all, unlisted)).toEqual({ ...all, files: false });
+    expect(shownInclude({ ...all, files: false }, { count: 2 }).files).toBe(false);
   });
 });

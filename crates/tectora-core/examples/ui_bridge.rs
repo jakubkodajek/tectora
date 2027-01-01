@@ -76,6 +76,39 @@ fn set_checker_scenario(scenario: Option<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// The chosen jobs folder the app "could not open at start" (HOME-05), set
+/// by the test hook `POST /__folder` (`{"unreachable": path}`); the bridge
+/// then answers as the app that opened another one (`folder.rs` there).
+/// `__reset` clears it.
+static UNREACHABLE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The unreachable folder, while `view` (`Settings::describe`) names it and
+/// `in_use` is another one.
+fn unreachable_of(view: &Value, in_use: &Path) -> Option<String> {
+    let chosen = UNREACHABLE.lock().unwrap_or_else(|e| e.into_inner());
+    chosen
+        .clone()
+        .filter(|c| view["effective"]["projects_dir"] == c.as_str() && Path::new(c) != in_use)
+}
+
+/// `view` as the app shows it: the jobs folder in use, and the chosen one
+/// it could not open.
+fn in_view(mut view: Value, in_use: &Path) -> Value {
+    if let Some(chosen) = unreachable_of(&view, in_use) {
+        view["effective"]["projects_dir"] = json!(in_use);
+        view["effective"]["projects_dir_unreachable"] = json!(chosen);
+    }
+    view
+}
+
+/// The app's warning that it works in `in_use` instead of the chosen folder.
+fn unreachable_warning(settings: &Settings, in_use: &Path) -> Option<Value> {
+    let chosen = unreachable_of(&settings.describe(), in_use)?;
+    let detail = format!("{chosen}: not found; using {}", in_use.display());
+    let code = "projects_dir_unreachable";
+    Some(json!({ "code": code, "id": chosen, "in_use": in_use, "detail": detail }))
+}
+
 fn checker_scenario() -> Option<String> {
     PREVIEW_CHECKER
         .lock()
@@ -404,13 +437,25 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             Ok(json!({ "projects": projects, "broken": broken, "foreign": foreign }))
         }
         // As the app (its watcher's failure aside: the preview has none).
-        "startup_warnings" => to_json(jobcommands::settings_warnings()),
+        "startup_warnings" => {
+            let mut all: Vec<Value> = (jobcommands::settings_warnings().into_iter())
+                .map(to_json)
+                .collect::<Result<_, _>>()?;
+            all.extend(unreachable_warning(&Settings::load(), &store.dir));
+            to_json(all)
+        }
         // TECTORA_PREVIEW_UPDATE=0.2.0 shows the update offer in the library.
         "update_check" => Ok(std::env::var("TECTORA_PREVIEW_UPDATE").map_or(
             Value::Null,
             |version| json!({ "version": version, "notes": "- Preview release notes" }),
         )),
         "update_install" => Err("updates are not installed in the preview".into()),
+        "update_restart" => Err("the preview does not restart".into()),
+        // The preview has no menu bar; the texts are read as the app does.
+        "set_menu_texts" => {
+            arg::<BTreeMap<String, String>>(a, "texts")?;
+            Ok(Value::Null)
+        }
         "project_activity" => to_json(store.activity_items(&id()?)?),
         "result_recalculation" => to_json(store.recalculation(&id()?)?),
         "review_status" => to_json(store.review_status(&id()?)?),
@@ -520,7 +565,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             arg(a, "job")?,
             arg(a, "withFiles")?,
         )?),
-        "list_attachments" => to_json(store.attachments(&id()?)),
+        "list_attachments" => to_json(store.try_attachments(&id()?)?),
         // The app's roof check: the editor's project, the job's files.
         "roof_check" => {
             let job: String = arg(a, "id")?;
@@ -535,11 +580,15 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
         "attach_files" => {
             let job = id()?;
             let paths: Vec<String> = arg(a, "paths")?;
-            let names: Result<Vec<String>, _> = paths
-                .iter()
-                .map(|p| store.attach_file(&job, &PathBuf::from(p)))
-                .collect();
-            to_json(names?)
+            // As the app: each file it can, the others with their reason.
+            let (mut attached, mut refused) = (Vec::new(), Vec::new());
+            for path in paths {
+                match store.attach_file(&job, Path::new(&path)) {
+                    Ok(name) => attached.push(name),
+                    Err(e) => refused.push(json!({ "path": path, "error": Fail::from(e).0 })),
+                }
+            }
+            Ok(json!({ "attached": attached, "refused": refused }))
         }
         "remove_attachment" => {
             store.remove_attachment(
@@ -669,7 +718,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
         // Settings live in `target/ui-preview-config` (see `main`). A new
         // projects folder set through the bridge is served from then on
         // (`serve`); one set by another process (MCP) is not.
-        "get_settings" => Ok(Settings::view_in_use(&store.dir)),
+        "get_settings" => Ok(in_view(Settings::view_in_use(&store.dir), &store.dir)),
         "update_settings" => {
             let patch = a.get("patch").cloned().unwrap_or(Value::Null);
             // Read, changed and written under the settings lock (TEST-307);
@@ -678,7 +727,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             // library in use (review r4 CODE-001).
             let (_, next) = Settings::update_patched(Some(&store.dir), &patch)
                 .map_err(|e| e.code().to_string())?;
-            Ok(next.describe())
+            Ok(in_view(next.describe(), &store.dir))
         }
         "answer_folder_request" => {
             let allow = a.get("allow").and_then(Value::as_bool).unwrap_or(false);
@@ -689,7 +738,7 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
                 .unwrap_or_default();
             let (_, next) =
                 Settings::update_folder_answer(&shown, allow).map_err(|e| e.code().to_string())?;
-            Ok(next.describe())
+            Ok(in_view(next.describe(), &store.dir))
         }
         "answer_file_request" => {
             let allow = a.get("allow").and_then(Value::as_bool).unwrap_or(false);
@@ -697,14 +746,14 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
             let (_, next) =
                 Settings::update(|s| Ok(s.answer_file_request(std::path::Path::new(shown), allow)))
                     .map_err(|e| e.code().to_string())?;
-            Ok(next.describe())
+            Ok(in_view(next.describe(), &store.dir))
         }
         "answer_ai_change" => {
             let id = a.get("id").and_then(Value::as_u64).ok_or("invalid_value")?;
             let revert = a.get("revert").and_then(Value::as_bool).unwrap_or(false);
             let (_, next) = Settings::update(|s| s.answer_ai_change(id, revert))
                 .map_err(|e| e.code().to_string())?;
-            Ok(next.describe())
+            Ok(in_view(next.describe(), &store.dir))
         }
         "open_folder" => Err("open_folder is not available in the browser preview".into()),
         "create_bug_report" => {
@@ -946,7 +995,7 @@ fn events(store: &Store, seen: &mut BTreeMap<PathBuf, SystemTime>) -> Value {
         // As the app's watcher: a damaged file keeps the library in use and
         // is said (round 4 ERR-401). The preview's library never switches.
         let change = Settings::after_file_change(&store.dir);
-        out.push(json!({ "event": "settings-changed", "payload": change.view(&store.dir) }));
+        out.push(json!({ "event": "settings-changed", "payload": in_view(change.view(&store.dir), &store.dir) }));
         if let Some(d) = &change.error {
             out.push(json!({
                 "event": "app-warning",
@@ -1073,10 +1122,17 @@ fn serve(
             Ok(()) => json!({ "ok": null }),
             Err(e) => json!({ "err": e }),
         }
+    } else if path == "__folder" {
+        // Test harness: the chosen jobs folder is unreachable (UNREACHABLE).
+        let args: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        *UNREACHABLE.lock().unwrap_or_else(|e| e.into_inner()) =
+            args["unreachable"].as_str().map(str::to_string);
+        json!({ "ok": null })
     } else if path == "__reset" {
         // Test harness: back to the library the bridge was started with
         // (a test may have switched the jobs folder), and drop pending events.
         // A checker scenario a test set goes back to the variable's.
+        *UNREACHABLE.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if checker_scenario() != env_checker_scenario() {
             let _ = set_checker_scenario(env_checker_scenario());
         }
