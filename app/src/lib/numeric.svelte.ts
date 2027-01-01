@@ -557,7 +557,10 @@ export function numeric(input: HTMLInputElement, initial: NumericOptions) {
     const typed = dirty ? parseNumber(input.value) : null;
     // Only for a moment: a step the core refused must not stay the base.
     const now = performance.now();
-    const waiting = stepOut(now);
+    // The newest step still with the core stays the base however long its
+    // answer takes, as `render` shows it: the next step went on from the
+    // stored value after STEP_WAIT_MS and the one before it was lost.
+    const waiting = stepOut(stepped !== null && out?.v === stepped.to ? stepped.at : now);
     const base = typed ?? waiting ?? opts.value ?? opts.min ?? 0;
     const { min, max } = fieldBounds(opts.min, opts.max);
     const v = stepValue(base, dir, opts.step ?? 1, min, max);

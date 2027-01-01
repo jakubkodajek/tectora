@@ -637,3 +637,19 @@ describe("a field whose value already holds what was sent (showsSent)", () => {
     expect(input.title).toBe("not now");
   });
 });
+
+
+describe("steps while the core is slow (UI-201)", () => {
+  it("a step pressed later than STEP_WAIT_MS after the last one goes on from it while its answer is still out", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
+    const c = core();
+    const input = new FakeInput();
+    const a = numeric(input as unknown as HTMLInputElement, c.opts("dormer:0", 2));
+    input.press("ArrowUp");
+    await vi.advanceTimersByTimeAsync(STEP_WAIT_MS + 100);
+    input.press("ArrowUp");
+    expect(c.sent).toEqual(["dormer:0=2.05", "dormer:0=2.1"]);
+    expect(input.value).toBe(f(2.1));
+    a.destroy();
+  });
+});
