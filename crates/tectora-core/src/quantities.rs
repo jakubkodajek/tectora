@@ -236,9 +236,11 @@ pub fn area_by_pitch_in(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoofCoverage {
-    /// No building and no hand-drawn face: nothing to calculate.
+    /// No building, no hand-drawn face with an outline and no tower: nothing
+    /// to calculate.
     NoBuilding,
-    /// Every building is without a roof and there is no hand-drawn face.
+    /// Nothing in the job has a roof: every building and tower is left out
+    /// and there is no hand-drawn face with an outline.
     None,
     /// Some buildings are without a roof (their figures are missing), the
     /// rest or the hand-drawn faces are calculated.
@@ -252,23 +254,25 @@ impl RoofCoverage {
     /// have no roof. A chimney, window, opening or dormer the calculation
     /// leaves out (`Project::problems`) makes a roof `Partial` too: its
     /// figures miss it, as `partial` says (audit 2026-11-22 ERR-305).
-    /// A hand-drawn face of fewer than three corners has no area and is
-    /// left out (`manual_face_too_few_corners`): it is no roof, and beside
-    /// a roof it makes the result `Partial` (audit r25 HUNT-2406).
+    /// What the calculation leaves out is no roof (`DATA-006`): a hand-drawn
+    /// face of fewer than three corners (`manual_face_too_few_corners`, audit
+    /// r25 HUNT-2406) and a tower with a problem (`tower_size`). Beside a roof
+    /// it makes the result `Partial`. Alone such a face is `NoBuilding`, and
+    /// such a tower `None`, as a building without a roof is.
     pub fn of(project: &Project, parts_without_roof: usize) -> RoofCoverage {
-        let faces = (project.manual_faces.iter())
-            .filter(|f| f.points.len() >= 3)
-            .count();
-        let left_out_faces = project.manual_faces.len() - faces;
+        let left_out = || {
+            !project.problems().is_empty()
+                || (project.manual_faces.iter()).any(|f| f.points.len() < 3)
+        };
         match RoofCoverage::from_counts(
             project.parts.len(),
             parts_without_roof,
             // A tower is a roof of its own, like a hand-drawn face.
-            faces + project.towers.len(),
+            crate::export::ready::roofs_beside(project),
         ) {
-            RoofCoverage::Complete if !project.problems().is_empty() || left_out_faces > 0 => {
-                RoofCoverage::Partial
-            }
+            // No roof beside, so every tower there is was left out.
+            RoofCoverage::NoBuilding if !project.towers.is_empty() => RoofCoverage::None,
+            RoofCoverage::Complete if left_out() => RoofCoverage::Partial,
             c => c,
         }
     }

@@ -230,9 +230,70 @@ pub(super) type JobLine = (usize, [f64; 3], [f64; 3], [f64; 4]);
 /// The lines of one roof in the list of the job's, with their box.
 type RoofLines = (std::ops::Range<usize>, [f64; 4]);
 
-/// Per roof, the length of its lines that lie on another roof line of the
-/// job (of the same roof or another one), each doubled piece counted once
-/// per roof it belongs to.
+/// Sine of the angle between two roof lines from which they are two lines,
+/// however near: within a few centimetres of where they meet, a valley and a
+/// hip of a small box lie as near as a line and its double (`GEO-010`).
+const AT_AN_ANGLE: f64 = 0.1;
+/// A side of a face this close to a line is bounded by it, m.
+const BOUNDS: f64 = 1e-3;
+
+/// The length `c`-`d` shares with `a`-`b` where both its ends lie within
+/// `tol` of that line, 0 where it does not lie on it.
+fn lies_on([a, b]: [[f64; 3]; 2], [c, d]: [[f64; 3]; 2], tol: f64) -> f64 {
+    let ab = sub3(b, a);
+    let len = norm3(ab);
+    let off = |p: [f64; 3]| norm3(cross3(sub3(p, a), ab)) / len;
+    if off(c) > tol || off(d) > tol {
+        return 0.0;
+    }
+    let at = |p: [f64; 3]| {
+        let q = sub3(p, a);
+        (q[0] * ab[0] + q[1] * ab[1] + q[2] * ab[2]) / len
+    };
+    (at(c).max(at(d)).min(len) - at(c).min(at(d)).max(0.0)).max(0.0)
+}
+
+/// The length two roof lines share, 0 for two lines of their own: the same
+/// whichever of them comes first (`GEO-010`).
+fn doubled(l: [[f64; 3]; 2], m: [[f64; 3]; 2]) -> f64 {
+    let (u, v) = (sub3(l[1], l[0]), sub3(m[1], m[0]));
+    if norm3(cross3(u, v)) > AT_AN_ANGLE * norm3(u) * norm3(v) {
+        return 0.0;
+    }
+    lies_on(l, m, NEAR).max(lies_on(m, l, NEAR))
+}
+
+/// The roofs among `of` with a face the line bounds, `own` where none has.
+/// Which roof a line between two of them is booked to follows their order in
+/// the job; whose faces it bounds does not.
+fn bounded_by(
+    geos: &[RoofGeometry],
+    of: impl Iterator<Item = usize>,
+    line: [[f64; 3]; 2],
+    own: usize,
+) -> Vec<usize> {
+    let mut out: Vec<usize> = of
+        .filter(|&i| {
+            geos[i].faces.iter().any(|f| {
+                let n = f.polygon.len();
+                crate::work::tick(n);
+                (0..n).any(|k| {
+                    let side = [f.polygon[k], f.polygon[(k + 1) % n]];
+                    norm3(sub3(side[1], side[0])) > DOUBLED_TOL
+                        && lies_on(line, side, BOUNDS) > DOUBLED_TOL
+                })
+            })
+        })
+        .collect();
+    if out.is_empty() {
+        out.push(own);
+    }
+    out
+}
+
+/// Per roof, the length of roof line at its faces that lies on another roof
+/// line of the job (of the same roof or another one), each doubled piece
+/// counted once per roof it belongs to.
 pub(super) fn doubled_lines(geos: &[RoofGeometry]) -> Vec<f64> {
     // (roof, a, b, bounding box in plan)
     let mut lines: Vec<JobLine> = Vec::new();
@@ -275,8 +336,6 @@ pub(super) fn doubled_lines(geos: &[RoofGeometry]) -> Vec<f64> {
             let meets = |r: &&RoofLines| own.is_none_or(|o| !apart(&o.1, &r.1));
             beside = (Some(ri), roofs.iter().filter(meets).collect());
         }
-        let ab = sub3(b, a);
-        let len = norm3(ab);
         crate::work::tick(beside.1.len());
         let near = (beside.1.iter())
             .filter(|(run, all)| run.end > k + 1 && !apart(&ba, all))
@@ -288,22 +347,22 @@ pub(super) fn doubled_lines(geos: &[RoofGeometry]) -> Vec<f64> {
             if apart(&ba, &bb) {
                 continue;
             }
-            // Both ends of the second line on the first one's line.
-            let off = |p: [f64; 3]| norm3(cross3(sub3(p, a), ab)) / len;
-            if off(c) > NEAR || off(d) > NEAR {
+            let shared = doubled([a, b], [c, d]);
+            if shared <= DOUBLED_TOL {
                 continue;
             }
-            let at = |p: [f64; 3]| {
-                let q = sub3(p, a);
-                (q[0] * ab[0] + q[1] * ab[1] + q[2] * ab[2]) / len
+            // Of the roofs at both lines, so that either may come first.
+            let near = || {
+                (beside.1.iter())
+                    .filter(|r| !apart(&ba, &r.1) && !apart(&bb, &r.1))
+                    .map(|r| lines[r.0.start].0)
             };
-            let (t0, t1) = (at(c).min(at(d)), at(c).max(at(d)));
-            let shared = t1.min(len) - t0.max(0.0);
-            if shared > DOUBLED_TOL {
-                out[ri] += shared;
-                if rj != ri {
-                    out[rj] += shared;
-                }
+            let mut of = bounded_by(geos, near(), [a, b], ri);
+            of.extend(bounded_by(geos, near(), [c, d], rj));
+            of.sort_unstable();
+            of.dedup();
+            for i in of {
+                out[i] += shared;
             }
         }
     }

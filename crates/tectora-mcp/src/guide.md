@@ -301,7 +301,10 @@ The tools cover every operation of the Tectora editor:
   `from_right` from the face's side edges at that level). With them come
   the facts the object editor shows: `face`, `measured_from` (`eave`, or
   `pitch_break` for a face above a break), `plan_area` and `slope_area`
-  (the plan area laid on the face it stands on), for a chimney or opening
+  (the plan area laid on the face it stands on; `on_dormer: true` for a
+  chimney or opening on a dormer's own roof: `pitch_deg` and `slope_area` are
+  that roof's, `face` and the distances those of the building's face under
+  the dormer), for a chimney or opening
   `deducted_m2` (what the calculated roof really loses to it, summed over
   every face it cuts: on a ridge between two pitches it differs from
   `slope_area`; quote this one), for a chimney `above_roof`
@@ -457,10 +460,13 @@ The tools cover every operation of the Tectora editor:
   calculated (`roof_area_m2: null`); fewer, or with hand-drawn faces,
   `roof_area_m2` leaves them out. `roof_state` says it in one word, as
   `calc` and `tectora calc` do: `complete`, `partial` (some buildings
-  without a roof; in `calc` also a chimney, window, opening or dormer left
-  out, listed in `problems`), `none` (no roof at all, also a job too
-  complex to calculate or out of range, hand-drawn faces notwithstanding)
-  or `no_building` (no building and no hand-drawn face;
+  without a roof; in `calc` also a tower, chimney, window, opening or dormer
+  left out, listed in `problems`, or a hand-drawn face of fewer than three
+  corners), `none` (nothing in the job has a roof: every building, in `calc`
+  every tower too, is left out; also a job too complex to calculate or out of
+  range, hand-drawn faces notwithstanding) or `no_building` (no building, no
+  tower and no hand-drawn face; in `calc` one of fewer than three corners is
+  none; `tectora calc` exits with 0, 2, 1 and 1;
   `roof_area_m2: null`). Tell the
   user, and use `calc` on the job to see why. `too_complex: true`: the
   job is too complex to calculate (see Limits); read it with
