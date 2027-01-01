@@ -252,14 +252,16 @@ are no outline to the kernel, but a flat roof is not refused for them. (Decided
 2026-12-31, WALLS-01 and WALLS-02: each corner had been where the moved lines of
 its two walls meet, with a slant at a joint in line and, turned by 30 degrees and
 stored to the millimetre, 295.11 m² and 4822.93 m for the first house. The flat
-roof moves the walls out itself, the kernel's outline being reached through a
-pitched roof only: a wall that shrinks to a point between its neighbours is gone,
-and so is a recess whose sides come to lie on each other. The areas are the
-kernel's to 0.01 m² on 19,959 generated plans, half of them with recesses.)
-Open: overhangs that meet elsewhere than from the back of a recess on, at its
-mouth (what is left is a courtyard) or beside the corner where two rooms meet,
-do not close on a flat roof: the outline runs through itself there, and the plan
-they share is counted twice, as before.
+roof takes the outline from the kernel, by way of `own::eave_outline`: where the
+walls do cross or touch there is none, and each corner is where the lines of its
+two walls, moved out, meet, with the same step at a joint in line.) Overhangs
+that meet close on a flat roof as on a pitched one, so no plan is counted twice:
+a 10 x 10 m house round a courtyard of 4 x 4 m drawn with a slit 0.5 m wide, with
+0.5 m of overhang, has `11·11 - 3·3` = 112 m² and `4·11 + 4·3` = 56 m of eave
+(decided 2026-12-31, FLAT-R1-01: it had 114 m² and 65 m), and two rooms of 5 x 5
+m that meet at a corner have 71 m² and 44 m. The face of a roof with a courtyard
+is drawn as one ring with a cut without width to the courtyard; the cut is no
+line.
 
 DACAD's core instead keeps each wall upright to its own wall top
 (`DEV-001`); the own core does not follow it.
@@ -273,6 +275,9 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_joint_typed_off_the_line_leaves_a_sane_flat_roof`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_recess_the_overhangs_close_is_closed_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_of_walls_that_touch_steps_at_a_joint_too`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::two_rooms_that_meet_at_a_corner_share_their_overhangs_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
@@ -4471,7 +4476,7 @@ with 0.5 m of overhang one of 0.78 x 1.18 m on the eave leaves
 `117·√2 - 0.9204` = 164.5426 m² turned by any angle, to 0.001 m² (0.002 m² where
 its foot is on a corner of the face), and as well past the south eave as past the
 north one. The editing rules, the warnings and the plan sheet lay it on
-that same face (`planar::window_face`). A level face reaches no farther
+that same face (`planar::window_face`). A level face of a pitched roof reaches no farther
 than its edge. A window without a size, or of which nothing lies on a
 face, is no window. No face loses more to its windows than it has beside its
 other cuts; what a face is short of stays on the roof and is told (`GEO-005`). The face is taken as it is without the dormers, chimneys
@@ -4528,7 +4533,12 @@ touch, also when their corners are rounded to millimetres. An opening has no
 lines there (DACAD's case FD2 has a chimney only). A roof window takes off what
 of it lies on the roof beside the chimneys and openings, not twice as on a
 pitched one, and no more than is left (`GEO-005`); one whose corner is not on
-the roof takes nothing. On 11 x 9 = 99 m² from (-0.5, -0.5): a window of 2 x 2
+the roof takes nothing. Its corner is on the roof up to `WindowPlan::REACH` past
+the edge, as on a pitched one (decided 2026-12-31, WIN-R1-01): with its foot on
+the eave, a house turned by every 5 degrees and stored to the millimetre lost the
+window in 30 of 72 turns. Where the corner is at the edge of two flat roofs, no
+farther than `MM_ALIGNED` from both, the window is the one's that holds most of
+it; well within two that lie on each other it is taken off both. On 11 x 9 = 99 m² from (-0.5, -0.5): a window of 2 x 2
 m at (9.5, 7.5) leaves 98 m², one of 20 x 20 m at (1, 1) leaves
 `99 - 9.5·7.5` = 27.75 m²; two chimneys of 2 x 2 m that share 2 m² leave 93 m²
 with 10 m of `WV`, one entered twice 95 m² with 8 m; one of 2 x 2 m half over
@@ -4577,6 +4587,9 @@ to C38).
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_in_a_plane_is_cut_out_with_abutments_all_round`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_takes_off_a_flat_roof_what_lies_on_it`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::objects_on_a_flat_roof_follow_the_step`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_on_the_eave_of_a_flat_roof_is_on_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_stands_on_a_flat_roof_up_to_2_cm_past_its_eave`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::objects_on_each_other_are_taken_off_a_flat_roof_once`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::an_object_past_the_edge_of_a_flat_roof_is_cut_to_it`
