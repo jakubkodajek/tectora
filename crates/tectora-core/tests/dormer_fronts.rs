@@ -192,6 +192,31 @@ fn a_front_corner_beside_an_unequal_hip_is_taken() {
     }
 }
 
+/// CODE-001: 25 degrees, and 50 from 3.8 m up, on one wall. The uphill corner of
+/// a front turned by 20 degrees lies under the steep stretch: that is the
+/// dormer's own face turned, as on a plain one, so it is taken and not told.
+#[test]
+fn a_front_turned_over_a_concave_pitch_break_is_taken() {
+    let at = [(0., 0., 25.), (10., 0., 90.), (10., 8., 25.), (0., 8., 90.)];
+    let mut house = building(&at, 0.0);
+    for i in [0, 2] {
+        house.edges[i].breaks.push(PitchBreak {
+            height: 3.8,
+            pitch_deg: 50.0,
+        });
+    }
+    let p = job(vec![house]);
+    for (deg, wall) in [(20.0, 0.3), (20.0, 0.1), (-20.0, 0.1), (40.0, 0.3)] {
+        let there = with(&p, &dormer(&p, DormerKind::Gable, (4.0, 1.3), deg, wall));
+        check_dormer(&there, 0).unwrap_or_else(|e| panic!("{deg} {wall}: {}", e.detail));
+        let told = input_notices(&there, &generate_project(&there));
+        assert!(
+            told.iter().all(|n| n.kind != "dormer_below_roof"),
+            "{deg} {wall}"
+        );
+    }
+}
+
 /// A corner exactly on the wall of a higher building without an overhang, or a
 /// rounding past it, stands beside that roof, not under it.
 #[test]
