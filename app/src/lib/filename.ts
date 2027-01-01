@@ -22,7 +22,8 @@ export function safeFileName(name: string | null | undefined, fallback = "job"):
     .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, "_")
     .replace(/\s+/g, " ")
     .trim();
-  if (s.length > MAX_NAME) s = s.slice(0, MAX_NAME).trim();
+  // The cut never leaves half of an emoji (a lone surrogate, which the save dialog refuses, ERR-07).
+  if (s.length > MAX_NAME) s = s.slice(0, MAX_NAME).replace(/[\ud800-\udbff]$/, "").trim();
   // Windows drops trailing dots and spaces; a leading dot hides the file on macOS.
   s = s.replace(/[. ]+$/, "").replace(/^[. ]+/, "");
   if (!s || /^_+$/.test(s)) return fallback;

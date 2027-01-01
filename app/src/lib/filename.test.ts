@@ -25,4 +25,14 @@ describe("safeFileName (UX-006)", () => {
     expect(safeFileName(null)).toBe("job");
     expect(safeFileName("x".repeat(300)).length).toBeLessThanOrEqual(120);
   });
+
+  it("never cuts a character in half: an emoji at the limit goes whole or stays whole (ERR-07)", () => {
+    for (let n = 115; n <= 121; n++) {
+      const name = safeFileName("x".repeat(n) + "\u{1f3e0}\u{1f3e0} dům");
+      expect(name.length, `${n} letters before the emoji`).toBeLessThanOrEqual(120);
+      expect(() => encodeURIComponent(name), `${n} letters before the emoji`).not.toThrow();
+    }
+    expect(safeFileName("x".repeat(118) + "\u{1f3e0}\u{1f3e0}")).toBe("x".repeat(118) + "\u{1f3e0}");
+    expect(safeFileName("x".repeat(119) + "\u{1f3e0}")).toBe("x".repeat(119));
+  });
 });

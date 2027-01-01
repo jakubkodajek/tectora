@@ -58,7 +58,7 @@ const CALLS: Record<string, Entry> = {
   "RoofCheck.svelte:listAttachments": { guard: /reads\.current\(/ },
   "ReportDialog.svelte:listAttachments": { action: "read once when the dialog opens, to show the drawings' count and size" },
   "ExportDialog.svelte:exportPreview": { guard: /previews\.current\(/ },
-  "exportlist.ts:exportPreview": { action: "the wrapper the Export dialog calls; its call is guarded there" },
+  "exportlist.ts:exportPreview": { action: "the wrapper the Export dialog calls; its call is guarded there, and `exportOfNow` (a file being saved) starts again when the job changed meanwhile" },
   "Editor.svelte:loadProject": { guard: /async function loadOnce/ },
   "Editor.svelte:loadWarnings": { guard: /async function loadOnce/ },
   "Editor.svelte:reviewStatus": { guard: /activityReads\.current\(/ },
