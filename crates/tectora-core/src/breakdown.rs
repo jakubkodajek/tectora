@@ -448,7 +448,8 @@ fn shoelace(pts: &[[f64; 2]]) -> (Vec<[f64; 2]>, f64) {
     let products: Vec<[f64; 2]> = (0..n)
         .map(|i| {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
-            [a[0] * b[1], b[0] * a[1]]
+            // `+ 0.0`: 0 times a negative coordinate is -0.0.
+            [a[0] * b[1] + 0.0, b[0] * a[1] + 0.0]
         })
         .collect();
     let sum = products.iter().map(|p| p[0] - p[1]).sum();

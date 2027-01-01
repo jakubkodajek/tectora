@@ -689,6 +689,29 @@ fn a_building_without_a_roof_deducts_no_negative_zero() {
     assert_eq!(b["parts"][0]["deducted"].to_string(), "0.0");
 }
 
+/// MATH-04: the steps of a face with a corner on an axis, some of whose
+/// products are 0 times a negative coordinate.
+#[test]
+fn a_step_of_the_area_has_no_negative_zero() {
+    for [p, hand] in
+        [(0.0, -4.0), (-3.5, 0.0), (-3.5, -4.33)].map(|(x, y)| flat_and_face(3.5, 4.33, x, y))
+    {
+        for p in [p, hand] {
+            let b = commands::calc_breakdown(&p).unwrap();
+            let face = match b["parts"].get(0) {
+                Some(part) => &part["faces"][0],
+                None => &b["manual_faces"][0],
+            };
+            let steps = face["products"].to_string();
+            assert!(steps.contains("0.0"), "{steps}");
+            assert!(
+                !steps.contains("-0.0,") && !steps.contains("-0.0]"),
+                "{steps}"
+            );
+        }
+    }
+}
+
 /// MATH-04: a tower without a vertical tier has a wall area of 0.
 #[test]
 fn a_tower_without_walls_has_no_negative_zero() {
