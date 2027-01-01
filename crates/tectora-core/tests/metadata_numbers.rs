@@ -293,6 +293,16 @@ fn read(path: &std::path::Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
+/// `list_projects` of a folder that cannot be listed (here: gone) answered
+/// "No such file or directory" without saying which.
+#[test]
+fn a_library_folder_that_cannot_be_listed_is_named() {
+    let store = scratch("unlisted");
+    std::fs::remove_dir_all(&store.dir).unwrap();
+    let e = store.scan().unwrap_err().to_string();
+    assert!(e.contains(&store.dir.display().to_string()), "{e}");
+}
+
 fn scratch(name: &str) -> tectora_core::store::Store {
     let dir = std::env::temp_dir().join(format!(
         "tectora-meta-{name}-{}-{}",

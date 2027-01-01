@@ -695,7 +695,10 @@ impl Store {
     /// that could not be read (so the app can say so instead of hiding
     /// them). Fails only when the folder itself cannot be read.
     pub fn scan(&self) -> Result<(Vec<ProjectSummary>, Vec<BrokenFile>), StoreError> {
-        let entries = fs::read_dir(&self.dir).map_err(|e| StoreError::io(None, e))?;
+        let entries = fs::read_dir(&self.dir).map_err(|e| {
+            let named = format!("{}: {e}", self.dir.display());
+            StoreError::io(None, std::io::Error::new(e.kind(), named))
+        })?;
         let mut ok = Vec::new();
         let mut broken = Vec::new();
         let ids = entries
