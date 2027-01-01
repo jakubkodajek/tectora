@@ -685,6 +685,16 @@ it. A mirror turns a left verge line (`OL`) into a right one (`OR`) and back, as
 it does the building's own. A deleted building leaves its hand-drawn lines and
 faces (see above).
 
+A turn changes neither width nor depth of a chimney or opening by more than
+1 mm, however many turns follow each other (`edit::openings::reshape_opening`,
+the object bar and MCP `update_opening`). Its corners are stored to the
+millimetre, so they are written where they read back as the size it had, and a
+rectangle turns about its stored corner. The size of a rectangle is the mean of
+its opposite sides. A size that is typed reads back as typed, to the millimetre.
+Open: this is certain for a rectangle. For another shape such corners are
+searched for, and in a rare turn (4 of some 200,000 random ones) none are found:
+the size is then 1 to 3 mm off and stays so.
+
 A dormer is deleted with the chimneys, windows and openings that belong to it
 (`INP-005`: wholly on its own roof), in the editor, whose question names them,
 and over MCP (`removed_with_dormers`); one Undo brings all of it back. In a job
@@ -692,7 +702,9 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall), FIELD-02 (a turn keeps the size)
+- Oracle: `crates/tectora-core/tests/turned_openings.rs`
+- Oracle: `crates/tectora-mcp/src/tests/turned_openings.rs::small_turns_of_a_chimney_one_after_another_keep_its_size`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
