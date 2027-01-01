@@ -10,6 +10,7 @@
   import { api } from "./api";
   import { cardArea, m2, relativeTime } from "./format";
   import { notifyError } from "./notify.svelte";
+  import { fold, searchWords } from "./fold";
   import { t } from "./i18n.svelte";
   import { tabIds, tablist } from "./tabs";
   import type { ExampleInfo, ProjectSummary, RoofPart } from "./types";
@@ -46,11 +47,11 @@
   let source = $state<string | null>(untrack(() => initialSource));
   let pastQuery = $state("");
   let withFiles = $state(false);
-  const norm = (s: string) => s.toLocaleLowerCase("cs").normalize("NFD").replace(/\p{M}/gu, "");
   const past = $derived.by(() => {
-    const words = norm(pastQuery).split(/\s+/).filter(Boolean);
+    // The library search's rule, so both find the same jobs (HOME-14).
+    const words = searchWords(fold(pastQuery));
     return projects.filter((p) => {
-      const hay = norm([p.name, p.job.number, p.job.customer, p.job.address, p.notes].join("\n"));
+      const hay = fold([p.name, p.job.number, p.job.customer, p.job.address, p.notes].join("\n"));
       return words.every((w) => hay.includes(w));
     });
   });
@@ -69,11 +70,20 @@
   function enterCreates(e: KeyboardEvent) {
     if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    if (canCreate) create();
+    create();
   }
 
+  /** The dialog stays while a job is being created: the job would open over what the user does by then (HOME-11). */
+  function close() {
+    if (!busy) onclose();
+  }
+
+  /** Once at a time, whatever asks for it: the button, Enter or a double click on a past job (HOME-12). */
   async function create() {
+    if (!canCreate) return;
     busy = true;
+    /** The example's copy until the job data is in it. */
+    let unfinished: string | null = null;
     try {
       const title = name.trim() || (start === "example" ? t(`ex.${example}.name`) : t("home.newName"));
       if (start === "past") {
@@ -85,9 +95,12 @@
       let project = emptyProject(title);
       if (start === "example") {
         const id = await api.createFromExample(example, title);
+        unfinished = id;
         project = await api.loadProject(id);
         project.job = { number, customer, address, status: "draft" };
-        oncreated(await api.saveProject(id, project));
+        const saved = await api.saveProject(id, project);
+        unfinished = null;
+        oncreated(saved);
         return;
       }
       if (start === "standard" && part) project.parts = [{ ...$state.snapshot(part), name: t("editor.mainPart") }];
@@ -95,13 +108,15 @@
       oncreated(await api.saveProject(null, project));
     } catch (e) {
       notifyError(e, "create");
+      // Not left in the library, where each try would add one more (HOME-13); best effort, the failure is told already.
+      if (unfinished) await api.deleteProject(unfinished).catch(() => {});
     } finally {
       busy = false;
     }
   }
 </script>
 
-<Modal title={t("new.title")} width={720} {onclose}>
+<Modal title={t("new.title")} width={720} onclose={close}>
   <div class="job">
     <label class="wide"><span>{t("job.name")}</span><input type="text" bind:value={name} placeholder={defaultName} onkeydown={enterCreates} /></label>
     <label><span>{t("job.number")}</span><input type="text" bind:value={number} onkeydown={enterCreates} /></label>
@@ -178,8 +193,8 @@
   </div>
 
   {#snippet footer()}
-    <button class="btn" onclick={onclose}>{t("common.cancel")}</button>
-    <button class="btn primary" disabled={!canCreate} onclick={create}>{t("new.create")}</button>
+    <button class="btn" disabled={busy} onclick={close}>{t("common.cancel")}</button>
+    <button class="btn primary" disabled={!canCreate} onclick={create}>{busy ? t("new.creating") : t("new.create")}</button>
   {/snippet}
 </Modal>
 
@@ -212,7 +227,9 @@
   }
   .tabs button {
     flex: 1;
-    height: 32px;
+    /* A name of two lines in a narrow window makes the strip higher (HOME-22). */
+    min-height: 32px;
+    padding: 2px 6px;
     border: none;
     border-radius: 7px;
     background: transparent;

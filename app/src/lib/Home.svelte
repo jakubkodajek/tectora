@@ -15,7 +15,7 @@
   import { listedArea, offerDiffers, storedArea, storedAreaHint } from "./offer";
   import { numberLocale, t } from "./i18n.svelte";
   import { actorLabel, actorName, entryText, isFresh, live, liveText } from "./live.svelte";
-  import { describeBroken, toAppError, type Action } from "./errors";
+  import { describeBroken, describeError, toAppError, type Action } from "./errors";
   import { fold, searchWords } from "./fold";
   import { foreignSentences, type Foreign } from "./foreign";
   import { dismiss, notify, notifyError, notifyWarning } from "./notify.svelte";
@@ -23,11 +23,13 @@
   import UpdateBanner from "./UpdateBanner.svelte";
   import { prefs, savePrefs } from "./settings.svelte";
   import { hscroll } from "./hscroll";
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { firstPress } from "./dblclick";
+  import { exclusive } from "./inflight";
   import { sequence } from "./latest";
-  import type { BrokenFile, ExampleInfo, JobStatus, ProjectSummary, TrashEntry } from "./types";
+  import { keptYear, libraryView as view, neighbours, shownQuery, type Filter, type SortKey } from "./libraryView.svelte";
+  import type { BrokenFile, ExampleInfo, ProjectSummary, TrashEntry } from "./types";
   import { JOB_STATUSES, isAi } from "./types";
 
   let {
@@ -38,6 +40,7 @@
     onchanged,
     broken = [],
     foreign = [],
+    unread = null,
     onconnect,
     onsettings,
   }: {
@@ -45,26 +48,24 @@
     examples: ExampleInfo[];
     dir: string;
     onopen: (id: string) => void;
-    onchanged: () => void;
+    /** The library changed: list it again; settles with the answer. */
+    onchanged: () => void | Promise<void>;
     /** Project files in the folder that could not be read. */
     broken?: BrokenFile[];
     /** What in the library's own folders blocks work (UX-601, ARCH-701). */
     foreign?: Foreign[];
+    /** Why the jobs folder could not be read just now; `projects` is then the last list that could. */
+    unread?: unknown;
     onconnect: () => void;
     onsettings: () => void;
   } = $props();
 
-  type Filter = "all" | JobStatus | "ai" | "review" | "examples" | "trash";
-  type SortKey = "modified" | "name" | "number" | "customer" | "area";
-  let query = $state("");
-  let filter = $state<Filter>("all");
-  let sort = $state<{ key: SortKey; desc: boolean }>({ key: "modified", desc: true });
-  let selectedId = $state<string | null>(null);
   let newJob = $state<{ example: string | null; from?: string } | null>(null);
-  /** Year of the last change, local time; `null` = all years. */
-  let year = $state<number | null>(null);
   const yearOf = (ms: number) => new Date(ms).getFullYear();
   const years = $derived([...new Set(projects.map((p) => yearOf(p.modified_ms)))].sort((a, b) => b - a));
+  $effect.pre(() => {
+    view.year = keptYear(view.year, years);
+  });
 
   // The core's folding (library::fold), so the MCP search and this one find the same jobs.
   const norm = fold;
@@ -83,33 +84,115 @@
 
   const rows = $derived.by(() => {
     // Every word must appear somewhere (same rule as the MCP search).
-    const words = searchWords(norm(query));
+    const words = searchWords(norm(view.query));
     const list = projects.filter((p) => {
-      if (year !== null && yearOf(p.modified_ms) !== year) return false;
-      if (filter === "ai" && !p.changed_by_ai) return false;
-      if (filter === "review" && !p.review_pending && !p.review_unread) return false;
-      if (filter !== "all" && filter !== "ai" && filter !== "review" && filter !== "examples" && filter !== "trash" && p.job.status !== filter) return false;
+      if (view.year !== null && yearOf(p.modified_ms) !== view.year) return false;
+      if (view.filter === "ai" && !p.changed_by_ai) return false;
+      if (view.filter === "review" && !p.review_pending && !p.review_unread) return false;
+      if (view.filter !== "all" && view.filter !== "ai" && view.filter !== "review" && view.filter !== "examples" && view.filter !== "trash" && p.job.status !== view.filter) return false;
       if (!words.length) return true;
       const hay = norm([p.name, p.job.number, p.job.customer, p.job.address, p.notes].join("\n"));
       return words.every((w) => hay.includes(w));
     });
     const key = (p: ProjectSummary): string | number =>
-      sort.key === "modified" ? p.modified_ms
-      : sort.key === "area" ? listedArea(p)
-      : sort.key === "name" ? norm(p.name)
-      : sort.key === "number" ? norm(p.job.number)
+      view.sort.key === "modified" ? p.modified_ms
+      : view.sort.key === "area" ? listedArea(p)
+      : view.sort.key === "name" ? norm(p.name)
+      : view.sort.key === "number" ? norm(p.job.number)
       : norm(p.job.customer);
     return [...list].sort((a, b) => {
       const x = key(a);
       const y = key(b);
       const r = x < y ? -1 : x > y ? 1 : 0;
-      return sort.desc ? -r : r;
+      return view.sort.desc ? -r : r;
     });
   });
-  const selected = $derived(projects.find((p) => p.id === selectedId) ?? null);
-  /** The list row that takes the Tab stop: the selected one, else the first. */
-  const focusId = $derived(rows.some((p) => p.id === selectedId) ? selectedId : (rows[0]?.id ?? null));
-  const filterLabel = $derived(filter === "all" ? t("lib.all") : filter === "ai" ? t("lib.byAi") : filter === "review" ? t("lib.waitsReview") : filter === "examples" ? t("home.examples") : t(`status.${filter}`));
+  const selected = $derived(rows.find((p) => p.id === view.selectedId) ?? null);
+
+  /**
+   * Where the selection and the focus go once the list shows an action's
+   * outcome (HOME-15): the first of `ids` that is listed. The listing's
+   * answer can come after the action's own, so this waits for it; anything
+   * the user selects meanwhile ends the wait.
+   */
+  interface Landing {
+    ids: string[];
+    /** Select it too; the wait then lasts until the job is in the library. */
+    select?: boolean;
+    focus?: boolean;
+    /** Wait until this job is out of the list. */
+    without?: string;
+  }
+  let landing = $state.raw<Landing | null>(null);
+  /** The row the focus was put on without selecting it. */
+  let landed = $state<string | null>(null);
+
+  // Back from a job: that job is selected, when it is still there.
+  function cameBack() {
+    // The examples and the trash are not filters of the jobs: back to all.
+    if (view.filter === "examples" || view.filter === "trash") Object.assign(view, { filter: "all", scroll: 0 });
+    if (view.opened) landing = { ids: [view.opened], select: true };
+    view.opened = null;
+  }
+  cameBack();
+
+  $effect(() => {
+    const l = landing;
+    if (!l || unread) return;
+    if (l.without && projects.some((p) => p.id === l.without)) return;
+    if (l.select && !projects.some((p) => p.id === l.ids[0])) return;
+    landing = null;
+    const to = l.ids.find((id) => rows.some((p) => p.id === id)) ?? null;
+    if (l.select && to) view.selectedId = to;
+    if (l.focus) void focusJob(to);
+  });
+  // A job the filter or the search hides is not selected any more: the
+  // detail pane must not offer to delete what the list does not show (HOME-10).
+  $effect(() => {
+    if (view.selectedId && !unread && !rows.some((p) => p.id === view.selectedId)) view.selectedId = null;
+  });
+
+  /** The user selects a row. */
+  function pick(id: string) {
+    landing = null;
+    view.selectedId = id;
+  }
+
+  function openJob(id: string) {
+    view.opened = id;
+    // A scroll just before the press may have sent no event yet.
+    if (mainEl) view.scroll = mainEl.scrollTop;
+    onopen(id);
+  }
+
+  /** Whether the focus was lost with the control that had it (`from`): only then may it be moved. */
+  function focusLost(from: Element | null = null): boolean {
+    const now = document.activeElement;
+    return !now || now === document.body || now === from;
+  }
+
+  /** The focus on a job's row or card; without one, on the first, or on the search field. */
+  async function focusJob(id: string | null) {
+    landed = id;
+    await tick();
+    if (!focusLost(acted)) return;
+    const jobs = [...(mainEl?.querySelectorAll<HTMLElement>("[data-id]") ?? [])];
+    const at = jobs.find((el) => el.dataset.id === id) ?? jobs[0];
+    (at?.matches("tr") ? at : (at?.querySelector<HTMLElement>("button") ?? searchEl))?.focus();
+  }
+  /** The control whose press started the last action; it may still have the focus. */
+  let acted: Element | null = null;
+
+  let mainEl: HTMLElement | undefined = $state();
+  let searchEl: HTMLInputElement | undefined = $state();
+  let trashEl: HTMLButtonElement | undefined = $state();
+  onMount(() => {
+    if (mainEl) mainEl.scrollTop = view.scroll;
+  });
+
+  /** The list row that takes the Tab stop: the selected one, else the one an action put the focus on, else the first. */
+  const focusId = $derived([view.selectedId, landed].find((id) => rows.some((p) => p.id === id)) ?? rows[0]?.id ?? null);
+  const filterLabel = $derived(view.filter === "all" ? t("lib.all") : view.filter === "ai" ? t("lib.byAi") : view.filter === "review" ? t("lib.waitsReview") : view.filter === "examples" ? t("home.examples") : t(`status.${view.filter}`));
   let tbody: HTMLElement | undefined = $state();
   /** The row a double click's first press selected; the detail pane may move the rows before the second (UI-008). */
   const rowPress = firstPress<string>();
@@ -119,7 +202,8 @@
     if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Enter") {
       e.preventDefault();
-      onopen(p.id);
+      // Not the Enter still held down from the button that put the focus here.
+      if (!e.repeat) openJob(p.id);
       return;
     }
     const i = rows.findIndex((r) => r.id === p.id);
@@ -131,7 +215,7 @@
       : -1;
     if (j < 0) return;
     e.preventDefault();
-    selectedId = rows[j].id;
+    pick(rows[j].id);
     await tick();
     tbody?.querySelectorAll<HTMLElement>("tr")[j]?.focus();
   }
@@ -144,10 +228,10 @@
 
   /** The sort state of a column header for assistive technology (UI-003 r1); none on the others. */
   const ariaSort = (key: string): "ascending" | "descending" | undefined =>
-    sort.key === key ? (sort.desc ? "descending" : "ascending") : undefined;
+    view.sort.key === key ? (view.sort.desc ? "descending" : "ascending") : undefined;
 
   function sortBy(key: SortKey) {
-    sort = sort.key === key ? { key, desc: !sort.desc } : { key, desc: key === "modified" || key === "area" };
+    view.sort = view.sort.key === key ? { key, desc: !view.sort.desc } : { key, desc: key === "modified" || key === "area" };
   }
 
   let showBroken = $state(false);
@@ -174,8 +258,8 @@
     }
   }
 
-  /** Adds a job from a .tectorajob bundle or a .tectora file. */
-  async function importJob() {
+  /** Adds a job from a .tectorajob bundle or a .tectora file; one at a time (HOME-23). */
+  const importJob = exclusive(async () => {
     const path = await run("import", () =>
       open({ multiple: false, filters: [{ name: "Tectora", extensions: ["tectorajob", "tectora"] }] }),
     );
@@ -191,9 +275,9 @@
       // The job added has nothing left to say it when it opens (INP-003).
       for (const w of got.load_warnings ?? []) notifyWarning(w, t("snap.titleOf", { name: got.name }));
       onchanged();
-      onopen(got.id);
+      openJob(got.id);
     }
-  }
+  });
 
   /** Jobs with a delete or duplicate under way: a double click must not
    *  make two copies, or ask twice and then fail (UI-018). */
@@ -211,13 +295,29 @@
     }
   }
 
+  /** The focus back on `el` once it can take it again (a button is disabled while its action runs). */
+  async function giveBack(el: Element | null) {
+    // After `once` has let the button go.
+    await new Promise((r) => setTimeout(r));
+    await tick();
+    if (el instanceof HTMLElement && el.isConnected && focusLost()) el.focus();
+  }
+
   const remove = (p: ProjectSummary) =>
     once(p.id, async () => {
       // Tauri's dialog plugin replaces window.confirm with an async version
       // (a Promise is always truthy), so the answer must be awaited.
-      if (!(await confirm(t("home.confirmDelete", { name: p.name })))) return;
+      const from = document.activeElement;
+      if (!(await confirm(t("home.confirmDelete", { name: p.name })))) {
+        void giveBack(from);
+        return;
+      }
+      acted = from;
+      const next = neighbours(rows.map((r) => r.id), p.id);
       const gone = await run("delete", () => api.deleteProject(p.id));
-      if (selectedId === p.id) selectedId = null;
+      if (view.selectedId === p.id) view.selectedId = null;
+      // Refused: the job is still there, or another program took it away.
+      landing = gone ? { ids: next, focus: true, without: p.id } : { ids: [p.id, ...next], focus: true };
       onchanged();
       loadTrash();
       // The confirm promised the trash: say where it went and offer it back at once (UX-010).
@@ -226,6 +326,8 @@
 
   /** Deleted jobs in the library's trash (removed attachments are left out), newest first. */
   let trash = $state<TrashEntry[]>([]);
+  /** Why the trash could not be read: shown in its place, never as an empty trash (ERRUI-01). */
+  let trashUnread = $state<unknown>(null);
   /** Only the newest trash listing is shown (audit 2026-11-24 ERR-1904). */
   const trashReads = sequence();
   async function loadTrash() {
@@ -234,13 +336,13 @@
       const entries = await api.listDeleted();
       if (!trashReads.current(k)) return;
       trash = entries.filter((e) => !e.file);
+      trashUnread = null;
       // A delete notice whose entry left the trash offers nothing to restore (HUNT-1805).
       const left = new Set(trash.map((e) => e.entry));
       for (const entry of [...deleteToasts.keys()]) if (!left.has(entry)) dropDeleteToast(entry);
     } catch (e) {
       if (!trashReads.current(k)) return;
-      trash = [];
-      notifyError(e, "list");
+      trashUnread = e;
     }
   }
   // Again whenever the library changes (an AI client may delete or restore too).
@@ -269,6 +371,9 @@
    *  double click must not restore and then report the entry missing (UI-001). */
   const restore = (e: TrashEntry) =>
     once(`trash:${e.entry}`, async () => {
+      acted = document.activeElement;
+      const inTrash = view.filter === "trash";
+      const next = neighbours(trash.map((x) => x.entry), e.entry);
       let id: string | undefined;
       try {
         id = await api.restoreDeleted(e.entry);
@@ -286,10 +391,20 @@
       dropDeleteToast(e.entry);
       trash = trash.filter((x) => x.entry !== e.entry);
       notify({ kind: "info", title: t("home.restored", { name: e.name }) });
-      selectedId = id;
+      landing = { ids: [id], select: true, focus: !inTrash };
+      if (inTrash) void focusTrash(next);
       onchanged();
       loadTrash();
     });
+
+  /** The focus on the first of these trash entries that is left, else on the Trash filter (HOME-15). */
+  async function focusTrash(entries: string[]) {
+    await tick();
+    if (!focusLost(acted)) return;
+    const buttons = [...(mainEl?.querySelectorAll<HTMLElement>("[data-entry]") ?? [])];
+    const at = entries.map((x) => buttons.find((b) => b.dataset.entry === x)).find((b) => b);
+    (at ?? trashEl)?.focus();
+  }
 
   // First start: the example jobs were seeded with the core's built-in
   // names; give them the names of the UI language (UX-012). Once per app run.
@@ -305,9 +420,14 @@
 
   const duplicate = (p: ProjectSummary) =>
     once(p.id, async () => {
+      const from = document.activeElement;
       const id = await run("duplicate", () => api.duplicateProject(p.id, t("lib.copyName", { name: p.name })));
-      if (id) selectedId = id;
-      onchanged();
+      if (id) {
+        acted = from;
+        // A tile keeps the focus on its menu button.
+        landing = { ids: [id], select: true, focus: prefs.libraryView === "list" };
+      } else void giveBack(from);
+      await onchanged();
     });
 
   function setView(v: "list" | "grid") {
@@ -327,6 +447,18 @@
     onconnect();
   }
 
+  /** Try again under "cannot be read": the jobs and the trash; one read at a time. */
+  let rereading = $state(false);
+  const reread = exclusive(
+    async () => {
+      await Promise.all([onchanged(), loadTrash()]);
+    },
+    (b) => (rereading = b),
+  );
+
+  /** A filter's count; none while the folder cannot be read. */
+  const count = (n: number) => (unread ? "–" : n);
+
   const FILTERS: { id: Filter; icon: string }[] = [
     { id: "all", icon: "folder" },
     { id: "draft", icon: "draw" },
@@ -338,12 +470,26 @@
 
 <svelte:window onfocus={onwindowfocus} />
 
+<!-- In place of the list for as long as it cannot be read (HOME-07, ERRUI-01). -->
+{#snippet unreadable(title: string, error: unknown)}
+  {@const d = describeError(error, "list")}
+  <div class="broken unread" role="alert" data-testid="library-unreadable">
+    <i class="dot"></i>
+    <div class="broken-text">
+      <strong>{title}</strong>
+      {#if dir}<code>{dir}</code>{/if}
+      <small>{d.code}{#if d.detail}: {d.detail}{/if}</small>
+    </div>
+    <button class="btn sm" aria-disabled={rereading} onclick={reread}>{t("err.retry")}</button>
+  </div>
+{/snippet}
+
 <div class="page">
   <header>
     <div class="brand"><Logo size={30} /><span>Tectora</span></div>
     <label class="search">
       <Icon name="search" size={16} />
-      <input type="search" placeholder={t("lib.search")} bind:value={query} />
+      <input type="search" placeholder={t("lib.search")} bind:value={view.query} bind:this={searchEl} />
     </label>
     <div class="actions">
       <!-- The whole notice in its title (it is cut at 320 px); an AI's bug report opens the report list, where it waits (UI-2203). -->
@@ -363,52 +509,54 @@
     <nav use:hscroll>
       <h3 class="nav-title">{t("lib.title")}</h3>
       {#each FILTERS as f}
-        <button class:on={filter === f.id} aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>
-          <Icon name={f.icon} size={16} />{f.id === "all" ? t("lib.all") : t(`status.${f.id}`)}<span>{counts[f.id] ?? 0}</span>
+        <button class:on={view.filter === f.id} aria-pressed={view.filter === f.id} onclick={() => (view.filter = f.id)}>
+          <Icon name={f.icon} size={16} />{f.id === "all" ? t("lib.all") : t(`status.${f.id}`)}<span>{count(counts[f.id] ?? 0)}</span>
         </button>
       {/each}
-      <button class:on={filter === "ai"} aria-pressed={filter === "ai"} onclick={() => (filter = "ai")}>
-        <Icon name="sparkle" size={16} />{t("lib.byAi")}<span>{counts.ai}</span>
+      <button class:on={view.filter === "ai"} aria-pressed={view.filter === "ai"} onclick={() => (view.filter = "ai")}>
+        <Icon name="sparkle" size={16} />{t("lib.byAi")}<span>{count(counts.ai)}</span>
       </button>
-      <button class:on={filter === "review"} aria-pressed={filter === "review"} onclick={() => (filter = "review")} data-testid="lib-review">
-        <Icon name="eye" size={16} />{t("lib.waitsReview")}<span>{counts.review}</span>
+      <button class:on={view.filter === "review"} aria-pressed={view.filter === "review"} onclick={() => (view.filter = "review")} data-testid="lib-review">
+        <Icon name="eye" size={16} />{t("lib.waitsReview")}<span>{count(counts.review)}</span>
       </button>
       {#if years.length > 1}
         <label class="year">
           <span>{t("lib.year")}</span>
-          <select bind:value={year}>
+          <select bind:value={view.year}>
             <option value={null}>{t("lib.anyYear")}</option>
             {#each years as y}<option value={y}>{y}</option>{/each}
           </select>
         </label>
       {/if}
       <hr />
-      <button class:on={filter === "examples"} aria-pressed={filter === "examples"} onclick={() => (filter = "examples")}>
+      <button class:on={view.filter === "examples"} aria-pressed={view.filter === "examples"} onclick={() => (view.filter = "examples")}>
         <Icon name="house" size={16} />{t("home.examples")}<span>{examples.length}</span>
       </button>
-      <button class:on={filter === "trash"} aria-pressed={filter === "trash"} onclick={() => (filter = "trash")} title={t("home.trashHint")} data-testid="lib-trash">
-        <Icon name="trash" size={16} />{t("home.trash")}<span>{trash.length}</span>
+      <button class:on={view.filter === "trash"} aria-pressed={view.filter === "trash"} onclick={() => (view.filter = "trash")} title={t("home.trashHint")} data-testid="lib-trash" bind:this={trashEl}>
+        <Icon name="trash" size={16} />{t("home.trash")}<span>{unread || trashUnread ? "–" : trash.length}</span>
       </button>
       <button class="folder" title={dir} onclick={onsettings}><Icon name="folder" size={13} /><span>{`\u200E${dir}\u200E`}</span></button>
     </nav>
 
-    <main>
+    <main bind:this={mainEl} onscroll={() => mainEl && (view.scroll = mainEl.scrollTop)}>
       <UpdateBanner />
-      {#if filter === "trash"}
-        <div class="head"><h2>{t("home.trash")} <span class="count">{trash.length}</span></h2><p class="muted">{t("home.trashHint")}</p></div>
-        {#if trash.length === 0}
+      {#if view.filter === "trash"}
+        <div class="head"><h2>{t("home.trash")} {#if !unread && !trashUnread}<span class="count">{trash.length}</span>{/if}</h2><p class="muted">{t("home.trashHint")}</p></div>
+        {#if unread || trashUnread}
+          {@render unreadable(unread ? t("lib.unreadable") : t("lib.trashUnreadable"), unread ?? trashUnread)}
+        {:else if trash.length === 0}
           <div class="empty"><p>{t("home.trashEmpty")}</p></div>
         {:else}
           <ul class="trash" data-testid="trash-list">
             {#each trash as e (e.entry)}
               <li>
-                <div class="trash-text"><strong>{e.name || e.id}</strong><small class="muted">{t("home.deletedWhen", { when: relativeTime(e.ts_ms) })}{#if isAi(e.actor)} · {actorName(e.actor)}{/if}</small></div>
-                <button class="btn sm" disabled={busy.has(`trash:${e.entry}`)} onclick={() => restore(e)}><Icon name="undo" size={15} />{t("home.restore")}</button>
+                <div class="trash-text"><strong title={e.name || e.id}>{e.name || e.id}</strong><small class="muted">{t("home.deletedWhen", { when: relativeTime(e.ts_ms) })}{#if isAi(e.actor)} · {actorName(e.actor)}{/if}</small></div>
+                <button class="btn sm" data-entry={e.entry} disabled={busy.has(`trash:${e.entry}`)} onclick={() => restore(e)}><Icon name="undo" size={15} />{t("home.restore")}</button>
               </li>
             {/each}
           </ul>
         {/if}
-      {:else if filter === "examples"}
+      {:else if view.filter === "examples"}
         <div class="head"><h2>{t("home.examples")}</h2><p class="muted">{t("home.examplesHint")}</p></div>
         <div class="examples">
           {#each examples as ex (ex.id)}
@@ -420,14 +568,14 @@
         </div>
       {:else}
         <div class="head">
-          <h2>{filter === "all" ? t("lib.all") : filter === "ai" ? t("lib.byAi") : filter === "review" ? t("lib.waitsReview") : t(`status.${filter}`)} <span class="count">{rows.length}</span></h2>
+          <h2>{view.filter === "all" ? t("lib.all") : view.filter === "ai" ? t("lib.byAi") : view.filter === "review" ? t("lib.waitsReview") : t(`status.${view.filter}`)} {#if !unread}<span class="count">{rows.length}</span>{/if}</h2>
           <div class="seg">
             <button class:on={prefs.libraryView === "list"} aria-pressed={prefs.libraryView === "list"} onclick={() => setView("list")} aria-label={t("lib.list")} title={t("lib.list")}><Icon name="list" size={16} /></button>
             <button class:on={prefs.libraryView === "grid"} aria-pressed={prefs.libraryView === "grid"} onclick={() => setView("grid")} aria-label={t("lib.grid")} title={t("lib.grid")}><Icon name="grid" size={16} /></button>
           </div>
         </div>
 
-        {#if broken.length}
+        {#if broken.length && !unread}
           <div class="broken" role="alert">
             <i class="dot"></i>
             <div class="broken-text">
@@ -445,7 +593,7 @@
           </div>
         {/if}
 
-        {#if foreign.length}
+        {#if foreign.length && !unread}
           <div class="broken" role="alert" data-testid="library-foreign">
             <i class="dot"></i>
             <div class="broken-text">
@@ -463,16 +611,18 @@
           </div>
         {/if}
 
-        {#if rows.length === 0}
+        {#if unread}
+          {@render unreadable(t("lib.unreadable"), unread)}
+        {:else if rows.length === 0}
           <div class="empty">
             {#if projects.length === 0}
               <Icon name="roof" size={36} />
               <p>{t("home.empty")}</p>
               <button class="btn primary" onclick={() => (newJob = { example: null })}><Icon name="plus" size={16} />{t("lib.new")}</button>
-            {:else if query.trim()}
-              <p>{t("home.noMatch", { q: query })}</p>
-            {:else if year !== null}
-              <p>{t("home.noneInFilterYear", { filter: filterLabel, year })}</p>
+            {:else if view.query.trim()}
+              <p>{t("home.noMatch", { q: shownQuery(view.query) })}</p>
+            {:else if view.year !== null}
+              <p>{t("home.noneInFilterYear", { filter: filterLabel, year: view.year })}</p>
             {:else}
               <p>{t("home.noneInFilter", { filter: filterLabel })}</p>
             {/if}
@@ -480,7 +630,7 @@
         {:else if prefs.libraryView === "grid"}
           <div class="grid">
             {#each rows as p (p.id)}
-              <ProjectCard project={p} onopen={() => onopen(p.id)} onduplicate={() => duplicate(p)} onreuse={() => (newJob = { example: null, from: p.id })} ondelete={() => remove(p)} />
+              <ProjectCard project={p} onopen={() => openJob(p.id)} onduplicate={() => duplicate(p)} onreuse={() => (newJob = { example: null, from: p.id })} ondelete={() => remove(p)} />
             {/each}
           </div>
         {:else}
@@ -489,21 +639,22 @@
               <tr>
                 <th class="th-thumb"></th>
                 {#each [["name", "lib.colName"], ["number", "job.number"], ["customer", "job.customer"]] as [k, label]}
-                  <th class="c-{k}" aria-sort={ariaSort(k)}><button onclick={() => sortBy(k as SortKey)}>{t(label)}{#if sort.key === k}{sort.desc ? " ↓" : " ↑"}{/if}</button></th>
+                  <th class="c-{k}" aria-sort={ariaSort(k)}><button onclick={() => sortBy(k as SortKey)}>{t(label)}{#if view.sort.key === k}{view.sort.desc ? " ↓" : " ↑"}{/if}</button></th>
                 {/each}
                 <th class="c-status">{t("job.status")}</th>
-                <th class="num" aria-sort={ariaSort("area")}><button onclick={() => sortBy("area")}>{t("lib.colArea")}{#if sort.key === "area"}{sort.desc ? " ↓" : " ↑"}{/if}</button></th>
-                <th class="c-mod" aria-sort={ariaSort("modified")}><button onclick={() => sortBy("modified")}>{t("lib.colModified")}{#if sort.key === "modified"}{sort.desc ? " ↓" : " ↑"}{/if}</button></th>
+                <th class="num" aria-sort={ariaSort("area")}><button onclick={() => sortBy("area")}>{t("lib.colArea")}{#if view.sort.key === "area"}{view.sort.desc ? " ↓" : " ↑"}{/if}</button></th>
+                <th class="c-mod" aria-sort={ariaSort("modified")}><button onclick={() => sortBy("modified")}>{t("lib.colModified")}{#if view.sort.key === "modified"}{view.sort.desc ? " ↓" : " ↑"}{/if}</button></th>
               </tr>
             </thead>
             <tbody bind:this={tbody}>
               {#each rows as p (p.id)}
                 <tr
-                  class:sel={selectedId === p.id}
+                  class:sel={view.selectedId === p.id}
+                  data-id={p.id}
                   tabindex={focusId === p.id ? 0 : -1}
                   onmousedown={(e) => e.button === 0 && rowPress.press(p.id, e.detail)}
-                  onclick={() => (selectedId = p.id)}
-                  ondblclick={() => onopen(rowPress.target(p.id))}
+                  onclick={() => pick(p.id)}
+                  ondblclick={() => openJob(rowPress.target(p.id))}
                   onkeydown={(e) => onrowkey(e, p)}
                 >
                   <td class="th-thumb"><div class="mini"><PlanThumb outlines={p.outlines} lines={p.lines} /></div></td>
@@ -537,7 +688,7 @@
       {/if}
     </main>
 
-    {#if filter !== "examples" && filter !== "trash" && prefs.libraryView === "list" && !selected && rows.length}
+    {#if !unread && view.filter !== "examples" && view.filter !== "trash" && prefs.libraryView === "list" && !selected && rows.length}
       <!-- Half-screen: the detail strip keeps its place while nothing is
            selected, so a click that selects a row never moves the rows (the
            second press of a double-click lands on the same row). -->
@@ -545,7 +696,7 @@
         <div class="big"></div>
         <p class="muted">{t("lib.selectHint")}</p>
       </div>
-    {:else if selected && filter !== "examples" && filter !== "trash" && prefs.libraryView === "list"}
+    {:else if !unread && selected && view.filter !== "examples" && view.filter !== "trash" && prefs.libraryView === "list"}
       <aside class="detail">
         <div class="big"><PlanThumb outlines={selected.outlines} lines={selected.lines} /></div>
         <h3 title={selected.name}>{selected.name}</h3>
@@ -573,7 +724,7 @@
           </div>
         {/if}
         <div class="detail-actions">
-          <button class="btn primary" onclick={() => onopen(selected!.id)}><Icon name="open" size={16} />{t("card.open")}</button>
+          <button class="btn primary" onclick={() => openJob(selected!.id)}><Icon name="open" size={16} />{t("card.open")}</button>
           <button class="btn" disabled={busy.has(selected!.id)} onclick={() => duplicate(selected!)} title={t("card.duplicate")}><Icon name="copy" size={16} /><span class="label">{t("card.duplicate")}</span></button>
           <button class="btn reuse" onclick={() => (newJob = { example: null, from: selected!.id })} title={t("card.reuse")}><Icon name="plus" size={16} /><span class="label">{t("card.reuse")}</span></button>
           <button class="btn ghost danger" disabled={busy.has(selected!.id)} onclick={() => remove(selected!)} title={t("card.delete")}><Icon name="trash" size={16} /><span class="label">{t("card.delete")}</span></button>
@@ -592,7 +743,7 @@
     onclose={() => (newJob = null)}
     oncreated={(id) => {
       newJob = null;
-      onopen(id);
+      openJob(id);
     }}
   />
 {/if}
@@ -783,8 +934,17 @@
     flex: 1;
     min-width: 0;
     overflow: auto;
-    padding: 20px 24px;
+    padding: 0 24px 20px;
     container-type: inline-size;
+    /* A row the focus moves to stays clear of the column headers. */
+    scroll-padding-top: 38px;
+  }
+  /* The room above the content scrolls with it: as padding it would keep the
+     column headers that far below the edge, with rows showing above them (HOME-17). */
+  main::before {
+    content: "";
+    display: block;
+    height: 20px;
   }
   .head {
     display: flex;
@@ -829,6 +989,8 @@
   /* The library's trash: deleted jobs with Restore (UX-010). */
   .trash {
     display: grid;
+    /* Not as wide as the longest name: Restore stays in view (HOME-01). */
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     margin: 0;
     padding: 0;
@@ -965,12 +1127,14 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    overflow: hidden;
+    /* Not `hidden`: that makes the table the box its headers stick to, and they scrolled away (HOME-17). */
+    overflow: clip;
     font-size: 13px;
   }
   th {
     position: sticky;
     top: 0;
+    z-index: 1;
     padding: 0 10px;
     height: 36px;
     text-align: left;
@@ -1160,6 +1324,7 @@
   }
   .empty {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     gap: 10px;
     padding: 56px 20px;
@@ -1170,7 +1335,8 @@
   }
   .empty p {
     margin: 0;
-    max-width: 420px;
+    max-width: min(420px, 100%);
+    overflow-wrap: anywhere;
     color: var(--text-2);
   }
   .detail.none {
@@ -1260,9 +1426,15 @@
     gap: 8px;
     width: 100%;
   }
+  /* A long label takes a second line instead of running out of the pane (HOME-22). */
+  .detail-actions .btn {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--control-h);
+    text-align: left;
+  }
   .detail-actions .reuse {
     flex: 1 1 100%;
-    white-space: nowrap;
   }
   .danger {
     color: var(--danger);
@@ -1370,7 +1542,10 @@
       border-left: 1px solid var(--border);
     }
     main {
-      padding: 14px 14px;
+      padding: 0 14px 14px;
+    }
+    main::before {
+      height: 14px;
     }
     /* Selected job: compact panel under the list. */
     .detail {
