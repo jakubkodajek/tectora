@@ -526,5 +526,22 @@
     ],
     "status": "verified",
     "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
+  },
+  {
+    "id": "FIELD-02",
+    "title": "Turning a chimney or opening drifts its size",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md (section ui, verified there)",
+    "repro": "MCP update_opening rotation_deg 0.1 to 10 in steps of 0.1: 0.6 x 0.45 becomes 0.6093 x 0.4545",
+    "decision": "fix",
+    "decision_text": "A turn writes the corners so that they read back as the size (INP-007): rectangles exact to the millimetre after any number of turns; other shapes by a bounded search. The editor's openingBox reading is section ui's",
+    "package": "OPEN",
+    "oracle": [
+      "a_hundred_turns_of_a_tenth_of_a_degree_keep_the_size",
+      "turns_of_one_degree_all_the_way_round_keep_the_size",
+      "a_rectangle_of_any_shape_keeps_its_size",
+      "small_turns_of_a_chimney_one_after_another_keep_its_size"
+    ],
+    "status": "fixed"
   }
 ]
