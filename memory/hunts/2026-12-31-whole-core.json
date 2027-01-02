@@ -689,5 +689,41 @@
   "package": "",
   "oracle": [],
   "status": "open"
+ },
+ {
+  "id": "REV2-01",
+  "title": "The flat outline round a closed courtyard gets eave lines of no length (1e-15 m), how many depends on the pose; the 11 m front eave comes as two lines; totals are right",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/review-batch1b.md",
+  "repro": "target/work/2026-12-31-whole-core/review2/REV2-01.tectora",
+  "decision": "fix",
+  "decision_text": "MODEL-012 / MODEL-013: ring corners within POINT_EPS are one corner before the splice, and eave pieces in one line are one line, as on the pitched roof.",
+  "package": "flat3",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "REV2-02",
+  "title": "The flat roof's outline costs a whole pitched-roof calculation, so one of eight jobs at the wall limits (4 buildings of 500 zigzag walls) is now too_complex where it calculated",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/review-batch1b.md",
+  "repro": "target/work/2026-12-31-whole-core/review2/REV2-02.tectora",
+  "decision": "fix",
+  "decision_text": "INP-004 holds; the flat roof asks the kernel for the eave outline alone where that is possible, else the lost capacity is written into INP-004.",
+  "package": "flat3",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "REV2-03",
+  "title": "Seen by the reviewer, older than this run: 19 of 2,500 gable houses get another roof or a refusal when turned and stored to nine decimals (none at millimetres or twelve decimals); a house with a 3 cm step gets 23.868 or 23.894 m of hip by eave height; a stored break 5 mm below the eave makes set_part_height refuse an eave of 3.0004",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/review-batch1b.md",
+  "repro": "target/work/2026-12-31-whole-core/review2/",
+  "decision": "",
+  "decision_text": "",
+  "package": "",
+  "oracle": [],
+  "status": "open"
  }
 ]
