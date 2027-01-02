@@ -221,6 +221,16 @@ impl Segment {
     }
 }
 
+/// A line of [`PageContent::joined_lines`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct JoinedLine {
+    pub line: Segment,
+    /// Where one of its pieces ends at a line of the same pen in another
+    /// direction: a corner, where the line may really end and another one
+    /// (the extension line of a dimension) go on.
+    pub joined_over: Vec<[f64; 2]>,
+}
+
 /// A piece of real text of the PDF's text layer.
 #[derive(Clone, Debug, Serialize)]
 pub struct TextItem {
@@ -674,6 +684,34 @@ impl PageContent {
         limit: usize,
         directions_deg: &[f64],
     ) -> Vec<Segment> {
+        let all = self.joined_along(region, min_len_mm, limit, directions_deg);
+        all.into_iter().map(|(line, _)| line).collect()
+    }
+
+    /// [`PageContent::lines_along`] with the corners each line runs over.
+    pub fn joined_lines(
+        &self,
+        region: Option<RectMm>,
+        min_len_mm: f64,
+        limit: usize,
+        directions_deg: &[f64],
+    ) -> Vec<JoinedLine> {
+        let all = self.joined_along(region, min_len_mm, limit, directions_deg);
+        analyze::met_by_a_line(&self.segments, all)
+            .into_iter()
+            .map(|(line, joined_over)| JoinedLine { line, joined_over })
+            .collect()
+    }
+
+    /// The lines of [`PageContent::lines_along`], each with every place where
+    /// its pieces are joined.
+    fn joined_along(
+        &self,
+        region: Option<RectMm>,
+        min_len_mm: f64,
+        limit: usize,
+        directions_deg: &[f64],
+    ) -> Vec<(Segment, Vec<[f64; 2]>)> {
         let along = |s: &Segment| {
             directions_deg.is_empty()
                 || directions_deg.iter().any(|&d| {
@@ -688,9 +726,9 @@ impl PageContent {
             .filter(|s| along(s))
             .copied()
             .collect();
-        let mut merged = merge_collinear(inside);
-        merged.retain(|s| s.length() >= min_len_mm);
-        merged.sort_by(|a, b| b.length().total_cmp(&a.length()));
+        let mut merged = merge_with_joints(inside);
+        merged.retain(|(s, _)| s.length() >= min_len_mm);
+        merged.sort_by(|(a, _), (b, _)| b.length().total_cmp(&a.length()));
         merged.truncate(limit);
         merged
     }
@@ -858,9 +896,16 @@ pub(crate) fn clearly_wider(a: f64, b: f64) -> bool {
 /// a wall ends where the wall ends, also when a thin extension line runs on
 /// from its corner. A piece that lies wholly under a wider line of its kind
 /// is part of that line.
-pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
+pub fn merge_collinear(segs: Vec<Segment>) -> Vec<Segment> {
+    let all = merge_with_joints(segs);
+    all.into_iter().map(|(line, _)| line).collect()
+}
+
+/// [`merge_collinear`] with the places where the pieces of each line are
+/// joined: the ends of pieces inside it.
+fn merge_with_joints(mut segs: Vec<Segment>) -> Vec<(Segment, Vec<[f64; 2]>)> {
     sort_along_lines(&mut segs);
-    let mut out: Vec<Segment> = Vec::with_capacity(segs.len());
+    let mut out: Vec<(Segment, Vec<[f64; 2]>)> = Vec::with_capacity(segs.len());
     let mut i = 0;
     while i < segs.len() {
         let j = same_line_end(&segs, i);
@@ -882,14 +927,18 @@ pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
                         from: ta.min(tb),
                         to: ta.max(tb),
                         width: s.width,
+                        joints: Vec::new(),
                     }
                 })
                 .collect();
-            out.extend(merge_spans(pieces).into_iter().map(|s| Segment {
-                a: point_at(s.from),
-                b: point_at(s.to),
-                width: s.width,
-                dashed,
+            out.extend(merge_spans(pieces).into_iter().map(|s| {
+                let line = Segment {
+                    a: point_at(s.from),
+                    b: point_at(s.to),
+                    width: s.width,
+                    dashed,
+                };
+                (line, s.joints.iter().map(|&t| point_at(t)).collect())
             }));
         }
         i = j;
@@ -929,11 +978,12 @@ pub(crate) fn same_line_end<S: std::borrow::Borrow<Segment>>(segs: &[S], i: usiz
 }
 
 /// A piece of one straight line: where it runs along it and its stroke width.
-#[derive(Clone, Copy)]
 struct Span {
     from: f64,
     to: f64,
     width: f64,
+    /// Where pieces end inside it.
+    joints: Vec<f64>,
 }
 
 /// [`merge_collinear`] for the pieces of one line.
@@ -949,11 +999,18 @@ fn merge_spans(mut pieces: Vec<Span>) -> Vec<Span> {
         }
     }
     for pen in &mut pens {
-        pen.sort_by(|a, b| a.from.total_cmp(&b.from));
+        // Of pieces that start together the longest first: it covers the others.
+        pen.sort_by(|a, b| a.from.total_cmp(&b.from).then(b.to.total_cmp(&a.to)));
         let mut merged: Vec<Span> = Vec::with_capacity(pen.len());
-        for &p in pen.iter() {
+        for p in pen.drain(..) {
             match merged.last_mut() {
                 Some(cur) if p.from <= cur.to + GAP_TOL => {
+                    if p.to > cur.to + GAP_TOL && p.from > cur.from + GAP_TOL {
+                        cur.joints.push(p.from);
+                        if cur.to > p.from + GAP_TOL {
+                            cur.joints.push(cur.to);
+                        }
+                    }
                     cur.to = cur.to.max(p.to);
                     cur.width = cur.width.max(p.width);
                 }
@@ -963,11 +1020,12 @@ fn merge_spans(mut pieces: Vec<Span>) -> Vec<Span> {
         *pen = merged;
     }
     let mut out = Vec::new();
-    for (i, pen) in pens.iter().enumerate() {
-        out.extend(pen.iter().filter(|p| {
+    while !pens.is_empty() {
+        let pen = pens.remove(0);
+        out.extend(pen.into_iter().filter(|p| {
             // The lines of one pen are apart and in order, so only the last
             // one that starts before the piece can cover it.
-            !pens[i + 1..].iter().any(|wider| {
+            !pens.iter().any(|wider| {
                 let n = wider.partition_point(|w| w.from <= p.from + GAP_TOL);
                 n > 0 && wider[n - 1].to >= p.to - GAP_TOL
             })
@@ -1104,5 +1162,7 @@ pub fn parse_scale(s: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod hunt_whole_p6;
+#[cfg(test)]
+mod hunt_whole_r2_draw;
 #[cfg(test)]
 mod tests;
