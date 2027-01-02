@@ -305,7 +305,7 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in or deleted in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
 | `direction_change` | a building wall that says a direction (a wall without length, `MODEL-021`) where the building has more of them than before the write, or a new building has one. A stored one stays, goes with its corner and its building, and can be deleted. Its direction alone cannot be cleared: that leaves a `zero_length_wall`. Not a dormer's cheeks |
 | `zero_length_wall` | a building wall shorter than 1 cm that says no direction, two corners almost on one point, where the building has more of them than before the write, or a new building or a copy has one. The measure is the calculation's own (`MIN_WALL_LENGTH`; a wall of 1 cm is a wall), which has no roof for such a building. A stored one opens, is told as a problem, stays editable and goes with either of its corners. Not a dormer's cheeks |
-| `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
+| `eave_range`, `break_range`, `half_hip_range`, `height_range` | an eave, a pitch break, a half-hip, a building's height or a tower's base above 1000 m, typed or lifted there with the building |
 | `overhang_range` | an overhang above 20 m |
 | `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer, tower or hand-drawn line or face has its number |
 | `priority_range` | a wall priority other than 0 and 1 |
@@ -476,7 +476,7 @@ merged onto and a revert.
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
-| `object_too_small` | a side under 0.05 m: a typed width or depth as it is typed, at every turn (the corners of a turned object are rounded to millimetres, so a 0.049 cannot be told from them); a negative size is refused, not turned over. One as small the job holds may be sent back |
+| `object_too_small` | a side under 0.05 m: a typed width or depth as it is typed, at every turn (the corners of a turned object are rounded to millimetres, so a 0.049 cannot be told from them). 0.05 is enough wherever the object stands: a typed rectangle gets its first corner in whole millimetres and the others measured from that one, so its sides do not depend on its place. An outline given by its corners is measured on these, one that is turned with the millimetre its corners are rounded by. A negative size is refused, not turned over. One as small the job holds may be sent back |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it (one measure, below). One under the roof (0: no height given) is stored and told |
 
 A dormer added without a height gets a front wall of 1 m; where its top would
@@ -793,6 +793,11 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_shed_dormer_has_a_front_pitch_its_roof_carries`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::a_typed_side_of_49_mm_is_refused_at_every_turn`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_rectangle_of_5_cm_is_taken_wherever_it_stands`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_typed_side_under_5_cm_is_refused_at_every_turn`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_core.rs::a_chimney_of_5_cm_is_saved_on_a_half_millimetre`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_pitch_break_or_half_hip_over_1000_m_is_refused_by_every_write`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_core.rs::a_height_that_lifts_a_break_or_half_hip_over_1000_m_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
