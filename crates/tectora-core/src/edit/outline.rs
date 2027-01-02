@@ -126,15 +126,20 @@ pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<us
 }
 
 /// `old` where `new` stands, if it was moved: by the shift that puts the most
-/// of its corners on corners of `new`. `None` where it still
-/// [`keeps_a_wall`], or where that is no shift or puts fewer than two there. A corner
-/// that lands is the new one to the last digit. O(n m).
+/// of its corners on corners of `new` of the same kind. `None` where it is
+/// [`still_there`], or where that is no shift or puts fewer than two there. A
+/// corner that lands is the new one to the last digit. O(n m).
 pub(crate) fn moved_onto(old: &RoofPart, new: &RoofPart) -> Option<RoofPart> {
     let (was, to) = (Walls::of(old).corners, Walls::of(new).corners);
-    if keeps_a_wall(&was, &to) {
+    // More corners than a building may have are refused later on.
+    if to.len() > MAX_PART_WALLS || !was.iter().chain(&to).all(finite) {
         return None;
     }
-    let by = shift(&was, &to)?;
+    let (corners, now) = (Corner::of(&was), Corner::of(&to));
+    if still_there(&corners, &now) {
+        return None;
+    }
+    let by = shift(&corners, &now)?;
     crate::work::tick(old.edges.len() * to.len());
     let mut out = old.clone();
     for e in &mut out.edges {
@@ -150,40 +155,70 @@ pub(crate) fn moved_onto(old: &RoofPart, new: &RoofPart) -> Option<RoofPart> {
     Some(out)
 }
 
-/// Whether a wall of the outline `now` lies between the same two corners as one
-/// of `was`, the building on the same side: that building was changed where it
-/// stands. One moved by just its own width has such a wall too, but lies on its
-/// other side.
-fn keeps_a_wall(was: &[Point2], now: &[Point2]) -> bool {
+/// A corner of a building. Two are of the same kind where the wall that ends
+/// there and the one that starts there run the same ways.
+struct Corner {
+    at: Point2,
+    /// Which way the wall that ends there and the one that starts there run.
+    ways: [[f64; 2]; 2],
+}
+
+impl Corner {
+    /// The corners of the outline `p`, the building on the left of its walls
+    /// whichever way round `p` goes.
+    fn of(p: &[Point2]) -> Vec<Self> {
+        let mut p = p.to_vec();
+        if signed_area(&p) < 0.0 {
+            p.reverse();
+        }
+        let n = p.len();
+        // No number for a wall without length, which runs no way.
+        let way = |a: Point2, b: Point2| {
+            let long = a.distance(b);
+            [(b.x - a.x) / long, (b.y - a.y) / long]
+        };
+        (0..n)
+            .map(|i| Self {
+                at: p[i],
+                ways: [way(p[(i + n - 1) % n], p[i]), way(p[i], p[(i + 1) % n])],
+            })
+            .collect()
+    }
+
+    fn same_kind(&self, other: &Self) -> bool {
+        (self.ways.iter().zip(&other.ways)).all(|(a, b)| a[0] * b[0] + a[1] * b[1] > PARALLEL)
+    }
+}
+
+/// Whether the building `was` still stands in `now`: a wall lies between the
+/// same two corners, the building on the same side, or a corner of the same
+/// kind is where it was. One moved by just its own width has old corners too,
+/// but of another kind, as it lies on their other side.
+fn still_there(was: &[Corner], now: &[Corner]) -> bool {
     crate::work::tick(was.len() * now.len());
-    // Either way round it may be given: the building on the left.
-    let around = |p: &[Point2]| -> Vec<Wall> {
-        let back = signed_area(p) < 0.0;
-        let turned = |(a, b): Wall| if back { (b, a) } else { (a, b) };
-        walls(p).into_iter().map(turned).collect()
-    };
-    let (was, now) = (around(was), around(now));
-    (now.iter().filter(|w| w.0.distance(w.1) > LANDS)).any(|w| {
-        was.iter()
-            .any(|o| o.0.distance(w.0) <= SAME_CORNER && o.1.distance(w.1) <= SAME_CORNER)
+    let (n, m) = (was.len(), now.len());
+    let near = |i: usize, j: usize| was[i].at.distance(now[j].at) <= SAME_CORNER;
+    (0..n).any(|i| {
+        (0..m).any(|j| {
+            let (next, end) = ((i + 1) % n, (j + 1) % m);
+            let long = now[j].at.distance(now[end].at) > LANDS;
+            near(i, j) && (was[i].same_kind(&now[j]) || (long && near(next, end)))
+        })
     })
 }
 
 /// The shift of [`moved_onto`] between the corners `was` and `now`: every pair
-/// of an old and a new corner votes for the shift between them. Of several with
-/// as many votes, none among them, it is the shortest, then the first by (x, y).
-fn shift(was: &[Point2], now: &[Point2]) -> Option<Point2> {
-    // More corners than a building may have are refused later on.
-    if now.len() > MAX_PART_WALLS || !was.iter().chain(now).all(finite) {
-        return None;
-    }
+/// of an old and a new corner of the same kind votes for the shift between
+/// them. Of several with as many votes, none among them, it is the shortest,
+/// then the first by (x, y).
+fn shift(was: &[Corner], now: &[Corner]) -> Option<Point2> {
     // Each vote is counted in its square and in those beside it.
     crate::work::tick(10 * was.len() * now.len());
     let square = |v: Point2| ((v.x / LANDS).floor() as i64, (v.y / LANDS).floor() as i64);
     let mut votes: HashMap<(i64, i64), Vec<(usize, Point2)>> = HashMap::new();
     for (i, a) in was.iter().enumerate() {
-        for b in now {
-            let by = Point2::new(b.x - a.x, b.y - a.y);
+        for b in now.iter().filter(|b| a.same_kind(b)) {
+            let by = Point2::new(b.at.x - a.at.x, b.at.y - a.at.y);
             votes.entry(square(by)).or_default().push((i, by));
         }
     }

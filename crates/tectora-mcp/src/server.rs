@@ -604,7 +604,10 @@ impl Server {
     }
 
     /// [`Server::commit`] of a building `part` whose outline was given anew:
-    /// its changes are told where it stands now (`INP-007`).
+    /// its changes are told where it stands now (`INP-007`). `part` is that
+    /// building in the saved job too: a merge keeps the numbers of the buildings,
+    /// as it refuses a list another writer made longer or shorter, and where the
+    /// outline has another count of walls also any other walls in its place.
     pub(crate) fn commit_outline(
         &self,
         id: &str,
