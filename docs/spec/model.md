@@ -4176,7 +4176,18 @@ whatever building they belong to and however they were found, as built
 which a face it is a line of is built nowhere is gone where the other has
 all of its faces (an eave whose roof another dormer covers whole; a gutter
 of a face hidden in a third roof, where the other face ends on that roof's
-wall: the abutment stays); of an edge of a roof and a line where two faces
+wall: the abutment stays). So a wall of a higher building on a line where two
+planes of one building meet, a ridge, a hip, a valley or a break, or within `DRAWN_EPS`
+of it, stands on that line (decided 2026-12-31, hunt JOIN-R1-03): the plane behind the
+wall is not built, and the one that is left ends on the wall, an abutment (`WV`, `WH` or
+`WS`), as far as the other building's roof just inside its wall is more than `DRAWN_EPS`
+above the line; beside it the line remains. That the line of the kind named first
+in `MODEL-010` stays never turns an abutment under a wall into a ridge. A house of 12 x 8 m,
+40 degrees, eaves at 3 m, 0.5 m of overhang, and a building of 8 x 8 m with its eaves
+at 6 m whose gable stands on the house's ridge have `WV` `8 - 2 · 0.9247` = 6.15 m and `F`
+`21 - 6.15` = 14.85 m, from 5 mm before the ridge to 5 mm behind it. Farther behind it
+the strip between is built: the ridge is whole and the strip ends on the wall (`WH`).
+Of an edge of a roof and a line where two faces
 meet or a face ends on a wall, both with their faces, the edge goes (an
 eave on the line where another roof rises away from it is one gutter),
 but an eave stays where the other roof goes on rising from it at another
