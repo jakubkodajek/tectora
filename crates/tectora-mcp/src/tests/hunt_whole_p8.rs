@@ -1226,6 +1226,141 @@ fn the_arguments_the_skills_name_beside_a_tool_are_that_tools() {
     );
 }
 
+/// The names the code itself writes: a string that is one name (`"steep_pitch"`,
+/// a code, a key of an answer), one that starts with a name and a colon
+/// (`"check_open: …"`) or ends with a name in parentheses, a public field and a
+/// variant of an enum (serde writes both as names). Names that only stand in a
+/// sentence, such as a tool's description, and in tests are none of them, so a
+/// renamed code is missed here though every text still has the old name.
+fn names_the_code_gives(dir: &Path, out: &mut BTreeSet<String>) {
+    for e in std::fs::read_dir(dir).unwrap() {
+        let path = e.unwrap().path();
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if file != "tests" {
+                names_the_code_gives(&path, out);
+            }
+            continue;
+        }
+        if !file.ends_with(".rs") || file.ends_with("tests.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap();
+        for line in code.lines().map(str::trim_start) {
+            if !line.starts_with("//") {
+                names_in(line, out);
+            }
+        }
+    }
+}
+
+fn names_in(line: &str, out: &mut BTreeSet<String>) {
+    let end = |t: &str| t.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+    for (at, c) in line.char_indices().filter(|(_, c)| matches!(c, '"' | '(')) {
+        let rest = &line[at + 1..];
+        let (name, then) = rest.split_at(end(rest).unwrap_or(rest.len()));
+        let whole = if c == '"' {
+            then.starts_with('"') || then.starts_with(": ")
+        } else {
+            then.starts_with(")\"")
+        };
+        if whole && is_name(name) {
+            out.insert(name.to_string());
+        }
+    }
+    let public = line
+        .strip_prefix("pub(crate) ")
+        .or(line.strip_prefix("pub "));
+    let word = public.unwrap_or(line);
+    let (word, then) = word.split_at(end(word).unwrap_or(word.len()));
+    if public.is_some() && then.starts_with(": ") {
+        out.insert(word.to_string());
+    }
+    let variant = then.is_empty() || [",", "(", " {"].iter().any(|t| then.starts_with(t));
+    if public.is_none() && variant && word.starts_with(|c: char| c.is_ascii_uppercase()) {
+        let mut name = String::new();
+        for c in word.chars() {
+            if c.is_ascii_uppercase() && !name.is_empty() {
+                name.push('_');
+            }
+            name.push(c.to_ascii_lowercase());
+        }
+        out.insert(name);
+    }
+}
+
+fn given_names() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for krate in std::fs::read_dir(root().join("crates")).unwrap() {
+        let src = krate.unwrap().path().join("src");
+        if src.is_dir() {
+            names_the_code_gives(&src, &mut out);
+        }
+    }
+    out
+}
+
+/// Catches: a tool, code or field misspelled in a skill also where no other
+/// tool stands in its sentence (`check_rooof`), and one the code renamed while
+/// the skill and the tools' descriptions keep the old name.
+#[test]
+fn every_name_a_skill_quotes_alone_is_a_tool_an_argument_or_given_by_the_code() {
+    let schemas = schemas();
+    let mut known = given_names();
+    known.extend(schemas.keys().cloned());
+    schemas.values().for_each(|s| words_of(s, &mut known));
+    let scan = |text: &str| {
+        let (mut bad, mut read) = (Vec::new(), 0);
+        for quoted in text.split('`').skip(1).step_by(2) {
+            // `mode`, `role: checker`, `shaft.roof_failed`.
+            let name = quoted.split(':').next().unwrap();
+            for w in name.split('.').filter(|w| is_name(w)) {
+                read += 1;
+                if !known.contains(w) {
+                    bad.push(w.to_string());
+                }
+            }
+        }
+        (bad, read)
+    };
+    for (skill, least) in [("tectora-roof", 250), ("tectora-roof-check", 50)] {
+        let path = root().join(format!("integrations/skills/{skill}/SKILL.md"));
+        let (bad, read) = scan(&std::fs::read_to_string(path).unwrap());
+        assert!(bad.is_empty(), "{skill} names what nothing gives: {bad:?}");
+        assert!(read >= least, "{skill}: only {read} names read");
+    }
+    // The scan can fail: the name alone in its sentence.
+    assert_eq!(
+        scan("Then run `check_rooof` on the job.").0,
+        ["check_rooof"]
+    );
+}
+
+/// Catches: a code or a field of an answer that the code renamed or dropped
+/// while the list of names above, which excuses it in the skills, keeps it.
+#[test]
+fn the_other_names_of_the_skills_are_given_by_the_code() {
+    let given = given_names();
+    let schemas = schemas();
+    let argument = |w: &str| {
+        let mut words = BTreeSet::new();
+        schemas.values().for_each(|s| words_of(s, &mut words));
+        words.contains(w)
+    };
+    let gone: Vec<&str> = (SKILL_OTHER_NAMES.split_whitespace())
+        .filter(|w| !given.contains(*w) && !argument(w))
+        .collect();
+    assert!(gone.is_empty(), "nothing gives {gone:?}");
+    // What only a description or a test says is not given.
+    let mut of_text = BTreeSet::new();
+    names_in(
+        "\"description\": \"Gives `steep_pitch` (a code) and `x`.\",",
+        &mut of_text,
+    );
+    assert_eq!(of_text, BTreeSet::from(["description".to_string()]));
+}
+
 // ------------------------------------------ TEST-16: values of a wrong type
 
 /// Arguments that take a value of a type their schema does not allow, as
@@ -1428,7 +1563,9 @@ impl Rng {
 }
 
 /// The writes the edit fuzzer never gets accepted, and those it leaves out.
-const OBJECT_AND_JOB_WRITES: [&str; 10] = [
+const OBJECT_AND_JOB_WRITES: [&str; 12] = [
+    "add_dormer",
+    "set_tower",
     "face_to_part",
     "place_item",
     "transform_items",
@@ -1567,6 +1704,48 @@ fn valid_args(rng: &mut Rng, lab: &mut Lab, tool: &str) -> Value {
                 ("window", _) => args["height"] = json!(rng.range(0.6, 1.4)),
                 (_, 1) => args["depth"] = json!(rng.range(0.4, 1.2)),
                 _ => args["rotation_deg"] = json!(rng.range(0.0, 90.0)),
+            }
+            args
+        }
+        "add_dormer" => {
+            let kinds = [
+                "gable",
+                "hip",
+                "half_hip",
+                "shed",
+                "trapezoid",
+                "pointed",
+                "round",
+            ];
+            // The front on the south slope, looking down it.
+            let start = [rng.range(0.5, 12.0), rng.range(0.3, 2.5)];
+            let mut args = json!({ "kind": rng.pick(&kinds), "start": start,
+                                   "width": rng.range(0.8, 1.6) });
+            match rng.below(4) {
+                0 => args["wall_height"] = json!(rng.range(0.5, 1.2)),
+                1 => args["pitch_deg"] = json!(rng.range(25.0, 50.0)),
+                2 => args["overhang"] = json!(rng.range(0.0, 0.3)),
+                _ => {}
+            }
+            args
+        }
+        "set_tower" => {
+            let presets = ["pyramid", "octagon", "cone", "helm", "onion", "baroque"];
+            if p.towers.is_empty() || rng.below(3) == 0 {
+                let center = [rng.range(1.0, 13.0), rng.range(1.0, 9.0)];
+                return json!({ "center": center, "width": rng.range(0.8, 1.6),
+                               "base_height": rng.range(8.0, 11.0), "preset": rng.pick(&presets) });
+            }
+            let mut args = json!({ "index": rng.below(p.towers.len()) });
+            match rng.below(5) {
+                0 => args["width"] = json!(rng.range(0.8, 1.6)),
+                1 => args["base_height"] = json!(rng.range(8.0, 11.0)),
+                2 => args["rotation_deg"] = json!(rng.range(0.0, 90.0)),
+                3 => args["preset"] = json!(rng.pick(&presets)),
+                _ => {
+                    args["tiers"] = json!([{ "rise": rng.range(0.5, 3.0), "top_width": 0.4 },
+                                           { "rise": 1, "top_width": 0 }]);
+                }
             }
             args
         }
