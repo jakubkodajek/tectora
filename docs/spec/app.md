@@ -673,8 +673,12 @@ alone. Each wall is by the first of these that holds:
 
 Open, because the corners alone do not say what was meant:
 
-- a building whose corners repeat (a terrace, a stair) moved by just one repeat
-  keeps a corner or a wall and is read as changed in place;
+- a building whose corners repeat (a terrace, a stair, two corners inside one
+  straight wall) moved by just one repeat keeps a corner or a wall and is read as
+  changed in place;
+- a building moved and changed so that fewer than two of its corners are left of
+  the same kind (a rectangle with a wall bent or a corner cut off) has no shift and
+  is compared where it stood;
 - an outline changed in place so that neither a wall nor a corner of the same
   kind stays may be read as moved;
 - an outline moved and changed so that another shift puts as many or more corners
