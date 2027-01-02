@@ -26,7 +26,7 @@ pub struct LiveStatus {
 
 /// The codes of [`LiveStatus::kind`] (the app has a sentence for each, in
 /// every UI language: `ai.live.<kind>`).
-pub const LIVE_KINDS: [&str; 28] = [
+pub const LIVE_KINDS: [&str; 30] = [
     "changed",
     "settings",
     "browsing",
@@ -63,6 +63,11 @@ pub const LIVE_KINDS: [&str; 28] = [
     // file); AI writes stay refused (fix-r2 G1/G2).
     "check_not_reset",
     "baseline_not_written",
+    // The same for the record that keeps an offer's own figures (`name`, the
+    // file), and for the trash note of a file removed from a job that was
+    // deleted or restored since.
+    "offer_record_not_written",
+    "trash_note_not_written",
     // Tectora itself: a damaged check file was kept aside as `name`
     // before a new one was written (fix-m1 BUG-6).
     "check_set_aside",

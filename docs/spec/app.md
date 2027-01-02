@@ -8,14 +8,23 @@ Precedence and the rule format are in [`README.md`](README.md).
 
 Job files, bundles, Tauri commands and MCP calls are untrusted. Ids, counts,
 sizes and coordinate ranges (`model::MAX_COORD`, `model/limits.rs`) are
-checked first; everything after runs inside `model::guarded`.
+checked first; everything after runs inside `model::guarded`. A job has at most
+255 material names, one for each material number: a write that sends more is
+refused. An earlier Tectora wrote more, so reading a job (its file, a bundle, a
+version in the change log or the review's baseline) leaves out the names past
+the 255th, which no wall can use, and the next save writes the rest.
 
 - Status: enforced
 - Kind: invariant
-- Source: `AGENTS.md` rules; lessons 2026-11-02
+- Source: `AGENTS.md` rules; lessons 2026-11-02; hunt 2026-12-31-whole-jobs
+  (FILES-05, E-R1)
 - Oracle: `crates/tectora-core/tests/invariants.rs::huge_coordinates_are_rejected`
 - Oracle: `crates/tectora-core/tests/schema.rs::unknown_keys_are_bounded_and_never_reach_the_calculation`
 - Oracle: `crates/tectora-core/tests/input_checks.rs`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::more_material_names_than_there_are_material_numbers_are_refused`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_stored_job_with_names_past_the_last_material_number_opens_and_heals`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_revert_goes_past_names_no_material_number_has`
+- Oracle: `crates/tectora-mcp/src/tests/material_names.rs::a_stored_job_with_300_material_names_opens_and_is_saved_with_255`
 
 ### INP-002 The wall rules run on every write
 
@@ -40,7 +49,10 @@ warns, and Undo or a revert back to it is never refused.
 Fields that are not roof input (evidence, stored results, timestamps) have
 limits on their counts only (of a stored result: its line codes, their text
 together, its materials, and its further figures, at most 1024, `DATA-009`).
-Their values never stop a job from opening or calculating. A stored result
+Their values never stop a job from opening or calculating. A number an integer
+field of the evidence cannot hold (-1, 1.5, 4294967296) is read as one that is
+wrong there: a reading gets a new id, a page is out of range, a sheet, part or
+wall is one the job does not have, and the roof check says so. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`), an
@@ -61,6 +73,7 @@ damaged file, which does not open.
 - Kind: decision
 - Source: lessons 2026-11-03 and 2026-12-05
 - Oracle: `crates/tectora-core/tests/evidence_cases.rs`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_number_no_evidence_field_holds_does_not_stop_the_job`
 - Oracle: `crates/tectora-core/tests/stored_result_values.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
@@ -640,7 +653,8 @@ of each.
 A hand-drawn line with a negative typed length (`line_length`) and a face with a
 pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 (`Project::problems`): no write adds one, a stored one opens, stays editable, is
-left out of the figures and makes the job partial.
+left out of the figures and makes the job partial. The library card's
+`roof_state` is the one `calc` gives, for these and every other input left out.
 
 A new hand-drawn face is refused where its area would count wrong: its outline
 crosses itself, folds back along an edge or lies on one line (`face_crosses`),
@@ -702,6 +716,8 @@ too complex to calculate the dormer goes alone.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
+- Oracle: `crates/tectora-core/src/store/tests/summary.rs::a_card_has_the_roof_state_calc_gives`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::the_list_has_the_roof_state_of_calc_and_no_hidden_files`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -920,9 +936,17 @@ current format. A job file stamped above the format a Tectora reads is
 neither read nor overwritten by it (`newer_format`); it is listed as saved by
 a newer Tectora. There is no read-only opening.
 
+The versions kept beside the job, in its change log and in the review's
+baseline file, are read through the same migration before they are compared
+with the job or written back into it: a raised format is no difference, so a
+review that waited when Tectora was updated ends once the job is as before.
+
 - Status: enforced
 - Kind: invariant
-- Source: ADR-0004, ADR-0016
+- Source: ADR-0004, ADR-0016; ADR-0007 (a review is open only while the job
+  differs from its baseline; hunt 2026-12-31, WR-03)
+- Oracle: `crates/tectora-core/src/store/tests/review_formats.rs::a_review_an_older_tectora_began_closes_when_the_job_is_as_before_again`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_of_an_older_format_closes_with_the_revert_over_mcp`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_in_the_current_format`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_1_0_0_opens_and_is_saved_as_format_7`
 - Oracle: `crates/tectora-core/tests/schema.rs::every_model_change_has_a_format_version`
@@ -932,9 +956,25 @@ a newer Tectora. There is no read-only opening.
 
 ### DATA-002 No edit is dropped silently
 
-Saves are compare-and-swap under the job's lock. A revert merges onto the
+Saves are compare-and-swap under the job's lock. A lock file that may only be
+read (another user of the computer made it) locks as well; only where it can be
+neither made nor opened does a save go on without a lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
+
+A merge (of a revert, of the user's edit onto the review's baseline, of two
+writers) tells a wall, a building or a roof object by where it stands, not by
+its number in the list. The walls of a building the user mirrored or turned are
+followed to where they are now; a building that was only moved (one
+vector for every corner) is never in doubt, and where a resize would explain the
+corners as well as a mirror or a turn, and the two give different walls the value,
+the list cannot be told apart. Where the items of a list cannot be told apart
+without a guess (a building copied and another deleted, another one drawn in its
+place, a corner deleted and another put in, a mirrored outline whose walls say
+nothing of which is which), the whole
+list is a conflict: the review stays open and the revert is refused
+(`revert_conflict`) and writes nothing. A revert that says it undid a change
+changed that and nothing else.
 
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
@@ -948,18 +988,36 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
-  the file that cannot be read
+  the file that cannot be read; decision 2026-12-31 for the items of a list
+  (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
+  cannot be written (hunt 2026-12-31, ERRJ-01)
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
+- Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
 - Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
 
 ### DATA-003 A delete goes to the trash for 30 days
 
+Of two deletes of one job, or two restores of one entry, at the same moment the
+second is refused `not_found`, leaves no entry and takes no id. A removed file
+goes back only into the job it was removed from. While that job is in the trash
+too the refusal says to restore it first (`file_job_in_trash`), also when another
+job has the id by now; when it is no longer known which job it was, because the
+file's note could not be updated (`DATA-004`), the file stays in the trash and
+the refusal says where (`file_not_linked`). A trash folder that cannot be read,
+or a link or a file in its place, is an error, never an empty trash; a missing
+one is empty.
+
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-08
+- Source: owner decision 2026-11-08; hunt 2026-12-31 LIB-04, ERRJ-05, ERRJ-06,
+  SES-06
 - Oracle: `crates/tectora-core/src/store/tests/trash.rs`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs`
 
 ### DATA-004 A sidecar file never blocks the user's own act
 
@@ -976,6 +1034,19 @@ baseline is caught up at the next read (ADR-0007, R1, R4, R10). One act is
 refused instead: a revert that puts back an AI change whose removal was accepted
 (R8) opens a review that only the baseline file knows, so while that file cannot
 be written the change is not put back and nothing is written.
+
+The record of an offer's own figures (`.activity/<id>.result.json`) that could
+not be written after a recalculation, or after the figures were put back, is told
+the same way: by the live line `offer_record_not_written`, and in the answer
+(`record_not_written`) of the recalculation and of MCP `restore_offer_result`. So
+is the trash note of a file removed from a job that is then deleted or restored:
+the live line `trash_note_not_written`, and `trash_note_not_written` in the answer
+of MCP `delete_project` and `restore_project`.
+
+The reader's limits hold for the job file as well: a job whose file would be
+larger than the 64 MB a reader takes is refused (`too_large`) by every save,
+import, copy and revert, and the file keeps the version before.
+
 Where the baseline that was caught up cannot be told from the user's own later
 edits, because he edited a value the AI had set, Revert all answers
 `revert_conflict` with those places and keeps the job; Accept still settles the
@@ -986,7 +1057,13 @@ the library card, is kept in memory and has no file.
 - Status: enforced
 - Kind: decision
 - Source: lessons 2026-12-05; Fable decision 2026-12-29 (audit 2026-12-29,
-  GAP-TEST-001: the baseline write is reported)
+  GAP-TEST-001: the baseline write is reported); hunt 2026-12-31 ERRJ-05,
+  ERRJ-08, FILES-01
+- Oracle: `crates/tectora-core/src/store/tests/recalc.rs::a_recalculation_whose_record_cannot_be_written_says_so`
+- Oracle: `crates/tectora-core/src/store/tests/recalc.rs::a_put_back_whose_record_cannot_be_written_says_so`
+- Oracle: `crates/tectora-core/src/store/tests/trash.rs::a_removed_file_whose_note_was_not_updated_never_goes_into_another_job`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::a_delete_says_that_the_note_of_a_removed_file_was_not_updated`
+- Oracle: `crates/tectora-core/src/store/tests/save.rs::a_job_file_no_reader_would_open_is_never_written`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_the_save`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_is_written_tells_nothing`
@@ -1178,11 +1255,30 @@ of the job end with it; the user's save and Accept go on and leave the file alon
 baseline that is damaged or of another format is still taken as missing and
 blocks nothing (`DATA-004`).
 
+Nor is the user's Accept mark (`.activity/<id>.review.json`) that is there and
+cannot be read, a torn or damaged one included, "nothing was accepted". Where
+the review hangs on it, because the baseline file is missing or damaged and the
+log holds an AI's change, the review is not offered as open: it answers with
+the error, which names the file, and an MCP write, a revert and Revert all end with it
+and change nothing. The user's save goes on, and Accept writes a damaged mark
+anew. A baseline file that can be read needs no mark.
+
+And for the job's attached files: only a job without a files folder has none.
+A folder that is there and cannot be listed is an error of the listing (the
+app's file list, MCP `list_files`), of an export of the job and of a copy with
+its files; none of them goes without the drawings, and nothing is left of a
+refused one. A copy without the files is made. MCP `get_project` still answers
+the job, with `files_unreadable` and a note.
+
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
   ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
-  than the user)
+  than the user); decision 2026-12-31 for the Accept mark (hunt 2026-12-31,
+  ERRJ-07) and for the attached files (hunt 2026-12-31, ERRJ-02)
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_never_reopens_an_accepted_review`
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_stops_nothing_that_does_not_need_it`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_over_mcp_says_that_the_accept_cannot_be_read`
 - Oracle: `crates/tectora-cli/tests/export_job.rs::an_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
@@ -1194,6 +1290,9 @@ blocks nothing (`DATA-004`).
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_job_is_read_while_the_record_of_its_offer_cannot_be`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::the_history_and_an_export_need_the_record_of_the_offer`
+- Oracle: `crates/tectora-core/src/store/tests/files.rs::a_files_folder_that_cannot_be_read_is_an_error_and_not_an_empty_one`
+- Oracle: `crates/tectora-cli/tests/job_files.rs::an_unreadable_files_folder_stops_an_export_a_copy_and_the_listing`
+- Oracle: `crates/tectora-mcp/src/tests/job_files.rs::a_job_is_read_while_its_files_cannot_be_listed`
 
 ### DATA-011 A change of the settings waits a bounded time and checks folders first
 

@@ -164,7 +164,7 @@ impl Server {
         if let Some(names) = opt::<Vec<String>>(args, "material_names")? {
             if names.len() > MAX_MATERIAL as usize {
                 return Err(format!(
-                    "`material_names` takes at most {MAX_MATERIAL} names, not {}",
+                    "`material_names`: too many material names: {} (at most {MAX_MATERIAL})",
                     names.len()
                 ));
             }

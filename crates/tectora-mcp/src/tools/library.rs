@@ -15,7 +15,8 @@ use crate::args::{
     whole_numbers, without_nulls,
 };
 use crate::present::{
-    calc_error_in, coded, coded_file, describe_part, placements_with_facts, quantities_of, round,
+    TRASH_NOTE_NOT_WRITTEN, calc_error_in, coded, coded_file, describe_part, not_written_into,
+    placements_with_facts, quantities_of, round,
 };
 use crate::server::{ROOF_TOO_LONG, SAVED_VISIBLE, ToolResult};
 use crate::tools::objects::describe_dormer;
@@ -421,6 +422,7 @@ impl Server {
             Ok(r) => (r, None),
             Err(e) => (None, Some(e)),
         };
+        // Files that cannot be listed are not "no files" (`DATA-010`).
         let (files, unlisted) = match self.store.try_attachments(&id) {
             Ok(list) => (
                 json!(list.iter().map(|a| &a.name).collect::<Vec<_>>()),
@@ -490,6 +492,7 @@ impl Server {
                 "The files attached to the job cannot be listed ({e}), so it is not known whether it has any. Tell the user."
             ));
             v["files_error"] = json!(e);
+            v["files_unreadable"] = json!(true);
         }
         if !notes.is_empty() {
             v["note"] = json!(notes.join(" "));
@@ -721,25 +724,38 @@ impl Server {
         let id = arg_str(args, "id")?.to_string();
         let summary = arg_str(args, "summary")?;
         // A damaged job can be deleted too, so it is not loaded first.
-        let entry = self.store.delete(&id, &self.client, summary).map_err(|e| match e {
-            StoreError::NotFound(_) if self.not_a_file(&id) => format!(
-                "`{id}` is not a job file but another entry of the library folder (list_projects lists it under `broken`), so it cannot be deleted here; ask the user to look at it in the jobs folder"
-            ),
-            StoreError::NotFound(_) | StoreError::InvalidId(_) => {
-                format!("no design with id `{id}`, so nothing was deleted; call list_projects to see the ids")
-            }
-            e => String::from(e),
-        })?;
-        self.live(
-            "deleted",
-            Some(&entry.name),
-            format!("Deleted “{}”: {summary}", entry.name),
-            None,
-        );
-        Ok(json!({
+        let (entry, not_written) = self
+            .store
+            .delete_reported(&id, &self.client, summary)
+            .map_err(|e| match e {
+                StoreError::NotFound(_) if self.not_a_file(&id) => format!(
+                    "`{id}` is not a job file but another entry of the library folder (list_projects lists it under `broken`), so it cannot be deleted here; ask the user to look at it in the jobs folder"
+                ),
+                StoreError::NotFound(_) | StoreError::InvalidId(_) => {
+                    format!("no design with id `{id}`, so nothing was deleted; call list_projects to see the ids")
+                }
+                e => coded(e),
+            })?;
+        // Else the store's own line says so, and this one would hide it.
+        if !not_written {
+            self.live(
+                "deleted",
+                Some(&entry.name),
+                format!("Deleted “{}”: {summary}", entry.name),
+                None,
+            );
+        }
+        let mut out = json!({
             "id": id, "deleted": true, "trash": entry,
             "note": "Moved to the library's trash for 30 days; restore_project with trash.entry brings it back.",
-        }))
+        });
+        not_written_into(
+            &mut out,
+            not_written,
+            "trash_note_not_written",
+            TRASH_NOTE_NOT_WRITTEN,
+        );
+        Ok(out)
     }
 
     /// Whether the library folder has something under the name of job `id`
@@ -761,7 +777,7 @@ impl Server {
         // A removed file, with the names its job has now.
         let trashed = self.store.trash().into_iter().find(|t| t.entry == entry);
         let file = trashed.and_then(|t| Some((t.file?, names(&t.id))));
-        let id = self.store.restore_as(entry, &self.client).map_err(|e| match (e, &file) {
+        let (id, not_written) = self.store.restore_reported(entry, &self.client).map_err(|e| match (e, &file) {
             (StoreError::NotFound(job), Some((f, _))) => format!(
                 "the job `{job}` the file {f} was attached to is not in the library, so nothing was restored; if list_deleted has the job, restore it first, then the file"
             ),
@@ -775,7 +791,8 @@ impl Server {
             .load(&id)
             .map(|p| p.name)
             .unwrap_or_else(|_| id.clone());
-        self.live_follow(
+        self.live_written(
+            not_written,
             "restored",
             Some(&name),
             format!("Restored “{name}”: {summary}"),
@@ -800,6 +817,12 @@ impl Server {
                 }
             }
         }
+        not_written_into(
+            &mut out,
+            not_written,
+            "trash_note_not_written",
+            TRASH_NOTE_NOT_WRITTEN,
+        );
         self.stored_notes_into(&mut out, &id);
         Ok(out)
     }

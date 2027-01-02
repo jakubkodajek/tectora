@@ -161,6 +161,9 @@ notice and shows the state in Settings; the user repairs it by changing
 any setting there (the damaged file is kept beside it as
 `settings.json.bad`, `effective.settings_backup`). A language or theme the
 build does not know is not an error: it reads as the default.
+The command-line `tectora import-job` and `tectora export-job` are refused
+too (exit 1, the message names the settings file) unless `--dir` or
+`TECTORA_PROJECTS_DIR` names the library.
 
 **Settings changes.** `update_settings` applies the language, theme, follow
 mode and the defaults for new roofs at once, and records each call that
@@ -568,7 +571,9 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   log or baseline file that is there and cannot be read now is an error of
   the history and the review, refuses every logged write, and marks the card
   `review_unread` (`DATA-010`); a baseline that could not be written is told
-  in the live line (`baseline_not_written`, `DATA-004`). A job of an older
+  in the live line (`baseline_not_written`, `DATA-004`), as are the record of
+  an offer's own figures (`offer_record_not_written`) and the trash note of a
+  removed file (`trash_note_not_written`). A job of an older
   Tectora (no baseline file) gets its review from the log once, by the
   round-19 rule, and the file is written at its next write. The file is
   read only as a regular file (never through a link) of bounded size; a

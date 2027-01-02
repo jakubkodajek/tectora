@@ -509,7 +509,10 @@ fn more_than_255_material_names_are_refused_with_the_limit() {
     let id = job(&mut s);
     let names = |n: usize| json!({ "id": id, "material_names": vec!["M"; n], "summary": "x" });
     let e = err(&mut s, "set_roof_options", names(256));
-    assert_eq!(e, "`material_names` takes at most 255 names, not 256");
+    assert_eq!(
+        e,
+        "`material_names`: too many material names: 256 (at most 255)"
+    );
     assert!(s.store.load(&id).unwrap().material_names.is_empty());
     ok(&mut s, "set_roof_options", names(255));
     assert_eq!(s.store.load(&id).unwrap().material_names.len(), 255);
@@ -786,7 +789,9 @@ fn deleting_and_restoring_the_unknown_says_what_to_call() {
         json!({ "entry": entry, "summary": "x" }),
     );
     assert!(
-        e.contains("f.png was attached to") && e.contains("restore it first"),
+        e.starts_with("file_job_in_trash: ")
+            && e.contains("f.png")
+            && e.contains("restore the job first"),
         "{e}"
     );
 }

@@ -132,6 +132,26 @@ pub enum StoreError {
         "{id}: the check state of the job could not be saved, it would break the check file's limits ({detail}); nothing was saved"
     )]
     CheckFileLimit { id: String, detail: String },
+    /// The job file would be larger than any reader takes ([`MAX_JOB_FILE`]):
+    /// nothing is written, the file keeps the job as it was.
+    #[error("{id}: {detail}")]
+    TooLarge { id: String, detail: String },
+    /// A removed file cannot go back while its job is in the trash too; the
+    /// id may be another job's by now, which must not get it (`DATA-003`).
+    #[error(
+        "the job `{id}` that the file `{file}` was removed from is in the trash too; restore the job first (entry `{job_entry}`), then the file"
+    )]
+    FileJobInTrash {
+        id: String,
+        file: String,
+        job_entry: String,
+    },
+    /// Which job a removed file belongs to is not known any more: its job was
+    /// deleted, and the file's note could not be updated then (`DATA-004`).
+    #[error(
+        "{detail}: the job this file was removed from (`{id}`) was deleted since, and the file's note in the trash could not be updated, so it is not known which job it belongs to now; nothing was restored, the file is still in that folder"
+    )]
+    FileNotLinked { id: String, detail: String },
 }
 
 /// The kinds of file system failure the app explains differently.
@@ -183,6 +203,9 @@ impl StoreError {
             StoreError::CheckOpen { .. } => "check_open",
             StoreError::FixRoundsUsed(_) => "fix_rounds_used",
             StoreError::CheckFileLimit { .. } => "check_file_limit",
+            StoreError::TooLarge { .. } => "too_large",
+            StoreError::FileJobInTrash { .. } => "file_job_in_trash",
+            StoreError::FileNotLinked { .. } => "file_not_linked",
         }
     }
 
@@ -208,7 +231,10 @@ impl StoreError {
             | StoreError::CheckFailed { id, .. }
             | StoreError::RevertOutside { id, .. }
             | StoreError::CheckOpen { id, .. }
-            | StoreError::CheckFileLimit { id, .. } => Some(id),
+            | StoreError::CheckFileLimit { id, .. }
+            | StoreError::TooLarge { id, .. }
+            | StoreError::FileJobInTrash { id, .. }
+            | StoreError::FileNotLinked { id, .. } => Some(id),
             StoreError::Io { id, .. } => id.as_deref(),
         }
     }
@@ -227,7 +253,10 @@ impl StoreError {
             | StoreError::NotBuildable { detail, .. }
             | StoreError::CheckFailed { detail, .. }
             | StoreError::RevertOutside { detail, .. }
-            | StoreError::CheckFileLimit { detail, .. } => Some(detail),
+            | StoreError::CheckFileLimit { detail, .. }
+            | StoreError::TooLarge { detail, .. }
+            | StoreError::FileNotLinked { detail, .. } => Some(detail),
+            StoreError::FileJobInTrash { file, .. } => Some(file),
             _ => None,
         }
     }

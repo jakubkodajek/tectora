@@ -37,12 +37,58 @@ pub struct Evidence {
     /// The id the next new reading gets: above every id the job has ever
     /// handed out, so an id is never reused after its reading was removed
     /// (kept when both lists are emptied).
-    #[serde(default = "first_reading_id")]
+    #[serde(default = "first_reading_id", deserialize_with = "read_counter")]
     pub next_reading_id: u32,
 }
 
 fn first_reading_id() -> u32 {
     1
+}
+
+// Evidence is metadata: any JSON number opens the job (`INP-003`). What its
+// integer fields cannot hold (-1, 1.5, 4294967296, 1e300) is read as a value
+// the repair or the roof check already treats as wrong. A value of another
+// type stays an error.
+
+/// A whole number from 0 to `max`, however it is written (`2.0` is 2).
+fn whole(v: f64, max: f64) -> Option<u64> {
+    (v.fract() == 0.0 && (0.0..=max).contains(&v)).then_some(v as u64)
+}
+
+/// The counter: rounded up, so it stays above the ids handed out, and at
+/// most `u32::MAX`, which [`Evidence::repair`] renumbers.
+fn read_counter<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    // The cast saturates: 0 below zero, `u32::MAX` above it.
+    Ok(f64::deserialize(d)?.ceil() as u32)
+}
+
+/// A reading's id: one too large is `u32::MAX`, any other that is no id is 0;
+/// [`Evidence::repair`] gives both a new one.
+fn read_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = f64::deserialize(d)?;
+    if v > f64::from(u32::MAX) {
+        return Ok(u32::MAX);
+    }
+    Ok(whole(v, f64::from(u32::MAX)).map_or(0, |n| n as u32))
+}
+
+/// A sheet's page: what is no page is `u32::MAX`, out of range
+/// ([`EvidenceSheet::in_range`]), never another page.
+fn read_page<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = f64::deserialize(d)?;
+    Ok(whole(v, f64::from(u32::MAX)).map_or(u32::MAX, |n| n as u32))
+}
+
+/// A sheet, part or wall: what is no index points at nothing (`u32::MAX`,
+/// which JavaScript keeps exactly), so the roof check says `target_missing`.
+fn read_index<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<usize>, D::Error> {
+    // Up to 2^53 a JSON number is exact in JavaScript too.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    Ok(Option::<f64>::deserialize(d)?.map(|v| {
+        whole(v, EXACT)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(u32::MAX as usize)
+    }))
 }
 
 impl Default for Evidence {
@@ -126,7 +172,7 @@ pub struct EvidenceSheet {
     /// The attachment's file name.
     pub file: String,
     /// Page, from 0.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "read_page")]
     pub page: u32,
     pub role: SheetRole,
     /// What the sheet shows, as printed on it (e.g. its number).
@@ -155,6 +201,7 @@ pub enum SheetRole {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Reading {
     /// Stable within the job, from 1.
+    #[serde(deserialize_with = "read_id")]
     pub id: u32,
     pub kind: ReadingKind,
     /// m, m² or degrees.
@@ -163,14 +210,26 @@ pub struct Reading {
     #[serde(default)]
     pub text: String,
     /// Index into the evidence's sheets; none when it is not from a sheet.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_index"
+    )]
     pub sheet: Option<usize>,
     /// Where on the sheet, mm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_sheet_mm: Option<[f64; 2]>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_index"
+    )]
     pub part: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "read_index"
+    )]
     pub wall: Option<usize>,
     /// For `area_by_pitch`: the pitch group, degrees.
     #[serde(default, skip_serializing_if = "Option::is_none")]
