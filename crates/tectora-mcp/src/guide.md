@@ -190,7 +190,9 @@ The tools cover every operation of the Tectora editor:
   shift a wall in parallel, rename the part; a moved corner takes a stored
   direction change along), `set_outline` (each wall
   keeps its roof when the footprint is moved, turned, scaled or corrected; the
-  same corners, listed from any of them, change nothing; chimneys, roof
+  same corners, listed from any of them, change nothing; a mirrored outline keeps
+  its roofs only when the building is placed elsewhere; in place use
+  `transform_part`; chimneys, roof
   windows, openings and dormers stay where they were, so move a building with
   what stands on it with `transform_part`; with corners added or left out stored
   direction changes are dropped, and walls that are new get the building's usual eave

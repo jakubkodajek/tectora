@@ -206,6 +206,47 @@ fn a_wing_taken_down_takes_its_gable_with_it() {
     becomes(&old, &back(9.5), &[1], &new, [16.0, 11.74, 50.0]);
 }
 
+/// CODE-001: the walls beside two recesses cut from a wing run the way of the
+/// gable that is gone, and each recess lies in the same position. They are as
+/// long, so neither can be told to be it: both are new.
+#[test]
+fn of_two_recesses_neither_gets_the_gable_that_is_gone() {
+    let old = house(
+        &[
+            (0.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 11.0),
+            (6.0, 11.0),
+            (6.0, 8.0),
+            (0.0, 8.0),
+        ],
+        &[3],
+    );
+    let points = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 11.0),
+        (7.5, 11.0),
+        (7.5, 8.0),
+        (6.0, 8.0),
+        (6.0, 11.0),
+        (2.5, 11.0),
+        (2.5, 8.0),
+        (0.0, 8.0),
+    ];
+    let eave = default_wall(&old).unwrap();
+    for first in 0..points.len() {
+        for back in [false, true] {
+            let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+            let what = format!("from {first}, back {back}");
+            assert_eq!(listed(&got), listed(&house(&points, &[])), "{what}");
+            for wall in [(7.5, 11.0), (2.5, 11.0)] {
+                assert!(told.contains(&wall), "{what}: {told:?}");
+            }
+        }
+    }
+}
+
 /// The wing comes down and the recess lies beside the wall that is left of its
 /// side: the piece past the recess is on its line and is no wall of the wing.
 #[test]
@@ -360,6 +401,96 @@ fn a_wall_bent_in_an_outline_to_the_centimetre_keeps_its_roof() {
     assert_eq!(told, [(12.6, 4.0)]);
 }
 
+/// NEW-1: a house moved by just 1 cm with a corner put into its gable: the
+/// gable lies along its old line, whatever the arithmetic adds to the
+/// centimetre, and the longer piece keeps it.
+#[test]
+fn a_gable_moved_by_a_centimetre_and_cut_stays_on_the_longer_piece() {
+    let mut bad = Vec::new();
+    for width in 0..120 {
+        let wide = mm(10.0 + 0.07 * f64::from(width));
+        let old = [(0.0, 0.0), (wide, 0.0), (wide, 9.0), (0.0, 9.0)];
+        for by in [0.01, -0.01] {
+            let (west, east) = (by, mm(wide + by));
+            let points = [
+                (west, 0.0),
+                (east, 0.0),
+                (east, 3.1),
+                (east, 9.0),
+                (west, 9.0),
+            ];
+            let (got, told) = given(&unlike(&old), &points, &fresh());
+            let pitches: Vec<f64> = got.edges.iter().map(|e| e.pitch_deg).collect();
+            if pitches != [30.0, 12.0, 31.0, 32.0, 33.0] || told != points[1..2] {
+                bad.push((wide, by, pitches));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}: {bad:?}", bad.len());
+}
+
+/// NEW-3: the corners of a Z stored about 1 cm askew, its outline given to the
+/// centimetre without the east wing and with a corner cut off. The gable made
+/// longer lies along its old wall where that stood, though a line drawn on
+/// past its end is 1.6 cm off.
+#[test]
+fn a_wall_made_longer_keeps_its_roof_where_the_old_one_was_askew() {
+    let old = [
+        (-0.004, 0.001),
+        (9.51, 0.03),
+        (9.501, 4.736),
+        (16.873, 4.73),
+        (16.835, 12.941),
+        (7.4, 12.916),
+        (7.392, 8.249),
+        (0.013, 8.281),
+    ];
+    let points = [
+        (0.0, 0.0),
+        (7.99, 0.03),
+        (9.51, 1.55),
+        (9.51, 8.28),
+        (0.01, 8.28),
+    ];
+    let old = house(&old, &[1, 5]);
+    let eave = default_wall(&old).unwrap();
+    for first in 0..points.len() {
+        for back in [false, true] {
+            let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+            assert_eq!(listed(&got), listed(&house(&points, &[2])));
+            assert_eq!(told, points[1..2]);
+        }
+    }
+}
+
+/// NEW-3, farther askew than a centimetre: of the two old walls that ran the
+/// way of the east side the one that stood there, 2.7 cm off, is it, though the
+/// one of the wing that is gone was longer.
+#[test]
+fn a_wall_askew_that_stands_keeps_its_roof_beside_a_longer_one_that_is_gone() {
+    let old = [
+        (-0.025, -0.024),
+        (8.518, 0.025),
+        (8.545, 3.219),
+        (15.067, 3.205),
+        (15.138, 8.925),
+        (6.635, 8.921),
+        (6.65, 5.656),
+        (-0.035, 5.618),
+    ];
+    let points = [
+        (-0.03, -0.02),
+        (7.23, 0.02),
+        (8.52, 1.31),
+        (8.52, 5.62),
+        (-0.04, 5.62),
+    ];
+    let old = house(&old, &[1, 5]);
+    let (got, told) = given(&old, &points, &default_wall(&old).unwrap());
+    assert_eq!(listed(&got), listed(&house(&points, &[2])));
+    assert_eq!(told, points[1..2]);
+}
+
 // ------------------------- D4: neither the first corner nor the way round
 
 /// OUTA-05: a U given as its mirror image in its own place. Its south side
@@ -389,6 +520,40 @@ fn a_u_mirrored_to_another_place_is_read_as_mirrored_from_every_corner() {
         .collect();
     let gable = points.iter().position(|&p| p == (36.0, 15.0)).unwrap();
     becomes(&house(U, &[2]), &points, &[gable], &[], [26.0, 7.84, 64.0]);
+}
+
+/// CODE-002: a nearly square house moved and made 20 cm wider. A quarter turn
+/// fits it a little better, but it was not turned: both gables stay.
+#[test]
+fn a_nearly_square_house_moved_and_corrected_is_not_turned() {
+    let old = [(0.0, 0.0), (6.9, 0.0), (6.9, 7.0), (0.0, 7.0)];
+    for wide in [7.05, 7.1] {
+        let east = mm(37.0 + wide);
+        let points = [(37.0, 0.0), (east, 0.0), (east, 7.0), (37.0, 7.0)];
+        let built = house(&points, &[1, 3]);
+        let [_, f, o, t] = figures(&built);
+        becomes(&house(&old, &[1, 3]), &points, &[1, 3], &[], [f, o, t]);
+    }
+}
+
+/// NEW-4: an L given as its mirror image in its own place was not mirrored
+/// (`INP-007`, 2): the end of the wing on the other side is a new wall, an eave
+/// that is named.
+#[test]
+fn the_wing_of_an_l_mirrored_in_its_place_is_new_and_named() {
+    let points: Vec<Xy> = L.iter().rev().map(|&(x, y)| (14.0 - x, y)).collect();
+    let old = house(L, &[1, 4]);
+    let eave = default_wall(&old).unwrap();
+    for first in 0..points.len() {
+        for back in [false, true] {
+            let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+            let end = (got.edges.iter())
+                .find(|e| e.start == at((14.0, 11.0)))
+                .unwrap();
+            assert_eq!(end.pitch_deg, 40.0);
+            assert!(told.contains(&(14.0, 11.0)), "{told:?}");
+        }
+    }
 }
 
 fn shapes() -> [(&'static str, &'static [Xy]); 7] {
@@ -475,6 +640,15 @@ fn changed() -> Vec<(String, RoofPart, Vec<Xy>)> {
                     ("bay", with(&base, k, &bay(0.2, 0.5, 0.9))),
                     ("recess", with(&base, k, &bay(0.4, 0.7, -0.9))),
                 ];
+                // Two in one wall, alike and not.
+                for (kind, one, two) in [
+                    ("two bays", bay(0.1, 0.35, 0.9), bay(0.6, 0.85, 0.9)),
+                    ("two recesses", bay(0.1, 0.35, -0.9), bay(0.6, 0.85, -0.9)),
+                    ("unlike recesses", bay(0.1, 0.3, -0.6), bay(0.5, 0.9, -0.9)),
+                    ("bay and recess", bay(0.1, 0.3, 0.9), bay(0.5, 0.9, -0.9)),
+                ] {
+                    kinds.push((kind, with(&base, k, &[one, two].concat())));
+                }
                 kinds.extend(porch(&base, k).map(|p| ("porch", p)));
                 let end = (k + 1) % shape.len();
                 kinds.extend(porch(&base, end).map(|p| ("porch after", p)));
@@ -484,8 +658,41 @@ fn changed() -> Vec<(String, RoofPart, Vec<Xy>)> {
                 }
             }
         }
+        for k in 0..shape.len() {
+            for (kind, points) in filled(shape, k) {
+                let what = format!("{name}, corner {k} filled, {kind}");
+                out.push((what, unlike(shape), points));
+            }
+        }
     }
     out
+}
+
+/// `points` with the inner corner `k` filled up between its two neighbours and
+/// cut twice down to the wall that was there: with two recesses, or with one
+/// and a porch at the end. The cuts lie between the same old walls.
+fn filled(points: &[Xy], k: usize) -> Vec<(&'static str, Vec<Xy>)> {
+    let n = points.len();
+    let at = |i: usize| points[i % n];
+    let (a, inner, b) = (at(k + n - 1), at(k), at(k + 1));
+    let left = |i: usize| {
+        let (u, v) = (way(at(i + n - 1), at(i)).0, way(at(i), at(i + 1)).0);
+        u.0 * v.1 - u.1 * v.0 > 0.0
+    };
+    if left(k) || !left(k + n - 1) || !left(k + 1) {
+        return Vec::new();
+    }
+    // The wall from the corner before `a` to the outer one.
+    let outer = (a.0 + b.0 - inner.0, a.1 + b.1 - inner.1);
+    let mut full = from_corner(points, (k + n - 2) % n, false);
+    full.splice(1..4, [outer]);
+    let down = -way(a, inner).1;
+    let recess = |from: f64, to: f64| [(from, 0.0), (from, down), (to, down), (to, 0.0)];
+    let two = with(&full, 0, &[recess(0.2, 0.4), recess(0.6, 0.8)].concat());
+    let end = [(0.8, 0.0), (0.8, down), (1.0, down)];
+    let mut porch = with(&full, 0, &[&recess(0.375, 0.5)[..], &end].concat());
+    porch.remove(8);
+    vec![("two recesses", two), ("recess and porch", porch)]
 }
 
 /// What no wall of [`unlike`] has.
@@ -561,6 +768,10 @@ fn the_outline_sent_again_changes_no_wall() {
                     let (new, told) = given(&old, &from_corner(points, first, back), &fresh());
                     assert_eq!(listed(&new), listed(&unlike(points)), "{what}");
                     assert_eq!(told, [], "{what}");
+                    if points == stored {
+                        // Nothing is changed, the order of the walls neither.
+                        assert_eq!(new.edges, old.edges, "{what}");
+                    }
                 }
             }
         }
@@ -678,4 +889,71 @@ fn a_listed_direction_change_moves_with_its_building() {
             assert_eq!(e.direction_rad, was.direction_rad, "from {first}");
         }
     }
+}
+
+/// NEW-2: the gable past which the roof goes on was the piece (0,0)-(6.447,0)
+/// of a straight wall; a corner is put into it, and its end is 3 mm farther.
+/// That is no piece of the wall after it: both pieces are the gable's, and the
+/// shorter is named.
+#[test]
+fn of_two_pieces_of_a_continuing_gable_the_shorter_is_named() {
+    let mut old = unlike(&[
+        (-0.008, -0.009),
+        (6.447, 0.018),
+        (15.437, 0.044),
+        (15.437, 11.267),
+        (0.029, 11.357),
+    ]);
+    old.edges[0].pitch_deg = 90.0;
+    old.edges[0].roof_continues = true;
+    let points = [
+        (-0.01, -0.01),
+        (3.99, 0.01),
+        (6.45, 0.02),
+        (15.44, 11.27),
+        (0.03, 11.36),
+    ];
+    let mut new = anew(&points, &fresh());
+    let found = match_walls(&old, &mut new, &fresh());
+    assert_eq!(found.from[..2], [Some(0), Some(0)], "{found:?}");
+    assert!(found.new_walls.contains(&1), "{found:?}");
+    assert!(!found.new_walls.contains(&0), "{found:?}");
+}
+
+/// An old wall is one new wall: of several that have its definition all but one
+/// are in `new_walls`. Every wall is a gable past which the roof goes on, so
+/// pieces of a wall keep its definition.
+#[test]
+fn no_old_wall_is_two_new_ones() {
+    let mut bad = Vec::new();
+    let mut cases = changed();
+    // As many corners as before, in the same place: a joint moved along.
+    for (name, shape) in shapes() {
+        for k in 0..shape.len() {
+            let joint = |share: f64| with(shape, k, &[(share, 0.0)]);
+            cases.push((
+                format!("{name}, a joint in wall {k} moved"),
+                unlike(&joint(0.7)),
+                joint(0.3),
+            ));
+        }
+    }
+    for (what, mut old, points) in cases {
+        for e in &mut old.edges {
+            e.pitch_deg = 90.0;
+            e.roof_continues = true;
+        }
+        for first in 0..2 {
+            let mut new = anew(&from_corner(&points, first, first == 1), &fresh());
+            let found = match_walls(&old, &mut new, &fresh());
+            for j in 0..old.edges.len() {
+                let are = (0..found.from.len())
+                    .filter(|k| found.from[*k] == Some(j) && !found.new_walls.contains(k));
+                if are.count() > 1 {
+                    bad.push(format!("{what}: {found:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}: {bad:#?}", bad.len());
 }

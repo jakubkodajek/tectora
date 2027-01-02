@@ -175,6 +175,102 @@ fn set_outline_reads_a_mirrored_u_that_stands_in_place_from_every_corner() {
     becomes((U, &[2]), &next, &[1], &[], (25.5, 6.52, 65.0));
 }
 
+/// CODE-001: two recesses where the wall of a wing was: both walls beside them
+/// are named and neither is the gable.
+#[test]
+fn set_outline_gives_one_gable_to_no_two_walls() {
+    let old = [
+        [0.0, 0.0],
+        [12.0, 0.0],
+        [12.0, 11.0],
+        [6.0, 11.0],
+        [6.0, 8.0],
+        [0.0, 8.0],
+    ];
+    let points = [
+        [0.0, 0.0],
+        [12.0, 0.0],
+        [12.0, 11.0],
+        [7.5, 11.0],
+        [7.5, 8.0],
+        [6.0, 8.0],
+        [6.0, 11.0],
+        [2.5, 11.0],
+        [2.5, 8.0],
+        [0.0, 8.0],
+    ];
+    let mut s = server();
+    let id = create(&mut s, &old, &[3]);
+    let r = set_outline(&mut s, &id, &points);
+    let new = r["new_walls"].as_array().unwrap();
+    assert!(new.contains(&json!(3)) && new.contains(&json!(7)), "{r}");
+    let job = s.store.load(&id).unwrap();
+    assert!(job.parts[0].edges.iter().all(|e| !e.is_gable()));
+}
+
+/// CODE-002: a nearly square house moved by 37 m and made 20 cm wider.
+#[test]
+fn set_outline_turns_no_nearly_square_house() {
+    let old = [[0.0, 0.0], [6.9, 0.0], [6.9, 7.0], [0.0, 7.0]];
+    let points = [[37.0, 0.0], [44.1, 0.0], [44.1, 7.0], [37.0, 7.0]];
+    let mut s = server();
+    let id = create(&mut s, &old, &[1, 3]);
+    let r = set_outline(&mut s, &id, &points);
+    assert!(r.get("new_walls").is_none(), "{r}");
+    let built = create(&mut s, &points, &[1, 3]);
+    assert_eq!(figures(&mut s, &id), figures(&mut s, &built));
+    let job = s.store.load(&id).unwrap();
+    let gable: Vec<bool> = job.parts[0].edges.iter().map(|e| e.is_gable()).collect();
+    assert_eq!(gable, [false, true, false, true]);
+}
+
+/// CODE-003, NEW-4: what reads the tool, its guide and the skill is told that a
+/// building mirrored where it stands does not keep its roofs.
+#[test]
+fn set_outline_says_that_a_building_that_stands_is_not_mirrored() {
+    let tool = super::super::tools::walls::set_outline_tool();
+    for (what, text) in [
+        ("tool", tool["description"].as_str().unwrap()),
+        ("guide", include_str!("../guide.md")),
+        (
+            "skill",
+            include_str!("../../../../integrations/skills/tectora-roof/SKILL.md"),
+        ),
+    ] {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let says = "a mirrored outline keeps its roofs only when the building is placed elsewhere; in place use `transform_part`";
+        assert!(words.contains(says), "{what}");
+    }
+}
+
+/// NEW-4: an L mirrored where it stands: the end of its wing is named.
+#[test]
+fn set_outline_names_the_wing_of_an_l_mirrored_in_its_place() {
+    let old = [
+        [0.0, 0.0],
+        [14.0, 0.0],
+        [14.0, 6.0],
+        [6.0, 6.0],
+        [6.0, 11.0],
+        [0.0, 11.0],
+    ];
+    let points = [
+        [0.0, 0.0],
+        [14.0, 0.0],
+        [14.0, 11.0],
+        [8.0, 11.0],
+        [8.0, 6.0],
+        [0.0, 6.0],
+    ];
+    let mut s = server();
+    let id = create(&mut s, &old, &[1, 4]);
+    let r = set_outline(&mut s, &id, &points);
+    let new = r["new_walls"].as_array().unwrap();
+    assert!(new.contains(&json!(2)), "{r}");
+    let job = s.store.load(&id).unwrap();
+    assert!(!job.parts[0].edges[2].is_gable());
+}
+
 /// D4, OUTB-04: the same corners from another one, or the other way round,
 /// are no change: the file stays as it is, byte for byte, and no entry of the
 /// log is written.
