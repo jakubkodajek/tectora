@@ -1268,13 +1268,17 @@ default one is, the value stays in the file, `get_settings` names it
 file by hand, is dropped alone: the other settings stay and can be changed. A
 folder there that is not absolute stays an error of the whole file
 (`settings_unreadable`): each process would resolve it against its own working
-directory. Rejecting
+directory. A job's files are the regular files in its folder: a link there is no
+attached file, neither listed nor opened by its name (`foreign_entry`), as it
+leads to where an AI client may not read. Rejecting
 several changes an AI client made to one setting, in any order, puts back the
 value from before the first.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
+- Source: Fable decision 2026-12-26 (JOB-11, JOB-15); decision 2027-01-02 for
+  a link among the files (issue #149)
+- Oracle: `crates/tectora-core/src/store/tests/files.rs::a_link_among_the_files_is_no_attached_file`
 - Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
 - Oracle: `crates/tectora-core/src/settings.rs::the_two_folders_are_judged_together_whichever_comes_first`
 - Oracle: `crates/tectora-core/src/settings.rs::a_stored_inbox_no_change_could_set_is_told_and_not_used`
