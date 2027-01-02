@@ -2,7 +2,7 @@
 //! fields, and the check of the arguments against the tool's input schema.
 
 use serde_json::{Value, json};
-use tectora_core::edit::{MAX_STANDARD_SIDE, MIN_STANDARD_SIDE};
+use tectora_core::edit::{MAX_STANDARD_SIDE, MAX_WINDOW_SIDE, MIN_STANDARD_SIDE, MIN_WINDOW_SIDE};
 use tectora_core::geom::Point2;
 use tectora_core::model::{MAX_HEIGHT, MAX_WALL_OVERHANG, MIN_PITCH_DEG};
 use tectora_core::settings::Settings;
@@ -68,6 +68,9 @@ pub(crate) fn overhang_range() -> String {
 }
 pub(crate) fn side_range() -> String {
     format!("from {MIN_STANDARD_SIDE} to {MAX_STANDARD_SIDE} m")
+}
+pub(crate) fn window_range() -> String {
+    format!("from {MIN_WINDOW_SIDE} to {MAX_WINDOW_SIDE} m")
 }
 
 /// The number `v` sent as `name`, refused beyond [`MAX_NUMBER`] with the
