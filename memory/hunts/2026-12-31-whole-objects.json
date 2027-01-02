@@ -117,7 +117,7 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "reopened",
+    "status": "fixed",
     "decision": "refuse",
     "decision_text": "dormer_below_roof also refuses a front corner under a roof that is higher there than the plane under the middle of the front (a valley); a dormer turned on one plain face stays accepted; a stored dormer stays",
     "package": "DORM",
@@ -126,7 +126,9 @@
       "a_front_turned_on_one_face_is_taken",
       "a_stored_dormer_with_a_corner_under_the_roof_stays_editable",
       "a_dormer_across_a_valley_is_refused_and_saves_nothing",
-      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused"
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
+      "a_wing_of_the_same_outline_with_a_higher_eave_is_judged",
+      "a_corner_past_a_hip_under_a_neighbours_overhang_is_taken"
     ],
     "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm3.md): A-1 closed, but N-1 a valley inside one outline with a higher wing eave is accepted, N-2 a corner past a hip under a taller neighbour overhang in the air is refused"
   },
@@ -556,9 +558,11 @@
     "decision_text": "Same rework as DORM-02 reopened: the roof over a corner is read at the corner and counts only when it belongs to another wall whose building holds the corner",
     "package": "DORM",
     "oracle": [
-      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused"
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
+      "a_wing_of_the_same_outline_with_a_higher_eave_is_judged",
+      "a_corner_past_a_hip_under_a_neighbours_overhang_is_taken"
     ],
-    "status": "reopened",
+    "status": "fixed",
     "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm3.md): A-1 closed, but N-1 a valley inside one outline with a higher wing eave is accepted, N-2 a corner past a hip under a taller neighbour overhang in the air is refused"
   },
   {
@@ -645,13 +649,15 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-03)",
-    "status": "reopened",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "Same as DORM-02 third pass (A-1): a corner is judged unless it lies on the dormer own face",
     "package": "DORM",
     "oracle": [
       "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
-      "a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley"
+      "a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley",
+      "a_wing_of_the_same_outline_with_a_higher_eave_is_judged",
+      "a_corner_past_a_hip_under_a_neighbours_overhang_is_taken"
     ],
     "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm3.md): A-1 closed, but N-1 a valley inside one outline with a higher wing eave is accepted, N-2 a corner past a hip under a taller neighbour overhang in the air is refused"
   },
@@ -776,11 +782,14 @@
     "severity": "C",
     "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
     "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md MODEL-R1-02",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "edit/dormers.rs::profile reads a pitch break at the eave height as the roof does (the break's pitch from the eave up); edit/calc.rs and app/src/lib/dormers.ts belong to sections export and ui",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_break_at_the_eave_is_read_from_the_eave_up",
+      "a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall"
+    ]
   },
   {
     "id": "R3-TOOLS-10",
