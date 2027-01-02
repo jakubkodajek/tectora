@@ -749,7 +749,8 @@ alone. Each wall is by the first of these that holds:
    get the roof of the long wall beside it; this counts for all walls in that
    position, also where they lie apart (two recesses down to the same wall). Where several old walls are left in
    one position, a new one is the one of them that stood there (the only one
-   within 10 cm beside it, over half of the shorter one), else the one that is
+   within 10 cm beside it, over half of the shorter one, and the shorter one at
+   least half as long as the longer), else the one that is
    both the longest and the nearest, and only if the building bends the same way at its ends. Where that
    cannot be told the wall is new; the definition of a wall that is gone goes
    with it. No definition goes to a wall that runs across or against its old one.
@@ -790,6 +791,9 @@ Open, because the corners alone do not say what was meant:
   corners in one position between walls that are found (3; a T, a Z, a cross). In
   the sweep of 2027-01-02 that was 87 of 1,249 outlines changed in place and 140
   of 1,172 also moved (before this rule 1,204 and 1,137);
+- a wall that comes to lie within 1 cm on the line of a shorter one that is gone is
+  that wall (3): a house of 12 m made deeper just to the end of its 3 m bay has the
+  roof of that end, a gable included, on the whole wall and it is not named;
 - of a wall that was moved and cut in two, the piece that starts nearer to the
   old wall's start keeps the roof, be it the shorter one; the other is named
   (decision D2 of 2027-01-02 wants the longer one, as in 3);
@@ -987,6 +991,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_made_longer_keeps_its_roof_where_the_old_one_was_askew`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_askew_that_stands_keeps_its_roof_beside_a_longer_one_that_is_gone`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::of_two_pieces_of_a_continuing_gable_the_shorter_is_named`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_piece_that_is_the_old_wall_is_not_named`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::the_wing_of_an_l_mirrored_in_its_place_is_new_and_named`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_names_the_wing_of_an_l_mirrored_in_its_place`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_one_gable_to_no_two_walls`

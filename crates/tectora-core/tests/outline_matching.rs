@@ -493,7 +493,8 @@ fn a_wall_askew_that_stands_keeps_its_roof_beside_a_longer_one_that_is_gone() {
 
 /// R2-CODE-001: a house with a bay whose end is a gable made deeper up to
 /// about that end: the bay is gone, and its 3 m gable is not the back wall of
-/// 12 m, wherever that comes to lie.
+/// 12 m. Not where that lies on the line of the gable within 1 cm: it is then
+/// read as that wall made longer (`INP-007`, "Open").
 #[test]
 fn a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long() {
     let old = house(
@@ -510,7 +511,7 @@ fn a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long() {
         &[4],
     );
     let mut bad = Vec::new();
-    for cm in 885..=925 {
+    for cm in (885..=925).filter(|cm| !(899..=901).contains(cm)) {
         let y = f64::from(cm) / 100.0;
         let points = [(0.0, 0.0), (12.0, 0.0), (12.0, y), (0.0, y)];
         let (got, told) = given(&old, &points, &default_wall(&old).unwrap());
@@ -962,11 +963,12 @@ fn no_old_wall_is_two_new_ones() {
             let joint = |share: f64| with(shape, k, &[(share, 0.0)]);
             let what = format!("{name}, a joint in wall {k} moved");
             cases.push((what, unlike(&joint(0.7)), joint(0.3)));
-            // A bay comes down and a joint is put where it stood, or beside.
+            // A bay comes down and a joint is put there or into another wall.
             let bay = with(shape, k, &[(0.4, 0.0), (0.4, 1.0), (0.6, 1.0), (0.6, 0.0)]);
-            for share in [0.2, 0.4, 0.5, 0.6, 0.8] {
-                let what = format!("{name}, a bay of wall {k} gone, a joint at {share}");
-                cases.push((what, unlike(&bay), joint(share)));
+            for other in 0..shape.len() {
+                let points = with(shape, other, &[(0.4, 0.0)]);
+                let what = format!("{name}, a bay of wall {k} gone, a joint in wall {other}");
+                cases.push((what, unlike(&bay), points));
             }
         }
     }
