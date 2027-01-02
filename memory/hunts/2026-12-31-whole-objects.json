@@ -599,8 +599,11 @@
     "decision": "refuse",
     "decision_text": "The rule of PAIR-05 for dormers too: a dormer stored beside its building must still stand partly on it after the write, and neither the width beside the building nor its share of the front may grow (beyond the 1 mm of rounding)",
     "package": "R2",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower",
+      "a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R2A-01",
@@ -623,11 +626,14 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-02)",
-    "status": "decided",
+    "status": "fixed",
     "decision": "refuse",
     "decision_text": "INP-006 extended: for an edit, front of a dormer wider than 2 cm that lies outside the roof outline (past a verge or an eave) counts as beside the building, also where the line backwards meets the outline (a turned dormer). MODEL-020 and the figures stay; a stored fault may stay and not grow",
     "package": "R2",
-    "oracle": []
+    "oracle": [
+      "a_turned_dormer_whose_front_passes_the_verge_is_refused",
+      "a_turned_dormer_past_the_verge_is_refused_and_not_saved"
+    ]
   },
   {
     "id": "R2A-03",
@@ -650,11 +656,14 @@
     "severity": "C",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-04)",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "INP-007: a stored faulty object excuses only itself. With the list length unchanged an object is compared with itself by position; a copy of a faulty object stays allowed (same fault, not worse). Same answer on every route (edit/values.rs bad_dormer, bad_top, bad_box)",
     "package": "R2",
-    "oracle": []
+    "oracle": [
+      "a_stored_buried_dormer_excuses_no_other_dormer",
+      "a_stored_faulty_object_excuses_no_other_one_in_any_tool"
+    ]
   },
   {
     "id": "R2A-05",
