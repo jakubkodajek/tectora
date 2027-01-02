@@ -3924,11 +3924,12 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   `DRAWN_EPS` inside an eave takes that stretch of eave (`MODEL-020`).
   Lines
   that lie on each other, within `SURFACE_EPS`, are one over any length,
-  also over less than `DRAWN_EPS`, of two buildings or of one. Open: an
-  edge of a roof (an eave, a verge) beside a line where another roof ends
-  on it farther than `SURFACE_EPS` from it (an eave beside a wall
-  abutment) is not compared, and both are booked; two eaves side by side
-  within `DRAWN_EPS` are (below).
+  also over less than `DRAWN_EPS`, of two buildings or of one. An edge
+  of a roof (an eave, a verge) is not compared with a line beside it farther than
+  `SURFACE_EPS` off: what lies between it and the wall of another building, a chimney,
+  an opening or a tower's shaft within `DRAWN_EPS` of it is a strip that is no roof,
+  and the edge goes with it (below). Two eaves side by side within `DRAWN_EPS` are
+  one line (below).
   What is drawn farther apart is built as drawn. A strip of roof
   narrower than `DRAWN_EPS` that the join leaves of a face is no roof and
   carries no lines (review own-core-45 GAP-MATH-002 and MATH-003,
@@ -3937,7 +3938,13 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   are above (whole sides, within it at both ends of the stretch they
   share, over more than `DRAWN_EPS`), at least one of them where another
   roof or wall took the face, the face is not built, and the lines on the
-  strip's two sides are one line, the other roof's. A face narrowing to a
+  strip's two sides are one line, the other roof's. So too beside
+  a chimney, an opening or a tower's shaft (`MODEL-019`; decided 2026-12-31, hunt
+  MATH-01): a block whose side lies within `DRAWN_EPS` of an eave, a ridge, a hip, a
+  valley, a break or a verge, of a wall the face ends on or of another block is flush with
+  it. What lies between is not built, whatever bounds it on the other side, and
+  carries no line; a strip beside which the roof goes on in one plane (a house given
+  as two buildings, cut 3 mm from the chimney) is none. A face narrowing to a
   corner of more than a degree is no strip (its two sides meet at an end
   of what they share), and a strip no wider than `PIECE_EPS` is the
   join's rounding, not drawn. Nor is a strip both of whose sides end on
@@ -4472,9 +4479,17 @@ it, and a roof line stays outside it. Where a plane ends on a chimney the
 line is a wall abutment as on another building's wall: `WS` on a slope,
 `WV` level where the plane rises towards the chimney, `WH` level where it
 falls towards it. A chimney on a ridge has two `WV` and no `WH`. One that
-stands against a ridge, a hip or a valley from one side leaves no such line
-along its side: the plane on the other side ends on its wall there (DACAD's
-sample TRAING05: `WV` along a chimney whose side is the ridge). Chimneys
+stands against a ridge, a hip, a valley or a break from one side, on it or within
+`DRAWN_EPS` of it, leaves no such line along its side: the plane on the other side
+ends on its wall there (DACAD's sample TRAING05: `WV` along a chimney whose side is
+the ridge), also where the line is one between two buildings or between a dormer
+and its roof (`MODEL-018`). One flush with an eave or a verge takes that edge along its
+side; no strip of roof lies before it. On a gable house of 12 x 8 m, 40 degrees,
+without overhangs, a chimney of 1 x 1 m leaves `95 / cos 40` = 124.0137 m²; flush with
+the eave `T` is 23.0 with `WH` 1 and no `WV`, flush with the ridge `F` is 11.0 with `WV` 2
+and no `WH`, flush with a verge that verge is `1 / cos 40` shorter with no `WS` beside
+it, turned by any angle and stored to the millimetre (decided 2026-12-31, hunt MATH-01:
+from 0.1 mm beside the line on `T` was 24.0 with `WV` 1.0, in 40 of 89 turns). Chimneys
 that overlap are one. A chimney's height changes nothing. A side of a
 chimney or an opening is named as one line in each plane it lies in: level
 or sloped as the whole side is in that plane (`MODEL-010`), however the
@@ -4485,7 +4500,9 @@ An opening is a hole with the same cut, but its sides are edges of the
 roof: the lower edge of the roof above it is an eave, the top of the roof
 below it a shed top (`P`), the roof beside it ends in a verge (left or
 right as seen from the eave of its plane, `MODEL-010`). An opening whose
-side is the ridge leaves the top edge of the other plane there, a shed top.
+side is the ridge leaves the top edge of the other plane there, a shed top; on a
+hip or a valley the other plane ends in a verge. It is flush with a line as a
+chimney is.
 
 A roof window cuts nothing and has no lines. It lies on the face that holds
 its lower corner at the start of the eave, `width` along the eave and
@@ -4589,9 +4606,7 @@ What a chimney or opening takes off a face is what of the face lay in it
 and in none of the objects before it; it is told per object and deducted
 on its face.
 
-Open: a chimney side that lies on a roof line (a chimney built against the
-ridge) leaves the line as it was, where one plane now ends on the chimney;
-a window across the seam of two buildings joined in one plane is deducted
+Open: a window across the seam of two buildings joined in one plane is deducted
 only on its own building; the joins of a roof with many objects are not
 bounded in time beyond the limit on their number.
 
