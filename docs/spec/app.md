@@ -2259,6 +2259,7 @@ a building that looks the same turned may be the one that continues.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_uncounted_edge_beside_another_covering_is_in_no_covering`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_whose_end_wall_is_covered_whole_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_eave_between_two_runs_stays_counted_whatever_stands_on_the_roof`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_without_the_flag_has_no_trace_of_it`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_join_decides_first_and_the_flag_speaks_for_its_own_building`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_against_a_higher_wall_keeps_its_abutment`

@@ -1575,6 +1575,57 @@ fn a_step_whose_end_wall_is_covered_whole_is_left_out_too() {
     }
 }
 
+/// PROD-013: an eave that does not continue, a few decimetres long between two
+/// runs of continuing walls, stays counted: with a chimney in the middle of the
+/// roof or on another house as without one, and from every start corner.
+#[test]
+fn an_eave_between_two_runs_stays_counted_whatever_stands_on_the_roof() {
+    let house = |from: usize| {
+        let mut walls = [
+            (0.0, 0.0, 45.0, false),
+            (10.0, 0.0, G, false),
+            (10.0, 5.0, G, true),
+            (9.5, 5.0, G, true),
+            (9.5, 6.0, 45.0, false),
+            (9.0, 6.0, G, true),
+            (9.0, 8.0, 45.0, false),
+            (0.0, 8.0, G, false),
+        ];
+        walls.rotate_left(from);
+        let flags = (walls.iter().enumerate()).filter(|(_, w)| w.3);
+        let flags: Vec<(usize, usize)> = flags.map(|(i, _)| (0, i)).collect();
+        let edges = walls.map(|(x, y, pitch, _)| edge(x, y, pitch, 3.0, 1.0));
+        flagged(&project(edges.to_vec()), &flags)
+    };
+    let figures = |p: &Project| uncounted(&generate_project(p)).0;
+    let plain = figures(&house(0));
+    let t = plain.get("T").copied().unwrap_or(0.0);
+    assert!(t.abs() < 1e-6, "{plain:?}");
+    let far = {
+        let corners = [(50.0, 0.0), (58.0, 0.0), (58.0, 8.0), (50.0, 8.0)];
+        corners.map(|(x, y)| edge(x, y, 40.0, 3.0, 0.5)).to_vec()
+    };
+    for from in 0..8 {
+        for at in [None, Some((4.0, 1.5)), Some((53.0, 3.0))] {
+            let mut p = house(from);
+            p.parts.push(RoofPart::new("far", far.clone()));
+            if let Some((x, y)) = at {
+                let corners = [(x, y), (x + 0.5, y), (x + 0.5, y + 0.5), (x, y + 0.5)];
+                p.chimneys.push(tectora_core::model::Chimney {
+                    corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+                    height: 9.0,
+                });
+            }
+            let got = figures(&p);
+            let same = got.len() == plain.len()
+                && got
+                    .iter()
+                    .all(|(c, v)| (plain.get(c).copied().unwrap_or(0.0) - v).abs() < 1e-6);
+            assert!(same, "from corner {from}, {at:?}: {got:?}, not {plain:?}");
+        }
+    }
+}
+
 /// On a shed's top wall, 9 x 5 m at 12 degrees, the step between two
 /// continuing halves of 0.5 m and no overhang runs up the slope, so it is a
 /// verge: `0.5 / cos 12`. It is left out with their top edges, from x = 9.2 to

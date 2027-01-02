@@ -288,8 +288,13 @@ fn leave_out_joints(pieces: &mut [Piece], along: &[Strip], roof: &Own, cuts: &[V
         };
         // A step beside one wall joins the edges of two where the pieces do: one
         // comes from the wall before it or the other goes on to the next.
+        // The far end of an edge may lie on a wall of another run, whose place says
+        // nothing here.
         let joins = |to: [Place; 2]| {
-            to[0].run == from[1].run && from[1].at <= to[0].at && from[0].at < to[1].at
+            let run = from[1].run;
+            let first = if from[0].run == run { from[0] } else { from[1] };
+            let last = if to[1].run == run { to[1] } else { to[0] };
+            to[0].run == run && from[1].at <= to[0].at && first.at < last.at
         };
         if to.is_some_and(joins) {
             // A stretch that was taken out is no piece.
