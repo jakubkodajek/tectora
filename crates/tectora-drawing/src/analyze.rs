@@ -1701,6 +1701,8 @@ struct GridIndex {
     map: std::collections::HashMap<(i64, i64), Vec<usize>>,
     /// Those too long to lie in cells.
     everywhere: Vec<usize>,
+    /// The last call of [`GridIndex::near`] that gave each, and its number.
+    seen: std::cell::RefCell<(Vec<usize>, usize)>,
 }
 
 impl GridIndex {
@@ -1719,11 +1721,12 @@ impl GridIndex {
             cell,
             map,
             everywhere,
+            seen: std::cell::RefCell::new((vec![0; segs.len()], 0)),
         }
     }
 
-    /// Indices of the segments that may touch `l`, in order: those in the
-    /// cells along it, or all of them where they are fewer than the cells to
+    /// Indices of the segments that may touch `l`, each once: those in the
+    /// cells along it, as they lie along it, or all of them where they are fewer than the cells to
     /// walk. So a call never takes more steps than there are segments, however
     /// long the line is (`INP-004`).
     fn near(&self, l: &Segment) -> Vec<usize> {
@@ -1732,11 +1735,16 @@ impl GridIndex {
             return (0..self.count).collect();
         }
         let mut out = self.everywhere.clone();
+        let (seen, call) = &mut *self.seen.borrow_mut();
+        *call += 1;
         cells_along(l, self.cell, |c| {
-            out.extend(self.map.get(&c).into_iter().flatten());
+            for &i in self.map.get(&c).into_iter().flatten() {
+                if seen[i] != *call {
+                    seen[i] = *call;
+                    out.push(i);
+                }
+            }
         });
-        out.sort_unstable();
-        out.dedup();
         out
     }
 }
