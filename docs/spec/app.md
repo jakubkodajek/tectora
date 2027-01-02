@@ -1567,10 +1567,11 @@ refused with `checklist_mismatch`, and so is a reading with both a `value` and
 
 A roof value of a new building that may be left out is taken from the user's
 settings for new roofs (the covering: tiles), and the answer of
-`create_project`, `add_part`, `set_outline`, `create_standard_roof` and
-`add_shape_part` names it in `defaults_used`, with a sentence that it is not from
+`create_project`, `add_part`, `set_outline`, `create_standard_roof`,
+`add_shape_part` and `face_to_part` names it in `defaults_used`, with a sentence that it is not from
 the drawing; so does `update_edges` the pitch of a gable made an eave in a
-building without another eave. Where the settings file cannot be read, such an
+building without another eave, as long as no later change of the same call gives
+it one. Where the settings file cannot be read, such an
 answer and the one of `list_drawings` carry the `settings_error` of
 `get_settings`: the values are then Tectora's own. Values the building's other
 walls give a new wall are none of these.
@@ -1592,6 +1593,8 @@ walls give a new wall are none of these.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_new_building_names_the_roof_values_nobody_gave`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::an_outline_names_the_roof_values_no_wall_gave`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::every_tool_that_makes_a_roof_names_the_values_nobody_gave`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_face_made_a_building_names_the_values_nobody_gave`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::the_default_pitch_of_an_eave_is_judged_after_all_changes`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::an_answer_that_uses_unreadable_settings_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_bad_answer_of_a_check_is_named_by_its_place`
 

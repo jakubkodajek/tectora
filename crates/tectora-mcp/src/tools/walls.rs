@@ -12,7 +12,7 @@ use tectora_core::edit::transform::{
 };
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::geom::Point2;
-use tectora_core::model::{EdgeDef, MAX_HEIGHT, RoofPart};
+use tectora_core::model::{EdgeDef, MAX_ABS_VALUE, MAX_HEIGHT, RoofPart};
 use tectora_core::settings::Settings;
 
 use crate::Server;
@@ -172,6 +172,24 @@ pub(crate) fn part_schema() -> Value {
     })
 }
 
+/// Refuses a shape of which a corner lies farther out than a job file takes
+/// ([`MAX_ABS_VALUE`]), in the words of the tools that take the corners.
+fn corners_in_range(part: &RoofPart, at: Option<Point2>) -> Result<(), String> {
+    let far = |p: &Point2| p.x.abs().max(p.y.abs()) > MAX_ABS_VALUE;
+    let told = |p: Point2| json!([round(p.x, 3), round(p.y, 3)]);
+    let most = format!("(at most {MAX_ABS_VALUE} m either way)");
+    if let Some(q) = at.filter(far) {
+        return Err(format!("`at` is out of range: {} {most}", told(q)));
+    }
+    match part.edges.iter().map(|e| e.start).find(far) {
+        Some(c) => Err(format!(
+            "a corner of the new building is out of range: {} {most}; place it nearer with `at`",
+            told(c)
+        )),
+        None => Ok(()),
+    }
+}
+
 /// The most states of a building a list of operations is judged against.
 const MAX_STAGES: usize = 32;
 
@@ -302,7 +320,10 @@ impl Server {
             .filter(|(_, walls)| walls.is_empty())
             .map(|(k, _)| format!("`changes[{k}]` selects no wall"))
             .collect();
-        let (mut unused, mut used) = (Vec::new(), DefaultsUsed::default());
+        let mut unused = Vec::new();
+        // The eaves whose pitch is the settings': a later change of the same
+        // call can give them their own.
+        let mut from_settings = std::collections::BTreeSet::new();
         // A wall's eave is not the building height: the building
         // keeps the height it shows (RoofPart::freeze_height).
         if (changes.iter().zip(&picked))
@@ -331,8 +352,13 @@ impl Server {
                 // With no eave beside it, it is the settings' (PAR-009).
                 let other = tectora_core::edit::eave_pitch(&part.edges, i, None, f64::NAN);
                 let (gable, pitch) = (e.is_gable(), given(c, "pitch_deg"));
-                if other.is_nan() && gable && to_eave && pitch.is_none() {
-                    used.pitch(preset);
+                if gable && to_eave && pitch.is_none() {
+                    // Also of a wall that has it from them by this call.
+                    if other.is_nan() || !from_settings.is_empty() && fallback == preset {
+                        from_settings.insert(i);
+                    }
+                } else if pitch.is_some() && !keep {
+                    from_settings.remove(&i);
                 }
                 apply_edge_fields_with(
                     &mut part.edges[i],
@@ -351,6 +377,13 @@ impl Server {
             } else {
                 not_used(c, &path, NOT_OF_A_GABLE)
             });
+        }
+        let mut used = DefaultsUsed::default();
+        for &i in &from_settings {
+            let e = &p.parts[pi].edges[i];
+            if !e.is_gable() {
+                used.pitch(e.pitch_deg);
+            }
         }
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         // Null clears a half-hip and breaks: a value.
@@ -808,6 +841,7 @@ impl Server {
             (None, None) if p.parts.is_empty() => "Main".into(),
             (None, None) => format!("Part {}", p.parts.len() + 1),
         };
+        corners_in_range(&part, at)?;
         part.normalize_ccw();
         let mut used = DefaultsUsed::default();
         part.edges.iter().for_each(|e| used.wall(e, &[args]));

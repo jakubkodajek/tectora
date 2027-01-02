@@ -197,6 +197,8 @@ fn an_object_number_out_of_range_names_the_real_range() {
 fn a_call_that_names_no_value_says_so() {
     let mut s = server();
     let id = house(&mut s);
+    let c = json!({ "kind": "chimney", "x": 4, "y": 2 });
+    ok(&mut s, "add_object", of(&id, &c));
     for (tool, args) in [
         ("update_edges", json!({ "changes": [] })),
         ("update_edges", json!({ "changes": [{ "index": 0 }] })),
@@ -207,6 +209,10 @@ fn a_call_that_names_no_value_says_so() {
         ("update_job", json!({})),
         ("set_roof_options", json!({})),
         ("transform_part", json!({ "op": "move" })),
+        (
+            "transform_items",
+            json!({ "op": "move", "items": [{ "kind": "chimney", "index": 0 }] }),
+        ),
     ] {
         match s.call_tool(tool, &of(&id, &args)) {
             Ok(r) => {
@@ -666,6 +672,15 @@ fn a_far_corner_is_refused_with_the_bound_of_the_job_file() {
                 "set_openings",
                 json!({ "roof_openings": [{ "corners": far(x) }] }),
             ),
+            (
+                "add_shape_part",
+                json!({ "shape": "gable", "length": 12, "width": 8, "at": [x - 12.0, 0] }),
+            ),
+            (
+                "add_shape_part",
+                json!({ "shape": "gable", "length": 12, "width": 8, "at": [x, 0],
+                        "replace_part": 0 }),
+            ),
         ]
     };
     for x in [100_001.0, 999_000.0, 1_000_001.0] {
@@ -674,8 +689,12 @@ fn a_far_corner_is_refused_with_the_bound_of_the_job_file() {
             assert!(e.contains("at most 100000 m either way"), "{tool} {x}: {e}");
         }
     }
-    for (tool, args) in calls(100_000.0).into_iter().take(2) {
-        ok(&mut s, tool, of(&id, &args));
+    // An opening is refused there for another reason: it lies off the roof.
+    let e = s.call_tool("set_openings", &of(&id, &calls(100_000.0)[2].1));
+    assert!(!e.is_err_and(|e| e.contains("either way")));
+    for i in [0, 1, 3] {
+        let (tool, args) = &calls(100_000.0)[i];
+        ok(&mut s, tool, of(&id, args));
     }
 }
 
@@ -725,4 +744,87 @@ fn thousands_of_shares_of_a_page_full_of_lines_are_read_in_time() {
         .sum();
     let took = start.elapsed().as_secs_f64();
     assert!(sum > 0.0 && took < 30.0, "{took:.0} s");
+}
+
+/// REV2-4: a pitch a later change of the same call gives is not the
+/// settings'.
+#[test]
+fn the_default_pitch_of_an_eave_is_judged_after_all_changes() {
+    let mut s = server();
+    let id = house(&mut s);
+    let gables = json!({ "changes": [{ "all": true, "gable": true }] });
+    for (changes, used) in [
+        (
+            json!([{ "index": 0, "gable": false }, { "index": 0, "pitch_deg": 25 }]),
+            false,
+        ),
+        (
+            json!([{ "index": 0, "gable": false }, { "index": 0, "gable": true }, { "index": 1, "gable": false, "pitch_deg": 25 }]),
+            false,
+        ),
+        (
+            json!([{ "index": 0, "pitch_deg": 25, "gable": false }, { "index": 2, "gable": false }]),
+            false,
+        ),
+        (
+            json!([{ "index": 0, "gable": false }, { "index": 1, "pitch_deg": 25, "gable": false }]),
+            true,
+        ),
+        // The second wall has its pitch from the first one, and that from
+        // the settings.
+        (
+            json!([{ "index": 0, "gable": false }, { "index": 2, "gable": false }, { "index": 0, "pitch_deg": 25 }]),
+            true,
+        ),
+    ] {
+        ok(&mut s, "update_edges", of(&id, &gables));
+        let r = ok(
+            &mut s,
+            "update_edges",
+            of(&id, &json!({ "changes": changes })),
+        );
+        let named = r["defaults_used"]["pitch_deg"].is_number();
+        assert_eq!(named, used, "{changes}: {r}");
+    }
+}
+
+/// REV2-5: the tangent of an upright pitch break gave an eave at 3.27e16 m.
+#[test]
+fn a_roof_helper_refuses_a_wall_upright_at_its_eave() {
+    let mut s = server();
+    let id = house(&mut s);
+    let low = json!({ "changes": [{ "index": 0, "eave_height": 3,
+                                   "breaks": [{ "height": 3, "pitch_deg": 90 }] }] });
+    ok(&mut s, "update_edges", of(&id, &low));
+    for args in [
+        json!({ "tool": "build_up", "thickness": 0.2, "eave": "vertical" }),
+        json!({ "tool": "build_up", "thickness": 0.2 }),
+        json!({ "tool": "merge", "target": "eave" }),
+        json!({ "tool": "merge", "target": "overhang" }),
+        json!({ "tool": "merge", "target": "position" }),
+    ] {
+        let mut a = of(&id, &args);
+        a["edge"] = json!(0);
+        let e = s.call_tool("roof_helper", &a).unwrap_err();
+        assert!(e.contains("upright at its eave"), "{args}: {e}");
+    }
+}
+
+/// A building made of a hand-drawn face takes what was not given from the
+/// settings, as every other new building.
+#[test]
+fn a_face_made_a_building_names_the_values_nobody_gave() {
+    let mut s = server();
+    let id = house(&mut s);
+    let face =
+        json!({ "faces": [{ "points": [[30, 0], [36, 0], [36, 5], [30, 5]], "pitch_deg": 0 }] });
+    ok(&mut s, "set_manual", of(&id, &face));
+    let args = json!({ "index": 0, "pitch_deg": 30, "overhang": 0.4 });
+    let r = ok(&mut s, "face_to_part", of(&id, &args));
+    let used = r["defaults_used"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{r}"));
+    let keys: Vec<&str> = used.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["eave_height", "material"], "{r}");
+    assert!(r["note"].as_str().unwrap().contains("defaults_used"), "{r}");
 }

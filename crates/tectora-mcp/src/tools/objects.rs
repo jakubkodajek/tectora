@@ -23,8 +23,8 @@ use tectora_core::{Chimney, Project, RoofWindow};
 
 use crate::Server;
 use crate::args::{
-    MAX_INDEX, arg_f64, arg_f64_in, arg_str, at_item, footprint, given, height_range, index_arg,
-    index_req, metres_range, names_no_value, no_value_into, not_used, not_used_into,
+    DefaultsUsed, MAX_INDEX, arg_f64, arg_f64_in, arg_str, at_item, footprint, given, height_range,
+    index_arg, index_req, metres_range, names_no_value, no_value_into, not_used, not_used_into,
     object_side_range, opt, overhang_range, pitch_range, place_range, point, point_in, req,
     req_f64_in, require, shown, text_arg, turn_range, whole_arg, window_range,
 };
@@ -1150,7 +1150,12 @@ impl Server {
             arg_f64_in(args, "overhang", &overhang_range())?.unwrap_or(preset.overhang),
         )?;
         tectora_core::edit::buildable::check_new_problems(&before, &p)?;
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut used = DefaultsUsed::default();
+        let walls = p.parts.iter().skip(n).flat_map(|q| &q.edges);
+        walls.for_each(|e| used.wall(e, &[args]));
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        used.into_answer(&mut out);
+        Ok(out)
     }
 
     pub(crate) fn clear_roof(&self, args: &Value) -> ToolResult {
@@ -1343,6 +1348,10 @@ impl Server {
         unfollowed |= carried.is_none();
         let carried = carried.unwrap_or_default();
         let mut out = self.items_reply(&id, &before, &p, args, (moved, carried), unfollowed)?;
+        no_value_into(
+            &mut out,
+            op == "move" && given(args, "dx").or(given(args, "dy")).is_none(),
+        );
         not_used_into(&mut out, &unused, &whose);
         Ok(out)
     }
