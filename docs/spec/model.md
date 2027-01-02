@@ -4134,7 +4134,14 @@ alike, as it is a millimetre either way (review own-core-43 MATH-001,
 decided). Of two buildings that is so while the roof that goes on over its
 wall is there no more than `DRAWN_EPS` above or below the face. So too an eave on
 that wall: a hipped house with its eave at 3.0 m on the wall of a garage whose
-roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. So on a wall two buildings have in common, where the
+roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. But
+where the roof over the wall comes down below the face again within `DRAWN_EPS` of plan
+behind that wall, the face goes on there: the strip between is no roof as drawn, nothing
+ends on the wall and no line runs on it, no break either. The two roofs have the one
+line where they meet, whichever building is given first (decided 2026-12-31, hunt
+JOIN-R1-04: a shed of 5 m with 0.3 m of overhang whose plane falls into a house's slope and
+meets it 1.4 mm behind its own wall has one gutter of 5.6 m; it had 5.0 m of `c` beside
+it, and with the shed given first 0.6 m of `S`). So on a wall two buildings have in common, where the
 roof falls to the line from both sides (each face comes down to the wall
 at the height the other roof starts from it, both rise away, no wall
 shows), the line is a gutter (`S`): nothing stands above either face to
