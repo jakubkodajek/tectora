@@ -318,3 +318,101 @@ fn finish_check_refuses_a_value_beside_cannot_read() {
     assert!(described("finish_check").contains("with either `value` or `cannot_read`, never both"));
     cleanup(&s);
 }
+
+/// `text` without line breaks.
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The sentences round 2 left for the guide and the skills: each true one is
+/// there and the false or misleading one it replaces is gone.
+#[test]
+fn the_guide_and_the_skills_say_what_round_2_found() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let read = |p: &str| flat(&std::fs::read_to_string(root.join(p)).unwrap());
+    let skill = read("integrations/skills/tectora-roof/SKILL.md");
+    let check = read("integrations/skills/tectora-roof-check/SKILL.md");
+    let app = read("docs/ai-integration.md");
+    let guide = flat(crate::GUIDE);
+    for (text, says) in [
+        // Drawings.
+        (
+            &guide,
+            "finds the dimension chains in a region from the drawn lines",
+        ),
+        (
+            &guide,
+            "`note` says how many dimension-like lines were left out",
+        ),
+        (
+            &guide,
+            "`possible_box_side: true` marks a chain that closes a box",
+        ),
+        (
+            &guide,
+            "`joined_over` names the points where it may really end",
+        ),
+        (
+            &guide,
+            "Links in the inbox are not followed (`skipped_links`)",
+        ),
+        (
+            &skill,
+            "its `note` says how many dimension-like lines it left out",
+        ),
+        // Walls and the library.
+        (&guide, "or they switched off following the AI in the app"),
+        (
+            &guide,
+            "`roof_area_m2` and `ridge_height_m` are null when it is `not_calculated`",
+        ),
+        (&guide, "the jobs folder did not exist and was made now"),
+        (&skill, "the jobs folder did not exist and was made now"),
+        (
+            &guide,
+            "A `pitch_deg` beside `gable: true` is not used and is named in `not_used`",
+        ),
+        // Objects.
+        (
+            &guide,
+            "both along the eave of the roof face under the point, off the roof along the nearest eave wall",
+        ),
+        (&guide, "`face_overlaps_itself`"),
+        (
+            &guide,
+            "A roof window turned without a `centre` keeps its place, so `deg` is named in `not_used`",
+        ),
+        (&app, "along the eave of the roof face under it"),
+        // Heights and arcs.
+        (&guide, "`break_range` and `half_hip_range`"),
+        (&guide, "3.1235 becomes 3.124"),
+        (
+            &guide,
+            "at most 11 `segments` a side on the default arc, 22 on a half circle",
+        ),
+        // The check.
+        (
+            &guide,
+            "an item, a reading, or a finding in `rechecked`, answered more than once",
+        ),
+        (&guide, "A reading's own `note` and `text` are not kept"),
+        (
+            &guide,
+            "`detail` says so when the PDF does not have the page",
+        ),
+        (&check, "its own note is not kept"),
+    ] {
+        assert!(text.contains(says), "`{says}` is missing");
+    }
+    for gone in [
+        "every dimension chain",
+        "every dimension's drawn length",
+        "say in its note what the user has to decide",
+        "both along the nearest eave wall",
+        "with the editor's defaults, along the nearest eave wall",
+    ] {
+        for text in [&guide, &skill, &check, &app] {
+            assert!(!text.contains(gone), "`{gone}` is still said");
+        }
+    }
+}

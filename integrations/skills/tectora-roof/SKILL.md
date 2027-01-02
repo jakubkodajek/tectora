@@ -48,7 +48,8 @@ app, restart the AI app, and try again.
    numbers from a whole-sheet image. Read coordinates off the orange sheet-mm
    grid on every image.
 4. Get lengths from the drawing, not from pixels: `drawing_dimensions` gives
-   every dimension's drawn length, `trace_outline` the exact outline in
+   the drawn length of the dimensions it finds (its `note` says how many
+   dimension-like lines it left out), `trace_outline` the exact outline in
    metres (counter-clockwise: with `order_turned: true` match edges by the
    returned `points`, not by the ones you gave). First work out the plot
    scale from two or three long dimensions
@@ -84,7 +85,9 @@ app, restart the AI app, and try again.
    from a newer Tectora): tell the user instead of starting a new one. A call
    refused `jobs_folder_missing` means the jobs folder is gone (moved,
    deleted, or its drive is not connected): ask the user, do not create the
-   job again.
+   job again. `notice` in the first answer: the jobs folder did not exist and
+   was made now. Unless this is the user's first start, stop and ask where
+   their jobs are before you write.
 6. Build in the six steps of the guide: read and check, then one save each for
    the footprint (`create_project` with `job`, then `attach_file` the
    drawings; wings with one pitch and one eave height are one outline, even
