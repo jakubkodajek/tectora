@@ -740,3 +740,58 @@ that by 24 m² or by 4 m.
 - Oracle: `crates/tectora-core/tests/norm_totals.rs::hand_drawn_faces_and_lines_count_under_every_norm`
 - Oracle: `crates/tectora-core/tests/norm_totals.rs::a_norm_total_differs_from_the_plain_one_by_the_small_deductions_only`
 - Oracle: `crates/tectora-core/src/export/mod.rs::a_roof_window_is_listed_and_deducted_as_dacad_lists_it`
+
+### GEO-014 A pitch break of a tower lies where its profile turns
+
+A tower's roof is a stack of tiers. A pitch break (`c`) is listed on the ring
+where two roof tiers meet, as long as that ring, when one of these holds:
+
+- the pitches of the two chords (from the bottom to the top of each tier) differ
+  by more than 0.5 degrees, or the tier below has no area,
+- the direction of the profile at the top of the lower tier and at the bottom of
+  the upper one differ by more than 0.5 degrees. The direction of a straight
+  tier is its chord, 0 degrees level inward, 90 upright, 180 level outward. An
+  arc of chord `l` and bulge `b` leaves its chord by 2 atan(2b / l) at both
+  ends: outward it starts steeper and ends flatter by that much.
+
+The first condition lists a break also where two arcs run on in each other
+smoothly with chords of two pitches (a dome entered as two tiers): it is taken
+as a seam of the covering. The pitches are those of the sides at half the
+`width`. Where a roof tier meets a vertical one there is no pitch break but an
+eave (`T`) or a top edge (`P`), and the edge of a flat top is a pitch break of
+its own.
+
+A pitch break between two tiers counts for the covering of both. A tier that
+neither rises nor changes the width has no size and is no neighbour: the break
+belongs to the nearest tier below it that has one (`tower::tier_below`) and to
+that tier's covering.
+
+- Status: enforced
+- Kind: closed-form
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_kink_beside_a_curved_tier_is_a_pitch_break`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::the_fold_of_a_flat_ledge_is_a_pitch_break`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/src/tower/mod.rs::a_spherical_zone_of_an_onion_matches_archimedes`
+
+### GEO-015 A tower's shaft is clad from the roof under its own sides
+
+The cladding of a tower's shaft (`shaft.wall_area`) is, side by side, the area
+between the roof under that side's own line and the tower's base height. Where
+no roof lies under the line, beyond an eave or a verge, it is measured from the
+ground (height 0). A side that crosses an eave, a verge, a ridge or a step is
+cut there. Where several faces lie under a side the highest counts, and roof
+above the base height takes nothing off.
+
+The roof under a side is the one that meets it from outside, since the shaft
+itself is cut out of the roof (`MODEL-019`). A strip of roof narrower than 5 mm
+is none (`MODEL-018`), so a side on the eave line, with the shaft inside, is
+clad from the ground; a side with roof before it, however near the eave or the
+ridge, is clad from that roof. The area is part of no roof total and of no list.
+
+- Status: enforced
+- Kind: closed-form
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01); plane geometry
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_is_clad_from_the_roof_under_its_own_line`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding`

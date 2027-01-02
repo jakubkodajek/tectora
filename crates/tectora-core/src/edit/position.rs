@@ -492,14 +492,38 @@ fn with_deductions(project: &Project, out: &mut Placements, geos: Option<&[RoofG
 /// face, which [`place`] checks after every step.
 pub const MAX_DISTANCE: f64 = 500.0;
 
+/// How far inside its face an object asked for at the very edge is put, m,
+/// tried in this order. With a corner exactly on a hip or valley the
+/// neighbouring face holds it as well, and the calculation may take it for an
+/// object of that one. All below the millimetre a distance must be reached to.
+const EDGE_NUDGES: [f64; 4] = [0.0, 2.5e-4, 5e-4, 9.9e-4];
+/// A move shorter than this, m, is none.
+const NO_MOVE: f64 = 1e-9;
+
+/// What to do about side distance `want` that put the object past its face:
+/// `at` is where it was at the same height.
+fn side_advice(at: &Placement, want: f64) -> &'static str {
+    let object = at.left_line[1].distance(at.right_line[0]);
+    let face = at.from_left + object + at.from_right;
+    if want + object / 2.0 < face / 2.0 {
+        // Past a slanting side: its middle is over the hip.
+        "give a larger distance"
+    } else if want > 0.0 {
+        "give a smaller distance"
+    } else {
+        "the face is too narrow for it at this height, put it lower or make it smaller"
+    }
+}
+
 /// Moves object `it` so that it sits `from_eave` (along the slope) above
 /// the lowest edge of its face and `from_left` or `from_right` from the
 /// side, on the face it stands on now. A value left out keeps the
 /// object's position along that direction: the distance from the eave, or
 /// the place along the eave (on a hip or valley face, whose sides slant,
 /// the side distances then change). It must stay on the same face with
-/// each value given reached, else nothing changes and an error says why.
-/// The object keeps its height above the roof (a dormer's eave
+/// each value given reached (to the millimetre: one put at the very edge of
+/// a face lies a hair inside it, [`EDGE_NUDGES`]), else nothing changes and
+/// an error says why. The object keeps its height above the roof (a dormer's eave
 /// and a chimney's top follow the roof, [`follow_roof`]); a dormer takes
 /// what lies on its own roof along ([`super::carry`]). Returns whether it
 /// moved.
@@ -536,7 +560,7 @@ pub fn place_and_carry(
     // Up the slope first: on a hip face the width depends on the height.
     let dv = from_eave.map_or(0.0, |e| (e - now.from_eave) * cos);
     let mut moved = false;
-    if dv != 0.0 {
+    if dv.abs() > NO_MOVE {
         shift(project, &bare, it, Point2::new(up.x * dv, up.y * dv));
         moved = true;
     }
@@ -545,27 +569,73 @@ pub fn place_and_carry(
     // field would show another number than the one typed, and a side step
     // measured there but applied along this face put objects off the roof
     // (review MATH-002). Then nothing changes and the call says why.
-    let leave = |project: &mut Project, what: &str| {
+    let leave = |project: &mut Project, what: &str, advice: &str| {
         *project = before.clone();
         Err(format!(
-            "the object would leave its roof face ({what}); give a smaller distance"
+            "the object would leave its roof face ({what}); {advice}"
         ))
     };
+    let eave_advice = if from_eave.is_some_and(|e| e > 0.0) {
+        "give a smaller distance"
+    } else {
+        "give a larger distance"
+    };
+    let mut side = eave_advice;
     let on_face = |project: &Project| -> Option<Placement> {
         locate(project, &bare, it).and_then(|(p, k2)| (k2 == k && p.part == now.part).then_some(p))
     };
     if from_left.is_some() || from_right.is_some() {
         let Some(again) = on_face(project) else {
-            return leave(project, "from the eave");
+            return leave(project, "from the eave", eave_advice);
         };
-        let du = match (from_left, from_right) {
-            (Some(l), _) => l - again.from_left,
-            (_, Some(r)) => again.from_right - r,
-            _ => 0.0,
+        // `inwards`: the way from the side it is measured from.
+        let (du, want, inwards) = match (from_left, from_right) {
+            (Some(l), _) => (l - again.from_left, l, 1.0),
+            (_, Some(r)) => (again.from_right - r, r, -1.0),
+            _ => (0.0, 0.0, 0.0),
         };
-        if du != 0.0 {
-            shift(project, &bare, it, Point2::new(along.x * du, along.y * du));
+        side = side_advice(&again, want);
+        // Where an earlier call for the same distance put it, it stays.
+        let there = |nudge: f64| {
+            (nudge == 0.0 || want + nudge < 1e-3) && (du + inwards * nudge).abs() <= NO_MOVE
+        };
+        if !EDGE_NUDGES.into_iter().any(there) {
+            let from = project.clone();
             moved = true;
+            // Beside a valley the window at the very edge may keep its face
+            // and still be measured elsewhere (OBJ-05).
+            let reached = |p: &Placement| {
+                let got = if from_left.is_some() {
+                    p.from_left
+                } else {
+                    p.from_right
+                };
+                (got - want).abs() <= 1e-3
+            };
+            let mut level_at = None;
+            for nudge in EDGE_NUDGES {
+                if nudge > 0.0 && want + nudge >= 1e-3 {
+                    break;
+                }
+                let d = du + inwards * nudge;
+                project.clone_from(&from);
+                shift(project, &bare, it, Point2::new(along.x * d, along.y * d));
+                // A window whose corner the neighbour holds is turned to its
+                // slope: then a level step has changed its lowest point.
+                let level = |p: &Placement| (p.from_eave - again.from_eave).abs() <= 1e-3;
+                let Some(p) = on_face(project).filter(level) else {
+                    continue;
+                };
+                if reached(&p) {
+                    level_at = None;
+                    break;
+                }
+                level_at.get_or_insert_with(|| project.clone());
+            }
+            // None reached it: what keeps the face says why.
+            if let Some(p) = level_at {
+                *project = p;
+            }
         }
     }
     let Some(done) = on_face(project) else {
@@ -574,7 +644,7 @@ pub fn place_and_carry(
         } else {
             "from the eave"
         };
-        return leave(project, what);
+        return leave(project, what, side);
     };
     // Each value given is where the object now is (1 mm): a hip face, whose
     // width changes with the height, cannot reach every pair.
@@ -583,13 +653,17 @@ pub fn place_and_carry(
         || off(from_left, done.from_left)
         || off(from_right, done.from_right)
     {
-        return leave(project, "the distances do not fit on it");
+        return leave(
+            project,
+            "the distances do not fit on it",
+            "give other distances",
+        );
     }
     // A side step must keep the object inside both sides of the face.
     if (from_left.is_some() || from_right.is_some())
         && (done.from_left < -1e-3 || done.from_right < -1e-3)
     {
-        return leave(project, "past the other side");
+        return leave(project, "past the other side", side);
     }
     let mut carried = Vec::new();
     if it.kind == ItemKind::Dormer {

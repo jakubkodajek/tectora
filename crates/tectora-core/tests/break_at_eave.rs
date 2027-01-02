@@ -302,10 +302,14 @@ fn a_break_at_the_eave_stays_there_when_the_eave_height_is_moved() {
         let mut p = was.clone();
         // And one 2 m above the eave, as the millimetre has it.
         p.parts[0].edges[2].breaks = to_60(5.0);
-        assert!(set_part_eave_height(&mut p, 0, eave).unwrap(), "{eave}");
+        // Heights are stored to the millimetre (HEIGHT-01): 3.0004 is the
+        // 3.0 the house has, so nothing changes.
+        let stored = (eave * 1000.0).round() / 1000.0;
+        let changed = set_part_eave_height(&mut p, 0, eave).unwrap();
+        assert_eq!(changed, stored != 3.0, "{eave}");
         let e = &p.parts[0].edges[0];
-        assert_eq!(e.eave_height, eave);
-        assert!(e.breaks[0].height >= eave, "{eave}: {:?}", e.breaks);
+        assert_eq!(e.eave_height, stored);
+        assert!(e.breaks[0].height >= stored, "{eave}: {:?}", e.breaks);
         assert!(check_written(Some(&was), &p).is_ok(), "{eave}");
         let above = p.parts[0].edges[2].breaks[0].height;
         assert_eq!(above, ((eave + 2.0) * 1000.0).round() / 1000.0);
@@ -364,7 +368,9 @@ fn a_break_at_an_eave_finer_than_a_millimetre_stays_there_when_moved_again() {
             let got = calc(&p);
             let same =
                 (got.area - want.area).abs() < 1e-6 && got.lines.keys().eq(want.lines.keys());
-            if at < eave || check_written(Some(&was), &p).is_err() || !same {
+            // Heights are stored to the millimetre (HEIGHT-01).
+            let stored = (eave * 1000.0).round() / 1000.0;
+            if at < stored || check_written(Some(&was), &p).is_err() || !same {
                 bad.push(format!(
                     "{eave}: break at {at}, {} {:?}",
                     got.area, got.lines

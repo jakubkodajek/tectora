@@ -1,0 +1,188 @@
+//! Round 3 of hunt 2026-12-31-whole-mcp, package draw: a drawing answer says
+//! what it left out, and gives lines and dimensions whole.
+
+use serde_json::{Value, json};
+
+use super::check::pdf;
+use super::session::{call, cleanup, refused, server};
+use crate::Server;
+
+type Line = ([f64; 2], [f64; 2]);
+
+/// `lines`, all of one pen, as an A4 sheet in the jobs folder; its path.
+fn sheet(s: &Server, name: &str, lines: &[Line]) -> String {
+    file(s, name, &pdf(lines))
+}
+
+fn file(s: &Server, name: &str, bytes: &[u8]) -> String {
+    let path = s.store.dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path.display().to_string()
+}
+
+/// The published description of tool `name`, its arguments' included.
+fn described(name: &str) -> String {
+    let tools = crate::tools::tools();
+    let t = (tools.as_array().unwrap().iter()).find(|t| t["name"] == name);
+    t.unwrap_or_else(|| panic!("{name}")).to_string()
+}
+
+fn lines(s: &mut Server, path: &str, more: Value) -> Value {
+    let mut args = json!({ "path": path, "region": [0, 0, 210, 297] });
+    for (k, v) in more.as_object().unwrap() {
+        args[k] = v.clone();
+    }
+    call(s, "drawing_lines", args)
+}
+
+fn upright(x: f64, from: f64, to: f64) -> Line {
+    ([x, from], [x, to])
+}
+
+/// A dimension line at y = 90 over 40 to 160 mm, its marks at `at`.
+fn chain(at: &[f64]) -> Vec<Line> {
+    let mut all = vec![([40.0, 90.0], [160.0, 90.0])];
+    all.extend(at.iter().map(|&x| upright(x, 88.5, 99.0)));
+    all
+}
+
+/// R3-DRAW-06: 302 lines were drawn, 200 given, and nothing said so.
+#[test]
+fn a_cut_list_of_lines_says_how_many_there_are() {
+    let mut s = server();
+    let drawn: Vec<Line> = (0..30)
+        .map(|i| upright(20.0 + 5.0 * i as f64, 50.0, 100.0))
+        .collect();
+    let path = sheet(&s, "many.pdf", &drawn);
+    let r = lines(&mut s, &path, json!({ "limit": 20 }));
+    assert_eq!(r["lines"].as_array().unwrap().len(), 20, "{r:#}");
+    assert_eq!(r["lines_total"], 30, "{r:#}");
+    assert_eq!(r["lines_truncated"], true, "{r:#}");
+    let r = lines(&mut s, &path, json!({}));
+    assert_eq!(r["lines_total"], 30, "{r:#}");
+    assert!(r.get("lines_truncated").is_none(), "{r:#}");
+    // Texts only: the lines are not looked at.
+    let r = lines(&mut s, &path, json!({ "limit": 0 }));
+    assert!(r.get("lines_total").is_none(), "{r:#}");
+    assert!(r.get("lines_truncated").is_none(), "{r:#}");
+    let d = described("drawing_lines");
+    assert!(
+        d.contains("`lines_total`") && d.contains("`lines_truncated: true`"),
+        "{d}"
+    );
+    cleanup(&s);
+}
+
+/// R3-DRAW-07: a wall through the region was not listed, and a chain was
+/// given up to the region's edge as if it ended there.
+#[test]
+fn a_crop_gives_the_lines_and_chains_in_it_whole() {
+    let mut s = server();
+    let mut drawn = chain(&[40.0, 90.0, 120.0, 160.0]);
+    drawn.push(([10.0, 200.0], [200.0, 200.0]));
+    let path = sheet(&s, "crop.pdf", &drawn);
+    let r = lines(&mut s, &path, json!({ "region": [100, 195, 20, 10] }));
+    assert_eq!(r["lines"][0]["length_mm"], 190.0, "{r:#}");
+    assert_eq!(r["lines_total"], 1, "{r:#}");
+    for region in [[30, 80, 65, 25], [95, 85, 10, 8]] {
+        let args = json!({ "path": path, "scale": 100, "region": region });
+        let r = call(&mut s, "drawing_dimensions", args);
+        assert_eq!(r["chains"][0]["real_mm"], 12000.0, "{r:#}");
+        let dims = r["chains"][0]["dimensions"].as_array().unwrap();
+        let real: Vec<f64> = (dims.iter())
+            .map(|d| d["real_mm"].as_f64().unwrap())
+            .collect();
+        assert_eq!(real, [5000.0, 3000.0, 4000.0], "{r:#}");
+    }
+    assert!(described("drawing_lines").contains("at its full length"));
+    assert!(described("drawing_dimensions").contains("is given whole"));
+    cleanup(&s);
+}
+
+/// R3-DRAW-09 and 10: where it is not sure that a line divides a dimension
+/// the answer names the place instead of one length without a word.
+#[test]
+fn a_dimension_that_may_be_two_says_where() {
+    let mut s = server();
+    let mut drawn = chain(&[40.0, 160.0]);
+    drawn.push(upright(105.0, 90.0, 99.0));
+    let path = sheet(&s, "two.pdf", &drawn);
+    let args = json!({ "path": path, "scale": 100 });
+    let r = call(&mut s, "drawing_dimensions", args);
+    let c = &r["chains"][0];
+    assert_eq!(c["possible_marks"], json!([[105.0, 90.0]]), "{r:#}");
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("At `possible_marks`"), "{note}");
+    let path = sheet(&s, "sure.pdf", &chain(&[40.0, 105.0, 160.0]));
+    let args = json!({ "path": path, "scale": 100 });
+    let r = call(&mut s, "drawing_dimensions", args);
+    assert!(r["chains"][0].get("possible_marks").is_none(), "{r:#}");
+    assert!(!r["note"].as_str().unwrap().contains("possible_marks"));
+    assert!(described("drawing_dimensions").contains("`possible_marks`"));
+    cleanup(&s);
+}
+
+/// R3-DRAW-14: on a grid of pieces `joined_over` made the answer four times
+/// as long.
+#[test]
+fn the_crossings_of_a_grid_do_not_fill_the_answer() {
+    let mut s = server();
+    let mut drawn = Vec::new();
+    for i in 0..30 {
+        for j in 0..30 {
+            let (x, y) = (20.0 + 5.0 * i as f64, 20.0 + 5.0 * j as f64);
+            drawn.push(([x, y], [x + 5.0, y]));
+            drawn.push(([x, y], [x, y + 5.0]));
+        }
+    }
+    let path = sheet(&s, "grid.pdf", &drawn);
+    let r = lines(&mut s, &path, json!({}));
+    let all = r["lines"].as_array().unwrap();
+    assert_eq!(all.len(), 60);
+    let points = |l: &Value| l["joined_over"].as_array().map_or(0, Vec::len);
+    assert_eq!(all.iter().map(points).sum::<usize>(), 200);
+    // Each line still says that there are such places.
+    for l in all {
+        assert!(l["joined_over_total"].as_u64().unwrap() >= 29, "{l:#}");
+    }
+    assert!(described("drawing_lines").contains("200 of an answer"));
+    cleanup(&s);
+}
+
+/// R3-DRAW-17: the step asked for was answered, not the one drawn.
+#[test]
+fn view_drawing_tells_the_grid_step_it_drew() {
+    let mut s = server();
+    let path = sheet(&s, "a.pdf", &chain(&[40.0, 160.0]));
+    let mut step = |grid: Value| {
+        let args =
+            json!({ "path": path, "region": [50, 50, 50, 50], "max_px": 1000, "grid": grid });
+        let r = call(&mut s, "view_drawing", args);
+        let text = &r[crate::tools::drawings::CONTENT_KEY][1]["text"];
+        let info: Value = serde_json::from_str(text.as_str().unwrap()).unwrap();
+        info["grid_mm"].clone()
+    };
+    assert_eq!(step(json!(0.01)), 0.4);
+    assert_eq!(step(json!(5)), 5.0);
+    assert_eq!(step(json!(true)), 5.0);
+    assert_eq!(step(json!(false)), Value::Null);
+    assert!(described("view_drawing").contains("`grid_mm` in the answer is the step drawn"));
+    cleanup(&s);
+}
+
+/// R3-DRAW-13: "page 0 does not exist (the drawing has 0 pages)".
+#[test]
+fn a_file_cut_before_its_first_page_says_so() {
+    let mut s = server();
+    let whole = pdf(&chain(&[40.0, 160.0]));
+    let pages = whole.windows(6).position(|w| w == b"/Kids ").unwrap();
+    for end in [pages, 60, 20] {
+        let path = file(&s, "cut.pdf", &whole[..end]);
+        for tool in ["drawing_info", "view_drawing", "drawing_dimensions"] {
+            let e = refused(&mut s, tool, json!({ "path": path }));
+            assert!(e.contains("cut off"), "{tool} {end}: {e}");
+            assert!(e.contains("ask the user for the whole file"), "{e}");
+        }
+    }
+    cleanup(&s);
+}

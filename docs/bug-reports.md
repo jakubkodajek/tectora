@@ -213,7 +213,13 @@ passed; the app then leaves drawings out of larger reports and says so.
   The daily `sweep` retries both (a refused token or repository never uses up
   the tries, so after you fix it the next `sweep` opens those issues; other
   failures are given up after 5 tries per report, at most 4
-  minutes per run) and logs `sweep: opened N, failed M, skipped K`.
+  minutes per run) and logs `sweep: opened N, failed M, skipped K`, with
+  `, without a draft L` when reports lack the draft of their issue. The
+  sweep's issue carries at most 2000 characters of the description; a cut one
+  ends with `[…cut here; the whole text is in the report file]`.
+- **Nothing of a report could be written down.** A report whose issue and
+  Drive description both failed is answered `server`, so the app sends it
+  again; until then the sweep names it in the log.
 - **Limits.** The script accepts 100 reports and 1000 MB a day and 10 a minute
   (Script Properties `MAX_PER_DAY`, `MAX_MB_PER_DAY`). Over a limit it answers
   `rate_limited`; the app waits and tries again. Google's own quotas for

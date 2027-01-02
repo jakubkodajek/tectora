@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tectora_core::snapshot;
 
 use crate::Server;
-use crate::args::{arg_str, opt, req};
+use crate::args::{arg_str, opt, whole_arg, whole_req};
 use crate::present::{coded, not_written_into, review_not_written_into, roof_notes_into};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
@@ -39,7 +39,7 @@ pub(crate) fn revert_to_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "revert_to",
-        "description": "Undo every change of a design made at or after `ts_ms` (from get_history). Given the ts_ms of a revert, it takes that revert back: the changes it undid stand again (and an AI's changes wait for the user's review again). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since. The answer has `job_state` and says so in its text when the revert changed the job's status or its stored offer figures, and `warnings` and `input_notices` as calc gives them.",
+        "description": "Undo every change of a design made at or after `ts_ms` (from get_history). `reverted: false` says that nothing was done, because the change is already undone. Given the ts_ms of a revert, it takes that revert back: the changes it undid stand again (and an AI's changes wait for the user's review again). Refused with `busy` (nothing done, try again in a moment) while another program is saving the job. Refused with `objects_overlap` when it would put an object back where another one was placed since. The answer has `job_state` and says so in its text when the revert changed the job's status or its stored offer figures, and `warnings` and `input_notices` as calc gives them.",
         "inputSchema": schema(json!({ "id": id, "ts_ms": { "type": "integer" }, "summary": summary_prop() }), &["id", "ts_ms", "summary"]),
     })
 }
@@ -53,21 +53,33 @@ pub(crate) fn restore_offer_result_tool() -> Value {
     })
 }
 
+/// The answer of a revert that wrote nothing, because the job already is as
+/// it was before the change; `undone` when an earlier revert undid it.
+fn nothing_reverted(id: &str, undone: bool) -> Value {
+    let why = if undone {
+        "this change is already undone"
+    } else {
+        "the job already is as it was before this change"
+    };
+    json!({
+        "id": id,
+        "reverted": false,
+        "note": format!("Nothing was reverted and nothing was saved: {why}. get_history marks the changes that are not in the design with `undone`."),
+    })
+}
+
 impl Server {
     pub(crate) fn revert_last_change(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let summary = arg_str(args, "summary")?;
-        let expect: Option<u64> = match args.get("ts_ms") {
-            None | Some(Value::Null) => None,
-            Some(v) => Some(
-                v.as_u64()
-                    .ok_or("`ts_ms` must be a whole number (from get_history)")?,
-            ),
-        };
+        let expect: Option<u64> = whole_arg(args, "ts_ms", 0, u64::MAX)?;
         let r = self
             .store
             .revert_last_reported(&id, &self.client, Some(summary), expect)
             .map_err(coded)?;
+        if r.entry_ts_ms.is_none() {
+            return Ok(nothing_reverted(&id, false));
+        }
         let p = &r.project;
         self.live_written(
             r.review_not_written,
@@ -193,12 +205,17 @@ impl Server {
 
     pub(crate) fn revert_to(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
-        let ts: u64 = req(args, "ts_ms")?;
+        let ts: u64 = whole_req(args, "ts_ms", 0, u64::MAX)?;
         let summary = arg_str(args, "summary")?;
         let r = self
             .store
             .revert_to_counted(&id, ts, &self.client, Some(summary))
             .map_err(coded)?;
+        if r.entry_ts_ms.is_none() {
+            let undone = (self.store.activity_items(&id).unwrap_or_default().iter())
+                .any(|e| e.ts_ms == ts && e.undone);
+            return Ok(nothing_reverted(&id, undone));
+        }
         let p = &r.project;
         // A revert of a revert that only put changes back says so
         // (audit 2026-11-24 UX-1903).
