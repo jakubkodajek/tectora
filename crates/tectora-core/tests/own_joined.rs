@@ -7632,7 +7632,8 @@ fn a_gutter_of_two_dormer_ends_has_no_eave_on_it_whatever_their_order_in_every_p
 #[test]
 fn a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner() {
     let house = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
-    let wings: [(&str, f64, [(f64, f64); 8]); 3] = [
+    type Wing = (&'static str, f64, [(f64, f64); 8]);
+    let wings: [Wing; 3] = [
         (
             "in centimetres",
             6.71,

@@ -289,9 +289,9 @@ fn neighbour_with_a_break(v: f64) -> (House, ByHand) {
 /// Overhang 1: plan of the 60 degree plane 3.919, of the 20 degree plane 0.745,
 /// of the south 16.113 and of the east 10.723: `26.836 / cos 35 + 3.919 / cos 60
 /// + 0.745 / cos 20 = 41.391`, the top at 5.941. Until 2026-12-31 41.644 and
-/// 6.151, the 60 degree plane going on above 5.5. At 0.5 and 0.7 the south plane
-/// reaches the gable's eave line: 36.645 (36.702) and 38.547 (38.669). At 1.5 the
-/// roof was right: 46.131.
+///   6.151, the 60 degree plane going on above 5.5. At 0.5 and 0.7 the south plane
+///   reaches the gable's eave line: 36.645 (36.702) and 38.547 (38.669). At 1.5 the
+///   roof was right: 46.131.
 #[test]
 fn a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang() {
     let mut report = Report::default();
