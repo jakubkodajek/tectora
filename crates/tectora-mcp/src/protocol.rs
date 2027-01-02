@@ -123,7 +123,7 @@ const CODES: &[&str] = &[
 
 /// Whether `c` is a code word the log may name ([`CODES`], and the codes of
 /// a wall's input and wall rules).
-fn known_code(c: &str) -> bool {
+pub(crate) fn known_code(c: &str) -> bool {
     CODES.contains(&c)
         || tectora_core::EdgeDef::PROBLEMS.iter().any(|(p, _)| *p == c)
         || tectora_core::edit::wallrules::WALL_RULES
