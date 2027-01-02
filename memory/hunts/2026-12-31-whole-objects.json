@@ -799,11 +799,11 @@
     "title": "On a roof with a pitch break a window just under the ridge is deducted from one face while placements lists the other, and place_item refuses to bring it down",
     "severity": "C",
     "source": "section mcp round 3, via the main thread 2027-01-02",
-    "repro": "asked from the main thread",
-    "status": "open",
-    "decision": "",
-    "decision_text": "",
-    "package": "",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/mcp-r3-tools-06/ (README.md, 06-window-over-ridge.json, mcp.py)",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "MODEL-019: the placement of a window (edit/position.rs: wall, pitch, from_eave) is read on the face that holds its lower corner, the face calc deducts it from; place_item then moves it on that face",
+    "package": "POS",
     "oracle": []
   },
   {
