@@ -5,6 +5,7 @@
 //! from here (the editor's `moveend`, finishing a drawn part; the MCP tool
 //! `edit_walls` uses [`corner_group`] for `move_point`).
 
+use super::follow::WallMap;
 use super::is_marker;
 use crate::geom::Point2;
 use crate::model::{EdgeDef, MARKER_LEN, MIN_WALL_LENGTH};
@@ -119,6 +120,37 @@ pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
         es[j].roof_continues &= es[v].continues_roof();
     }
     remove_corner(es, v);
+}
+
+/// Where the walls of `es` go when corner `v` is deleted ([`delete_corner`])
+/// or merges into its neighbour ([`merge_dropped_corner`]): wall `v` and the
+/// direction changes on the corner are gone. Asked before the edit.
+pub fn without_corner(es: &[EdgeDef], v: usize) -> WallMap {
+    if es.get(v).is_some_and(is_marker) {
+        return WallMap::without(es.len(), &[v]);
+    }
+    WallMap::without(es.len(), &corner_group(es, v))
+}
+
+/// Puts a corner at `at` on wall `after`, which now ends there and keeps its
+/// whole definition; the new wall behind it gets the same one without the
+/// half-hip. Returns where the walls went, `None` for a wall that does not
+/// exist.
+pub fn insert_corner(es: &mut Vec<EdgeDef>, after: usize, at: Point2) -> Option<WallMap> {
+    let wall = es.get(after)?;
+    let mut e = wall.clone();
+    e.start = at;
+    // The half-hip's pitch breaks go with it, or the new wall is a gable no
+    // write may make (`break_on_gable`).
+    if e.half_hip.is_some() {
+        super::wallrules::half_hip_off(&mut e);
+    }
+    e.direction_rad = None;
+    e.source = None;
+    super::wallrules::no_flag_comes_alive(&mut e, wall.continues_roof());
+    let map = WallMap::cut(es.len(), after, 2);
+    es.insert(after + 1, e);
+    Some(map)
 }
 
 /// Takes corner `v` out with the direction changes on it.

@@ -3,8 +3,12 @@
 //! the same code the app's dialogs use.
 
 use serde_json::{Value, json};
-use tectora_core::edit::corners::{corner_group, delete_corner, is_point};
-use tectora_core::edit::outline::{default_wall, keep_walls};
+use tectora_core::commands::ArcEdit;
+use tectora_core::edit::corners::{
+    corner_group, delete_corner, insert_corner, is_point, without_corner,
+};
+use tectora_core::edit::follow::{WallMap, Why, follow_walls};
+use tectora_core::edit::outline::{default_wall, match_walls};
 use tectora_core::edit::plain_edge;
 use tectora_core::edit::transform::{
     MAX_COPIES, MAX_POLYGON_SIDES, PlanMap, part_centre, regular_polygon, shift_wall,
@@ -23,7 +27,7 @@ use crate::args::{
     parse_part, parse_points, part_arg, part_index, pitch_range, point, req, req_f64, req_f64_in,
     side_range, unused_by_gable, within,
 };
-use crate::present::round;
+use crate::present::{readings_told_into, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{edge_change_props, edge_props, id_prop, part_prop, schema, summary_prop};
 
@@ -300,6 +304,35 @@ fn no_wall_into(out: &mut Value, empty: &[String], only: bool) {
     out["note"] = json!(note);
 }
 
+/// The arc operation `kind` of `edit_walls` with the values of `op`, on a
+/// building of `n` walls.
+fn arc_edit(kind: &str, op: &Value, n: usize) -> Result<ArcEdit, String> {
+    let index = edge_index(op, "index", n)?;
+    Ok(match kind {
+        "round_corner" => ArcEdit::RoundCorner {
+            index,
+            radius: req_f64(op, "radius")?,
+            segments: arc_segments(op)?,
+        },
+        "bend_wall" => ArcEdit::BendWall {
+            index,
+            bulge: req_f64(op, "bulge")?,
+            segments: arc_segments(op)?,
+        },
+        "reshape_arc" => ArcEdit::ReshapeArc {
+            index,
+            bulge: req_f64(op, "bulge")?,
+            segments: arc_segments(op)?,
+        },
+        "change_corner_radius" => ArcEdit::ChangeCornerRadius {
+            index,
+            radius: req_f64(op, "radius")?,
+            segments: arc_segments(op)?,
+        },
+        _ => ArcEdit::StraightenArc { index },
+    })
+}
+
 impl Server {
     pub(crate) fn update_edges(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
@@ -445,7 +478,9 @@ impl Server {
         part.normalize_ccw();
         // Each wall that is an old one keeps its definitions, whatever corner
         // the outline starts from (INP-007).
-        let mut new_walls = keep_walls(&old, &mut part, &template);
+        let found = match_walls(&old, &mut part, &template);
+        let walls = WallMap::of_outline(&old, &part, &found);
+        let mut new_walls = found.new_walls;
         // Values of no wall of the building and not given either: all of a
         // building without walls, the pitch of a new eave beside gables only.
         let mut used = DefaultsUsed::default();
@@ -476,7 +511,7 @@ impl Server {
         }
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
-        let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
+        let gone = tectora_core::edit::transform::replace_outline(&mut p, pi, part, &walls)?;
         let summary = arg_str(args, "summary")?;
         let mut out = self.commit_outline(&id, &before, &p, pi, summary)?;
         if let Some(o) = out.as_object_mut() {
@@ -487,6 +522,7 @@ impl Server {
                 o.insert("new_walls".into(), json!(new_walls));
             }
         }
+        readings_told_into(&mut out, &before, &p, |r| walls.why(r));
         not_used_into(&mut out, &unused, by);
         used.into_answer(&mut out);
         Ok(out)
@@ -551,6 +587,8 @@ impl Server {
         let mut stages: Vec<RoofPart> = Vec::new();
         let mut shifting = false;
         let mut unused = Vec::new();
+        // Where the walls of the building as it was are now (PAR-014).
+        let mut walls = WallMap::same(p.parts[pi].edges.len());
         for (k, op) in ops.iter().enumerate() {
             let at = |m: String| format!("operation {k}: {m}");
             let part = &mut p.parts[pi];
@@ -578,7 +616,10 @@ impl Server {
                     // A corner dropped onto its neighbour merges into it,
                     // as at the end of a corner drag in the plan (the
                     // later operations' indices count without it).
-                    tectora_core::edit::corners::merge_dropped_corner(&mut part.edges, i);
+                    let gone = without_corner(&part.edges, i);
+                    if tectora_core::edit::corners::merge_dropped_corner(&mut part.edges, i) {
+                        walls = walls.then(&gone);
+                    }
                 }
                 "insert_point" => {
                     let i = edge_index(op, "after", n).map_err(at)?;
@@ -587,18 +628,10 @@ impl Server {
                             "wall {i} is a direction change without length; put the corner on a wall beside it"
                         )));
                     }
-                    let mut e = part.edges[i].clone();
-                    e.start = xy().map_err(at)?;
-                    // The half-hip's pitch breaks go with it, or the new wall
-                    // is a gable no write may make (`break_on_gable`).
-                    if e.half_hip.is_some() {
-                        tectora_core::edit::wallrules::half_hip_off(&mut e);
+                    let to = xy().map_err(at)?;
+                    if let Some(cut) = insert_corner(&mut part.edges, i, to) {
+                        walls = walls.then(&cut);
                     }
-                    e.direction_rad = None;
-                    e.source = None;
-                    let continued = part.edges[i].continues_roof();
-                    tectora_core::edit::wallrules::no_flag_comes_alive(&mut e, continued);
-                    part.edges.insert(i + 1, e);
                 }
                 "delete_point" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
@@ -610,6 +643,7 @@ impl Server {
                     if part.edges[i].direction_rad.is_none() && real <= 3 {
                         return Err(at("a part keeps at least 3 walls".into()));
                     }
+                    walls = walls.then(&without_corner(&part.edges, i));
                     delete_corner(&mut part.edges, i);
                 }
                 "set_length" => {
@@ -629,33 +663,13 @@ impl Server {
                     shift_wall(part, i, d).map_err(at)?;
                 }
                 "rename" => part.name = arg_str(op, "name").map_err(at)?.to_string(),
-                "round_corner" => {
-                    let i = edge_index(op, "index", n).map_err(at)?;
-                    let r = req_f64(op, "radius").map_err(at)?;
-                    let segs = arc_segments(op).map_err(at)?;
-                    tectora_core::edit::arcs::round_corner(part, i, r, segs).map_err(at)?;
-                }
-                "bend_wall" => {
-                    let i = edge_index(op, "index", n).map_err(at)?;
-                    let b = req_f64(op, "bulge").map_err(at)?;
-                    let segs = arc_segments(op).map_err(at)?;
-                    tectora_core::edit::arcs::bend_wall(part, i, b, segs).map_err(at)?;
-                }
-                "straighten_arc" => {
-                    let i = edge_index(op, "index", n).map_err(at)?;
-                    tectora_core::edit::arcs::straighten(part, i).map_err(at)?;
-                }
-                "reshape_arc" => {
-                    let i = edge_index(op, "index", n).map_err(at)?;
-                    let b = req_f64(op, "bulge").map_err(at)?;
-                    let segs = arc_segments(op).map_err(at)?;
-                    tectora_core::edit::arcs::reshape(part, i, b, segs).map_err(at)?;
-                }
-                "change_corner_radius" => {
-                    let i = edge_index(op, "index", n).map_err(at)?;
-                    let r = req_f64(op, "radius").map_err(at)?;
-                    let segs = arc_segments(op).map_err(at)?;
-                    tectora_core::edit::arcs::change_corner_radius(part, i, r, segs).map_err(at)?;
+                "round_corner"
+                | "bend_wall"
+                | "straighten_arc"
+                | "reshape_arc"
+                | "change_corner_radius" => {
+                    let edit = arc_edit(kind, op, n).map_err(at)?;
+                    walls = walls.then(&edit.apply(part).map_err(at)?);
                 }
                 other => return Err(at(format!("unknown op `{other}`"))),
             }
@@ -678,7 +692,9 @@ impl Server {
         if arcs && let Some(e) = tectora_core::edit::arcs::outline_spoiled(&before, &p) {
             return Err(format!("{e}; nothing was saved"));
         }
+        follow_walls(&mut p, pi, &before.parts[pi], &walls);
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        readings_told_into(&mut out, &before, &p, |r| walls.why(r));
         no_value_into(&mut out, ops.is_empty());
         not_used_into(&mut out, &unused, "the operation");
         Ok(out)
@@ -754,6 +770,8 @@ impl Server {
                 json!(crate::tools::BY_PLAN_TRANSFORM_NOTE),
             );
         }
+        // A mirror image has its walls the other way round; none is gone.
+        readings_told_into(&mut out, &before, &p, |_| Why::WallGone);
         let unread: &[&str] = match m {
             PlanMap::Move { .. } => &["centre", "deg"],
             _ => &["dx", "dy"],
@@ -862,6 +880,7 @@ impl Server {
             _ => &["sides", "side", "rotation_deg"],
         };
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        readings_told_into(&mut out, &before, &p, |_| Why::BuildingReplaced);
         not_used_into(&mut out, &not_used(args, "", unread), &format!("`{shape}`"));
         used.into_answer(&mut out);
         Ok(out)

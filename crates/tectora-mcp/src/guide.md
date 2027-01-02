@@ -541,7 +541,7 @@ The tools cover every operation of the Tectora editor:
   job in its place. An answer with `trash_note_not_written: true` is done; tell the user
   what its `note` says.
   When the user deletes a job while your change to it is being saved, the
-  change is refused with "no design with id …" and nothing is written: the
+  change is refused with "not_found: no design with id …" and nothing is written: the
   job stays deleted. Do not create it again unless the user asks.
 - Files of a job (the drawings): `attach_file`, `list_files`, `remove_file`.
   Attach the drawing a roof was made from, so the colleague reviewing it has
@@ -1601,7 +1601,11 @@ Call `tectora_guide` with `step` before each step for its full text.
    deduct them), while `roof_area` and `area_by_pitch` are net of them,
    as `calc` gives them.
    Record evidence after the geometry is final: readings point at parts and
-   walls by index. (b) `check_roof` with the job `id`: it compares every
+   walls by index. An edit that gives walls or buildings other numbers takes
+   the readings along and names them by `id`: `readings_moved` (`from`, `to`)
+   and `readings_dropped` (`reason`: the wall or building is gone or replaced,
+   or the wall was cut and no wall has the length that was read; record it
+   anew if the drawing still gives it). (b) `check_roof` with the job `id`: it compares every
    reading with the calculation (`evidence_reading`: `expected` is your
    value, `actual` the calculation's, `difference` = actual − expected),
    measures the walls and the ridges, hips and valleys against the drawn

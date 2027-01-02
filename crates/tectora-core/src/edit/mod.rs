@@ -23,6 +23,7 @@ pub mod corners;
 pub mod dormers;
 pub mod evidence;
 pub mod facts;
+pub mod follow;
 pub mod height;
 pub mod helper;
 #[doc(hidden)]
@@ -174,7 +175,8 @@ pub(crate) fn is_marker(e: &EdgeDef) -> bool {
 /// Removes everything drawn (parts, dormers, chimneys, roof windows, roof
 /// openings, hand-drawn lines and faces, towers) and leaves an empty canvas, as the
 /// editor's Clear. The job data, notes, roof options and the stored result
-/// stay. Returns whether anything was removed.
+/// stay, and the readings that name no building ([`follow`]). Returns whether
+/// anything was removed.
 pub fn clear_roof(project: &mut Project) -> bool {
     let had = !(project.parts.is_empty()
         && project.dormers.is_empty()
@@ -184,6 +186,7 @@ pub fn clear_roof(project: &mut Project) -> bool {
         && project.manual_lines.is_empty()
         && project.manual_faces.is_empty()
         && project.towers.is_empty());
+    let count = project.parts.len();
     project.parts.clear();
     project.dormers.clear();
     project.chimneys.clear();
@@ -192,6 +195,7 @@ pub fn clear_roof(project: &mut Project) -> bool {
     project.manual_lines.clear();
     project.manual_faces.clear();
     project.towers.clear();
+    follow::parts_deleted(project, &(0..count).collect::<Vec<_>>(), count);
     had
 }
 

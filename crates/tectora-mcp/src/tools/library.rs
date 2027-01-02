@@ -785,11 +785,25 @@ impl Server {
         // A removed file, with the names its job has now.
         let trashed = self.store.trash().into_iter().find(|t| t.entry == entry);
         let was_named = trashed.as_ref().map(|t| t.name.clone());
+        // Listed, but what stands in the place of its job file is none.
+        let no_file = trashed.as_ref().filter(|t| t.file.is_none()).and_then(|t| {
+            let name = format!("{}.{}", t.id, tectora_core::store::EXTENSION);
+            let path = self.store.trash_dir().join(&t.entry).join(name);
+            let there = std::fs::symlink_metadata(&path).ok()?;
+            (!there.is_file()).then(|| {
+                let what = if there.is_dir() { "a folder" } else { "a link or another entry that is no file" };
+                format!(
+                    "foreign_entry: {}: {what} stands where the trash keeps the file of the deleted job, so nothing was restored; tell the user, who can move it away and put the job file back there",
+                    path.display()
+                )
+            })
+        });
         let file = trashed.and_then(|t| Some((t.file?, names(&t.id))));
         let back = self.store.restore_reported(entry, &self.client).map_err(|e| match (e, &file) {
             (StoreError::NotFound(job), Some((f, _))) => format!(
                 "the job `{job}` the file {f} was attached to is not in the library, so nothing was restored; if list_deleted has the job, restore it first, then the file"
             ),
+            (StoreError::NotFound(_), None) if no_file.is_some() => no_file.unwrap_or_default(),
             (StoreError::NotFound(_), None) => format!(
                 "no entry `{entry}` in the trash (restored already, or deleted for good after 30 days), so nothing was restored; call list_deleted to see the entries"
             ),

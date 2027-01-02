@@ -1138,3 +1138,42 @@ pub(crate) fn lines_off_roof(off: &[tectora_core::check::LineOffRoof]) -> Value 
     };
     off.iter().map(one).collect()
 }
+
+/// Most readings a write's answer lists of those it moved, and of those it
+/// dropped.
+const MAX_READINGS_TOLD: usize = 20;
+
+/// Names the readings the edit from `before` to `after` moved with their walls
+/// and those it took out (`PAR-014`), each list cut with its `_total`; `why`:
+/// the reason of the latter. Nothing where none moved.
+pub(crate) fn readings_told_into(
+    out: &mut Value,
+    before: &Project,
+    after: &Project,
+    why: impl Fn(&tectora_core::model::Reading) -> tectora_core::edit::follow::Why,
+) {
+    let told = tectora_core::edit::follow::told(before, after, why);
+    let short = |n: usize| n.min(MAX_READINGS_TOLD);
+    let (moved, dropped) = (told.moved.len(), told.dropped.len());
+    for (key, total, n, list) in [
+        (
+            "readings_moved",
+            "readings_moved_total",
+            moved,
+            json!(told.moved[..short(moved)]),
+        ),
+        (
+            "readings_dropped",
+            "readings_dropped_total",
+            dropped,
+            json!(told.dropped[..short(dropped)]),
+        ),
+    ] {
+        if n > 0 {
+            out[key] = list;
+        }
+        if n > MAX_READINGS_TOLD {
+            out[total] = json!(n);
+        }
+    }
+}

@@ -33,6 +33,7 @@ mod hunt_whole_r2_text;
 mod hunt_whole_r2_walls;
 mod hunt_whole_r3_check;
 mod hunt_whole_r3_draw;
+mod hunt_whole_r3_outb;
 mod hunt_whole_r3_rest;
 mod hunt_whole_r3_tools;
 mod input;

@@ -1613,7 +1613,9 @@ the answer hears of an overhang of 20 m at once. It also names, as
 nothing is refused. A height nobody set is the lowest eave and is not told.
 
 An error of the job library begins with its code over MCP, never with the job's
-id, unless the tool says it in its own words. `roof_helper` without `apply` runs
+id, unless the tool says it in its own words; a job that cannot be read, or was
+deleted while it was changed, is refused with the code first in any case, and an
+entry of the trash whose job file is a folder with `foreign_entry`. `roof_helper` without `apply` runs
 the checks of the save too and says what would be refused.
 
 - Status: enforced
@@ -1623,6 +1625,8 @@ the checks of the save too and says what would be refused.
 - Oracle: `crates/tectora-mcp/src/tests/write_answers.rs::every_tool_that_writes_a_design_answers_with_what_calc_says`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_building_height_under_its_highest_eave_is_told`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::every_store_error_begins_with_its_code`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_job_that_cannot_be_read_is_refused_with_its_code_first`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_trash_entry_with_a_folder_for_its_job_is_told_as_that`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_helper_says_what_apply_would_refuse`
 
 ### PAR-005 The reading tools refuse what cannot be on a drawing
@@ -2058,9 +2062,26 @@ building, object, reading or sheet is another one than when it was found, a
 half-hip, a covering or a tower's tier too. A finding of a check file without the
 digest of its target (an older Tectora's) is compared by its snapshot.
 
+A reading names its building and wall by their numbers, and it follows them. Every
+edit that renumbers, adds, removes or cuts walls or buildings, in the app as over
+MCP, moves each reading to the wall that continues its old one: the one that keeps
+its definition (`INP-007`), of a wall cut in two the piece that does. A reading is
+taken out of the evidence when its wall is gone (a deleted corner takes the wall
+behind it), when its building was deleted or replaced by another shape, and, for a
+`wall_length`, when the wall was cut and the piece has neither the wall's length nor
+the one that was read. A wall only made longer or shorter keeps its reading, which
+`check_roof` then compares. A copy of a building gets no readings, and one replaced
+keeps what was read for the building as a whole. The answer over MCP lists the
+readings by `id` under `readings_moved` (`from`, `to`) and `readings_dropped`
+(`reason`), at most 20 each with `readings_moved_total` or `readings_dropped_total`
+where there are more, and neither where none moved. A refused edit moves none. Open:
+the app saves a corner its plan adds, deletes or drags onto its neighbour, and its
+Clear, as a whole job, without an edit that knows the walls, and the readings keep
+their old numbers.
+
 - Status: enforced
 - Kind: decision
-- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-02, N-04, R3-TOOLS-04, R3-TOOLS-05, R3-NAIVE-02)
+- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-02, N-04, R3-TOOLS-04, R3-TOOLS-05, R3-NAIVE-02, OUTB-01, R2-JOB-02)
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::an_area_read_for_one_building_is_compared_with_it`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::an_area_of_one_building_needs_only_that_building`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_reading_read_again_closes_its_mismatch_on_an_unchanged_job`
@@ -2075,6 +2096,23 @@ digest of its target (an older Tectora's) is compared by its snapshot.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::the_guide_says_everywhere_that_the_eave_height_is_at_the_roof_edge`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::check_roof_compares_an_area_with_the_building_it_names`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_fix_of_any_value_of_a_wall_changes_its_findings_target`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::a_reading_goes_to_the_wall_its_definition_went_to`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::a_reading_follows_through_the_corner_edits`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::a_reading_follows_through_every_arc_edit`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::the_apps_edits_take_the_readings_along`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::a_reading_of_no_wall_is_left_alone`
+- Oracle: `app/src/lib/adopt.test.ts`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::the_same_corners_from_another_start_leave_the_readings`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_corner_put_into_a_wall_by_a_new_outline_takes_the_readings_along`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::an_edit_of_the_walls_takes_the_readings_along`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_reading_of_a_wall_that_goes_is_dropped_and_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::the_walls_behind_an_arc_keep_their_readings`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_deleted_building_takes_only_its_own_readings`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_mirrored_building_keeps_its_readings_and_a_copy_gets_none`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::readings_of_a_replaced_or_cleared_building_are_dropped`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_length_is_dropped_only_when_no_wall_has_it`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_refused_edit_leaves_the_readings`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::long_lists_of_readings_are_cut`
 
 ## PROD: product rules
 
