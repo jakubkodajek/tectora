@@ -725,7 +725,8 @@ fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usiz
             ..e.clone()
         };
         if let Some(j) = one.filter(|_| e.roof_continues) {
-            let with = |i: usize| old.edges[kept.index[i]].roof_continues;
+            // The flag of a wall that went into it counts where it meant something.
+            let with = |i: usize| old.edges[kept.index[i]].continues_roof();
             new.edges[k].roof_continues = sure[k] && made_one(&was, &used, j, &now[k]).all(with);
         }
     }

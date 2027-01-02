@@ -2088,7 +2088,8 @@ makes its wall a plain gable (an eave made a gable; the half-hip, the breaks or
 the cladding taken off), unless the same edit sets it. A wall cut in two gives the
 flag to both halves where it meant something; of a wall where it meant nothing, a
 half that is a plain gable does not get it. Two walls made one by deleting the
-corner between them continue only where both had the flag. In an outline given
+corner between them continue only where both had the flag and it meant something
+on the one that goes. In an outline given
 anew (`set_outline`) a wall continues only where it is made of old walls that all
 continued: one, a piece of one, or several made one. Where the new wall lies along
 old ones these are the ones it lies along; in an outline that was moved, widened or
