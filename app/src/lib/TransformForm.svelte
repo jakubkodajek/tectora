@@ -25,15 +25,14 @@
   let dx = $state(0);
   let dy = $state(0);
   let angle = $state(90);
-  let cx = $state(0);
-  let cy = $state(0);
-  let pivotTyped = false;
+  // Null until the centre is known: no point is offered that is not the building's (ERRUI-04).
+  let cx = $state<number | null>(null);
+  let cy = $state<number | null>(null);
   untrack(() => {
     api.partCentre($state.snapshot(part) as RoofPart).then(
       (c) => {
-        if (pivotTyped) return;
-        cx = c.x;
-        cy = c.y;
+        cx ??= c.x;
+        cy ??= c.y;
       },
       (e) => notifyError(e, "calc"),
     );
@@ -72,9 +71,10 @@
     }
     const n = Math.max(copyLimit.min, Math.min(copyLimit.max, Math.round(copies || 0)));
     const fin = (...v: number[]) => v.every((x) => Number.isFinite(x));
+    const centre = cx !== null && cy !== null && fin(cx, cy) ? { x: cx, y: cy } : null;
     if (mode === "move") op = fin(dx, dy) && (dx || dy) ? { kind: "map", map: { kind: "move", dx, dy }, copies: n } : null;
-    else if (mode === "rotate") op = fin(angle, cx, cy) && angle % 360 ? { kind: "map", map: { kind: "rotate", centre: { x: cx, y: cy }, deg: angle }, copies: n } : null;
-    else if (mode === "mirror") op = fin(axis, cx, cy) ? { kind: "map", map: { kind: "mirror", centre: { x: cx, y: cy }, deg: axis }, copies: n } : null;
+    else if (mode === "rotate") op = fin(angle) && centre && angle % 360 ? { kind: "map", map: { kind: "rotate", centre, deg: angle }, copies: n } : null;
+    else if (mode === "mirror") op = fin(axis) && centre ? { kind: "map", map: { kind: "mirror", centre, deg: axis }, copies: n } : null;
     else op = wallOk && fin(dist) && dist ? { kind: "wall", edge: edge!, dist } : null;
   });
 </script>
@@ -96,8 +96,8 @@
       {:else}
         <label><span>{t("xf.axis")}</span><div class="unit"><input type="text" use:numeric={{ value: axis, step: 1, live: true, onchange: (v) => (axis = v), onvalidity: validity("axis") }} /><em>°</em></div></label>
       {/if}
-      <label><span>{t("xf.cx")}</span><div class="unit"><input type="text" use:numeric={{ value: cx, step: 0.1, live: true, onchange: (v) => ((pivotTyped = true), (cx = v)), onvalidity: validity("cx") }} /><em>m</em></div></label>
-      <label><span>{t("xf.cy")}</span><div class="unit"><input type="text" use:numeric={{ value: cy, step: 0.1, live: true, onchange: (v) => ((pivotTyped = true), (cy = v)), onvalidity: validity("cy") }} /><em>m</em></div></label>
+      <label><span>{t("xf.cx")}</span><div class="unit"><input type="text" use:numeric={{ value: cx, step: 0.1, live: true, onchange: (v) => (cx = v), onvalidity: validity("cx") }} /><em>m</em></div></label>
+      <label><span>{t("xf.cy")}</span><div class="unit"><input type="text" use:numeric={{ value: cy, step: 0.1, live: true, onchange: (v) => (cy = v), onvalidity: validity("cy") }} /><em>m</em></div></label>
     {:else}
       <label><span>{t("xf.dist")}</span><div class="unit"><input type="text" use:numeric={{ value: dist, step: 0.05, live: true, onchange: (v) => (dist = v), onvalidity: validity("dist") }} /><em>m</em></div></label>
     {/if}
