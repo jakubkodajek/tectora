@@ -11,8 +11,8 @@
 use serde::Serialize;
 
 use crate::{
-    PageContent, RectMm, Segment, along_one_line, clearly_wider, direction, dist, intersect,
-    merge_collinear, round, seg_point_dist,
+    Joined, PageContent, RectMm, Segment, along_one_line, clearly_wider, direction, dist,
+    intersect, merge_collinear, round, seg_point_dist,
 };
 
 /// Shortest dimension line considered, sheet mm.
@@ -122,6 +122,8 @@ enum NoChain {
 /// A chain with what is needed to compare it with the others.
 struct Found {
     chain: DimensionChain,
+    /// Its dimension line, by its index.
+    line: usize,
     /// Distance of its line from the origin, mm.
     offset: f64,
     /// How many places are marked on the line.
@@ -173,27 +175,33 @@ impl PageContent {
     /// empty or short.
     pub fn find_dimensions(&self, region: Option<RectMm>) -> DimensionSearch {
         let mut search = DimensionSearch::default();
-        let here = |s: &Segment| region.is_none_or(|r| r.touches(s));
-        // The whole sheet: a chain of the region can have marks outside it.
-        let all = merge_collinear(self.segments.clone());
-        let (mut lines, mut others): (Vec<Segment>, Vec<Segment>) =
-            all.into_iter().partition(|s| here(s));
-        let longest_first = |a: &Segment, b: &Segment| b.length().total_cmp(&a.length());
-        lines.sort_by(longest_first);
-        others.sort_by(longest_first);
-        let in_region = lines.len();
-        search.truncated = in_region > MAX_LINES
-            || in_region + others.len() > MAX_LINES && cuts_a_mark(&lines, &mut others);
-        lines.append(&mut others);
+        let lines = merge_collinear(self.segments.clone());
+        // A chain of the region can have marks outside it, and these can go on
+        // to another dimension: first the lines of the region, then those.
+        let here: Vec<bool> = (lines.iter())
+            .map(|s| region.is_none_or(|r| r.touches(s)))
+            .collect();
+        let needed = match region {
+            Some(_) => beside(&lines, &beside(&lines, &here)),
+            None => here.clone(),
+        };
+        let mut lines: Vec<(u8, Segment)> = (lines.into_iter().zip(here.iter().zip(needed)))
+            .map(|(s, (here, needed))| (if *here { 0 } else { 2 - u8::from(needed) }, s))
+            .collect();
+        lines.sort_by(|(i, a), (j, b)| i.cmp(j).then(b.length().total_cmp(&a.length())));
+        let in_region = lines.partition_point(|l| l.0 == 0);
+        let needed = lines.partition_point(|l| l.0 < 2);
+        search.truncated = needed > MAX_LINES;
         lines.truncate(MAX_LINES);
+        let lines: Vec<Segment> = lines.into_iter().map(|l| l.1).collect();
         let ends = Ends::new(&lines);
         let dashes = dashes(&lines, &ends);
         let sheet = Lines::new(&lines, &ends, &dashes);
 
-        let candidates: Vec<usize> = (0..in_region.min(lines.len()))
+        let candidates: Vec<usize> = (0..needed.min(lines.len()))
             .filter(|&i| !dashes[i] && lines[i].length() >= MIN_DIM_LINE_MM)
             .collect();
-        search.candidate_lines = candidates.len();
+        search.candidate_lines = candidates.iter().filter(|&&l| l < in_region).count();
         let mut read: Vec<Result<Found, NoChain>> = (candidates.iter())
             .map(|&l| sheet.chain_on(l, &sheet.marks_on(l), None))
             .collect();
@@ -227,33 +235,35 @@ impl PageContent {
         for (l, c) in candidates.into_iter().zip(read) {
             match c {
                 Ok(c) => chains.push(c),
+                Err(_) if l >= in_region => {}
                 Err(NoChain::TooFewMarks) => unmarked.push(l),
                 Err(NoChain::Pattern) => search.pattern_lines += 1,
                 Err(NoChain::BoxSide) => search.box_sides += 1,
             }
         }
         without_extension_lines(&mut chains);
+        chains.retain(|c| c.line < in_region);
         search.lines_without_marks = unmarked.len();
         // A doubled line (or a line drawn twice) gives the same chain twice:
         // keep the one with more marks. Chains that can be the side of a box
         // come last, so that a pattern of boxes does not fill the list.
         chains.sort_by_key(|c| (c.chain.possible_box_side, std::cmp::Reverse(c.places)));
         let mut kept: Vec<Found> = Vec::new();
-        let mut beside: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
+        let mut close_by: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
         for c in chains {
             if c.chain.possible_box_side && kept.len() >= MAX_CHAINS {
                 search.truncated = true;
                 break;
             }
             let place = Ends::cell([2.0 * c.chain.angle_deg, 2.0 * c.offset]);
-            let close = around(place).filter_map(|p| beside.get(&p)).flatten();
+            let close = around(place).filter_map(|p| close_by.get(&p)).flatten();
             let dup = close.map(|&k| &kept[k]).any(|k| {
                 angle_between(k.chain.angle_deg, c.chain.angle_deg) < 0.5
                     && (k.offset - c.offset).abs() < 0.5
                     && overlap(&k.chain, &c.chain) > 0.8
             });
             if !dup {
-                beside.entry(place).or_default().push(kept.len());
+                close_by.entry(place).or_default().push(kept.len());
                 kept.push(c);
             }
         }
@@ -339,19 +349,27 @@ fn minmax(a: f64, b: f64) -> (f64, f64) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-/// Puts those of `others`, outside the region, first that may mark one of its
-/// `lines`; whether even these are too many.
-fn cuts_a_mark(lines: &[Segment], others: &mut Vec<Segment>) -> bool {
-    let index = GridIndex::new(others, CELL_MM);
-    let mut near = vec![false; others.len()];
-    for l in lines.iter().filter(|s| s.length() >= MIN_DIM_LINE_MM) {
-        index.near(l).into_iter().for_each(|k| near[k] = true);
+/// Which of `lines` come within a cell of one that is `chosen`.
+fn beside(lines: &[Segment], chosen: &[bool]) -> Vec<bool> {
+    let endless = |s: &Segment| s.length() > MAX_CELLS * CELL_MM;
+    let chosen = || {
+        (lines.iter().zip(chosen))
+            .filter(|(_, c)| **c)
+            .map(|(s, _)| s)
+    };
+    if chosen().any(endless) {
+        return vec![true; lines.len()];
     }
-    let (mut first, rest): (Vec<_>, Vec<_>) = others.drain(..).zip(near).partition(|o| o.1);
-    let too_many = lines.len() + first.len() > MAX_LINES;
-    first.extend(rest);
-    others.extend(first.into_iter().map(|o| o.0));
-    too_many
+    let mut cells = std::collections::HashSet::new();
+    chosen().for_each(|s| cells_along(s, CELL_MM, |c| _ = cells.insert(c)));
+    let near = |s: &Segment| {
+        let mut near = endless(s);
+        if !near {
+            cells_along(s, CELL_MM, |c| near |= cells.contains(&c));
+        }
+        near
+    };
+    lines.iter().map(near).collect()
 }
 
 /// A line that meets a dimension line as a mark does.
@@ -394,7 +412,8 @@ fn without_extension_lines(chains: &mut Vec<Found>) {
         let dims = c.chain.dimensions.iter();
         dims.flat_map(|d| [d.from, d.to]).collect()
     };
-    let mut at: std::collections::HashMap<(i64, i64), Vec<([f64; 2], f64)>> = Default::default();
+    type Marked = ([f64; 2], f64);
+    let mut at: std::collections::HashMap<(i64, i64), Vec<Marked>> = Default::default();
     for c in chains.iter().filter(|c| ends_at_marks(c)) {
         for p in marks(c) {
             let here = at.entry(Ends::cell(p)).or_default();
@@ -716,6 +735,7 @@ impl<'a> Lines<'a> {
                     .map(|&t| at(t).map(|v| round(v, 2)))
                     .collect(),
             },
+            line: l,
             offset: on.a[1] * dx - on.a[0] * dy,
             places: best.len(),
             marks: group.iter().map(|m| m.line).collect(),
@@ -957,10 +977,7 @@ impl<'a> Ends<'a> {
 
 /// The `places` of each joined line (see [`crate::JoinedLine`]) where a line
 /// of its pen in another direction meets it.
-pub(crate) fn met_by_a_line(
-    segments: &[Segment],
-    joined: Vec<(Segment, Vec<[f64; 2]>)>,
-) -> Vec<(Segment, Vec<[f64; 2]>)> {
+pub(crate) fn met_by_a_line(segments: &[Segment], joined: Vec<Joined>) -> Vec<Joined> {
     let places: Vec<(usize, [f64; 2])> = (joined.iter().enumerate())
         .flat_map(|(i, (_, at))| at.iter().map(move |&p| (i, p)))
         .collect();
@@ -995,6 +1012,9 @@ pub(crate) fn met_by_a_line(
 
 /// Size of the cells lines are looked up by, mm.
 const CELL_MM: f64 = 5.0;
+/// A line through more cells than this is near every other: no sheet of paper
+/// is 5 m long, and a page box of a file can have any size (`INP-004`).
+const MAX_CELLS: f64 = 1000.0;
 
 /// Calls `each` with the cells of `cell` mm that come within [`TOUCH_MM`] of
 /// `s`, row by row.
@@ -1020,18 +1040,26 @@ struct GridIndex {
     count: usize,
     cell: f64,
     map: std::collections::HashMap<(i64, i64), Vec<usize>>,
+    /// Those too long to lie in cells.
+    everywhere: Vec<usize>,
 }
 
 impl GridIndex {
     fn new(segs: &[Segment], cell: f64) -> Self {
         let mut map: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
+        let mut everywhere = Vec::new();
         for (i, s) in segs.iter().enumerate() {
+            if s.length() > MAX_CELLS * cell {
+                everywhere.push(i);
+                continue;
+            }
             cells_along(s, cell, |c| map.entry(c).or_default().push(i));
         }
         GridIndex {
             count: segs.len(),
             cell,
             map,
+            everywhere,
         }
     }
 
@@ -1044,7 +1072,7 @@ impl GridIndex {
         if steps.is_nan() || steps >= self.count as f64 {
             return (0..self.count).collect();
         }
-        let mut out = Vec::new();
+        let mut out = self.everywhere.clone();
         cells_along(l, self.cell, |c| {
             out.extend(self.map.get(&c).into_iter().flatten());
         });

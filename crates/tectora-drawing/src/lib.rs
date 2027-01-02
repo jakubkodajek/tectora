@@ -754,7 +754,7 @@ impl PageContent {
         min_len_mm: f64,
         limit: usize,
         directions_deg: &[f64],
-    ) -> (Vec<(Segment, Vec<[f64; 2]>)>, usize) {
+    ) -> (Vec<Joined>, usize) {
         let along = |s: &Segment| {
             directions_deg.is_empty()
                 || directions_deg.iter().any(|&d| {
@@ -940,10 +940,13 @@ pub fn merge_collinear(segs: Vec<Segment>) -> Vec<Segment> {
     all.into_iter().map(|(line, _)| line).collect()
 }
 
+/// A line with the places where its pieces are joined.
+pub(crate) type Joined = (Segment, Vec<[f64; 2]>);
+
 /// [`merge_collinear`] with the places where the pieces of each line are
 /// joined: the ends of pieces inside it.
-fn merge_with_joints(segs: &[Segment]) -> Vec<(Segment, Vec<[f64; 2]>)> {
-    let mut out: Vec<(Segment, Vec<[f64; 2]>)> = Vec::with_capacity(segs.len());
+fn merge_with_joints(segs: &[Segment]) -> Vec<Joined> {
+    let mut out: Vec<Joined> = Vec::with_capacity(segs.len());
     for row in along_one_line(segs) {
         // The longest piece has the truest direction.
         let (dx, dy) = direction(&segs[row[0]]);

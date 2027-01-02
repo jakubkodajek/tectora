@@ -185,6 +185,23 @@ fn a_chain_that_touches_the_region_is_given_whole() {
     }
 }
 
+/// A crop round any dimension gives its chain as the whole sheet does, also
+/// where only a line outside the crop tells what its marks are.
+#[test]
+fn every_chain_is_the_same_in_a_crop() {
+    let styles = every_style().into_iter().step_by(7);
+    for (name, s) in sheets().into_iter().chain(styles) {
+        let c = s.content();
+        for chain in c.dimensions(None) {
+            for d in &chain.dimensions {
+                let crop = RectMm::new(d.mid[0] - 0.5, d.mid[1] - 0.5, 1.0, 1.0);
+                let found = c.find_dimensions(Some(crop));
+                assert!(found.chains.contains(&chain), "{name}: {chain:?} {found:?}");
+            }
+        }
+    }
+}
+
 /// R3-DRAW-06: the list was cut without a word.
 #[test]
 fn the_lines_left_out_are_counted() {
