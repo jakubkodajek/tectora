@@ -96,6 +96,10 @@ fn a_clad_gable_has_its_own_walls_number_either_way_round() {
         let told = tectora_core::commands::calc_breakdown(&p).unwrap();
         let row = &told["parts"][0]["clad_faces"][0];
         assert_eq!(row["wall"], wall + 1, "{row}");
+        let list = dacad_list(&p, &ListOptions::new("", "21.11.2026 13:00"));
+        let upright: Vec<&str> = list.lines().filter(|l| l.contains("90,00")).collect();
+        let name = format!("Z1.{:02}", wall + 1);
+        assert!(upright.iter().any(|l| l.contains(&name)), "{name}: {list}");
     }
 }
 

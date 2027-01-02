@@ -599,16 +599,8 @@ pub(super) fn collect(project: &Project, geos: &[RoofGeometry]) -> Collected {
             }
         }
         for c in &geo.clad_faces {
-            // The list still numbers the wall of a building drawn clockwise
-            // from the other end, as it always has (issue #145).
-            let clockwise = (project.parts.get(pi))
-                .is_some_and(|p| crate::geom::signed_area(&p.outline()) < 0.0);
-            let edge = match clockwise && c.edge < n_walls {
-                true => n_walls - 1 - c.edge,
-                false => c.edge.min(n_walls),
-            };
             part_faces.push(ListFace {
-                name: format!("Z{}.{:02}", pi + 1, wall_offset + edge + 1),
+                name: format!("Z{}.{:02}", pi + 1, wall_offset + c.edge.min(n_walls) + 1),
                 pitch: 90.0,
                 area: c.area,
                 rafter: None,
