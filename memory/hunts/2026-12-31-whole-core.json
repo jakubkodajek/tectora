@@ -207,10 +207,11 @@
   "decision_text": "A pitch break of the gable's neighbour that lies in the gable overhang is kept (MODEL-006/007): the direct construction's `straight` gives way where a piece leaves its profile segment; MODEL-017's 'goes on over it as the same plane' gets the sentence that a break in the overhang is kept.",
   "package": "gables",
   "oracle": [
-   "a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang",
+   "a_break_of_a_half_hip_in_its_overhang_is_kept",
    "a_gables_overhang_is_roofed_the_same_in_every_pose"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "WALL-R1-02",
@@ -222,10 +223,11 @@
   "decision_text": "Same cause and fix as WALL-R1-01: the steeper plane does not go on above its break beyond the gable's wall line.",
   "package": "gables",
   "oracle": [
-   "a_break_of_a_half_hip_in_its_overhang_is_kept",
+   "a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang",
    "a_gables_overhang_is_roofed_the_same_in_every_pose"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "WALL-R1-03",
@@ -252,7 +254,8 @@
    "hips_that_meet_on_a_gables_eave_line_give_one_roof_in_every_pose",
    "no_part_of_a_gables_overhang_is_bare"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "WALL-R1-05",
@@ -269,7 +272,8 @@
    "a_low_house_with_a_step_is_joined_as_one_higher_up",
    "an_eave_drawn_under_zero_is_refused_also_where_planes_are_merged"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "WALL-R1-06",
@@ -485,7 +489,8 @@
    "a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner",
    "walls_in_one_line_are_cut_into_triangles_that_have_an_area"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "GAP-JOIN-R1-01",
