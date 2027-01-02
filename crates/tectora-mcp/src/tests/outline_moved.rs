@@ -383,3 +383,60 @@ fn a_moved_and_changed_outline_tells_the_flags_as_in_place() {
     let some = bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n");
     assert!(bad.is_empty(), "{} of {all} wrong:\n{some}", bad.len());
 }
+
+/// M1d: a gable house moved by (20,5), 1 m longer and without the corner
+/// inside its south wall, in one call: both gables stay, nothing is new.
+#[test]
+fn a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables() {
+    let mut s = server();
+    let was = [[0.0, 0.0], [4.8, 0.0], [12.0, 0.0], [12.0, 8.0], [0.0, 8.0]];
+    let id = house(&mut s, &was, &[2, 4], &[]);
+    let points = json!([[20, 5], [33, 5], [33, 13], [20, 13]]);
+    let r = call(&mut s, "set_outline", &id, json!({ "points": points }));
+    let e = s.store.load(&id).unwrap().parts[0].edges.clone();
+    let gables: Vec<usize> = (0..4).filter(|&i| e[i].is_gable()).collect();
+    assert_eq!(gables, [1, 3]);
+    assert!(r.get("new_walls").is_none(), "{r}");
+    // By hand: two eaves and a ridge of 13 m with 0.5 m at both ends.
+    let q = &r["quantities"]["lines_by_dacad_code_m"];
+    assert_eq!((&q["T"], &q["F"]), (&json!(28.0), &json!(14.0)), "{q}");
+}
+
+/// R9: another writer takes a building out of the job, puts one in first or
+/// adds one while `set_outline` gives the second building its outline: both
+/// changed the list, so nothing is saved and no flag is told of a wrong one.
+#[test]
+fn an_outline_given_while_another_writer_changes_the_buildings_saves_nothing() {
+    for what in ["first taken out", "one put first", "one added"] {
+        let mut s = server();
+        let id = house(&mut s, &L_CUT, &[2], &[2]);
+        let mut before = s.store.load(&id).unwrap();
+        let farther = |by: f64, of: &tectora_core::RoofPart| {
+            let mut p = of.clone();
+            p.name = format!("{by} m north");
+            p.edges.iter_mut().for_each(|e| e.start.y += by);
+            p
+        };
+        let first = farther(40.0, &before.parts[0]);
+        before.parts.insert(0, first);
+        s.store.save(Some(id.clone()), &before).unwrap();
+        let before = s.store.load(&id).unwrap();
+        // What the tool makes of the job it loaded.
+        let points = json!([[5, 2], [19, 2], [19, 7], [13, 7], [13, 14], [5, 14]]);
+        let args = json!({ "part": 1, "points": points });
+        call(&mut s, "set_outline", &id, args);
+        let ours = s.store.load(&id).unwrap();
+        let mut theirs = before.clone();
+        let third = farther(80.0, &before.parts[1]);
+        match what {
+            "first taken out" => drop(theirs.parts.remove(0)),
+            "one put first" => theirs.parts.insert(0, third),
+            _ => theirs.parts.push(third),
+        }
+        s.store.save(Some(id.clone()), &theirs).unwrap();
+        let theirs = s.store.load(&id).unwrap();
+        let e = (s.commit_outline(&id, &before, &ours, 1, "x")).expect_err(what);
+        assert!(e.contains("nothing was saved"), "{what}: {e}");
+        assert_eq!(s.store.load(&id).unwrap(), theirs, "{what}");
+    }
+}

@@ -790,13 +790,31 @@ fn changed_outlines(how: Changed) -> Vec<Given> {
     out
 }
 
-/// How many corners of `old` land on one of `new` when it is moved by `by`.
-fn landing(old: &[Xy], new: &[Xy], by: Xy) -> usize {
-    let on = |o: &Xy| {
-        new.iter()
-            .any(|n| (o.0 + by.0 - n.0).hypot(o.1 + by.1 - n.1) <= 1e-3)
+/// The ways a corner's walls run: the one that ends there and the one that
+/// starts there.
+fn runs(p: &[Xy], i: usize) -> (Xy, Xy) {
+    let way = |a: Xy, b: Xy| {
+        let long = (b.0 - a.0).hypot(b.1 - a.1);
+        ((b.0 - a.0) / long, (b.1 - a.1) / long)
     };
-    old.iter().filter(|o| on(o)).count()
+    let n = p.len();
+    (way(p[(i + n - 1) % n], p[i]), way(p[i], p[(i + 1) % n]))
+}
+
+/// How many corners of `old` land on a corner of `new` of the same kind (its
+/// two walls run the same ways) when it is moved by `by`.
+fn landing(old: &[Xy], new: &[Xy], by: Xy) -> usize {
+    let same_way = |a: Xy, b: Xy| a.0 * b.0 + a.1 * b.1 > 0.999;
+    let lands = |i: usize| {
+        let (o, (oi, oo)) = (old[i], runs(old, i));
+        (0..new.len()).any(|j| {
+            let (n, (ni, no)) = (new[j], runs(new, j));
+            (o.0 + by.0 - n.0).hypot(o.1 + by.1 - n.1) <= 1e-3
+                && same_way(oi, ni)
+                && same_way(oo, no)
+        })
+    };
+    (0..old.len()).filter(|&i| lands(i)).count()
 }
 
 /// The walls of `new` between the same two corners as a wall of `old`, with
@@ -812,11 +830,11 @@ fn kept_walls(old: &[Xy], new: &[Xy]) -> Vec<(Xy, Xy)> {
         .collect()
 }
 
-/// The shift of the building: none where it keeps a wall; else the move that
-/// lands the most corners, two or more, of several the shortest, then the
-/// first by (x, y).
+/// The shift of the building: none where it keeps a wall, or a corner of the
+/// same kind; else the move that lands the most corners, two or more, of
+/// several the shortest, then the first by (x, y).
 fn shift_of(old: &[Xy], new: &[Xy]) -> Option<Xy> {
-    if !kept_walls(old, new).is_empty() {
+    if !kept_walls(old, new).is_empty() || landing(old, new, (0.0, 0.0)) > 0 {
         return None;
     }
     (old.iter())
@@ -979,7 +997,7 @@ fn a_larger_moved_outline_that_drops_a_corner_goes_by_the_nearest_walls() {
     let was = corners(&old);
     for o in &was {
         for n in &points {
-            assert_eq!(landing(&was, &points, (n.0 - o.0, n.1 - o.1)), 1);
+            assert!(landing(&was, &points, (n.0 - o.0, n.1 - o.1)) <= 1);
         }
     }
     let mut want = old.clone();
@@ -1440,4 +1458,346 @@ fn the_change_list_of_walls_changed_in_place_tells_no_flag_that_stayed() {
         .filter(|c| c.field == "roof_continues")
         .collect();
     assert_eq!(told, []);
+}
+
+// Round 2: a corner lands only on one of its kind (R6), and a building that
+// keeps a corner stands (R7).
+
+/// [`given`] as the tool calls it: a new wall gets the usual eave of `old`.
+fn given_as_the_tool(old: &RoofPart, points: &[Xy]) -> Answer {
+    let eave = default_wall(old).unwrap();
+    let edges = (points.iter())
+        .map(|&p| EdgeDef {
+            start: at(p),
+            ..eave.clone()
+        })
+        .collect();
+    let mut new = RoofPart::new("House", edges);
+    new.normalize_ccw();
+    let told = keep_walls(old, &mut new, &eave);
+    (new, told)
+}
+
+/// A rectangle of 12 x 8 m, its east and west walls gables, with the corner
+/// (4.8,0) inside its south wall.
+const RECT_CUT: &[Xy] = &[(0.0, 0.0), (4.8, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
+
+/// M1d: a gable house moved by (20,5), 1 m longer, a corner left out. Its west
+/// corners fit by (20,5), its east ones by (21,5), and by (8,5) the old east
+/// wall would lie where the west wall is now: both gables stay.
+#[test]
+fn a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables() {
+    let old = plain_house(RECT_CUT, &[2, 4], &[]);
+    let points = [(20.0, 5.0), (33.0, 5.0), (33.0, 13.0), (20.0, 13.0)];
+    assert_eq!(shift_of(RECT_CUT, &points), Some((20.0, 5.0)));
+    let gables = [((33.0, 5.0), (33.0, 13.0)), ((20.0, 13.0), (20.0, 5.0))];
+    every_order(&old, &points, |new, what| {
+        let mut got = walls_that(new, EdgeDef::is_gable);
+        got.sort_by(|a, b| b.0.0.total_cmp(&a.0.0));
+        assert_eq!(got, gables, "{what}");
+        // By hand: two eaves and a ridge of 13 m and 0.5 m of overhang at
+        // both ends.
+        near_mm("T", metres(new, "T"), 28.0);
+        near_mm("F", metres(new, "F"), 14.0);
+    });
+}
+
+/// M1: the same house moved by (8,5), 0.5 m longer, a corner put into its
+/// south wall: both gables stay, and the south wall's shorter piece is new.
+#[test]
+fn a_gable_house_moved_lengthened_and_given_a_corner_keeps_both_gables() {
+    let old = plain_house(RECT, &[1, 3], &[]);
+    let points = [
+        (8.0, 5.0),
+        (12.8, 5.0),
+        (20.5, 5.0),
+        (20.5, 13.0),
+        (8.0, 13.0),
+    ];
+    let (new, told) = given_as_the_tool(&old, &points);
+    assert_eq!(
+        walls_that(&new, EdgeDef::is_gable),
+        [((20.5, 5.0), (20.5, 13.0)), ((8.0, 13.0), (8.0, 5.0))]
+    );
+    assert_eq!(told, [0]);
+    // By hand: 12.5 m and 0.5 m at both ends, twice and once.
+    near_mm("T", metres(&new, "T"), 27.0);
+    near_mm("F", metres(&new, "F"), 13.5);
+}
+
+/// M1c: moved by (20,5), 1 m longer, a corner put in: the roof goes on past
+/// the east gable, as it did.
+#[test]
+fn a_gable_house_moved_and_lengthened_continues_past_its_east_gable() {
+    let old = plain_house(RECT, &[1, 3], &[1]);
+    let points = [
+        (20.0, 5.0),
+        (24.8, 5.0),
+        (33.0, 5.0),
+        (33.0, 13.0),
+        (20.0, 13.0),
+    ];
+    let (new, _) = given_as_the_tool(&old, &points);
+    let (east, west) = (((33.0, 5.0), (33.0, 13.0)), ((20.0, 13.0), (20.0, 5.0)));
+    assert_eq!(walls_that(&new, EdgeDef::is_gable), [east, west]);
+    assert_eq!(walls_that(&new, |e| e.roof_continues), [east]);
+    // By hand: 8 m of gable and 0.5 m of overhang at both ends, 9 m in plan.
+    let want = 9.0 / 40f64.to_radians().cos();
+    near_mm("uncounted", uncounted_and_eaves(&new).0, want);
+}
+
+/// CODE-003: moved by (-7,-4), the west wall 2 m farther out, the corner
+/// inside the east gable left out: both gables stay, and the roof goes on past
+/// the west one where it did.
+#[test]
+fn a_gable_house_moved_lengthened_and_losing_a_gable_corner_keeps_both_gables() {
+    let was = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 3.2),
+        (12.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let points = [(-9.0, -4.0), (5.0, -4.0), (5.0, 4.0), (-9.0, 4.0)];
+    let (east, west) = (((5.0, -4.0), (5.0, 4.0)), ((-9.0, 4.0), (-9.0, -4.0)));
+    for on in [vec![], vec![4]] {
+        let (new, told) = given(&plain_house(&was, &[1, 2, 4], &on), &points);
+        assert_eq!(walls_that(&new, EdgeDef::is_gable), [east, west], "{on:?}");
+        let want = if on.is_empty() { vec![] } else { vec![west] };
+        assert_eq!(walls_that(&new, |e| e.roof_continues), want, "{on:?}");
+        assert_eq!(told, Vec::<usize>::new(), "{on:?}");
+        // By hand: two eaves of 14 m and 0.5 m at both ends.
+        near_mm("T", metres(&new, "T"), 30.0);
+    }
+}
+
+/// CODE-003: a Z made a quarter larger in place, with a corner in its east
+/// gable. The corner (0,0) stands. The wall (10,0)-(10,5) stays a gable; of the
+/// two pieces of the east gable the one that starts nearer is the old one.
+#[test]
+fn a_z_enlarged_in_place_with_a_corner_put_in_keeps_its_gables() {
+    let old = unlike_walls(Z, &[1, 3, 5, 7], &[]);
+    let points = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 5.0),
+        (17.5, 5.0),
+        (17.5, 9.0),
+        (17.5, 15.0),
+        (7.5, 15.0),
+        (7.5, 10.0),
+        (0.0, 10.0),
+    ];
+    let (new, told) = given(&old, &points);
+    assert_eq!(told, [4]);
+    let was = definitions(&old);
+    let mut got = definitions(&new);
+    got.remove(4);
+    assert_eq!(got, was);
+}
+
+/// P1 and its like to the east: 2 m longer on one side and a porch of 2 x 2 m
+/// cut from a corner of the other, in place. No wall keeps both its corners,
+/// but one corner stands, so the house does: both gables stay and the porch
+/// has the new walls.
+#[test]
+fn a_gable_house_lengthened_in_place_with_a_porch_cut_out_keeps_both_gables() {
+    let old = plain_house(RECT, &[1, 3], &[]);
+    let (longer_west, longer_east) = (
+        [
+            (-2.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 6.0),
+            (10.0, 6.0),
+            (10.0, 8.0),
+            (-2.0, 8.0),
+        ],
+        [
+            (0.0, 0.0),
+            (14.0, 0.0),
+            (14.0, 8.0),
+            (2.0, 8.0),
+            (2.0, 6.0),
+            (0.0, 6.0),
+        ],
+    );
+    for (what, points, gables, porch) in [
+        (
+            "west",
+            longer_west,
+            [((12.0, 0.0), (12.0, 6.0)), ((-2.0, 8.0), (-2.0, 0.0))],
+            [2, 3],
+        ),
+        (
+            "east",
+            longer_east,
+            [((14.0, 0.0), (14.0, 8.0)), ((0.0, 6.0), (0.0, 0.0))],
+            [3, 4],
+        ),
+    ] {
+        assert!(kept_walls(RECT, &points).is_empty());
+        assert_eq!(landing(RECT, &points, (0.0, 0.0)), 1);
+        let (new, told) = given_as_the_tool(&old, &points);
+        assert_eq!(walls_that(&new, EdgeDef::is_gable), gables, "{what}");
+        assert_eq!(told, porch, "{what}");
+        // By hand: the long eave is 14 m and 0.5 m at both ends (15 m), the
+        // other ends 0.5 m past the porch's side wall (12 + 1 m), and the
+        // porch has two eaves of 2 m, from one overhang's edge to the next.
+        near_mm(what, metres(&new, "T"), 32.0);
+    }
+}
+
+/// A rectangle moved by just its own width or depth and given a corner: two of
+/// its corners lie on old ones of another kind, as the house is on the other
+/// side. It is moved: as in place, then moved.
+#[test]
+fn a_rectangle_moved_onto_corners_of_another_kind_is_moved() {
+    for (k, at) in [(0, (4.8, 0.0)), (1, (12.0, 3.2))] {
+        let points = with_corner(RECT, k, at);
+        for flag in [1, 3] {
+            let old = unlike_walls(RECT, &[1, 3], &[flag]);
+            for by in [(12.0, 0.0), (-12.0, 0.0), (0.0, 8.0), (0.0, -8.0)] {
+                let there = moved(&points, by);
+                let on_old = (there.iter())
+                    .filter(|p| RECT.iter().any(|q| q == *p))
+                    .count();
+                assert_eq!(on_old, 2, "{by:?}");
+                assert_eq!(shift_of(RECT, &there), Some(by));
+                for first in 0..points.len() {
+                    for back in [false, true] {
+                        let here = given(&old, &from_corner(&points, first, back));
+                        let gone = given(&old, &from_corner(&there, first, back));
+                        let wrong = walls_as_in_place(&old, &here, &gone, by);
+                        assert_eq!(wrong, None, "{by:?} from {first}, back {back}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Houses of several sizes moved by more than half their length to each side,
+/// one side made longer or shorter, a corner inside a wall left out or put in.
+/// By construction each wall is the old one in its place on the outline, a
+/// piece of a cut wall one of its pieces: every gable is there, and no wall has
+/// the roof of another one.
+#[test]
+fn a_house_moved_far_and_made_longer_keeps_every_wall_its_own_roof() {
+    let rect = |w: f64, d: f64| vec![(0.0, 0.0), (w, 0.0), (w, d), (0.0, d)];
+    // An L whose east wing is `a` deep and whose north wing is `b` wide.
+    let l = |w: f64, d: f64, a: f64, b: f64| {
+        vec![(0.0, 0.0), (w, 0.0), (w, a), (b, a), (b, d), (0.0, d)]
+    };
+    let houses: [(&str, Vec<Xy>, [usize; 2]); 6] = [
+        ("12 x 8", rect(12.0, 8.0), [1, 3]),
+        ("10 x 9.5", rect(10.0, 9.5), [1, 3]),
+        ("24 x 7", rect(24.0, 7.0), [1, 3]),
+        ("L 12 x 12", l(12.0, 12.0, 5.0, 5.0), [1, 4]),
+        ("L 20 x 13", l(20.0, 13.0, 6.0, 8.0), [1, 4]),
+        ("L 9 x 16", l(9.0, 16.0, 7.0, 4.5), [1, 4]),
+    ];
+    let (mut bad, mut all) = (Vec::new(), 0);
+    for (name, shape, gables) in houses {
+        let n = shape.len();
+        let long = shape.iter().map(|p| p.0.max(p.1)).fold(0.0, f64::max);
+        // How each side is lengthened: everything past a line goes along.
+        let (w, d) = (shape[1].0, shape[n - 1].1);
+        for (side, more) in [
+            (0, 1.0),
+            (0, 0.5),
+            (0, -0.7),
+            (1, 1.0),
+            (1, -0.7),
+            (2, 2.0),
+            (3, 2.0),
+        ] {
+            let changed: Vec<Xy> = (shape.iter())
+                .map(|&(x, y)| match side {
+                    0 if x > w - 0.1 => (x + more, y),
+                    1 if y > d - 0.1 => (x, y + more),
+                    2 if x < 0.1 => (x - more, y),
+                    3 if y < 0.1 => (x, y - more),
+                    _ => (x, y),
+                })
+                .collect();
+            for k in 0..n {
+                let inside = |p: &[Xy]| {
+                    let (a, b) = (p[k], p[(k + 1) % n]);
+                    with_corner(p, k, (mm(0.6 * a.0 + 0.4 * b.0), mm(0.6 * a.1 + 0.4 * b.1)))
+                };
+                for dropped in [true, false] {
+                    let mut old = unlike_walls(&shape, &gables, &[gables[k % 2]]);
+                    let mut points = changed.clone();
+                    if dropped {
+                        let mut e = old.edges[k].clone();
+                        e.start = at(inside(&shape)[k + 1]);
+                        e.overhang = 1.5;
+                        old.edges.insert(k + 1, e);
+                    } else {
+                        points = inside(&changed);
+                    }
+                    let was = definitions(&old);
+                    // Which old walls each new wall may be.
+                    let own = |i: usize| match (dropped, i) {
+                        (true, i) if i == k => vec![k, k + 1],
+                        (true, i) if i > k => vec![i + 1],
+                        (false, i) if i == k || i == k + 1 => vec![k],
+                        (false, i) if i > k => vec![i - 1],
+                        _ => vec![i],
+                    };
+                    for far in [0.55, 2.0 / 3.0, 1.0, 1.7] {
+                        let v = mm(far * long);
+                        for by in [(v, 5.0), (-v, -4.0), (3.0, v), (-2.0, -v)] {
+                            let there = moved(&points, by);
+                            // With a side made longer another shift may land as
+                            // many corners and be shorter. Where it does not lay
+                            // the wall k along its pieces these are unclear.
+                            let shift = shift_of(&corners(&old), &there);
+                            let (dx, dy) = shift.expect("moved");
+                            let (a, b) = (there[k], there[(k + 1) % there.len()]);
+                            let (x, y) = (shape[k].0 + dx - a.0, shape[k].1 + dy - a.1);
+                            let unsure = (x * (b.1 - a.1) - y * (b.0 - a.0)).abs() > 0.01;
+                            let piece = |i: usize| !dropped && (i == k || i == k + 1);
+                            for back in [false, true] {
+                                all += 1;
+                                let first = (k + all) % points.len();
+                                let (new, told) = given(&old, &from_corner(&there, first, back));
+                                let wrong = (0..there.len()).find_map(|i| {
+                                    let end = there[(i + 1) % there.len()];
+                                    let got = roof_of(&new, there[i], end).unwrap();
+                                    let may = own(i).iter().any(|&j| {
+                                        let mut want = was[j].clone();
+                                        // Unsure of a piece, the flag may go.
+                                        want.roof_continues &=
+                                            got.roof_continues || !(piece(i) && unsure);
+                                        want == got
+                                    });
+                                    let told_new =
+                                        told.iter().any(|&t| new.edges[t].start == at(there[i]));
+                                    (!may && !(piece(i) && told_new)).then(|| {
+                                        format!(
+                                            "wall {i} (pitch {}, overhang {}, continues {})",
+                                            got.pitch_deg, got.overhang, got.roof_continues
+                                        )
+                                    })
+                                });
+                                // Of a wall cut in two one piece is new, but
+                                // none where the roof goes on past both.
+                                let cut = usize::from(!dropped);
+                                let counts = told.len() == cut
+                                    || (told.is_empty() && old.edges[k].roof_continues);
+                                let wrong =
+                                    wrong.or((!counts).then(|| format!("new walls {told:?}")));
+                                if let Some(w) = wrong {
+                                    bad.push(format!("{name}, side {side} by {more}, wall {k}, dropped {dropped}, moved {by:?}, back {back}: {w}"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let some = bad.iter().take(6).cloned().collect::<Vec<_>>().join("\n");
+    assert!(bad.is_empty(), "{} of {all} wrong:\n{some}", bad.len());
 }
