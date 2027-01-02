@@ -277,6 +277,8 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_of_walls_that_touch_steps_at_a_joint_too`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::two_rooms_that_meet_at_a_corner_share_their_overhangs_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_closed_recess_without_right_angles_has_its_figures_in_every_turn`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`

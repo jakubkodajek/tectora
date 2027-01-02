@@ -573,3 +573,87 @@ fn a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted() {
     }
     assert!(both.is_empty(), "{} of 72 both: {both:?}", both.len());
 }
+
+/// A recess in the front, `back` wide at its back and `mouth` at its mouth, in an
+/// outline whose other corners are `right` and `left`, with `over` all round.
+fn recess(
+    mouth: f64,
+    back: f64,
+    right: [(f64, f64); 2],
+    left: (f64, f64),
+    over: f64,
+) -> Vec<Corner> {
+    let front = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        (4.0 + back, 3.0),
+        (4.0 + mouth, 0.0),
+    ];
+    let rest = [(10.0, 0.0), right[1], left];
+    assert_eq!(right[0], rest[0]);
+    (front.iter().chain(&rest))
+        .map(|&(x, y)| (x, y, over))
+        .collect()
+}
+
+/// MODEL-002, REV1-01: a recess the overhangs close is closed whether its sides
+/// are parallel or a hair from it. 10 x 8 m with 0.5 m of overhang and a recess
+/// 0.80 m wide and 3 m deep, its mouth typed up to 1 cm narrower or wider: the
+/// overhangs of its sides are 1.0 m together, so the eave is that of the
+/// rectangle, 11 x 9 = 99 m2 and 2 (11 + 9) = 40 m. With the mouth 0.79 m wide
+/// it had 105.72 m2 and 167.21 m.
+#[test]
+fn a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof() {
+    for mouth in [0.79, 0.795, 0.799, 0.8, 0.801, 0.805, 0.81] {
+        let corners = recess(mouth, 0.8, [(10.0, 0.0), (10.0, 8.0)], (0.0, 8.0), 0.5);
+        has(&house(&corners), 99.0, 40.0, &format!("mouth {mouth}"));
+    }
+}
+
+/// MODEL-012, REV1-01: a recess with parallel sides that lean 0.3 rad from the
+/// square to the front, in a house without right angles, turned and stored to the
+/// millimetre, which leaves the sides a hair off parallel. The
+/// eave is that of (0, 0), (10, 0), (10.7, 8), (0, 8.9) without the recess: moved
+/// out by `o` it covers `A + P o + o² Σ tan(turn / 2)`, with the area `A` = 87.615
+/// m2, its length round `P` and the turn at each corner, and it is
+/// `P + 2 o Σ tan(turn / 2)` long: 107.446 m2 for 0.5 m. One of 72 degrees had
+/// 5912.66 m2 and 98,627.5 m.
+#[test]
+fn a_closed_recess_without_right_angles_has_its_figures_in_every_turn() {
+    let (right, left) = ([(10.0, 0.0), (10.7, 8.0)], (0.0, 8.9));
+    let ring = [(0.0, 0.0), right[0], right[1], left];
+    for (width, over) in [(0.5, 0.5), (0.8, 0.5), (0.8, 0.7)] {
+        let (mut twice, mut round, mut tans) = (0.0, 0.0, 0.0);
+        for i in 0..4 {
+            let (a, b, c): ((f64, f64), _, _) = (ring[i], ring[(i + 1) % 4], ring[(i + 2) % 4]);
+            let (u, v) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
+            twice += a.0 * b.1 - b.0 * a.1;
+            round += u.0.hypot(u.1);
+            let turn = (u.0 * v.1 - u.1 * v.0).atan2(u.0 * v.0 + u.1 * v.1);
+            tans += (turn / 2.0).tan();
+        }
+        let area = twice / 2.0 + round * over + over * over * tans;
+        let eave = round + 2.0 * over * tans;
+        for deg in (0..90).step_by(3).map(f64::from) {
+            let mut drawn = recess(width, width, right, left, over);
+            let (lean, deep) = 0.3_f64.sin_cos();
+            (drawn[2].0, drawn[2].1) = (4.0 - 3.0 * lean, 3.0 * deep);
+            (drawn[3].0, drawn[3].1) = (4.0 + width - 3.0 * lean, 3.0 * deep);
+            let corners = turned(&drawn, deg, (0.0, 0.0));
+            let flat = house(&corners);
+            let mut pitched = flat.clone();
+            pitched.flat_roof = false;
+            let roofs = generate_project(&pitched);
+            assert!(roofs[0].error.is_none(), "{deg}");
+            let of_pitched: f64 = roofs[0].faces.iter().map(|f| f.area).sum();
+            let plan = of_pitched / std::f64::consts::SQRT_2;
+            let got = figures(&flat);
+            let what = format!("{width} m, {over} m, {deg} degrees: {got:?}");
+            assert!((got.0 - plan).abs() < 0.02, "{what} for the pitched {plan}");
+            // Storing moves a corner by 0.71 mm, so the eave lines by as much.
+            assert!((got.0 - area).abs() < 0.00071 * eave, "{what} for {area}");
+            assert!((got.1 - eave).abs() < 0.01, "{what} for {eave}");
+        }
+    }
+}
