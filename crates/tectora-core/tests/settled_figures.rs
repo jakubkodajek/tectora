@@ -656,8 +656,32 @@ fn a_tier_of_no_size_gives_no_covering_a_line_or_an_area() {
             let (now, before) = (snapshot::take(&p), snapshot::take(&plain));
             assert_eq!(now.figures, before.figures, "{what}");
             assert_eq!(snapshot::compare(&before, &now), [], "{what}");
+            // What MCP `calc` and the CLI give as the lines by material.
+            assert_eq!(lines_by_material(&p), lines_by_material(&plain), "{what}");
         }
         assert_eq!(lines_by_material(&plain), [(own, codes)]);
+    }
+}
+
+/// The lines by material (MCP `calc`, the CLI) are those of the coverings of
+/// the Results panel: a break under a tier of a real covering counts for the
+/// nearest tier below that has a size, past an empty one (12 m, 4 x 3 m).
+#[test]
+fn a_towers_lines_by_material_are_those_of_its_coverings() {
+    for p in [
+        tower(&[(1.0, 3.0, 1), (0.0, 3.0, 2), (1.5, 0.0, 2)]),
+        tower(&[(1.0, 3.0, 1), (0.0, 3.0, 3), (1.5, 0.0, 2)]),
+    ] {
+        let by = lines_by_material(&p);
+        let materials: Vec<u8> = by.iter().map(|m| m.0).collect();
+        assert_eq!(materials, [1, 2], "{by:?}");
+        for (material, codes) in by {
+            assert_eq!(codes["c"], 12.0, "{material}");
+            for (code, length) in codes {
+                let shown = rows(&p, material, &code);
+                assert_eq!(shown, [Some(length); 3], "{material} {code}");
+            }
+        }
     }
 }
 

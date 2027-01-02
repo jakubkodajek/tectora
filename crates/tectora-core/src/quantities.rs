@@ -497,7 +497,7 @@ pub fn lines_by_material(project: &Project) -> Vec<(u8, std::collections::BTreeM
 }
 
 /// [`lines_by_material`] of roofs already calculated, with the towers'
-/// lines ([`crate::tower::lines_by_material`]).
+/// lines ([`tower_lines_by_covering`]).
 pub fn lines_by_material_in(
     geos: &[crate::result::RoofGeometry],
     project: &Project,
@@ -505,7 +505,7 @@ pub fn lines_by_material_in(
     lines_by_material_with(
         geos,
         &crate::linecover::of_project(project, geos),
-        crate::tower::lines_by_material(project),
+        tower_lines_by_covering(project),
     )
 }
 
@@ -541,7 +541,6 @@ pub(crate) fn lines_by_covering_with(
 /// measure `Tower::calculate` passes a tier over with; `None` when only the
 /// shaft is below. A stored job may have a tier of no rise and the width of the
 /// one below it.
-// fold into tower::tier_below after the merge
 fn tier_below(t: &crate::tower::Tower, tier: usize) -> Option<usize> {
     const EPS: f64 = 1e-9;
     let has_size = |i: usize| {

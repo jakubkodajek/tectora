@@ -236,6 +236,39 @@ fn calc_gives_the_apps_line_rows_by_covering() {
     assert_eq!(by["other"][0]["codes"]["T"], json!(8.0), "{c}");
 }
 
+/// `PROD-007` (REV-01 of the hunt 2026-12-31): one `calc` answer agrees with
+/// itself about a tower with a tier of no size. Without a real tier of the
+/// second covering no field names it; with one the tiles have the 12 m of the
+/// break in the lines by material as in the line rows.
+#[test]
+fn calc_gives_no_line_to_a_tier_of_no_size_in_any_field() {
+    let (mut s, _) = setup();
+    let mut p = tectora_core::Project::new("tower");
+    let tower = |top: u8| {
+        json!({ "center": { "x": 0, "y": 0 }, "width": 4, "base_height": 5, "tiers": [
+            { "rise": 1, "top_width": 3, "material": 1 },
+            { "rise": 0, "top_width": 3, "material": 2 },
+            { "rise": 1.5, "top_width": 0, "material": top }] })
+    };
+    let mut calc = |top: u8| {
+        p.towers = vec![serde_json::from_value(tower(top)).unwrap()];
+        let id = s.store.save(None, &p).unwrap();
+        s.call_tool("calc", &json!({ "id": id })).unwrap()["total"].clone()
+    };
+    let one = calc(1);
+    assert_eq!(one["area_by_material_m2"].as_array().unwrap().len(), 1);
+    assert!(one.get("covering_lines_m").is_none(), "{one}");
+    assert!(one.get("lines_by_material_m").is_none(), "{one}");
+    let two = calc(2);
+    let by = two["lines_by_material_m"].as_array().unwrap();
+    assert_eq!(by.len(), 2, "{two}");
+    let rows = &two["covering_lines_m"];
+    assert_eq!(rows["tiles"]["codes"]["c"], json!(12.0), "{two}");
+    for (of, shown) in by.iter().zip([&rows["tiles"], &rows["other"][0]]) {
+        assert_eq!(of["lines_by_dacad_code_m"], shown["codes"], "{two}");
+    }
+}
+
 /// `GEO-009` (hunt 2026-12-31, MATH-01): MCP `calc` gives a ridge of 3.495 m
 /// between tiles and sheet metal as 3.50 m for both.
 #[test]
