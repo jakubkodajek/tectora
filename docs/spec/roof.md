@@ -779,7 +779,9 @@ that tier's covering.
 A flat top has the covering of the last tier, also where that tier has no size.
 Its edge over a roof tier counts for the covering of both, as a break between
 two tiers does; over a vertical tier or the shaft it is the top's own eave and
-counts for the top's covering alone.
+counts for the top's covering alone. The edge itself is a line of the last tier
+that has a size (without one, of the first), as every line is of a tier it
+bounds; the price list books it by that tier, as it did.
 
 - Status: enforced
 - Kind: closed-form
@@ -788,6 +790,8 @@ counts for the top's covering alone.
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::the_fold_of_a_flat_ledge_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_pitch_break_passes_over_a_tier_of_no_size`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::the_list_of_a_flat_top_on_empty_tiers_stays_as_it_was`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::every_line_carries_a_tier_that_has_a_size`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_curve_folds_on_the_depth_sides_by_its_drawn_in_arc`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangular_tower_is_the_same_whichever_side_is_the_width`
