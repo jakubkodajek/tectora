@@ -429,3 +429,47 @@ fn a_window_over_the_ridge_is_placed_on_the_face_of_its_foot() {
     taken(&mut s, "place_item", &to(2.0));
     assert!((listed(&mut s) - 2.0).abs() < 1e-3);
 }
+
+/// R2C-02, D-1: a dormer stored 0.3 m before the eave at the verge of a house
+/// turned 33 degrees is put no further out by either tool.
+#[test]
+fn a_dormer_before_the_eave_at_the_verge_of_a_turned_house_is_not_moved_out() {
+    use tectora_core::geom::Point2;
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer = json!({ "id": id, "kind": "gable", "start": [5, 0], "width": 1.6, "angle_deg": 0, "wall_height": 1, "summary": "x" });
+    taken(&mut s, "add_dormer", &dormer);
+    let (sin, cos) = 33f64.to_radians().sin_cos();
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    // An end on the line of the verge at 0 or at 14, or a hair beside it.
+    for off in [0.0, -0.001, 0.001, 12.4, 12.401, 12.399] {
+        let turned = |x: f64, y: f64| Point2::new(mm(x * cos - y * sin), mm(x * sin + y * cos));
+        let mut p = s.store.load(&id).unwrap();
+        let walls = [(0.0, 0.0), (14.0, 0.0), (14.0, 9.0), (0.0, 9.0)];
+        for (e, (x, y)) in p.parts[0].edges.iter_mut().zip(walls) {
+            e.start = turned(x, y);
+        }
+        let d = &mut p.dormers[0];
+        let (a, b) = (turned(off, -0.3), turned(1.6 + off, -0.3));
+        for (e, at) in d.edges.iter_mut().zip([a, a, b]) {
+            e.start = at;
+        }
+        for (e, deg) in [(0, 33.0 - 90.0), (2, 33.0 + 90.0)] {
+            d.edges[e].direction_rad = Some(f64::to_radians(deg));
+        }
+        d.end = b;
+        d.host_wall = None;
+        s.store.save(Some(id.clone()), &p).unwrap();
+        let why = "object_off_roof: dormer 0";
+        for out in [0.1, 1.0, 4.0] {
+            let (dx, dy) = (mm(out * sin), mm(-out * cos));
+            let item = json!([{ "kind": "dormer", "index": 0 }]);
+            let by = json!({ "id": id, "op": "move", "dx": dx, "dy": dy, "items": item, "summary": "x" });
+            refused(&mut s, "transform_items", &by, why);
+            let to = json!({ "id": id, "index": 0, "start": [mm(a.x + dx), mm(a.y + dy)], "summary": "x" });
+            refused(&mut s, "update_dormer", &to, why);
+        }
+        let nearer = json!({ "id": id, "op": "move", "dx": mm(-0.1 * sin), "dy": mm(0.1 * cos), "items": [{ "kind": "dormer", "index": 0 }], "summary": "x" });
+        taken(&mut s, "transform_items", &nearer);
+    }
+}

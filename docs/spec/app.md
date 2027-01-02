@@ -1030,8 +1030,17 @@ front then stands no farther before the eave, no more of it lies outside the
 roof and no more of it past a verge, each up to the same millimetre, and the
 calculation does not leave it out (`DormerOffRoof`) where it did not: one moved
 so that it names no wall any more would lose all its roof. How far
-before the eave it stands is measured square to its front, at its middle and
-both ends, the largest. A new one or a copy is not put there.
+before the eave it stands is measured square from the line of the eave behind its
+middle, to the end farther from it; so an end on the line of a verge, or past it,
+counts as on any other place. What lies past a verge is what is still outside
+when the front is carried back by as much. A new
+one or a copy is not put there.
+
+Open: a dormer that names its wall and stands before the eave cannot be moved
+along it or nearer by `transform_items`, `update_dormer` or in the editor unless
+it then stands on the roof, for they move the wall it names along with it and the
+calculation would leave it out (accepted limit, 2027-01-02, hunt whole-objects
+D-2).
 
 A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
@@ -1112,6 +1121,9 @@ are read on the face under their middle.
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_eave_of_a_turned_house`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_on_an_overhang_taken_away_moves_along_and_nearer`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_stored_dormer_before_the_eave_is_moved_along_and_not_out`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_before_the_eave_at_a_verge_goes_nearer_and_not_out`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_and_before_the_eave_comes_back_without_going_out`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_before_the_eave_at_the_verge_of_a_turned_house_is_not_moved_out`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`

@@ -1019,3 +1019,69 @@ fn a_stored_thin_object_gets_no_thinner_and_lets_no_other_be() {
         bad_everywhere(&stored, &after, "object_too_small", "chimney 1");
     }
 }
+
+/// R2C-02, D-1: a dormer stored 0.3 m before the eave with an end on the line of
+/// a verge, or a hair beside it: on a house turned any way it goes nearer and
+/// never out. A line from that end back to the roof may meet the verge itself,
+/// metres up.
+#[test]
+fn a_dormer_before_the_eave_at_a_verge_goes_nearer_and_not_out() {
+    let it = ItemRef {
+        kind: ItemKind::Dormer,
+        index: 0,
+    };
+    // Straight, and turned with one end farther from the eave.
+    for (deg, front) in [0.0, 7.0, 33.0, 45.0, 123.0, 137.3, -12.34]
+        .into_iter()
+        .flat_map(|deg| [(deg, 0.0), (deg, 20.0), (deg, -20.0)])
+    {
+        let width = 1.6 * f64::to_radians(front).cos();
+        for x in [0.0, 14.0 - width] {
+            for off in [0.0, 0.001, -0.001, 0.003, -0.003] {
+                // Its nearest end 0.3 m before the eave.
+                let y = -0.3 - 1.6 * f64::to_radians(front).sin().max(0.0);
+                let mut stored = with(turned(x + off, y, front, DormerKind::Gable));
+                let centre = Point2::new(0.0, 0.0);
+                let turn = PlanMap::Rotate { centre, deg };
+                transform_part(&mut stored, 0, turn, 0);
+                transform_items(&mut stored, &[it], turn, 0).unwrap();
+                let (sin, cos) = f64::to_radians(deg).sin_cos();
+                let case = format!("{deg}, front {front} at {x} {off:+}");
+                for out in [0.01, 0.1, 0.5, 1.0, 2.0, 4.0, 8.0, -0.01, -0.1, -0.25] {
+                    let mut p = stored.clone();
+                    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+                    let by = PlanMap::Move {
+                        dx: mm(out * sin),
+                        dy: mm(-out * cos),
+                    };
+                    transform_items(&mut p, &[it], by, 0).unwrap();
+                    let why = refusal(&stored, &p);
+                    assert_eq!(why.is_none(), out < 0.0, "{case}, out {out}: {why:?}");
+                }
+            }
+        }
+    }
+}
+
+/// R2C-02: an end that comes back from past the verge is nearer to the corner of
+/// the roof, which makes up for no way out of the front.
+#[test]
+fn a_dormer_past_the_verge_and_before_the_eave_comes_back_without_going_out() {
+    let at = |x: f64, y: f64| with(turned(x, y, 0.0, DormerKind::Gable));
+    for (x, back) in [(12.8, -1.0), (-0.4, 1.0)] {
+        let stored = at(x, -0.3);
+        for (along, y, ok) in [
+            (0.3, -0.3, true),
+            (0.3, -0.2, true),
+            (0.0, -0.29, true),
+            (0.3, -0.31, false),
+            (0.3, -0.4, false),
+            (3.0, -0.4, false),
+            (-0.1, -0.3, false),
+            (-0.1, -0.1, false),
+        ] {
+            let why = refusal(&stored, &at(x + along * back, y));
+            assert_eq!(why.is_none(), ok, "{x}, {along} along, {y}: {why:?}");
+        }
+    }
+}
