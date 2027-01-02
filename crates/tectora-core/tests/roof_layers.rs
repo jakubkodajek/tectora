@@ -109,8 +109,8 @@ fn left_out(roof: &Roof) -> impl Iterator<Item = WarningKind> {
     kinds(roof, 0).into_iter().filter(says)
 }
 
-/// What is wrong with the roof of `p` against its area and some of its lines by
-/// hand, and in any other pose against that roof as drawn.
+/// What is wrong with the roof of `p` against its area, some of its lines and its
+/// highest point (`top`) by hand, and in any other pose against that roof as drawn.
 fn by_hand(name: &str, p: &Project, area: f64, lines: &[(&str, f64)]) -> Vec<String> {
     let roof = calc(p);
     if let Some(e) = &roof.geos[0].error {
@@ -124,7 +124,11 @@ fn by_hand(name: &str, p: &Project, area: f64, lines: &[(&str, f64)]) -> Vec<Str
     };
     ask("area", roof.area, area);
     for (code, len) in lines {
-        ask(code, codes(&roof).get(code).copied().unwrap_or(0.0), *len);
+        let got = match *code {
+            "top" => roof.max_z(),
+            code => codes(&roof).get(code).copied().unwrap_or(0.0),
+        };
+        ask(code, got, *len);
     }
     let drawn = Meant {
         area: roof.area,
@@ -372,6 +376,71 @@ fn a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights() {
             let name = format!("wall {wall} at {eave}, {cut}");
             wrong.extend(by_hand(&name, &p, plan / cos(35.0), &[]));
         }
+    }
+    none(&wrong);
+}
+
+/// A 12 x 14 m house, every wall 30 degrees from 3.0 without an overhang but the
+/// north one at `north` degrees and the northern 6 m of the west side, a gable
+/// `back` behind the wall beside it with an overhang of `over`.
+fn set_back(back: f64, over: f64, north: f64) -> Project {
+    project(walls(&[
+        (0.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 0.0, 30.0, 3.0, 0.0),
+        (12.0, 14.0, north, 3.0, 0.0),
+        (back, 14.0, G, 3.0, over),
+        (back, 8.0, 30.0, 3.0, 0.0),
+        (0.0, 8.0, 30.0, 3.0, 0.0),
+    ]))
+}
+
+/// MODEL-017, a gable at an inside corner beside level eaves (ROOF-R1-01): the
+/// roof is the one of the gable upright on its eave line, here `d = over - back`
+/// outside the wall beside it, inside the walls as over its overhang. South of
+/// `y = 8` the west, south and east planes are a hip roof with its ridge on
+/// `x = 6` from `y = 6` to 8; north of it the east plane goes on to the gable, up
+/// to `3 + (12 + d) tan 30`, and ends with the north one on the hip from `(12, 14)`.
+/// At 30 degrees that hip ends at `(6, 8)` and the north plane stands at 6 m over
+/// its eave along `y = 8`: a shed top of `6 + d`, the step to the west plane.
+/// The eaves are `8 + 12 + 14 + 12 + d`.
+#[test]
+fn a_gable_set_back_by_no_more_than_its_overhang_has_one_roof() {
+    let (rise, slope) = (tan(30.0), 1.0 / cos(30.0));
+    let mut wrong = Vec::new();
+    for (back, over) in [
+        (0.5, 0.5),
+        (0.03, 0.03),
+        (0.3, 0.3),
+        (0.5, 0.6),
+        (0.5, 1.0),
+        (0.03, 0.5),
+    ] {
+        let d = over - back;
+        let plan = 168.0 + 6.0 * d;
+        let lines = [
+            ("top", 3.0 + 6.0 * rise),
+            ("F", 2.0),
+            ("G", 3.0 * slant(6.0 * 2f64.sqrt(), 6.0 * rise)),
+            ("T", 46.0 + d),
+            ("O", 6.0 * slope),
+            ("WS", 6.0 * slope),
+            ("P", 6.0 + d),
+        ];
+        let name = format!("{back} back, {over}");
+        let p = set_back(back, over, 30.0);
+        wrong.extend(by_hand(&name, &p, plan * slope, &lines));
+        // The steeper north plane ends on the hip with the east one before
+        // `y = 8`, a triangle `12 + d` long, where that is short enough.
+        let long = 12.0 + d;
+        let deep = long * rise / tan(50.0);
+        if deep > 6.0 {
+            continue;
+        }
+        let steep = long * deep / 2.0;
+        let area = (plan - steep) * slope + steep / cos(50.0);
+        let lines = [("top", 3.0 + long * rise), ("T", 46.0 + d)];
+        let p = set_back(back, over, 50.0);
+        wrong.extend(by_hand(&format!("{name}, 50"), &p, area, &lines));
     }
     none(&wrong);
 }
