@@ -865,6 +865,12 @@ impl Server {
             Ok(f) => f,
             Err(e) => return Err(self.touched(check_id, e)),
         };
+        let place =
+            (finding.drawing.as_ref()).and_then(|d| Some((&d.file, d.page, d.at_sheet_mm?)));
+        if let Some((file, page, at)) = place {
+            self.check_finding_place(check_id, file, page.into(), at)
+                .map_err(|e| self.touched(check_id, e))?;
+        }
         let cut = finding.cuts();
         let r = self.store.report_finding(check_id, finding)?;
         let name = self.store.load(&r.id).map(|p| p.name).unwrap_or_default();

@@ -1139,6 +1139,7 @@ pub(crate) fn offset_polygon(p: &[[f64; 2]], d: f64) -> Option<Vec<[f64; 2]>> {
 pub(crate) fn list_drawings() -> ToolResult {
     let dir = Settings::load().drawings_dir();
     let mut out = json!({ "drawings_dir": dir.display().to_string(), "files": [] });
+    crate::args::settings_error_into(&mut out);
     let mut found = Inbox::new(MAX_INBOX_ENTRIES);
     if let Err(e) = found.collect(&dir, 0) {
         use std::io::ErrorKind;

@@ -747,6 +747,15 @@ impl DefaultsUsed {
             None => json!(said),
         };
         out["defaults_used"] = Value::Object(self.0);
+        settings_error_into(out);
+    }
+}
+
+/// Says in the answer `out`, which used the settings, why their file could
+/// not be read: the built-in values stand in for the user's then.
+pub(crate) fn settings_error_into(out: &mut Value) {
+    if let Some(why) = Settings::load_checked().1 {
+        out["settings_error"] = json!(why);
     }
 }
 

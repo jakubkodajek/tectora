@@ -53,7 +53,7 @@ pub(crate) fn set_evidence_tool() -> Value {
         json!({ "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 });
     json!({
         "name": "set_evidence",
-        "description": "Record what you read from the drawings in the job (step 6 of the guide), replacing the evidence it has: the `sheets` you used and every value you read (`readings`). `[]` for both removes it. A sheet: `file` (the attached drawing, see attach_file), `page` from 0, `role` (roof_plan | plan | elevation | section | other), `title` as printed, and for the roof plan the measured `scale` (100 for 1:100) and `origin_sheet_mm`, the sheet point of the model's (0, 0) as trace_outline gives it (sheet mm, y down): check_roof then measures the walls and roof lines against that sheet. A reading: `kind` (roof_area, plan_area: of `part`, or of the whole job without it, m²; area_by_pitch with `pitch_deg`: one pitch group of the whole job, m²; ridge_height of `part`, eave_height of `part` (and `wall`), m; pitch, overhang, wall_length of `part` + `wall`; extent_x / extent_y of the wall lines, of `part` or the whole job, m; `extent_x`, `extent_y` and `wall_length` are measured on the wall lines, not along the roof edge: a dimension of the roof edge is the wall-line value plus the overhang at both ends (roof edge 21.90 m = walls 20.42 m + 2 × 0.74 m), so record the wall-line value.), `value`, `text` as printed (\"+5,810\"), `sheet` (index into `sheets`) and `at_sheet_mm` where you read it, `unsure: true` and `note` (why) for a value you could not read or had to assume. The checker sees a reading's `note`, not its value: say there what the sheet measures when it is not the wall line. A `part`, `wall` or `pitch_deg` the kind does not read is not stored and is named in the answer's `not_used`. Readings keep an `id` you pass back; new ones get the job's next id (`evidence.next_reading_id`), never one used before. Not roof input: it changes no figure and no stored offer result. Limits: 50 sheets, 500 readings; a sheet's `page` that its attached PDF does not have, and an `at_sheet_mm` outside that page, are refused (`out_of_range`); a refusal of a rule ends with its code (`evidence_limit`, `evidence_file`, `evidence_sheet`, `evidence_target` for a part or wall the job does not have or a kind without the part, wall or pitch it needs, `evidence_duplicate_id`, `out_of_range`), a missing or malformed argument has none; a refused call saves nothing. The answer counts the evidence and names sheets not attached to the job yet; `cut` lists the texts that were too long: `field`, characters `kept` and `given`. `plan_area` is the roof's plan projection with the overhangs, not the built-up area of the building, compared gross (roof windows, chimneys and openings counted in); `roof_area` and `area_by_pitch` are net of them, as calc gives them. Ids run from 1 to 2147483647; after 2147483647 a reading without `id` is refused.",
+        "description": "Record what you read from the drawings in the job (step 6 of the guide), replacing the evidence it has: the `sheets` you used and every value you read (`readings`). `[]` for both removes it. A sheet: `file` (the attached drawing, see attach_file), `page` from 0, `role` (roof_plan | plan | elevation | section | other), `title` as printed, and for the roof plan the measured `scale` (100 for 1:100) and `origin_sheet_mm`, the sheet point of the model's (0, 0) as trace_outline gives it (sheet mm, y down): check_roof then measures the walls and roof lines against that sheet. A reading: `kind` (roof_area, plan_area: of `part`, or of the whole job without it, m²; area_by_pitch with `pitch_deg`: one pitch group of the whole job, m²; ridge_height of `part`, eave_height of `part` (and `wall`), m; pitch, overhang, wall_length of `part` + `wall`; extent_x / extent_y of the wall lines, of `part` or the whole job, m; `extent_x`, `extent_y` and `wall_length` are measured on the wall lines, not along the roof edge: a dimension of the roof edge is the wall-line value plus the overhang at both ends (roof edge 21.90 m = walls 20.42 m + 2 × 0.74 m), so record the wall-line value.), `value`, `text` as printed (\"+5,810\"), `sheet` (index into `sheets`) and `at_sheet_mm` where you read it, `unsure: true` and `note` (why) for a value you could not read or had to assume. The checker sees a reading's `note`, not its value: say there what the sheet measures when it is not the wall line. A `part`, `wall` or `pitch_deg` the kind does not read is not stored and is named in the answer's `not_used`. Readings keep an `id` you pass back; new ones get the job's next id (`evidence.next_reading_id`), never one used before. Not roof input: it changes no figure and no stored offer result. Limits: 50 sheets, 500 readings; a sheet's `page` that its attached PDF does not have, and an `at_sheet_mm` outside that page or without its `sheet`, are refused (`out_of_range`); a refusal of a rule ends with its code (`evidence_limit`, `evidence_file`, `evidence_sheet`, `evidence_target` for a part or wall the job does not have or a kind without the part, wall or pitch it needs, `evidence_duplicate_id`, `out_of_range`), a missing or malformed argument has none; a refused call saves nothing. The answer counts the evidence and names sheets not attached to the job yet; `cut` lists the texts that were too long: `field`, characters `kept` and `given`. `plan_area` is the roof's plan projection with the overhangs, not the built-up area of the building, compared gross (roof windows, chimneys and openings counted in); `roof_area` and `area_by_pitch` are net of them, as calc gives them. Ids run from 1 to 2147483647; after 2147483647 a reading without `id` is refused.",
         "inputSchema": schema(json!({
             "id": id_prop(),
             "sheets": {
@@ -188,6 +188,13 @@ impl Server {
         .map_err(|e| format!("evidence: {e}; nothing was changed"))?;
         let mut p = before.clone();
         tectora_core::edit::evidence::set_evidence(&mut p, &input)?;
+        let loose = |r: &tectora_core::model::Reading| r.at_sheet_mm.is_some() && r.sheet.is_none();
+        if let Some(i) = (p.evidence.iter().flat_map(|e| &e.readings)).position(loose) {
+            return Err(format!(
+                "`readings[{i}].at_sheet_mm` is a place on a sheet: give its `sheet` too, or leave the place out; nothing was changed ({})",
+                tectora_core::edit::evidence::EVIDENCE_SHEET
+            ));
+        }
         self.check_sheet_pages(&id, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, summary)?;
         let ev = p.evidence.clone().unwrap_or_default();
@@ -358,18 +365,44 @@ impl Server {
             let Some([w, h]) = size.get(sheet).copied().flatten() else {
                 continue;
             };
-            let on = |v: f64, max: f64| (-OFF_PAGE_MM..=max + OFF_PAGE_MM).contains(&v);
-            if !(on(x, w) && on(y, h)) {
-                let s = &ev.sheets[sheet];
+            let s = &ev.sheets[sheet];
+            if let Some(why) = off_the_page([x, y], [w, h], s.page.into(), &s.file) {
                 return Err(format!(
-                    "`readings[{i}].at_sheet_mm` [{x}, {y}] is outside its sheet: page {} of `{}` is {w:.0} x {h:.0} mm, measured from its top left corner; nothing was changed ({})",
-                    s.page,
-                    s.file,
+                    "`readings[{i}].at_sheet_mm` {why}; nothing was changed ({})",
                     tectora_core::edit::evidence::OUT_OF_RANGE
                 ));
             }
         }
         Ok(())
+    }
+
+    /// Refuses the place `at` of a finding of the open check `check_id`
+    /// outside the page of its attached drawing, as [`Self::check_sheet_pages`]
+    /// does for a reading. A file that is not attached or cannot be opened is
+    /// not judged.
+    pub(crate) fn check_finding_place(
+        &self,
+        check_id: &str,
+        file: &str,
+        page: u64,
+        at: [f64; 2],
+    ) -> Result<(), String> {
+        let path = (self.store.find_check(check_id))
+            .and_then(|id| self.store.attachment_path(&id, file).ok());
+        let Some(path) = path else {
+            return Ok(());
+        };
+        let ask = json!({ "path": path.display().to_string(), "page": page, "measure": true });
+        let Ok(answer) = self.run_sheet_worker(&json!({ "pages": [ask] })) else {
+            return Ok(());
+        };
+        let size = answer["pages"][0].get("page_mm").and_then(finite_pair);
+        match size.and_then(|size| off_the_page(at, size, page, file)) {
+            Some(why) => Err(format!(
+                "out_of_range: `drawing.at_sheet_mm` {why}; nothing was saved"
+            )),
+            None => Ok(()),
+        }
     }
 
     /// The evidence's roof plans with a scale and an origin.
@@ -565,23 +598,25 @@ impl Server {
     /// the size of each page.
     pub(crate) fn sheet_shares_here(&self, args: &Value) -> ToolResult {
         let max = tectora_drawing::MAX_PDF_BYTES as u64;
+        let unreadable = "sheet_unreadable";
         let open = |path: &str| {
-            tectora_core::store::open_regular(std::path::Path::new(path), max)
-                .map_err(|e| e.to_string())
-                .and_then(|file| {
-                    let mut bytes = Vec::new();
-                    std::io::Read::read_to_end(&mut std::io::Read::take(file, max + 1), &mut bytes)
-                        .map_err(|e| e.to_string())?;
-                    if bytes.len() as u64 > max {
-                        return Err("too large".to_string());
-                    }
-                    tectora_drawing::Drawing::open(bytes).map_err(|e| e.to_string())
-                })
+            let file = tectora_core::store::open_regular(std::path::Path::new(path), max)
+                .map_err(|_| unreadable)?;
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(file, max + 1), &mut bytes)
+                .map_err(|_| unreadable)?;
+            if bytes.len() as u64 > max {
+                return Err(unreadable);
+            }
+            tectora_drawing::Drawing::open(bytes).map_err(|e| match e {
+                tectora_drawing::DrawingError::CutOff => FILE_TRUNCATED,
+                _ => unreadable,
+            })
         };
         let pages = args["pages"].as_array().map_or(&[][..], Vec::as_slice);
         // The file read last, kept for its next pages (the server groups
         // the pages of a file together).
-        let mut current: Option<(String, Result<tectora_drawing::Drawing, String>)> = None;
+        let mut current: Option<(String, Result<tectora_drawing::Drawing, &str>)> = None;
         let mut out = Vec::with_capacity(pages.len());
         for p in pages {
             let path = p.get("path").and_then(Value::as_str).unwrap_or("");
@@ -591,9 +626,13 @@ impl Server {
                 drop(current.take());
                 current = Some((path.to_string(), open(path)));
             }
-            let Some((_, Ok(drawing))) = &current else {
-                out.push(json!({ "unavailable": "sheet_unreadable" }));
-                continue;
+            let drawing = match &current {
+                Some((_, Ok(d))) => d,
+                Some((_, Err(why))) => {
+                    out.push(json!({ "unavailable": why }));
+                    continue;
+                }
+                None => continue,
             };
             // What is left of a file cut off before its end may lack any
             // line (or page): nothing is measured on it (PAR-012).
@@ -747,6 +786,18 @@ impl Unread {
             page_count: None,
         }
     }
+}
+
+/// Why the place `at` cannot be on page `page` of `file`, `w` x `h` mm large:
+/// "[5000, 205] is outside its sheet: …". None on the page or just beside it.
+fn off_the_page(at: [f64; 2], [w, h]: [f64; 2], page: u64, file: &str) -> Option<String> {
+    let on = |v: f64, max: f64| (-OFF_PAGE_MM..=max + OFF_PAGE_MM).contains(&v);
+    let [x, y] = at;
+    (!(on(x, w) && on(y, h))).then(|| {
+        format!(
+            "[{x}, {y}] is outside its sheet: page {page} of `{file}` is {w:.0} x {h:.0} mm, measured from its top left corner"
+        )
+    })
 }
 
 /// "page 7 does not exist: `house.pdf` has 1 page, counted from 0".

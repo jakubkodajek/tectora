@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::SETTINGS_FILE;
 use super::session::{answers, check_id, checked_job, cleanup, server, start};
 use crate::Server;
 
@@ -516,6 +517,26 @@ fn a_merged_save_keeps_the_wall_the_roof_goes_on_past() {
     }
 }
 
+/// w03-3, w11-3: the guide names every key the drawing tools answer with.
+#[test]
+fn the_guide_names_the_keys_of_the_drawing_tools() {
+    let mut s = server();
+    let text = ok(&mut s, "tectora_guide", json!({ "topic": "drawing-tools" })).to_string();
+    for key in [
+        "possible_marks",
+        "possible_pattern",
+        "possible_box_side",
+        "no_text",
+        "lines_total",
+        "lines_truncated",
+        "joined_over_total",
+        "/UserUnit",
+        "it has no pages",
+    ] {
+        assert!(text.contains(key), "{key}");
+    }
+}
+
 /// R2-T3, w05-2, w05-3, x1-2: descriptions that say what is done.
 #[test]
 fn the_descriptions_say_what_the_tools_do() {
@@ -532,4 +553,71 @@ fn the_descriptions_say_what_the_tools_do() {
     let d = described("add_object");
     assert!(d.contains("on a dormer: of the building's own face under the dormer"));
     assert!(d.contains("turned so, else of the corner's"));
+}
+
+/// x2-1, x2-2: a place is on the page of its sheet, for a finding too.
+#[test]
+fn a_place_off_its_page_or_without_its_sheet_is_refused() {
+    let mut s = server();
+    let id = checked_job(&mut s);
+    let args = json!({ "sheets": [], "readings": [
+        { "kind": "extent_x", "value": 12, "at_sheet_mm": [50, 50] }] });
+    let e = refused(&mut s, &id, "set_evidence", &args);
+    assert!(
+        e.contains("`readings[0].at_sheet_mm`") && e.contains("give its `sheet`"),
+        "{e}"
+    );
+    assert!(e.ends_with("(evidence_sheet)"), "{e}");
+    let st = start(&mut s, &id);
+    let report = |s: &mut Server, at: Value| {
+        let args = json!({ "check_id": check_id(&st), "summary": "x", "severity": "note",
+            "checklist": "overhang", "target": { "part": 0, "wall": 0 },
+            "drawing": { "file": "roofplan.pdf", "page": 0, "at_sheet_mm": at } });
+        s.call_tool("report_finding", &args)
+    };
+    let e = report(&mut s, json!([5000, 205])).unwrap_err();
+    assert!(
+        e.starts_with("out_of_range: `drawing.at_sheet_mm` [5000, 205] is outside"),
+        "{e}"
+    );
+    assert!(e.contains("210 x 297 mm"), "{e}");
+    report(&mut s, json!([100, 205])).unwrap();
+    cleanup(&s);
+}
+
+/// A roof plan cut off before its first page is told as one cut off.
+#[test]
+fn a_roof_plan_cut_before_its_first_page_is_told_as_cut_off() {
+    let mut s = server();
+    let id = checked_job(&mut s);
+    let path = s.store.attachment_path(&id, "roofplan.pdf").unwrap();
+    std::fs::write(&path, b"%PDF-1.4\n1 0 obj\n<</Type/Cat").unwrap();
+    let v = ok(&mut s, "check_roof", json!({ "id": id }));
+    let items = v["items"].as_array().unwrap();
+    let i = (items.iter()).find(|i| i["code"] == "drawing_not_checked");
+    assert_eq!(i.unwrap()["reason"], "file_truncated", "{v:#}");
+    cleanup(&s);
+}
+
+/// x2-3: with a settings file that cannot be read the values are not the
+/// user's, and the answer that uses them says so.
+#[test]
+fn an_answer_that_uses_unreadable_settings_says_so() {
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let base = std::env::temp_dir().join(format!("tectora-mcp-r3rest-set-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
+    unsafe { std::env::set_var("TECTORA_CONFIG_DIR", &base) };
+    let mut s = server();
+    let make = |s: &mut Server| {
+        let args = json!({ "name": "N", "parts": [{ "points": rect(5.0, 4.0) }], "summary": "x" });
+        ok(s, "create_project", args)
+    };
+    assert!(make(&mut s).get("settings_error").is_none());
+    std::fs::write(tectora_core::settings::settings_path(), "{ broken").unwrap();
+    let told = ok(&mut s, "get_settings", json!({}))["effective"]["settings_error"].clone();
+    assert!(told.is_string(), "{told}");
+    assert_eq!(make(&mut s)["settings_error"], told);
+    let listed = ok(&mut s, "list_drawings", json!({}));
+    assert_eq!(listed["settings_error"], told);
+    std::fs::remove_dir_all(&base).unwrap();
 }
