@@ -655,3 +655,96 @@ fn a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between() {
         }
     }
 }
+
+/// A shed of `w` x 4 m in front of the house's south slope, from `(x, 1)` on, its
+/// plane of 15 degrees falling north from its south wall to its eave, `h` high, 0.3 m of
+/// overhang all round.
+fn shed_in_the_slope(x: f64, h: f64) -> Project {
+    let g = (G, h, 0.3);
+    let shed = block("Shed", x, 1.0, 5.0, 4.0, [g, g, (15.0, h, 0.3), g]);
+    job(vec![house(3.0), shed])
+}
+
+/// MODEL-018 (hunt JOIN-R1-04): two roofs that meet less than `DRAWN_EPS` above
+/// the wall of one of them meet in one line. The house's slope is at
+/// `3 + (y + 0.5) tan 40`, the shed's plane at `h + (5.3 - y) tan 15`; with `h` =
+/// 3.108 m they are level with each other at `y0` = 1.00138, 1.4 mm behind the
+/// shed's south wall. Both rise away from that line: one gutter over the shed's
+/// width, `S` `5 + 2 · 0.3` = 5.6. The house's slope goes on behind it, so nothing
+/// ends on the wall, where the shed stands 1.5 mm above it: `c` 0. `h` from 3.1066
+/// to 3.1104 puts `y0` up to 3.6 mm behind the wall, 3.1055 puts it before it.
+///
+/// The rest: the shed keeps what lies before `y0`, `P` 5.6 at its top and verges of
+/// `y0 - 0.7`; the house loses the `5 x (y0 - 1)` the shed stands on. It was `S` 5.6
+/// and `c` 5.0, and with the buildings in the other order `S` 0.6.
+#[test]
+fn roofs_that_meet_just_above_a_common_wall_have_one_gutter_in_every_pose() {
+    let (s40, s15) = (1.0 / cos(40.0), 1.0 / cos(15.0));
+    for h in [3.1055, 3.1066, 3.108, 3.1104] {
+        let y0 = (h - 3.0 + 5.3 * tan(15.0) - 0.5 * tan(40.0)) / (tan(40.0) + tan(15.0));
+        let lost = f64::max(y0 - 1.0, 0.0);
+        let want = [
+            ("T", 26.0),
+            ("F", 13.0),
+            ("O", 18.0 * s40 + 2.0 * (y0 - 0.7) * s15),
+            ("P", 5.6),
+            ("S", 5.6),
+        ];
+        let area = (117.0 - 5.0 * lost) * s40 + 5.6 * (y0 - 0.7) * s15;
+        in_every_pose(
+            &format!("shed at {h}"),
+            &shed_in_the_slope(3.0, h),
+            area,
+            &want,
+        );
+    }
+}
+
+/// The same shed across the house's east gable, x 9 to 14, so that neither stands in
+/// the other: the gutter runs from the shed's west verge, x = 8.7, to the house's
+/// verge at 12.5, `S` 3.8, and no `c`. Behind it the shed runs on under the
+/// house's verge overhang to the gable wall x = 12: `WS` `(5.3 - y0) / cos 15`, and its
+/// eave from there to 14.3, `T` 26 + 2.3.
+#[test]
+fn a_shed_across_a_gable_has_one_gutter_in_every_pose() {
+    let (s40, s15) = (1.0 / cos(40.0), 1.0 / cos(15.0));
+    let y0 = (0.108 + 5.3 * tan(15.0) - 0.5 * tan(40.0)) / (tan(40.0) + tan(15.0));
+    let want = [
+        ("T", 28.3),
+        ("F", 13.0),
+        ("O", (18.0 - (y0 - 1.0)) * s40 + (y0 - 0.7 + 4.6) * s15),
+        ("P", 5.6),
+        ("S", 3.8),
+        ("WS", (5.3 - y0) * s15),
+    ];
+    let area = (117.0 - 3.5 * (y0 - 1.0)) * s40 + (3.3 * (y0 - 0.7) + 2.3 * 4.6) * s15;
+    in_every_pose(
+        "across the gable",
+        &shed_in_the_slope(9.0, 3.108),
+        area,
+        &want,
+    );
+}
+
+/// The shed turned round: its plane rises north from its eave line y = 0.7 at 15
+/// degrees, flatter than the house's. With the eave at 4.1791 m it passes the
+/// house's slope at `y0` = 1.0014: there the house's goes on rising where the
+/// shed's ends, one break, `c` 5.6, and none on the wall 1.4 mm before it. The shed
+/// has its eave, `T` 26 + 5.6, and no gutter.
+#[test]
+fn a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose() {
+    let (s40, s15) = (1.0 / cos(40.0), 1.0 / cos(15.0));
+    let h = 4.1791;
+    let y0 = (h - 3.0 - 0.7 * tan(15.0) - 0.5 * tan(40.0)) / (tan(40.0) - tan(15.0));
+    assert!(y0 > 1.001 && y0 < 1.002, "{y0}");
+    let g = (G, h, 0.3);
+    let shed = block("Shed", 3.0, 1.0, 5.0, 4.0, [(15.0, h, 0.3), g, g, g]);
+    let want = [
+        ("T", 31.6),
+        ("F", 13.0),
+        ("O", 18.0 * s40 + 2.0 * (y0 - 0.7) * s15),
+        ("c", 5.6),
+    ];
+    let area = (117.0 - 5.0 * (y0 - 1.0)) * s40 + 5.6 * (y0 - 0.7) * s15;
+    in_every_pose("rising", &job(vec![house(3.0), shed]), area, &want);
+}
