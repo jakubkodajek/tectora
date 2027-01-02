@@ -1670,7 +1670,8 @@ that bound the faces of one wall (two hips, not a hip and the wall's own break l
 meet on the gable's eave line, within the tolerance of one place (`POINT_EPS`, 16
 of it), they count as lines that cross, in every pose; and where the line that bounds
 the first or the last face runs in from the gable's end, the plane beyond it has
-no side on the wall line and nothing here says how far it goes. In both the roof
+no side on the wall line and nothing here says how far it goes (but for a half-hip
+carried past that end, below). In both the roof
 is not decided here either, and the sweep's stands, given whole as below (decided
 2026-12-31, WALL-R1-04: a house moved by whole metres had 54.334 or 54.234 m² for
 54.327 by hand, and an L of `12 x 8` with a wing of `8 x 12` the triangle `0.5²/2`
@@ -1772,7 +1773,25 @@ roof inside the walls is another too: the plane beside the gable is passed there
 by the next one at the gable's line, which stands further in. On 12572 that
 moves the upright step between the two (`MODEL-008`) by 0.35 m; on 8574 the
 half-hip's plane is over the wall line 4.9 cm after the next plane has passed (a
-step), over the eave line before (a break). 9 of 32 such houses still have the sweeps' roof, 0.21 to
+step), over the eave line before (a break). So it is also where the half-hip's plane comes to
+its wall line nowhere and lies wholly in its overhang (decided 2026-12-31,
+GABLE-R1-01), if it is the roof at the gable's end there, on the square to the wall
+through that end: over the band are then the faces on the gable's wall line beside its
+own plane, each where it is the lowest; where the hip that bounds them runs in from
+that end, the plane beyond it is the one the band goes on to past the end, so the roof
+in front of the gable is decided there; and what is in front of the gable lies in an
+overhang with the eave `H`, so a lower eave runs under it to the wall. An L at 40
+degrees from 3.0, `12 x 9` with a wing of `8 x 11`, a half-hip at 9.8 of 45 degrees in
+the wing's east wall and overhangs of 0.5 has 302.067 m², and with 0.30 and 0.35 in
+front of the half-hip 297.982 and 299.004; until then the overhang over the lower roof
+was lost from 0.33 on without a word (297.12 at 0.35), and with the house 8 m deep the
+roof was refused (296.845). Where the planes beside come between the half-hip's and
+the end, the end is a gable's, and nothing more goes on over the lower roof than
+over a gable. Of 20,000 generated houses 179 more have a roof, 221 another area (211
+of them more) and 10 none any more, whose second roof was short; none has a piece of its
+overhang bare. Open: where the wall line meets a hip inside the gable's own length
+(that L less than 8 m deep) the roof is refused as before. 9 of 32 such houses still
+have the sweeps' roof, 0.21 to
 3.16 m² below this one (`OPEN-008`).
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
@@ -3678,6 +3697,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose`
 - Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_half_hips_overhang_goes_on_over_the_lower_roof_at_every_overhang`
 - Oracle: `crates/tectora-core/tests/roof_layers.rs::a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it`
 - Oracle: `crates/tectora-core/tests/roof_layers.rs::a_gable_set_back_by_no_more_than_its_overhang_has_one_roof`
 - Oracle: `crates/tectora-core/tests/roof_layers.rs::a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights`

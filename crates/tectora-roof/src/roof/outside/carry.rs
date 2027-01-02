@@ -153,7 +153,7 @@ pub(super) fn built_round(
 ) -> Result<Round, RoofError> {
     let runs = runs_of(groups);
     let carries = carried(groups, w);
-    let (gables, mut by_faces) = gable_cells(groups, w, &runs, doubt)?;
+    let (gables, mut by_faces, at_an_end) = gable_cells(groups, w, &runs, doubt)?;
     let passed = passed_walls(groups, w, &runs, &carries, strips, doubt)?;
     for (b, p) in by_faces.iter_mut().zip(&passed.walls) {
         *b |= p;
@@ -172,7 +172,8 @@ pub(super) fn built_round(
         true => over_walls_roof(groups, w, &mut cs)?,
         false => Vec::new(),
     };
-    let bands = carry_cells(groups, w, &runs, (&passed.walls, &caught), &mut cs, doubt)?;
+    let of = (&passed.walls[..], &caught[..], &at_an_end[..]);
+    let bands = carry_cells(groups, w, &runs, of, &mut cs, doubt)?;
     cs.extend(bands);
     cs.extend(over);
     let frames: Vec<Frame> = groups.iter().map(Frame::of).collect();

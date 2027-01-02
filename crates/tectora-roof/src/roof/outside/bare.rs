@@ -57,7 +57,7 @@ fn uncovered(front: Poly, roofed: &[Poly]) -> Vec<Poly> {
 /// together, for how a plan falls into them depends on where the outline starts and
 /// on its hand (`MODEL-012`). One drawn as wide as that is not wider in any pose,
 /// whatever turning the plan leaves of its digits.
-fn wide(pieces: &[Poly]) -> bool {
+pub(super) fn wide(pieces: &[Poly]) -> bool {
     // A cut keeps what lies within `POINT_EPS` of its line.
     let r = DRAWN_EPS * 0.5 + 2.0 * POINT_EPS;
     let sides = |x: &Poly| {
