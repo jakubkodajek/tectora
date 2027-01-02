@@ -1163,7 +1163,7 @@
     "source": "/mnt/project-files/whole-app-test-2026-12-31/main-outline/outline-b-findings.md",
     "repro": "target/work/2026-12-31-whole-jobs/verify-outb02/py/outb02.py",
     "decision": "refuse",
-    "decision_text": "A point is one value in a merge: both sides changing it differently is a conflict (edit_conflict / revert_conflict), nothing written. An outline whose sides moved different corners is still merged and judged again; refusing that too needs four existing tests changed and is the owner's question (branch hunt/2026-12-31-whole-jobs-outline2, b8aa28a5). The editor's own merge.ts still mixes (section ui).",
+    "decision_text": "A point is one value in a merge: both sides changing it differently is a conflict (edit_conflict / revert_conflict), nothing written. An outline whose sides moved different corners is still merged and judged again; refusing that too needs four existing tests changed and is the owner's question (branch hunt/2026-12-31-whole-jobs-outline2, b8aa28a5). The editor's own merge.ts still mixes (section ui). Cost: a revert is refused where the AI moved a point along x and the user then the same point along y (64 of 416).",
     "package": "G",
     "oracle": [
       "a_point_both_sides_moved_is_a_conflict_and_never_one_neither_gave",
@@ -1171,6 +1171,7 @@
       "a_revert_of_a_corner_the_user_moved_on_is_refused_and_changes_nothing",
       "different_corners_of_one_building_are_merged_and_judged_again"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   }
 ]
