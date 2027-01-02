@@ -724,7 +724,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_becomes_no_building_with_a_pitch_no_new_wall_takes`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::a_face_that_covers_its_area_twice_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::only_a_face_with_area_covered_twice_is_told_apart_from_one_that_touches_itself`
-- Oracle: `crates/tectora-core/tests/check_cases.rs::manual_face_crossing::a_face_touching_or_folding_over_itself_is_refused_and_warned_about`
+- Oracle: `crates/tectora-core/tests/check_cases.rs`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::other_segments_keep_the_front_wall_of_a_round_dormer`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/stored_direction_change.rs`
