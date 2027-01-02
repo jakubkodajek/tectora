@@ -1710,6 +1710,7 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_rectangle_whose_gables_all_continue_counts_no_verge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_on_the_wall_line_keeps_its_edges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_at_the_end_of_the_gables_edge_keeps_its_side`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_dormer_on_the_wall_line_keeps_its_verges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_step_between_two_continuing_walls_is_left_out_with_them`
