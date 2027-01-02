@@ -12,7 +12,7 @@ use tectora_core::edit::transform::{
 };
 use tectora_core::examples::{StandardRoof, standard_roof};
 use tectora_core::geom::Point2;
-use tectora_core::model::{EdgeDef, RoofPart};
+use tectora_core::model::{EdgeDef, MAX_HEIGHT, RoofPart};
 use tectora_core::settings::Settings;
 
 use crate::Server;
@@ -106,7 +106,7 @@ pub(crate) fn transform_part_tool() -> Value {
             "dy": { "type": "number", "description": "move only: metres along y (default 0). rotate and mirror do not read it." },
             "centre": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "rotate/mirror: pivot or a point on the mirror line [x, y]; default the part's centre." },
             "deg": { "type": "number", "description": "rotate: angle, counter-clockwise; mirror: direction of the mirror line; both need it. move does not read it." },
-            "copies": { "type": "integer", "minimum": 0, "maximum": 50, "description": "Copies to add (a mirror: 0 or 1); a move with copies needs `dx` or `dy`." },
+            "copies": { "type": "integer", "minimum": 0, "maximum": 50, "description": "Copies to add (a mirror: 0 or 1); a move with copies needs `dx` or `dy`, a rotate a `deg` that brings no copy back onto the part." },
             "summary": summary_prop(),
         }), &["id", "op", "summary"]),
     })
@@ -217,6 +217,44 @@ pub(crate) fn standard_width(args: &Value, kind: StandardRoof, length: f64) -> R
     }
     tectora_core::edit::check_standard_size(length, width)?;
     Ok(width)
+}
+
+/// A standard roof, refused where the pitch and the sides lift its half-hips
+/// over the highest a job takes: the write would name a place in the job, not
+/// the arguments that made it.
+pub(crate) fn standard_part(
+    kind: StandardRoof,
+    length: f64,
+    width: f64,
+    pitch: f64,
+    eave: f64,
+    overhang: f64,
+) -> Result<RoofPart, String> {
+    let part = standard_roof(kind, length, width, pitch, eave, overhang);
+    let hips = part.edges.iter().filter_map(|e| e.half_hip.as_ref());
+    match hips.map(|h| h.height).find(|h| *h > MAX_HEIGHT) {
+        Some(h) => Err(format!(
+            "`pitch_deg` {pitch} with `width` {width} gives a half-hip {h} m high (at most {MAX_HEIGHT} m); give a lower pitch, a smaller width or a lower `eave_height`; nothing was saved"
+        )),
+        None => Ok(part),
+    }
+}
+
+/// The first of `copies` copies that `map` lays on the building itself: one
+/// not moved, or turned all the way round. Under half a millimetre a copy
+/// comes to the original's corners.
+fn copy_on_original(part: &RoofPart, map: &PlanMap, copies: u32) -> Option<u32> {
+    let moved = |k: u32| match *map {
+        PlanMap::Move { dx, dy } => dx.abs().max(dy.abs()),
+        PlanMap::Rotate { centre, deg } => {
+            let far = part.edges.iter().map(|e| e.start.distance(centre));
+            let half = (f64::from(k) * deg).rem_euclid(360.0).to_radians() / 2.0;
+            2.0 * far.fold(0.0, f64::max) * half.sin().abs()
+        }
+        // The second image is the building itself (`transform` says so).
+        PlanMap::Mirror { .. } => f64::INFINITY,
+    };
+    (1..=copies).find(|&k| moved(k) < 0.0005)
 }
 
 /// Names the changes of `update_edges` that select no wall (`empty`) in the
@@ -361,6 +399,16 @@ impl Server {
         if old.edges.is_empty() {
             new_walls.clear();
         }
+        // They are for new walls alone; an empty object gives none.
+        let given_defaults = args["defaults"].as_object();
+        let mut by = "a gable";
+        if new_walls.is_empty()
+            && !old.edges.is_empty()
+            && given_defaults.is_some_and(|d| d.values().any(|v| !v.is_null()))
+        {
+            unused = vec!["defaults".into()];
+            by = "an outline without a new wall";
+        }
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
         let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
@@ -373,7 +421,7 @@ impl Server {
                 o.insert("new_walls".into(), json!(new_walls));
             }
         }
-        not_used_into(&mut out, &unused, "a gable");
+        not_used_into(&mut out, &unused, by);
         Ok(out)
     }
 
@@ -402,13 +450,15 @@ impl Server {
         ) {
             (Some(h), None) => {
                 if !tectora_core::edit::height::set_part_height(&mut p, part, h)? {
-                    return Err(format!("part {part} already is {h} m high"));
+                    let now = tectora_core::edit::height::part_height(&p, part).unwrap_or(h);
+                    return Err(format!("part {part} already is {now} m high"));
                 }
             }
             (None, Some(h)) => {
                 if !tectora_core::edit::height::set_part_eave_height(&mut p, part, h)? {
+                    let now = tectora_core::edit::height::common_eave_height(&p, part).unwrap_or(h);
                     return Err(format!(
-                        "every wall of part {part} already has eave height {h} m"
+                        "every wall of part {part} already has eave height {now} m"
                     ));
                 }
             }
@@ -591,14 +641,18 @@ impl Server {
         if copies > MAX_COPIES {
             return Err(format!("at most {MAX_COPIES} copies"));
         }
-        // Under half a millimetre a copy comes to the original's corners.
-        if let PlanMap::Move { dx, dy } = m
-            && copies > 0
-            && dx.abs().max(dy.abs()) < 0.0005
-        {
-            return Err(
-                "a copy needs `dx` or `dy`: it would lie on the original; nothing was saved".into(),
-            );
+        if let Some(k) = copy_on_original(&p.parts[pi], &m, copies) {
+            let why = match (m, k) {
+                (PlanMap::Move { .. }, _) => {
+                    "a copy needs `dx` or `dy`: it would lie on the original".to_string()
+                }
+                (_, 1) => "a copy needs a turn: it would lie on the original (`deg` is a full turn or none)".to_string(),
+                _ => format!(
+                    "copy {k} would lie on the original, turned all the way round; give at most {} copies or another `deg`",
+                    k - 1
+                ),
+            };
+            return Err(format!("{why}; nothing was saved"));
         }
         // The second mirror image is the part itself, stacked on it (HUNTC-001).
         if matches!(m, PlanMap::Mirror { .. }) && copies > 1 {
@@ -681,7 +735,7 @@ impl Server {
                 .map_err(|_| format!("unknown shape `{shape}`"))?;
             let length = req_f64_in(args, "length", &side_range())?;
             let width = standard_width(args, kind, length)?;
-            let mut part = standard_roof(kind, length, width, pitch, eave, overhang);
+            let mut part = standard_part(kind, length, width, pitch, eave, overhang)?;
             let (dx, dy) = match at {
                 Some(q) => (q.x, q.y),
                 None if given(args, "replace_part").is_none() => {

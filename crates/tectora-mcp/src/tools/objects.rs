@@ -20,8 +20,9 @@ use tectora_core::{Chimney, Project, RoofWindow};
 
 use crate::Server;
 use crate::args::{
-    MAX_INDEX, arg_f64, arg_str, at_item, footprint, given, index_arg, index_req, not_used,
-    not_used_into, opt, point, req, req_f64, require, shown, text_arg, whole_arg,
+    MAX_INDEX, arg_f64, arg_f64_in, arg_str, at_item, footprint, given, index_arg, index_req,
+    not_used, not_used_into, opt, point, req, req_f64, req_f64_in, require, shown, text_arg,
+    whole_arg, window_range,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -549,8 +550,8 @@ fn window_of(before: &Project, v: &Value) -> Result<RoofWindow, String> {
     let w = RoofWindow {
         x: req_f64(v, "x")?,
         y: req_f64(v, "y")?,
-        width: req_f64(v, "width")?,
-        height: req_f64(v, "height")?,
+        width: req_f64_in(v, "width", &window_range())?,
+        height: req_f64_in(v, "height", &window_range())?,
     };
     check_window_side(before, &w)?;
     Ok(w)
@@ -763,7 +764,7 @@ pub(crate) fn set_tower_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_tower",
-        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` curves the tier's profile: positive outward (onion), negative inward (bell); see there for the most it takes. A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). On a tower that exists a preset makes it anew, as the app's tower dialog does: `shape`, `sides`, `depth` (gone: a square again), `corner_radius` and all `tiers` are replaced; `center`, `width`, `base_height`, `label`, `rotation_deg` and `overhang` stay. Other arguments of the same call are applied after the preset. An argument the shape does not use (`sides` but for a polygon, `depth` but for a rectangle, `corner_radius` for a circle) is not stored and is named in the answer's `not_used`. A refusal names a tier as `tiers[N]`, from 0 at the bottom. Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; each refusal ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …). A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
+        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` curves the tier's profile: positive outward (onion), negative inward (bell); see there for the most it takes. A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). On a tower that exists a preset makes it anew, as the app's tower dialog does: `shape`, `sides`, `depth` (gone: a square again), `corner_radius` and all `tiers` are replaced; `center`, `width`, `base_height`, `label`, `rotation_deg` and `overhang` stay. Other arguments of the same call are applied after the preset. An argument the shape does not use (`sides` but for a polygon, `depth` but for a rectangle, `corner_radius` for a circle) is not stored and is named in the answer's `not_used`. A refusal names a tier as `tiers[N]`, from 0 at the bottom. Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; a refusal of a rule ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …); a missing or malformed argument has none. A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
         "inputSchema": schema(json!({
             "id": id,
             "index": { "type": "integer", "minimum": 0, "description": "Tower to change; omit to add one." },
@@ -1004,8 +1005,8 @@ impl Server {
                 let w = RoofWindow {
                     x,
                     y,
-                    width: arg_f64(args, "width")?.unwrap_or(0.78),
-                    height: arg_f64(args, "height")?.unwrap_or(1.18),
+                    width: arg_f64_in(args, "width", &window_range())?.unwrap_or(0.78),
+                    height: arg_f64_in(args, "height", &window_range())?.unwrap_or(1.18),
                 };
                 check_window_side(&before, &w)?;
                 p.windows.push(w);
@@ -1351,8 +1352,8 @@ impl Server {
                 let was = w.clone();
                 w.x = num("x")?.unwrap_or(w.x);
                 w.y = num("y")?.unwrap_or(w.y);
-                w.width = num("width")?.unwrap_or(w.width);
-                w.height = num("height")?.unwrap_or(w.height);
+                w.width = arg_f64_in(args, "width", &window_range())?.unwrap_or(w.width);
+                w.height = arg_f64_in(args, "height", &window_range())?.unwrap_or(w.height);
                 // One an older job holds smaller stays editable otherwise.
                 let (min, max) = (
                     tectora_core::edit::MIN_WINDOW_SIDE,

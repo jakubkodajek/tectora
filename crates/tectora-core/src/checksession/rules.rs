@@ -1871,6 +1871,13 @@ fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), Chec
             ),
         ));
     }
+    // Both at once counted as read.
+    if let Some(k) = (input.readings.iter()).position(|r| r.value.is_some() && r.cannot_read) {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!("`readings[{k}]`: give either `value` or `cannot_read`, not both"),
+        ));
+    }
     let cut = input.cuts();
     input.summary = line(&input.summary, SUMMARY);
     for a in &mut input.checklist {

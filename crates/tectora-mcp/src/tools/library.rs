@@ -2,7 +2,7 @@
 //! restoring jobs, the job's data, the stored result and the file schema.
 
 use serde_json::{Value, json};
-use tectora_core::examples::{StandardRoof, standard_roof};
+use tectora_core::examples::StandardRoof;
 use tectora_core::quantities::{RoofCoverage, parts_without_roof};
 use tectora_core::settings::Settings;
 use tectora_core::store::StoreError;
@@ -19,7 +19,7 @@ use crate::present::{
 };
 use crate::server::{ROOF_TOO_LONG, SAVED_VISIBLE, ToolResult};
 use crate::tools::objects::describe_dormer;
-use crate::tools::walls::{part_schema, standard_width};
+use crate::tools::walls::{part_schema, standard_part, standard_width};
 use crate::tools::{id_prop, schema, summary_prop};
 
 /// The job data and notes a creating tool takes (`job` {number, customer,
@@ -286,10 +286,7 @@ pub(crate) fn get_schema_tool() -> Value {
 impl Server {
     pub(crate) fn list_projects(&self, args: &Value) -> ToolResult {
         self.live("browsing", None, "Browsing the design library".into(), None);
-        let limit: Option<usize> = whole_arg(args, "limit", 0, MAX_INDEX)?;
-        if limit == Some(0) {
-            return Err("`limit` must be a whole number from 1, not 0".into());
-        }
+        let limit: Option<usize> = whole_arg(args, "limit", 1, MAX_INDEX)?;
         let mut q: tectora_core::library::Query =
             serde_json::from_value(without_nulls(&whole_numbers(args)))
                 .map_err(|e| format!("invalid search: {e}"))?;
@@ -516,7 +513,7 @@ impl Server {
         let empty = Project::new(arg_str(args, "name")?);
         let mut p = empty.clone();
         p.parts
-            .push(standard_roof(kind, length, width, pitch, eave, overhang));
+            .push(standard_part(kind, length, width, pitch, eave, overhang)?);
         // The New job dialog's job data with the roof, in one change.
         apply_new_job_args(&mut p, args)?;
         tectora_core::edit::buildable::check_new_problems(&empty, &p)?;

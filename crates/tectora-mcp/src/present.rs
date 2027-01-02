@@ -956,7 +956,7 @@ impl Server {
     /// roof takes too long to calculate here (`geos` of [`Server::roof_of`]).
     fn quantities_into(&self, out: &mut Value, project: &Project, geos: Option<&[RoofGeometry]>) {
         match geos {
-            Some(geos) => out["quantities"] = quantities_of(geos, project),
+            Some(geos) => out["quantities"] = crate::tools::library::job_quantities(geos, project),
             None => {
                 out["quantities"] = Value::Null;
                 out["calculation_note"] = json!(

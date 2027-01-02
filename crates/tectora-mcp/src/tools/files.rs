@@ -154,9 +154,6 @@ impl Server {
     pub(crate) fn export_job(&self, args: &Value) -> ToolResult {
         let (id, project) = self.load(args)?;
         let summary = arg_str(args, "summary")?;
-        if args.get("path").is_some() {
-            return Err("`path` is not accepted: bundles are written to the library's exports folder; pass `name` for the file name".into());
-        }
         let name = match args.get("name").and_then(Value::as_str) {
             Some(n) => n.trim().trim_end_matches(".tectorajob").to_string(),
             // The id, cut to the folder's 100 bytes (audit r24 HUNT-2307).

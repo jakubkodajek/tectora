@@ -531,7 +531,7 @@ fn limits_and_steps_take_a_whole_number_with_a_point_and_refuse_others_in_words(
     );
     assert_eq!(r["projects"].as_array().unwrap().len(), 1, "{r} {second}");
     let e = err(&mut s, "list_projects", json!({ "limit": -1 }));
-    assert_eq!(e, "`limit` must be a whole number from 0, not -1");
+    assert_eq!(e, "`limit` must be a whole number from 1, not -1");
     ok(&mut s, "list_bug_reports", json!({ "limit": 5.0 }));
     let e = err(&mut s, "list_bug_reports", json!({ "limit": 101 }));
     assert_eq!(e, "`limit` must be at most 100, not 101");
