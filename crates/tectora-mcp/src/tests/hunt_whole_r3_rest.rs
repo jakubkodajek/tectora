@@ -595,7 +595,9 @@ fn a_roof_plan_cut_before_its_first_page_is_told_as_cut_off() {
     let v = ok(&mut s, "check_roof", json!({ "id": id }));
     let items = v["items"].as_array().unwrap();
     let i = (items.iter()).find(|i| i["code"] == "drawing_not_checked");
-    assert_eq!(i.unwrap()["reason"], "file_truncated", "{v:#}");
+    let why = i.unwrap()["detail"].as_str().unwrap_or_default();
+    assert!(why.contains("before its first page"), "{v:#}");
+    assert!(why.contains("ask the user for the whole file"), "{why}");
     cleanup(&s);
 }
 

@@ -1679,7 +1679,7 @@ the region whole, as the whole sheet gives it. `lines_total` counts the lines an
 a line and 200 an answer, with `joined_over_total` when some are left out. A page's
 `/UserUnit` counts in every size and coordinate, one outside 0.01 to 1000 as 1. A
 file cut off before its first page, and one without pages, are refused with that
-reason; `check_roof` tells the first as `file_truncated` too.
+reason; `check_roof` says the first in the `detail` of its `sheet_unreadable`.
 
 How `drawing_dimensions` reads a sheet:
 

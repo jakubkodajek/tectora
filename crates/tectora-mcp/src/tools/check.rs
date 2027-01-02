@@ -609,7 +609,7 @@ impl Server {
                 return Err(unreadable);
             }
             tectora_drawing::Drawing::open(bytes).map_err(|e| match e {
-                tectora_drawing::DrawingError::CutOff => FILE_TRUNCATED,
+                tectora_drawing::DrawingError::CutOff => CUT_OFF,
                 _ => unreadable,
             })
         };
@@ -775,7 +775,12 @@ fn check_sheet_points(args: &Value) -> Result<(), String> {
 struct Unread {
     reason: &'static str,
     page_count: Option<u64>,
+    /// The file is cut off or damaged before its first page.
+    cut_off: bool,
 }
+
+/// The worker's word for [`Unread::cut_off`].
+const CUT_OFF: &str = "cut_off";
 
 impl Unread {
     const SHEET: Unread = Unread::because("sheet_unreadable");
@@ -784,6 +789,7 @@ impl Unread {
         Unread {
             reason,
             page_count: None,
+            cut_off: false,
         }
     }
 }
@@ -823,6 +829,9 @@ fn say_why_unread(v: &mut Value, sources: &[Source], read: &[Result<Replay, Unre
             None if unread.reason == FILE_TRUNCATED => format!(
                 "`{file}` is cut off before its end, so drawn lines may be missing and nothing was measured on it; ask the user for the whole file"
             ),
+            None if unread.cut_off => format!(
+                "`{file}` is cut off or damaged before its first page, so it cannot be read; ask the user for the whole file"
+            ),
             None => continue,
         };
         for i in items.iter_mut().filter(|i| {
@@ -846,6 +855,10 @@ fn page_answer(a: Option<&Value>) -> PageAnswer {
         return Err(match reason {
             "no_vector_lines" => Unread::because("no_vector_lines"),
             FILE_TRUNCATED => Unread::because(FILE_TRUNCATED),
+            CUT_OFF => Unread {
+                cut_off: true,
+                ..Unread::SHEET
+            },
             _ => Unread {
                 page_count: a["page_count"].as_u64(),
                 ..Unread::SHEET
