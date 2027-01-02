@@ -230,3 +230,55 @@ fn a_dormer_on_a_wall_with_a_stored_break_at_the_eave_keeps_its_host() {
         assert_eq!(all_of(&roof(h)), all_of(&at), "{h}");
     }
 }
+
+/// 2.7 - 2.695 is a hair more than 5 mm as binary numbers and 3.3 - 3.295 a hair
+/// less: whether the building has a roof is the same at every eave height typed
+/// to the decimetre (`LEVEL_SLACK`). 6 mm below is a wrong input at each.
+#[test]
+fn a_stored_break_five_millimetres_below_has_its_roof_at_every_eave_height() {
+    let typed = |mm: u32| f64::from(mm) / 1000.0;
+    let job = |eave: u32, height: u32| {
+        let mut p = rect(10.0, 8.0, [(40.0, typed(eave), 0.5); 4]);
+        p.parts[0].edges[0].breaks = to_60(typed(height));
+        stored(&p)
+    };
+    let mut bad = Vec::new();
+    for eave in (2000..8000).step_by(100) {
+        let (at, near) = (calc(&job(eave, eave)), job(eave, eave - 5));
+        assert!(at.area > 100.0, "{eave}: {}", at.area);
+        let got = calc(&near);
+        if !near.problems().is_empty() || all_of(&got) != all_of(&at) {
+            bad.push(format!("{eave}: {} for {}", got.area, at.area));
+        }
+        let far = job(eave, eave - 6);
+        let codes: Vec<_> = far.problems().iter().map(|p| p.code).collect();
+        assert_eq!(codes, ["break_below_eave"], "{eave}");
+        assert_eq!(calc(&far).area, 0.0, "{eave}");
+        // To the millimetre below, a new one is refused all the same.
+        let e = check_written(None, &near).unwrap_err();
+        assert!(e.detail.starts_with("edge 0: break_below_eave"), "{e:?}");
+    }
+    assert!(bad.is_empty(), "{} of 60: {bad:#?}", bad.len());
+}
+
+/// The same below a half-hip 2 m above the eave (`MODEL-007`).
+#[test]
+fn a_stored_break_five_millimetres_below_a_half_hip_is_at_it_at_every_height() {
+    let typed = |mm: u32| f64::from(mm) / 1000.0;
+    for eave in (2000..8000).step_by(100) {
+        let roof = |height: u32| {
+            let mut p = rect(10.0, 8.0, [(40.0, typed(eave), 0.0); 4]);
+            let e = &mut p.parts[0].edges[1];
+            e.pitch_deg = G;
+            e.half_hip = Some(HalfHip {
+                height: typed(eave + 2000),
+                pitch_deg: 40.0,
+            });
+            e.breaks = to_60(typed(height));
+            calc(&stored(&p))
+        };
+        let (at, got) = (roof(eave + 2000), roof(eave + 1995));
+        assert!(at.area > 80.0, "{eave}: {}", at.area);
+        assert_eq!((got.area, &got.lines), (at.area, &at.lines), "{eave}");
+    }
+}
