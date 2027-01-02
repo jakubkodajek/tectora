@@ -824,3 +824,28 @@ fn the_eave_round_a_courtyard_has_the_same_lines_in_every_turn() {
         assert!((geo.faces[0].area - 112.0).abs() < 1e-4, "{deg}");
     }
 }
+
+/// MODEL-002, FLAT-R1-01: walls that neither cross nor touch and still have no
+/// eave outline, here three in one line, have no flat roof and say why, as the
+/// pitched roof on them does; the building beside them keeps its roof.
+#[test]
+fn a_flat_roof_without_an_eave_outline_says_so_as_a_pitched_one_does() {
+    let mut p = house(&[(0.0, 0.0, 0.5), (5.0, 0.0, 0.5), (9.0, 0.0, 0.5)]);
+    for beside in [false, true] {
+        if beside {
+            let block = [(20.0, 0.0), (29.0, 0.0), (29.0, 6.0), (20.0, 6.0)];
+            p.parts
+                .extend(house(&block.map(|(x, y)| (x, y, 0.5))).parts);
+        }
+        let errors = [true, false].map(|flat| {
+            p.flat_roof = flat;
+            let geo = generate_project(&p).swap_remove(0);
+            assert!(geo.faces.is_empty() && geo.lines.is_empty());
+            geo.error.expect("says why").reason
+        });
+        assert_eq!(errors[0], errors[1]);
+    }
+    p.flat_roof = true;
+    let roof = &generate_project(&p)[1];
+    assert!(roof.error.is_none() && (roof.faces[0].area - 70.0).abs() < 1e-9);
+}
