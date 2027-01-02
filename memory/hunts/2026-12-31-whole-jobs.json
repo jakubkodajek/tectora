@@ -6,11 +6,14 @@
     "source": "target/work/2026-12-31-whole-jobs/errors.md",
     "repro": "python3 target/work/2026-12-31-whole-jobs/errors/t4.py t_unlocked",
     "decision": "fix",
-    "decision_text": "A lock file that cannot be opened for writing is opened for reading and locked that way; only when it cannot be opened at all is the save unlocked as before.",
+    "decision_text": "A lock file that cannot be opened for writing is opened for reading and locked that way; only when it cannot be opened at all is the save unlocked as before. Verified limit: a lock file the other user cannot even read is still an unlocked save.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-02",
@@ -21,9 +24,13 @@
     "decision": "fix",
     "decision_text": "A files folder that cannot be read refuses export and copy-with-files with the store error instead of leaving the files out.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_files_folder_that_cannot_be_read_is_an_error_and_not_an_empty_one",
+      "an_unreadable_files_folder_stops_an_export_a_copy_and_the_listing"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-03",
@@ -34,9 +41,13 @@
     "decision": "fix",
     "decision_text": "The CLI refuses import-job and export-job when the settings cannot be read and no --dir is given, as tectora mcp does.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_damaged_settings_file_stops_import_and_export_without_a_folder",
+      "the_default_library_is_refused_while_the_settings_cannot_be_read"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-04",
@@ -47,9 +58,12 @@
     "decision": "fix",
     "decision_text": "Importing a path that lies in the library and cannot be loaded returns the load error.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_library_file_that_does_not_open_is_refused_as_one_from_elsewhere"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-05",
@@ -58,11 +72,15 @@
     "source": "target/work/2026-12-31-whole-jobs/errors.md",
     "repro": "python3 target/work/2026-12-31-whole-jobs/errors/t2.py t_relink; python3 target/work/2026-12-31-whole-jobs/errors/t4.py t_relink2",
     "decision": "fix",
-    "decision_text": "A trash note that could not be updated is told beside the success (DATA-004) and a file restore never lands in a job other than the one the file was removed from.",
+    "decision_text": "A trash note that could not be updated is told beside the success (DATA-004) and a file restore never lands in a job other than the one the file was removed from. Verified limit: an entry from before the fix whose note was not updated and whose id was used again still goes to the other job.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_removed_file_whose_note_was_not_updated_never_goes_into_another_job",
+      "a_removed_file_whose_job_came_back_without_its_note_is_refused_with_a_reason"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-06",
@@ -71,11 +89,15 @@
     "source": "target/work/2026-12-31-whole-jobs/errors.md",
     "repro": "python3 target/work/2026-12-31-whole-jobs/errors/t1.py t_trash; python3 target/work/2026-12-31-whole-jobs/errors/t4.py t_prune",
     "decision": "fix",
-    "decision_text": "A trash folder that cannot be read is an error, not an empty trash. An entry with a torn note stays a spec gap (reported to the owner): no change to it.",
+    "decision_text": "A trash folder that cannot be read is an error, not an empty trash. An entry with a torn note stays a spec gap (reported to the owner): no change to it. The half about an entry with a torn note is unchanged on purpose and is an owner question in the report.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_trash_that_cannot_be_read_is_an_error_and_a_missing_one_is_empty",
+      "a_trash_that_cannot_be_read_is_an_error_of_the_tools"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-07",
@@ -86,9 +108,13 @@
     "decision": "fix",
     "decision_text": "An Accept mark that cannot be read is not \"no mark\" (DATA-010 extended): the review is not reopened and Revert all is refused with a readable reason.",
     "package": "A",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "an_accept_mark_that_cannot_be_read_never_reopens_an_accepted_review",
+      "an_accept_mark_that_cannot_be_read_stops_nothing_that_does_not_need_it"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-08",
@@ -99,9 +125,13 @@
     "decision": "fix",
     "decision_text": "A record of the recalculated offer that could not be written is told beside the success (DATA-004).",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_recalculation_whose_record_cannot_be_written_says_so",
+      "a_put_back_whose_record_cannot_be_written_says_so"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-09",
@@ -110,11 +140,14 @@
     "source": "target/work/2026-12-31-whole-jobs/errors.md",
     "repro": "python3 target/work/2026-12-31-whole-jobs/errors/t2.py t_plan",
     "decision": "fix",
-    "decision_text": "The plan export writes to a part file and renames it, so a failed export keeps the previous file; a full disk is told as disk_full.",
+    "decision_text": "The plan export writes to a part file and renames it, so a failed export keeps the previous file; a full disk is told as disk_full. Side effects noted by the verifier (C): an export over a link replaces the link; a read-only plan is replaced.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_failed_plan_export_keeps_the_earlier_file_and_says_why"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-10",
@@ -138,9 +171,12 @@
     "decision": "fix",
     "decision_text": "A failed replace of settings.json removes its temporary file.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_settings_change_that_cannot_replace_the_file_leaves_nothing_behind"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERRJ-12",
@@ -164,9 +200,12 @@
     "decision": "fix",
     "decision_text": "CLI and MCP start errors name the folder; export-job does not create a missing library folder.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_jobs_folder_that_is_a_file_or_below_one_is_named"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-01",
@@ -177,9 +216,13 @@
     "decision": "fix",
     "decision_text": "The file type check judges the name as it will be stored (after trimming).",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_program_with_blanks_around_its_name_does_not_come_in_with_a_bundle",
+      "import_job_refuses_a_program_with_a_blank_after_its_name"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-02",
@@ -188,11 +231,15 @@
     "source": "target/work/2026-12-31-whole-jobs/library.md",
     "repro": "python3 target/work/2026-12-31-whole-jobs/library/a5.py  # last section, 'two exports at once'",
     "decision": "fix",
-    "decision_text": "An export never replaces a bundle another export just wrote: the destination is taken without replacing and the next free name is used.",
+    "decision_text": "An export never replaces a bundle another export just wrote: the destination is taken without replacing and the next free name is used. Left: a process killed exactly at the rename leaves an empty file.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "exports_under_one_name_at_once_give_a_file_each",
+      "two_clients_exporting_under_one_name_get_a_file_each"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-03",
@@ -203,9 +250,13 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-02.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "an_unreadable_files_folder_stops_an_export_a_copy_and_the_listing",
+      "a_job_is_read_while_its_files_cannot_be_listed"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-04",
@@ -216,9 +267,13 @@
     "decision": "fix",
     "decision_text": "delete and restore check the entry again under the lock: the second of two answers not found and leaves no ghost entry or id.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "of_two_deletes_at_once_the_second_finds_no_job",
+      "of_two_restores_at_once_the_second_finds_no_entry"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-05",
@@ -255,9 +310,12 @@
     "decision": "fix",
     "decision_text": "The new-id search looks at the fixed paths first and lists the check folder once.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "the_search_for_a_free_id_lists_the_folder_once"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-08",
@@ -294,9 +352,12 @@
     "decision": "fix",
     "decision_text": "The library scan skips dot names (AppleDouble ._ files) as the other listings do.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "hidden_files_beside_the_jobs_are_not_listed_as_broken_jobs"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-11",
@@ -320,9 +381,13 @@
     "decision": "fix",
     "decision_text": "An export name too long for its part file is refused with the readable name-too-long refusal.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "every_name_the_file_system_takes_is_exported",
+      "export_job_takes_a_file_name_as_long_as_the_file_system_does"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "LIB-13",
@@ -333,9 +398,12 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-04.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "import_job_of_a_damaged_job_in_the_library_is_refused"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "CLI-01",
@@ -346,9 +414,13 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-03 (export-job half).",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_damaged_settings_file_stops_import_and_export_without_a_folder",
+      "a_damaged_settings_file_does_not_matter_when_the_folder_is_named"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "CLI-02",
@@ -372,9 +444,12 @@
     "decision": "fix",
     "decision_text": "The calc help says that a usage error also exits 2 and prints nothing on stdout.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_usage_error_exits_2_with_nothing_on_stdout_and_the_calc_help_says_so"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "CLI-04",
@@ -385,9 +460,12 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-13.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "an_export_from_a_missing_folder_says_so_and_makes_none"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "CLI-05",
@@ -398,9 +476,12 @@
     "decision": "fix",
     "decision_text": "CLI errors name the path once.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_file_that_cannot_be_read_is_named_once"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "CLI-06",
@@ -409,11 +490,14 @@
     "source": "target/work/2026-12-31-whole-jobs/cli.md",
     "repro": "target/work/2026-12-31-whole-jobs/cli/repro.sh",
     "decision": "fix",
-    "decision_text": "The info help says eave_length is the length of the walls that carry an eave (no overhang), unlike calc.",
+    "decision_text": "The info help says eave_length is the length of the walls that carry an eave (no overhang), unlike calc. Help text only.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "info_gives_the_walls_and_calc_the_roof_edge_and_the_info_help_says_so"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "CLI-07",
@@ -450,9 +534,13 @@
     "decision": "fix",
     "decision_text": "Revert and the review must never match walls or buildings by list position after the user reordered them: match by identity where one can be told, else keep the review open and refuse the revert with revert_conflict; never answer undone while nothing or another item changed.",
     "package": "A",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "an_ai_pitch_is_reverted_on_the_wall_it_went_to_when_the_user_mirrors",
+      "a_revert_over_mcp_finds_the_wall_of_a_mirrored_building"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "WR-02",
@@ -463,9 +551,13 @@
     "decision": "fix",
     "decision_text": "Same root as WR-01 (merge.rs item-by-item merge of equal-length lists), for buildings.",
     "package": "A",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_revert_after_the_changed_building_was_copied_and_another_deleted_is_refused",
+      "a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "WR-03",
@@ -476,9 +568,13 @@
     "decision": "fix",
     "decision_text": "A review whose baseline an older format stored closes when the job is back at the baseline: compare after migrating the baseline, not by schema_version.",
     "package": "A",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_review_an_older_tectora_began_closes_when_the_job_is_as_before_again",
+      "revert_all_of_a_review_an_older_tectora_began_keeps_the_users_edit"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "WR-04",
@@ -489,9 +585,12 @@
     "decision": "fix",
     "decision_text": "Same as LIB-04 (two restores at once).",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "of_two_restores_at_once_the_second_finds_no_entry"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "WR-05",
@@ -502,9 +601,13 @@
     "decision": "fix",
     "decision_text": "Same as LIB-04 (two deletes at once).",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "of_two_deletes_at_once_the_second_finds_no_job",
+      "deletes_and_restores_from_two_threads_leave_no_ghost"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "WR-06",
@@ -567,9 +670,12 @@
     "decision": "fix",
     "decision_text": "No route writes a job file larger than the reader's own limit: the save is refused with the too-large error and the old file stays.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_job_file_no_reader_would_open_is_never_written"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "FILES-02",
@@ -580,9 +686,13 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-04.",
     "package": "C",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_library_file_that_does_not_open_is_refused_as_one_from_elsewhere",
+      "import_job_of_a_damaged_job_in_the_library_is_refused"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "FILES-03",
@@ -593,10 +703,14 @@
     "decision": "fix",
     "decision_text": "Evidence numbers that fit a float but not their integer type are repaired on reading instead of refusing the job (INP-003).",
     "package": "E",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_number_no_evidence_field_holds_does_not_stop_the_job",
+      "calc_takes_a_job_whose_evidence_has_a_number_out_of_its_type"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "FILES-04",
@@ -607,10 +721,13 @@
     "decision": "fix",
     "decision_text": "A wrong-type refusal names the field where that needs no new dependency.",
     "package": "E",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_value_of_a_wrong_type_is_refused_with_its_line_and_column"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "FILES-05",
@@ -621,10 +738,13 @@
     "decision": "fix",
     "decision_text": "material_names is limited to the 256 numbers a material can have.",
     "package": "E",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "more_material_names_than_there_are_material_numbers_are_refused"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)"
+    "note": "the main thread gave the model/ reader files to section jobs for this package (2026-12-31 10:46 UTC)",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "FILES-06",
@@ -660,11 +780,15 @@
     "source": "target/work/2026-12-31-whole-jobs/verify-files/ (verifier reports of verify-cli and verify-files)",
     "repro": "target/work/2026-12-31-whole-jobs/verify-files/c2.py",
     "decision": "fix",
-    "decision_text": "The summary's roof_state follows the same rule as calc (RoofCoverage) for left-out faces and objects.",
+    "decision_text": "The summary's roof_state follows the same rule as calc (RoofCoverage) for left-out faces and objects. Core and MCP only; the app card (app/src/lib/format.ts) is passed to section ui.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
-    "round": 1
+    "oracle": [
+      "a_card_has_the_roof_state_calc_gives",
+      "the_list_has_the_roof_state_of_calc_and_no_hidden_files"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "SES-06",
@@ -675,10 +799,14 @@
     "decision": "fix",
     "decision_text": "A refusal of its own: the file's job is in the trash and must be restored first.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_file_whose_job_is_in_the_trash_says_to_restore_the_job_first",
+      "a_file_whose_job_is_in_the_trash_is_refused_with_what_to_restore_first"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "found and verified by section mcp"
+    "note": "found and verified by section mcp",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "SES-07",
@@ -700,11 +828,11 @@
     "severity": "C",
     "source": "/mnt/project-files/whole-app-test-2026-12-31/mcp-for-jobs/README.md",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/mcp-for-jobs/README.md",
-    "decision": "fix",
-    "decision_text": "A blank description is refused as a blank summary is.",
+    "decision": "owner",
+    "decision_text": "Not changed: bugreport_cases.rs and bugreport.test.ts assert that an empty description is fine, so a refusal changes existing tests and is the owner's to decide.",
     "package": "D",
     "oracle": [],
-    "status": "decided",
+    "status": "owner",
     "round": 1,
     "note": "found and verified by section mcp"
   },
@@ -717,10 +845,13 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-13.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_jobs_folder_that_is_a_file_or_below_one_is_named"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "found and verified by section mcp"
+    "note": "found and verified by section mcp",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "SES-14",
@@ -731,10 +862,13 @@
     "decision": "fix",
     "decision_text": "A day past the month's end is refused as an invalid date.",
     "package": "D",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_search_from_or_to_a_day_that_does_not_exist_is_refused"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "found and verified by section mcp"
+    "note": "found and verified by section mcp",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "ERR-10",
@@ -745,10 +879,13 @@
     "decision": "fix",
     "decision_text": "Same as ERRJ-06.",
     "package": "B",
-    "oracle": [],
-    "status": "decided",
+    "oracle": [
+      "a_trash_that_cannot_be_read_is_an_error_of_the_tools"
+    ],
+    "status": "verified",
     "round": 1,
-    "note": "found and verified by section mcp"
+    "note": "found and verified by section mcp",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "FILES-08",
@@ -762,5 +899,239 @@
     "oracle": [],
     "status": "owner",
     "round": 1
+  },
+  {
+    "id": "CODE-01",
+    "title": "A save or a revert of a job at the size limits hangs for minutes in the pairing of walls",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-a/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-a/",
+    "decision": "fix",
+    "decision_text": "Places are computed once per list; nested values compared once.",
+    "package": "A",
+    "oracle": [
+      "a_merge_at_the_limits_of_a_job_looks_at_each_value_a_few_times",
+      "a_deeply_nested_value_is_looked_at_once"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "CODE-02",
+    "title": "A corner deleted and another added still pairs walls by number, so a revert changes the wrong wall",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-a/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-a/a3.py",
+    "decision": "refuse",
+    "decision_text": "Such a list is a conflict: the revert is refused and the review stays open.",
+    "package": "A",
+    "oracle": [
+      "a_corner_deleted_and_another_put_in_never_hides_the_ais_wall",
+      "a_wall_of_the_ai_split_at_a_new_corner_is_never_reverted_by_half"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "CODE-03",
+    "title": "The MCP list of error codes lacks the new codes of the store",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "repro": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "decision": "fix",
+    "decision_text": "The list is checked against the store's codes.",
+    "package": "A",
+    "oracle": [
+      "the_log_knows_every_code_of_the_store"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "AR-01",
+    "title": "A symmetric house that was only moved has its revert refused",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-a/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-a/c2.py",
+    "decision": "fix",
+    "decision_text": "A tie between a move and a mirror is won by the pairing that keeps the numbers, for a pure move only (AR-03).",
+    "package": "A",
+    "oracle": [
+      "a_symmetric_house_that_was_only_moved_is_always_reverted",
+      "a_symmetric_building_that_was_only_moved_is_merged"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "AR-03",
+    "title": "Revert last after a mirror on a diagonal puts the old pitches on the wrong walls",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-r2/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-r2/d45.py",
+    "decision": "refuse",
+    "decision_text": "The pairing that keeps the numbers wins a tie only when one vector moves every corner; any other tie is a conflict.",
+    "package": "A",
+    "oracle": [
+      "a_house_mirrored_on_a_diagonal_never_gets_its_pitches_on_the_wrong_walls"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "AR-04",
+    "title": "Unknown nested lists named edges make a save take ten seconds",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-r2/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-r2/nest.json",
+    "decision": "fix",
+    "decision_text": "Walls are paired by outline only at the model's own wall lists.",
+    "package": "A",
+    "oracle": [
+      "unknown_lists_named_edges_are_not_paired_as_walls"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "ER-01",
+    "title": "A stored job with more than 255 material names is refused everywhere after the new limit",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-cde/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-cde/my2.py",
+    "decision": "fix",
+    "decision_text": "The names past the last material number are dropped on reading.",
+    "package": "E",
+    "oracle": [
+      "a_stored_job_with_names_past_the_last_material_number_opens_and_heals",
+      "a_stored_job_with_300_material_names_opens_and_is_saved_with_255"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "ER-02",
+    "title": "A library folder that cannot be listed gives an error without the folder",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-cde/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-cde/",
+    "decision": "fix",
+    "decision_text": "The error names the folder.",
+    "package": "E",
+    "oracle": [
+      "a_library_folder_that_cannot_be_listed_is_named"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
+  },
+  {
+    "id": "R2-01",
+    "title": "The editor's autosave merge pairs walls by number, so an AI's pitch lands on another wall after a mirror",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-jobs/r2.md",
+    "repro": "target/work/2026-12-31-whole-jobs/r2/",
+    "decision": "other_thread",
+    "decision_text": "app/src/lib/merge.ts belongs to section ui; passed with the repro.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread"
+  },
+  {
+    "id": "R2-02",
+    "title": "The editor drops the user's unsaved edit without a notice when an AI adds an item to the same list",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-jobs/r2.md",
+    "repro": "target/work/2026-12-31-whole-jobs/r2/",
+    "decision": "other_thread",
+    "decision_text": "app/src/lib/merge.ts belongs to section ui; passed with the repro.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread"
+  },
+  {
+    "id": "R2-03",
+    "title": "Reverting an AI's mirror leaves the user's edit of one dormer cheek on the other",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/r2.md",
+    "repro": "target/work/2026-12-31-whole-jobs/r2/",
+    "decision": "no_change",
+    "decision_text": "Only a hand-made or foreign job reaches it; listed in the report.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "R2-04",
+    "title": "A blank or relative TECTORA_PROJECTS_DIR makes a library in the working folder",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/r2.md",
+    "repro": "target/work/2026-12-31-whole-jobs/r2/",
+    "decision": "owner",
+    "decision_text": "DATA-007 covers only the setting; a spec gap for the owner.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "SUM-02",
+    "title": "The app's library card shows a partly calculated roof as whole",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "repro": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "decision": "other_thread",
+    "decision_text": "The summary now carries left_out; app/src/lib/format.ts belongs to section ui.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread"
+  },
+  {
+    "id": "AR-05",
+    "title": "A revert is refused after the AI made all walls of a square or equal-legged L alike and the user dragged one corner",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-r3/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-r3/over2.py",
+    "decision": "owner",
+    "decision_text": "Cost of AR-03: 649 of 2628 such reverts are refused (revert_conflict, nothing lost, review stays open). A rule that lets standing corners win was tried (84a7f653) and taken back: it put pitches on wrong walls of nearly symmetric mirrored houses (fixed-r3/near.py, 68 cases). The sure cure is to record the user's mirror or turn; the owner decides.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "AR-06",
+    "title": "A revert after a mirror of a symmetric house goes to the wrong walls where the stored job cannot tell the mirror",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-jobs/fixed-r3/",
+    "repro": "target/work/2026-12-31-whole-jobs/fixed-r3/half.py",
+    "decision": "owner",
+    "decision_text": "Left: a square or equal-legged L whose walls the AI made alike and the user mirrored on the diagonal (no trace in the file; fixed-r3/sq.py, var.py 96 of 3600), a rectangle 12x8 mirrored on the diagonal with one wall dragged (8 of 144, with a trace), and a widened window mirrored (a6, 10 of 588). All were so before this hunt. Needs the recorded step (AR-05).",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "SES-15",
+    "title": "A refused revert over MCP begins with the job's id where a client reads the code",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "repro": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "decision": "fix",
+    "decision_text": "no_such_change, nothing_to_revert, revert_created and revert_conflict begin with their code.",
+    "package": "A",
+    "oracle": [
+      "a_refused_revert_begins_with_its_code_and_not_with_the_job"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "HOME-16",
+    "title": "Job numbers sort as text in the library",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "repro": "target/work/2026-12-31-whole-jobs/FIXED.md",
+    "decision": "owner",
+    "decision_text": "Found by section ui (library.rs and Home.svelte); the order users expect is the owner's to decide.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
   }
 ]
