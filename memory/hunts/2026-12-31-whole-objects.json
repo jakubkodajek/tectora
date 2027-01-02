@@ -767,14 +767,15 @@
     "severity": "C",
     "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
     "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md CUT-01C; needs section core's batch 4e88b004",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "INP-006: the placement check of edit/openings.rs gives the same answer on every side of the roof and in every pose: a window corner more than 2 cm (WindowPlan::REACH) past the face edge is refused on all four sides, up to 2 cm it is taken",
     "package": "CUT",
     "oracle": [
       "a_window_over_2_cm_past_an_edge_is_refused_on_every_side_in_every_pose",
       "a_window_over_2_cm_past_any_edge_is_refused_and_not_saved"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "MODEL-R1-02",
@@ -821,11 +822,14 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (N-1)",
     "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w04b.py",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "INP-007: where a write makes the list shorter, an object that is not excused by the stored object matched to it is still excused by a stored faulty object of the same kind that is alike and is matched to no other object of the write (edit/values.rs excuses); one stored fault still excuses one object only",
     "package": "R3",
-    "oracle": []
+    "oracle": [
+      "a_faulty_object_goes_past_a_deleted_one",
+      "a_faulty_chimney_goes_past_a_deleted_one_in_one_call"
+    ]
   },
   {
     "id": "R2C-02",
@@ -833,11 +837,14 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (Refused now, accepted before 1 and 2)",
     "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w02.py",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "INP-006: a stored fault may stay and be healed, never made worse: a stored dormer whose front stands before the eave may be edited and moved when no more of its front lies outside the roof and it stands no farther before the eave than before (1 mm of rounding); placing a new one there stays refused",
     "package": "R3",
-    "oracle": []
+    "oracle": [
+      "a_stored_dormer_before_the_eave_moves_along_it_and_nearer",
+      "a_stored_dormer_before_the_eave_is_moved_along_and_not_out"
+    ]
   },
   {
     "id": "EXP-TOW-01",
@@ -885,6 +892,18 @@
     "decision": "fix",
     "decision_text": "Reproduce first; the plan area and outline of a window on a dormer's own roof use that roof's pitch (MODEL-019/MODEL-020), on the version of edit/position.rs that section export changed (on_dormer)",
     "package": "POS",
+    "oracle": []
+  },
+  {
+    "id": "CUT-01D",
+    "title": "SPEC GAP: a window on a dormer's own roof where that roof overhangs the house's eave is refused from 2.01 cm past the house's eave; a stored one is deducted and gets no notice",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/cut01c.md",
+    "repro": "12 x 8 m gable house, 45 degrees, overhang 0.5; gable dormer start (5,-0.3) width 2.4 angle 0 wall height 1.2 overhang 0.3; window 0.5 x 0.5 at (6.4,-0.5201)",
+    "status": "owner",
+    "decision": "owner",
+    "decision_text": "INP-006 judges the roof without dormers, so the part of a dormer's roof that hangs past the house's eave is no roof for a window. Recommended: count a dormer's own roof as roof for a window that stands on it",
+    "package": "",
     "oracle": []
   }
 ]
