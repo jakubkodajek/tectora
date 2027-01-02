@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use tectora_core::Project;
-use tectora_core::diff::diff;
+use tectora_core::diff::{Change, diff, diff_outline};
 use tectora_core::examples::EXAMPLES;
 use tectora_core::roof::RoofGeometry;
 use tectora_core::settings::{Settings, env_projects_dir};
@@ -687,6 +687,34 @@ impl Server {
         project: &Project,
         summary: &str,
     ) -> ToolResult {
+        self.commit_told(id, before, project, summary, diff)
+    }
+
+    /// [`Server::commit`] of a building `part` whose outline was given anew:
+    /// its changes are told where it stands now (`INP-007`). `part` is that
+    /// building in the saved job too: a merge keeps the numbers of the buildings,
+    /// as it refuses a list another writer made longer or shorter, and where the
+    /// outline has another count of walls also any other walls in its place.
+    pub(crate) fn commit_outline(
+        &self,
+        id: &str,
+        before: &Project,
+        project: &Project,
+        part: usize,
+        summary: &str,
+    ) -> ToolResult {
+        let told = |a: &Project, b: &Project| diff_outline(a, b, part);
+        self.commit_told(Some(id), Some(before), project, summary, told)
+    }
+
+    fn commit_told(
+        &self,
+        id: Option<&str>,
+        before: Option<&Project>,
+        project: &Project,
+        summary: &str,
+        told: impl Fn(&Project, &Project) -> Vec<Change>,
+    ) -> ToolResult {
         let skipped_check = self.check_write(before, project)?;
         if let (Some(id), Some(b)) = (id, before)
             && b == project
@@ -722,7 +750,7 @@ impl Server {
         );
         let changes = before
             .as_ref()
-            .map(|b| diff(b, project))
+            .map(|b| told(b, project))
             .unwrap_or_default();
         let mut out = json!({
             "id": id,
@@ -934,8 +962,9 @@ impl Server {
                          change was made, and nothing was saved. Do not create it again \
                          unless the user asks; call list_projects to see the ids"
                     ),
-                    // Also where a check began while this change was made
-                    // (ADR 0011).
+                    // With its code: a check began while this change was
+                    // made (ADR 0011), or another program holds the job's
+                    // lock (`busy`, hunt 2026-12-31 WR-08).
                     e => crate::present::coded(e),
                 })?;
             match saved {

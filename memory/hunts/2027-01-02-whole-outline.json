@@ -1,0 +1,122 @@
+[
+ {
+  "id": "OUTA-01",
+  "title": "A wing taken down left its gable on a new wall of a porch, bay or recess elsewhere, and the answer did not name it",
+  "severity": "A",
+  "source": "target/work/whole/outline-a/findings.md",
+  "repro": "target/work/whole/outline-a/repro/01b_wing_off_porch.json",
+  "decision": "fix",
+  "decision_text": "D1: a definition is carried to a wall no place tells only between the same matched neighbours, the same way, and where it can be told; else the wall is new and named.",
+  "package": "outline-matching",
+  "oracle": [
+   "a_wing_taken_down_takes_its_gable_with_it",
+   "a_recess_under_a_wing_taken_down_gets_no_gable",
+   "a_porch_gets_no_gable_of_a_wing_taken_down",
+   "a_porch_in_the_place_of_a_wing_gets_no_gable",
+   "a_porch_gets_no_wall_of_a_stem_taken_down",
+   "every_wall_without_an_old_roof_is_named_and_none_runs_another_way",
+   "set_outline_gives_the_gable_of_a_wing_that_is_gone_to_no_wall"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "OUTA-02",
+  "title": "A gable pushed out with a porch cut beside it went to the short cheek of the porch",
+  "severity": "B",
+  "source": "target/work/whole/outline-a/findings.md",
+  "repro": "target/work/whole/outline-a/repro/02_gable_out_porch.json",
+  "decision": "fix",
+  "decision_text": "D1: of several walls between the same neighbours the longest is the old one.",
+  "package": "outline-matching",
+  "oracle": [
+   "a_gable_pushed_out_beside_a_porch_stays_on_the_long_wall",
+   "set_outline_keeps_a_gable_pushed_out_off_the_cheek_of_a_porch"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "OUTA-03",
+  "title": "Of a wall moved and cut in two the shorter piece can keep the roof",
+  "severity": "B",
+  "source": "target/work/whole/outline-a/findings.md",
+  "repro": "target/work/whole/outline-a/repro/03_gable_out_joint.json",
+  "decision": "fix",
+  "decision_text": "D2: the longer piece keeps the roof. Not done: the test a_z_enlarged_in_place_with_a_corner_put_in_keeps_its_gables (outline_anew.rs) asserts that the piece that starts nearer is the old wall, the shorter one there. Listed as open in INP-007 until the owner decides on that test.",
+  "package": "outline-matching",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "OUTA-04",
+  "title": "A wall bent in an outline written to centimetres lost its definition on both halves",
+  "severity": "B",
+  "source": "target/work/whole/outline-a/findings.md",
+  "repro": "target/work/whole/outline-a/repro/04_cm_bend.json",
+  "decision": "fix",
+  "decision_text": "D3: a wall that starts or ends at an old corner finds it within 1 cm, as a wall finds its line.",
+  "package": "outline-matching",
+  "oracle": [
+   "a_wall_bent_in_an_outline_to_the_centimetre_keeps_its_roof",
+   "set_outline_finds_a_corner_written_to_the_centimetre"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "OUTA-05",
+  "title": "A mirrored T or U was read as mirrored or as corrected depending on the first corner of the list",
+  "severity": "B",
+  "source": "target/work/whole/outline-a/findings.md",
+  "repro": "target/work/whole/outline-a/repro/05c_mirror_U.json",
+  "decision": "fix",
+  "decision_text": "D4: a building of which a wall still stands is read in place, and no result hangs on the first corner or the way round. What still does, a rectangle, square or other outline that looks the same turned, is OUTA-06.",
+  "package": "outline-matching",
+  "oracle": [
+   "a_u_mirrored_onto_itself_is_read_in_place_from_every_corner",
+   "a_u_mirrored_to_another_place_is_read_as_mirrored_from_every_corner",
+   "the_first_corner_and_the_way_round_change_nothing",
+   "the_outline_sent_again_changes_no_wall",
+   "set_outline_reads_a_mirrored_u_that_stands_in_place_from_every_corner"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "OUTA-06",
+  "title": "A square or rectangle turned by more than 5 degrees and listed from another corner has its roof turned by a quarter or a half",
+  "severity": "C",
+  "source": "target/work/whole/outline-a/findings.md",
+  "repro": "target/work/whole/outline-a/repro/06_square_turned_6.json",
+  "decision": "fix",
+  "decision_text": "D5: of readings that fit alike the smallest turn wins. Not done: the test a_turned_outline_keeps_its_roofs (outline_anew.rs) asserts the order of the list for a rectangle turned by 105 to 165 degrees. Listed as open in INP-007 until the owner decides on that test.",
+  "package": "outline-matching",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "OUTB-04",
+  "title": "The same corners listed from another one were saved and logged as four changed pitches",
+  "severity": "C",
+  "source": "target/work/whole/outline-b/findings.md",
+  "repro": "set_outline points=[[12,0],[12,8],[0,8],[0,0]] on a 12 x 8 house",
+  "decision": "fix",
+  "decision_text": "The same corners are no change: the stored order stays, nothing is saved or logged.",
+  "package": "outline-matching",
+  "oracle": [
+   "set_outline_with_the_same_corners_in_another_order_saves_nothing"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "OUTB-06",
+  "title": "Nothing told an AI client that set_outline leaves chimneys, windows, openings and dormers where they were",
+  "severity": "C",
+  "source": "target/work/whole/outline-b/findings.md",
+  "repro": "description of set_outline, guide.md",
+  "decision": "fix",
+  "decision_text": "Say so in the tool description, the guide and the end-user skill, and name transform_part.",
+  "package": "outline-matching",
+  "oracle": [
+   "set_outline_says_that_objects_stay_where_they_are"
+  ],
+  "status": "fixed"
+ }
+]

@@ -227,7 +227,7 @@ impl Store {
         if self.refresh_due(id)?.is_none() {
             return Ok(None);
         }
-        let Ok(_lock) = self.lock_file_within(Some(id), &format!("{id}.lock"), Some(wait)) else {
+        let Ok(_lock) = self.lock_file_within(Some(id), &format!("{id}.lock"), wait) else {
             return Ok(None);
         };
         // Again under the lock: another open may have recalculated it, or

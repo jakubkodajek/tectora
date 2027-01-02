@@ -81,7 +81,18 @@ impl Store {
         Self::can_attach(name) && !WITH_CODE.contains(&ext.as_str())
     }
 
+    /// Where the file `name` attached to job `id` lies. Refused with
+    /// `foreign_entry` when something other than a file is there: a link
+    /// leads out of the library, past what an AI client may read
+    /// (`DATA-007`).
     pub fn attachment_path(&self, id: &str, name: &str) -> Result<PathBuf, FileError> {
+        let path = self.attachment_place(id, name)?;
+        missing_or_regular(&path).map_err(|e| FileError::io(&path, e))?;
+        Ok(path)
+    }
+
+    /// [`Store::attachment_path`] whatever is there now.
+    fn attachment_place(&self, id: &str, name: &str) -> Result<PathBuf, FileError> {
         if !valid_file_name(name) {
             return Err(FileError::new(
                 "invalid_name",
@@ -190,7 +201,7 @@ impl Store {
     ) -> Result<(fs::File, String), FileError> {
         let name = Self::stored_file_name(name);
         let name = name.as_str();
-        self.attachment_path(id, name)?;
+        self.attachment_place(id, name)?;
         self.own_files_dir(id)?;
         let (stem, ext) = match name.rfind('.') {
             Some(i) if i > 0 => (&name[..i], &name[i..]),
@@ -202,7 +213,7 @@ impl Store {
             } else {
                 format!("{stem} ({n}){ext}")
             };
-            let path = self.attachment_path(id, &used)?;
+            let path = self.attachment_place(id, &used)?;
             match fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)

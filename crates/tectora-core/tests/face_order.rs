@@ -79,6 +79,26 @@ fn every_known_job_lists_its_faces_wall_by_wall() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// GEO-011, MODEL-022: a clad gable keeps the number of its wall in a building
+/// drawn clockwise. House of 10 x 8 m at 45 degrees, its second wall a clad
+/// gable of 16 m2; drawn the other way round that wall is the third.
+#[test]
+fn a_clad_gable_has_its_own_walls_number_either_way_round() {
+    let mut part = standard_roof(StandardRoof::Gable, 10.0, 8.0, 45.0, 3.0, 0.0);
+    part.edges[1].clad = true;
+    for (part, wall) in [(part.clone(), 1), (turned(&part), 2)] {
+        assert!(part.edges[wall].clad);
+        let mut p = Project::new("m");
+        p.parts.push(part);
+        let geos = generate_project(&p);
+        assert_eq!(geos[0].clad_faces.len(), 1);
+        assert_eq!(geos[0].clad_faces[0].edge, wall);
+        let told = tectora_core::commands::calc_breakdown(&p).unwrap();
+        let row = &told["parts"][0]["clad_faces"][0];
+        assert_eq!(row["wall"], wall + 1, "{row}");
+    }
+}
+
 /// GEO-011: a hip roof with a pitch break on every wall: two faces a wall,
 /// the 60 degree one at the eave first, and the rows of the list `Z1.01`,
 /// `Z1.01`, `Z1.02`, ...; drawn clockwise from the last wall to the first.

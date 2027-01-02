@@ -104,7 +104,7 @@ pub fn merge_dropped_corner(es: &mut Vec<EdgeDef>, v: usize) -> bool {
 /// a length (`INP-007`); a direction change alone, its corner stays. Nothing
 /// for a corner that does not exist. The wall that is left keeps the definition
 /// of the one before the corner, and `roof_continues` only where both walls had
-/// it (`PROD-013`). O(n).
+/// it and it meant something on the one that goes (`PROD-013`). O(n).
 pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
     if es.get(v).is_some_and(is_marker) {
         es.remove(v);
@@ -116,7 +116,7 @@ pub fn delete_corner(es: &mut Vec<EdgeDef>, v: usize) {
         .map(|k| (v + n - k) % n)
         .find(|j| !group.contains(j) && !is_marker(&es[*j]));
     if let Some(j) = before {
-        es[j].roof_continues &= es[v].roof_continues;
+        es[j].roof_continues &= es[v].continues_roof();
     }
     remove_corner(es, v);
 }
@@ -490,6 +490,15 @@ mod tests {
             assert_eq!(es.len(), 4, "{what}, with a direction change");
             assert_eq!(es[1].roof_continues, first && second, "{what}, marker");
         }
+        // A stored flag on a clad gable means nothing: its verge was counted.
+        let clad = EdgeDef {
+            clad: true,
+            ..gable(10.0, 4.0, true)
+        };
+        let (a, b) = (wall(0.0, 0.0), gable(10.0, 0.0, true));
+        let mut es = vec![a, b, clad, wall(10.0, 8.0), wall(0.0, 8.0)];
+        delete_corner(&mut es, 2);
+        assert!(!es[1].roof_continues, "the flag of a clad gable");
     }
 
     /// `PROD-013`: a corner dragged onto its neighbour leaves one of its two

@@ -135,6 +135,10 @@ cannot be stopped, so its steps are counted by the corners it is given and by
 how often their sides cross before it starts (where a plan is narrowed, by the
 sides moved in and the arcs laid round its inward corners, and by how often
 all of these cross, whatever the shape of the plan), and the faces of a roof are joined two by two, not one by one.
+The join of the roof calls it counted the same way, and takes what a dormer covers
+in few calls, with the corners of what it gives and of what it is given made one
+before each: sides a hair apart it cuts again and again, seconds of work for one
+dormer that no count sees.
 The object rules of a write measure the job before it too, on a bound of its
 own: a job that calculates inside the bound by itself has its objects judged
 whatever it was before. Where that job before alone runs out of its steps, the
@@ -177,6 +181,8 @@ area, or one that is no box, is displayed as A4 and is read as that.
 - Oracle: `crates/tectora-core/src/export/mod.rs::an_export_is_refused_only_when_its_calculation_is`
 - Oracle: `crates/tectora-mcp/src/tests/export_bound.rs`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::a_dormer_beside_a_pointed_corner_is_calculated_at_once`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::dormers_over_lower_roofs_of_turned_houses_are_calculated_at_once`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::objects_by_the_hundred_on_one_spot_are_held_to_the_bound`
@@ -694,29 +700,105 @@ whose parts only touch and turn the same way is taken. A stored one opens and
 stays as it is.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
-and whichever way round it goes (`edit::outline`), by the first of these that
-holds:
+and whichever way round it goes (`edit::outline`). A building that still stands was changed in place and there is
+no shift: a new wall lies between the same two corners as an old one with the
+building on the same side, or an old corner is still a corner of the same kind.
+Corners are of the same kind where the wall that ends there and the wall that
+starts there both run the same ways (within 2.5 degrees), both outlines taken the
+same way round, whichever way they are given; a corner is where it was within 1 cm
+(corners written to centimetres). This only rules a shift out; which
+old wall each new one is, the list below says. (A building moved by just its own
+width has old corners and a wall between two of them too, but of another kind and
+on its other side.) Otherwise the building was moved by the shift that puts the
+most old corners on new ones of the same kind (within 2 mm in all, each written to
+millimetres), at least two; of several with as many the shortest counts, then the
+first by x, then y. No shift takes part as one of length 0, and one of up to 4 mm
+counts as none. The shift is taken off first: the old walls are compared with
+the new ones as if they stood shifted, so an outline moved and changed in one
+call gives every wall the definition, and the answer the new walls (`new_walls`)
+and the changes of `roof_continues`, that the same outline changed in place
+gives. Only the answer of `set_outline` tells the changes so; every other list of
+changes, the stored log included, compares the corners as they are. They are
+always those of the building written: where another writer made the list of
+buildings longer or shorter meanwhile, or changed the walls of a building that
+gets another count of them, the call is refused and nothing is saved. The windows,
+chimneys and other objects stay where they are, as after `set_outline` with a move
+alone. Each wall is by the first of these that holds:
 
-1. It has the old corners: nothing changes, direction changes included.
+1. It has the old corners, listed from any of them and either way round: nothing
+   changes, direction changes included. The walls keep their order and numbers,
+   nothing is saved and the log gets no entry.
 2. It has as many corners and is the old outline moved, turned by any angle,
    scaled (evenly, or along the axes of the plan or of its longest wall),
    mirrored, or corrected so that every wall runs as it did within 5 degrees
    once the common turn is taken off: the walls keep their roofs and direction
-   changes in their order in the list, from the first corner that makes it true.
-   Where several do (a rectangle), the outline was given in the order it had and
-   not turned; else the corners lie nearest to the old ones after one move and
-   turn (up to 10 cm), of equal ones that without a turn, then that in the order
-   of the list; else, for one of another size, it stands as it stood if a wall
-   lies along an old one or its middle is near the old one (a quarter of its
-   diagonal). A rectangle turned by exactly 180 degrees is so
-   read as moved: its figures are the same.
+   changes in their order in the list. A building that still stands (above), or
+   whose outline is the same line in the plan, is read in place: it was not
+   turned and not mirrored, only corrected. So a U given as its mirror image
+   where it stands has one leg made shorter and the other longer, whichever
+   corner comes first; the mirror tool mirrors a building. Any other building is
+   the first of these that fits: moved only (2 cm), mirrored (2 cm), turned
+   (10 cm), not turned but of another size, turned and of another size. Where
+   several turns fit alike (a rectangle, a square), it was not turned, else given
+   in the order it had, else turned the least. A rectangle turned by exactly 180
+   degrees is so read as moved: its figures are the same.
 3. Otherwise a new wall is the old one between the same two corners, else the one
-   it lies along (the longest shared piece first), else the one with one of its
-   corners, else the nearest one that runs the same way. An old wall is one new
-   wall: of a wall cut in two the longer piece keeps the roof and the other one
-   is new. Direction changes are dropped.
+   it lies along (within 1 cm, the longest shared piece first), else the one that
+   starts or ends at the same corner (within 1 cm) and turned by less than 60
+   degrees, else the one that stood in its position: between the same walls found
+   before it. A piece of a wall that was cut, and a wall on the line of one that
+   is found, count as found, so what lies between two pieces of one wall is no
+   old wall. In one position as many walls as before, each turned by less than 60
+   degrees, are the old ones in their order; else an old wall is the longest of
+   the new ones that run its way (within 2.5 degrees), by more than 1 cm, so the cheek of a porch or bay does not
+   get the roof of the long wall beside it. Where several old walls are left in
+   one position, a new one is the one of them that is both the longest and the
+   nearest, and only if the building bends the same way at its ends. Where that
+   cannot be told the wall is new; the definition of a wall that is gone goes
+   with it. No definition goes to a wall that runs across or against its old one.
+   An old wall is one new wall: of a wall cut in two in its place the longer piece
+   keeps the roof and the other one is new. Direction changes are dropped.
 4. A wall that is no old one gets the eave most walls of the building have,
-   never a gable, and is named in the answer (`new_walls`).
+   never a gable. Every wall that is no old one is named in the answer
+   (`new_walls`), the shorter piece of a cut wall too where it keeps the
+   definition (`PROD-013`).
+
+`edit::outline::match_walls` also returns which old wall each new one has its
+definition from, by the numbers of the stored building, and none for a new wall.
+
+Open, because the corners alone do not say what was meant:
+
+- a building whose corners repeat (a terrace, a stair, two corners inside one
+  straight wall) moved by just one repeat keeps a corner or a wall and is read as
+  changed in place;
+- a building moved and changed so that fewer than two of its corners are left of
+  the same kind (a rectangle with a wall bent and made longer) has no shift and
+  is compared where it stood;
+- an outline changed in place so that neither a wall nor a corner of the same
+  kind stays may be read as moved;
+- an outline moved and changed so that another shift puts as many or more corners
+  on new ones of the same kind is matched under that one (of as many, the
+  shortest). A gable house moved, made longer and with a porch cut from a corner
+  can so give a gable to the short porch wall; the wall that lost it is named
+  (`new_walls`). Where a house is moved and lengthened and a corner is put into a
+  wall past which the roof goes on, `roof_continues` can go there; the loss is
+  told;
+- a wing taken down and a porch, bay or recess added so that as many walls run the
+  same ways in the same order as before is read as the wing made lower and wider
+  (2): its gable goes to the wall in its place in the list, and no wall is named;
+- of a wall that was moved and cut in two, the piece that starts nearer to the
+  old wall's start keeps the roof, be it the shorter one; the other is named
+  (decision D2 of 2027-01-02 wants the longer one, as in 3);
+- a rectangle or a square turned by more than 5 degrees and listed from another
+  corner is read in the order of the list, so its roof may be turned by half or a
+  quarter (decision D5 of 2027-01-02 wants the smallest turn);
+- a rectangle turned and made another size in one call is read in the order of the
+  list;
+- one turned, mirrored or scaled and given other corners in the same call is
+  matched by the corners that happen to fit, under a shift or under none;
+- one moved and changed in one call, its corners written to centimetres on other
+  millimetres than the stored ones, may have no shift or another one: a shift
+  wants its corners within 2 mm.
 
 A tower stands on a building when its centre lies within the walls or on them, a
 corner included, up to 5 cm beside them and however the building is turned
@@ -879,6 +961,55 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_with_its_roofs`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wing_taken_down_takes_its_gable_with_it`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_recess_under_a_wing_taken_down_gets_no_gable`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_porch_gets_no_wall_of_a_stem_taken_down`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_porch_gets_no_gable_of_a_wing_taken_down`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_porch_in_the_place_of_a_wing_gets_no_gable`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_gable_pushed_out_beside_a_porch_stays_on_the_long_wall`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_bent_in_an_outline_to_the_centimetre_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_u_mirrored_onto_itself_is_read_in_place_from_every_corner`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_u_mirrored_to_another_place_is_read_as_mirrored_from_every_corner`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_first_corner_and_the_way_round_change_nothing`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_outline_sent_again_changes_no_wall`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::every_wall_without_an_old_roof_is_named_and_none_runs_another_way`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_old_wall_of_each_new_one_is_where_its_definition_went`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::both_pieces_of_a_cut_wall_name_the_old_one`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_listed_direction_change_moves_with_its_building`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_the_gable_of_a_wing_that_is_gone_to_no_wall`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_keeps_a_gable_pushed_out_off_the_cheek_of_a_porch`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_finds_a_corner_written_to_the_centimetre`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_reads_a_mirrored_u_that_stands_in_place_from_every_corner`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_with_the_same_corners_in_another_order_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_says_that_objects_stay_where_they_are`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_z_changed_in_place_keeps_the_wall_that_stands_and_its_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::an_l_changed_in_place_continues_past_the_gable_that_stands`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_bay_put_into_a_terrace_leaves_the_other_bays_as_they_were`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_wall_that_keeps_its_two_corners_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_house_moved_by_its_own_width_that_drops_a_corner_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::of_two_moves_that_land_as_many_corners_the_shorter_counts`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::the_change_list_of_walls_changed_in_place_tells_no_flag_that_stayed`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_lengthened_and_given_a_corner_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_and_lengthened_continues_past_its_east_gable`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_lengthened_and_losing_a_gable_corner_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_z_enlarged_in_place_with_a_corner_put_in_keeps_its_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_lengthened_in_place_with_a_porch_cut_out_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_rectangle_moved_onto_corners_of_another_kind_is_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_house_moved_far_and_made_longer_keeps_every_wall_its_own_roof`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_moved_and_changed_outline_tells_the_flags_as_in_place`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_wider_stem_in_place_leaves_the_west_gable_and_its_verge`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::walls_shifted_with_a_corner_deleted_tell_no_flag_that_stayed`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::an_edit_of_the_walls_tells_only_the_flags_it_changes`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::an_outline_given_while_another_writer_changes_the_buildings_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_and_drops_a_corner_with_its_roofs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_that_drops_a_corner_treats_a_window_as_a_plain_move`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_gives_a_new_wall_an_eave_and_names_it`
 - Oracle: `crates/tectora-core/tests/tower_on_building.rs`
@@ -994,7 +1125,13 @@ review that waited when Tectora was updated ends once the job is as before.
 
 Saves are compare-and-swap under the job's lock. A lock file that may only be
 read (another user of the computer made it) locks as well; only where it can be
-neither made nor opened does a save go on without a lock. A revert merges onto the
+neither made nor opened does a save go on without a lock. No act waits for a
+held lock without an end: the recalculation on open and the user's short acts
+(Revert, Accept, the answer to a finding) wait 3 s (`REFRESH_LOCK_WAIT`), every
+other write of a job or of a new job (save, delete, restore, copy, import, files,
+check session) 10 s (`WRITE_LOCK_WAIT`), as the holder may be a save that
+calculates a large roof. Then the recalculation is left for the next open, and
+every other act answers `busy` and has done and left nothing. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
@@ -1010,7 +1147,12 @@ place, a corner deleted and another put in, a mirrored outline whose walls say
 nothing of which is which), the whole
 list is a conflict: the review stays open and the revert is refused
 (`revert_conflict`) and writes nothing. A revert that says it undid a change
-changed that and nothing else.
+changed that and nothing else. An entry of Tectora 0.5 or older does not hold the
+job it saved, so it is undone only while the job differs from the one before it by
+the entry's own list of changes; after any other edit the revert is refused
+(`revert_conflict`). Where that list does not say all of what the entry made (a new
+building or corner, the evidence, a stored result), an edit made since cannot be
+told and the revert is refused too.
 
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
@@ -1026,9 +1168,17 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
   the file that cannot be read; decision 2026-12-31 for the items of a list
   (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
-  cannot be written (hunt 2026-12-31, ERRJ-01)
+  cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for entries
+  of Tectora 0.5 (issue #150) and for the bounded wait (hunt 2026-12-31, WR-08;
+  2.6 to 3 s measured for a save at the limits of a job)
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_entry_without_its_result_is_not_undone_over_a_later_edit`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_edit_in_what_an_entry_without_its_result_added_is_not_lost`
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
+- Oracle: `crates/tectora-core/src/store/tests/busy.rs`
+- Oracle: `crates/tectora-mcp/src/tests/busy.rs::every_write_tool_answers_busy_while_another_program_holds_the_lock`
+- Oracle: `crates/tectora-core/examples/ui_bridge.rs::the_apps_writes_answer_busy_while_another_program_holds_the_lock`
+- Oracle: `crates/tectora-cli/tests/import_job.rs::an_import_ends_with_busy_while_another_program_holds_the_librarys_lock`
 - Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
 - Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
 - Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
@@ -1046,14 +1196,22 @@ job has the id by now; when it is no longer known which job it was, because the
 file's note could not be updated (`DATA-004`), the file stays in the trash and
 the refusal says where (`file_not_linked`). A trash folder that cannot be read,
 or a link or a file in its place, is an error, never an empty trash; a missing
-one is empty.
+one is empty. A job whose file in the trash cannot be opened (damaged, or saved by
+a newer Tectora) comes back as it is, as the file is the user's, and stands among
+the library's broken files; the restore says so: to the app with the reason
+(`unreadable`), to an AI with `restored_unreadable`, the reason's `code` and a
+`note` that names the file, and by the live line `restored_unreadable`.
 
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; hunt 2026-12-31 LIB-04, ERRJ-05, ERRJ-06,
-  SES-06
+  SES-06; decision 2027-01-02 for the job that comes back unreadable (hunt
+  2026-12-31, JOBS-R4-01)
 - Oracle: `crates/tectora-core/src/store/tests/trash.rs`
 - Oracle: `crates/tectora-mcp/src/tests/trash.rs`
+- Oracle: `crates/tectora-core/src/store/tests/trash.rs::a_job_that_comes_back_unreadable_is_restored_and_said`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::a_restored_job_that_cannot_be_opened_is_told_with_its_file`
+- Oracle: `crates/tectora-core/examples/ui_bridge.rs::the_apps_restore_says_that_the_job_cannot_be_opened`
 
 ### DATA-004 A sidecar file never blocks the user's own act
 
@@ -1195,13 +1353,17 @@ default one is, the value stays in the file, `get_settings` names it
 file by hand, is dropped alone: the other settings stay and can be changed. A
 folder there that is not absolute stays an error of the whole file
 (`settings_unreadable`): each process would resolve it against its own working
-directory. Rejecting
+directory. A job's files are the regular files in its folder: a link there is no
+attached file, neither listed nor opened by its name (`foreign_entry`), as it
+leads to where an AI client may not read. Rejecting
 several changes an AI client made to one setting, in any order, puts back the
 value from before the first.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
+- Source: Fable decision 2026-12-26 (JOB-11, JOB-15); decision 2027-01-02 for
+  a link among the files (issue #149)
+- Oracle: `crates/tectora-core/src/store/tests/files.rs::a_link_among_the_files_is_no_attached_file`
 - Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
 - Oracle: `crates/tectora-core/src/settings.rs::the_two_folders_are_judged_together_whichever_comes_first`
 - Oracle: `crates/tectora-core/src/settings.rs::a_stored_inbox_no_change_could_set_is_told_and_not_used`
@@ -2231,14 +2393,18 @@ the wall's line or on its roof edge itself. An opening in another building or
 beside the roof cuts nothing here and changes nothing, also where its side lies
 on the building's edge. Which it is the roof without the openings tells; where
 calculating that goes over its bound (`INP-004`), the edge on an opening's side
-is taken as the opening's and stays counted, and the job calculates. Chimneys and towers make no verge. A line that runs past an end of
+is taken as the opening's and stays counted, and the job calculates. A chimney, a
+tower or an opening on the step takes its own stretch out of it, and the rest of
+the step is left out all the same, also where it covers the whole edge of the wall
+the step ends at. Chimneys and towers make no verge. A line that runs past an end of
 the wall's edge is cut there; a stretch no longer than a line that is drawn
 (`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
 lies. So counted and uncounted lengths together are the lengths without the flag,
 code by code.
 
 An uncounted stretch is in no total: not in the totals by code or by kind, a
-building's or the job's, not in a covering's lines (`PROD-007`), the stored result
+building's or the job's, not in a covering's lines (`PROD-007`), also where a
+building of another covering stands right beside it, the stored result
 (`DATA-009`), the Calculation tab, the plan sheet's foot or the price list, which
 does not contain it. It is drawn dashed and muted in the plan, in 3D and on the
 plan sheet, and muted in a drawing overlay, without a length label (in the plan
@@ -2261,7 +2427,8 @@ makes its wall a plain gable (an eave made a gable; the half-hip, the breaks or
 the cladding taken off), unless the same edit sets it. A wall cut in two gives the
 flag to both halves where it meant something; of a wall where it meant nothing, a
 half that is a plain gable does not get it. Two walls made one by deleting the
-corner between them continue only where both had the flag. In an outline given
+corner between them continue only where both had the flag and it meant something
+on the one that goes. In an outline given
 anew (`set_outline`) a wall continues only where it is made of old walls that all
 continued: one, a piece of one, or several made one. Where the new wall lies along
 old ones these are the ones it lies along; in an outline that was moved, widened or
@@ -2289,10 +2456,14 @@ overhangs or right-angled steps nothing stays counted. The error is to the count
 side. The change list compares walls by their number where an edit keeps the
 count of walls (mirrored in place, one corner deleted and another added), so it
 can name `roof_continues` on walls that only moved up, as every other value of a
-wall. An outline that `set_outline` moves and gives another count of corners in
-the same call can hand a wall's whole definition, the flag included, to another
-wall, sometimes without telling it (older than the flag; to be fixed in the
-matching of `set_outline`).
+wall. An outline that `set_outline` turns, mirrors or scales and gives other
+corners in the same call is matched by the corners that happen to fit, and one
+moved and changed so that another shift lands as many or more corners of the same
+kind under that one (`INP-007`, "Open"), so a wall may get the definition of
+another, the flag included, or lose the flag, which is then told. The same can
+happen to one changed in place so that neither a wall nor a corner of the same
+kind stays, and to a terrace moved by just one bay. After a turn the like gable of
+a building that looks the same turned may be the one that continues.
 
 - Status: enforced
 - Kind: decision
@@ -2308,6 +2479,10 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_part_cut_out_of_a_bigger_roof_has_the_roofers_verges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::no_total_and_no_export_holds_an_uncounted_verge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_tiles_line_rows_hold_no_uncounted_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_uncounted_edge_beside_another_covering_is_in_no_covering`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_whose_end_wall_is_covered_whole_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_eave_between_two_runs_stays_counted_whatever_stands_on_the_roof`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_without_the_flag_has_no_trace_of_it`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_join_decides_first_and_the_flag_speaks_for_its_own_building`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_against_a_higher_wall_keeps_its_abutment`

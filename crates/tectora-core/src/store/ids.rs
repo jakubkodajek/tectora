@@ -234,7 +234,8 @@ impl Store {
     /// Takes the library's creation lock (`.activity/.new.lock`, a name no job id can have), held until
     /// the returned file is dropped: picking a new id and writing its file is
     /// one step for every process, so two jobs created with one name at the
-    /// same moment get two ids (TEST-001). Best effort, like [`Store::lock`].
+    /// same moment get two ids (TEST-001). Best effort, like [`Store::lock`], and
+    /// like it never waited for without an end ([`StoreError::LibraryBusy`]).
     pub(super) fn creation_lock(&self) -> Result<Option<fs::File>, StoreError> {
         self.lock_file(None, ".new.lock")
     }

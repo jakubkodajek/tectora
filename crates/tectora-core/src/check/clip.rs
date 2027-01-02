@@ -6,9 +6,10 @@
 //! their sides cross, and a job over the bound stops before the call it has
 //! no steps left for. No check calls the clipper past this module
 //! (`every_plan_operation_is_counted`). The flat roof is cut with it too
-//! (`crate::flat`).
+//! (`crate::flat`), and so are the joins of the roof (`crate::own`).
 
-use geo::{BooleanOps, Buffer, Coord, Line, LineString, MultiPolygon, Polygon};
+use geo::algorithm::bool_ops::FillRule;
+use geo::{BooleanOps, Buffer, Coord, Line, LineString, MultiPolygon, OpType, Polygon};
 
 /// Steps a call of the clipper takes whatever it is given.
 const CALL: usize = 64;
@@ -91,6 +92,13 @@ pub(crate) fn difference(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiP
 pub(crate) fn union(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
     count(a, b);
     a.union(b)
+}
+
+/// The plan of all polygons of `a` outside all of `b`, which may lie over each
+/// other (each anticlockwise), in one call: every corner comes onto one grid.
+pub(crate) fn overlay(a: &MultiPolygon<f64>, b: &MultiPolygon<f64>) -> MultiPolygon<f64> {
+    count(a, b);
+    a.boolean_op_with_fill_rule(b, OpType::Difference, FillRule::NonZero)
 }
 
 /// The plan of all `parts` together, joined two by two, then the pairs two
@@ -356,13 +364,14 @@ mod tests {
         assert!(short.is_empty(), "{short:#?}");
     }
 
-    /// No other file of the checks imports the clipper's trait, so none can
-    /// call it uncounted.
+    /// No other file of the checks or of the roof's join (`own`) imports the
+    /// clipper's trait, so none can call it uncounted.
     #[test]
     fn every_plan_operation_is_counted() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/check");
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = 0;
-        for entry in std::fs::read_dir(dir).unwrap() {
+        let dirs = ["check", "own"].map(|d| std::fs::read_dir(src.join(d)).unwrap());
+        for entry in dirs.into_iter().flatten() {
             let path = entry.unwrap().path();
             // The hand-drawn faces have a budget of their own
             // (`MANUAL_CLIP_BUDGET`): a warning never refuses a job.
@@ -377,6 +386,6 @@ mod tests {
             }
             files += 1;
         }
-        assert!(files >= 7, "{files} files");
+        assert!(files >= 14, "{files} files");
     }
 }

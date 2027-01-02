@@ -428,6 +428,30 @@ fn an_outline_without_the_corner_between_two_halves_spreads_no_flag() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A flag kept in the job on a clad half means nothing, its verge was counted:
+/// the one wall an outline without the corner makes does not continue.
+#[test]
+fn an_outline_does_not_take_over_the_flag_of_a_clad_half() {
+    let mut s = server();
+    let mut bad = Vec::new();
+    let halves = [(3.0, 1), (3.0, 2), (5.0, 1), (5.0, 2)];
+    for (x, (y, clad)) in [10, 11].into_iter().flat_map(|x| halves.map(|h| (x, h))) {
+        let id = two_halves(&mut s, y, true, true);
+        let path = s.store.dir.join(format!("{id}.tectora"));
+        let mut job: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        job["parts"][0]["edges"][clad]["clad"] = json!(true);
+        std::fs::write(&path, job.to_string()).unwrap();
+        assert!(file(&s, &id).parts[0].edges[clad].roof_continues);
+        let points = json!([[0, 0], [x, 0], [x, 8], [0, 8]]);
+        call(&mut s, "set_outline", json!({ "id": id, "points": points }));
+        let wall = &file(&s, &id).parts[0].edges[1];
+        if wall.continues_roof() {
+            bad.push(format!("x = {x}, parted at {y}, clad {clad}"));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// A corner moved onto its neighbour (`move_point`), as dragged there in the
 /// plan: the half that is stretched to the whole gable keeps its flag.
 #[test]
