@@ -320,7 +320,15 @@ impl Drawing {
             return Err(DrawingError::NotPdf);
         }
         let truncated = ending::is_cut_off(&bytes);
-        let pdf = match Pdf::new(bytes) {
+        let repaired = with_valid_units(&bytes);
+        let mut pdf = Pdf::new(bytes);
+        if pdf.as_ref().is_ok_and(|p| p.pages().is_empty()) {
+            // A page whose unit is no number is not read at all.
+            if let Some(Ok(p)) = repaired.map(Pdf::new) {
+                pdf = Ok(p);
+            }
+        }
+        let pdf = match pdf {
             Ok(pdf) if truncated && pdf.pages().is_empty() => return Err(DrawingError::CutOff),
             Ok(pdf) if pdf.pages().is_empty() => return Err(DrawingError::NoPages),
             Ok(pdf) => pdf,
@@ -564,6 +572,36 @@ const USER_UNITS: std::ops::RangeInclusive<f64> = 0.01..=1000.0;
 fn mm_per_unit(page: &hayro::hayro_interpret::hayro_syntax::page::Page<'_>) -> f64 {
     let unit = page.raw().get::<f32>(&b"UserUnit"[..]).map(f64::from);
     MM_PER_PT * unit.filter(|u| USER_UNITS.contains(u)).unwrap_or(1.0)
+}
+
+/// The file with each `/UserUnit` that is no number of PDF (`1e9`) as 1, in
+/// the same length; `None` when there is none.
+fn with_valid_units(bytes: &[u8]) -> Option<Vec<u8>> {
+    const KEY: &[u8] = b"/UserUnit";
+    let mut out: Option<Vec<u8>> = None;
+    let mut from = 0;
+    while let Some(k) = bytes[from..].windows(KEY.len()).position(|w| w == KEY) {
+        let after = from + k + KEY.len();
+        let space = bytes[after..]
+            .iter()
+            .take_while(|c| c.is_ascii_whitespace());
+        let start = after + space.count();
+        let in_token = |c: &&u8| !c.is_ascii_whitespace() && !b"/<>[](){}%".contains(c);
+        let end = start + bytes[start..].iter().take_while(in_token).count();
+        let token = &bytes[start..end];
+        let digits = token.strip_prefix(b"-").or(token.strip_prefix(b"+"));
+        let digits = digits.unwrap_or(token);
+        let is_number = digits.iter().all(|c| c.is_ascii_digit() || *c == b'.')
+            && digits.iter().filter(|c| **c == b'.').count() <= 1;
+        // `/UserUnitX` is another key.
+        if !is_number && start > after {
+            let out = out.get_or_insert_with(|| bytes.to_vec());
+            out[start..end].fill(b' ');
+            out[start] = b'1';
+        }
+        from = end;
+    }
+    out
 }
 
 /// Rotates a pixmap clockwise by `turn`.
