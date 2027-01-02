@@ -18,7 +18,9 @@
    "set_outline_gives_the_gable_of_a_wing_that_is_gone_to_no_wall",
    "of_two_recesses_neither_gets_the_gable_that_is_gone",
    "no_old_wall_is_two_new_ones",
-   "of_two_pieces_of_a_continuing_gable_the_shorter_is_named"
+   "of_two_pieces_of_a_continuing_gable_the_shorter_is_named",
+   "a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long",
+   "the_piece_that_is_the_old_wall_is_not_named"
   ],
   "status": "decided"
  },
@@ -126,5 +128,17 @@
    "set_outline_says_that_objects_stay_where_they_are"
   ],
   "status": "fixed"
+ },
+ {
+  "id": "OUTA-07",
+  "title": "A house made deeper just to the line of the end of its bay has the bay's 3 m gable on the whole 12 m wall, unnamed",
+  "severity": "A",
+  "source": "code review R2-CODE-001 of the second fix",
+  "repro": "(0,0)(12,0)(12,8)(8,8)(8,9)(5,9)(5,8)(0,8), wall 4 a gable, given as (0,0)(12,0)(12,9)(0,9)",
+  "decision": "",
+  "decision_text": "Open, older than the fix: a wall within 1 cm on the line of an old one is that wall, however short the old one was. Asking that the old walls on its line make half of the new one was tried and turns a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move and a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move red. More than 1 cm off the line it is fixed (a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long).",
+  "package": "outline-matching",
+  "oracle": [],
+  "status": "open"
  }
 ]
