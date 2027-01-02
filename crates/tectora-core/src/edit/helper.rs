@@ -546,7 +546,7 @@ pub fn preview(
                 "no pitches fit these lengths (both walls need a slope and the same eave height)",
             )?
         }
-        HelperRequest::BuildUp { .. } if !e.is_gable() && hc::upright_at_eave(e) => {
+        HelperRequest::BuildUp { .. } if hc::upright_at_eave(e) => {
             return Err(UPRIGHT.into());
         }
         HelperRequest::BuildUp { thickness, eave } => {

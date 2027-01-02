@@ -566,10 +566,10 @@ fn eave_pitch(e: &EdgeDef) -> f64 {
     first.map_or(e.pitch_deg, |i| e.breaks[i].pitch_deg)
 }
 
-/// Whether the roof of `e` stands upright at its eave, as a gable does: an
-/// upright pitch break there. Its tangent is no slope to go on with.
+/// Whether the eave wall `e` stands upright at its eave by a pitch break
+/// there. Its tangent is no slope to go on with. A gable is none of these.
 pub(crate) fn upright_at_eave(e: &EdgeDef) -> bool {
-    (eave_pitch(e) - 90.0).abs() <= 90.0 - crate::model::GABLE_PITCH_DEG
+    !e.is_gable() && (eave_pitch(e) - 90.0).abs() <= 90.0 - crate::model::GABLE_PITCH_DEG
 }
 
 /// The patch that gives `e` the pitch `pitch` at its eave ([`eave_pitch`]),

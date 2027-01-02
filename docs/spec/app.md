@@ -1852,6 +1852,7 @@ The items `outline_on_drawing` stay as they are.
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_line_outside_on_which_no_roof_line_ends_is_no_roof_edge`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_misread_overhang_of_the_gables_leaves_the_eaves_alone`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_shed_without_roof_lines_gets_both_readings`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::right_walls_of_a_hip_of_two_pitches_are_never_at_the_roof_edge`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::thousands_of_shares_of_a_page_full_of_lines_are_read_in_time`
 
 ### PAR-014 A reading is the job's value in the job's terms, and a finding follows all of its target

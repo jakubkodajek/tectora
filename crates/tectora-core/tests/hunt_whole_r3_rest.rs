@@ -338,6 +338,29 @@ fn a_misread_overhang_of_the_gables_leaves_the_eaves_alone() {
     }
 }
 
+/// Two overhangs and two pitches: the drawn hips run over no corner of the
+/// walls and the entered overhang pushes the calculated ones far off them.
+#[test]
+fn right_walls_of_a_hip_of_two_pitches_are_never_at_the_roof_edge() {
+    for (scale, w, d, long, side, entered) in [
+        (50.0, 12.74, 7.46, 0.8, 0.5, 1.17),
+        (200.0, 12.59, 12.16, 0.8, 0.4, 1.17),
+        (100.0, 13.88, 7.18, 0.3, 0.3, 0.5),
+    ] {
+        let h = |o: f64| House {
+            long: (35.0, o),
+            side: (45.0, side),
+        };
+        let mut plan = h(long).plan(scale, w, d);
+        plan.lines.extend(rect(side, long, w - side, d - long));
+        let p = h(entered).job((side, long), (w - 2.0 * side, d - 2.0 * long));
+        assert!(told(&p, &plan, EDGE).is_empty(), "{long} for {entered}");
+        let t = told(&p, &plan, OVERHANG);
+        assert_eq!(t[0]["target"]["walls"], json!([0, 2]), "{t:?}");
+        judged(h(long), &plan, w, d);
+    }
+}
+
 /// A shed roof draws no ridge, hip or valley: with a line outside the walls
 /// nothing says which of the two is the roof edge, and the text says so.
 #[test]
