@@ -381,6 +381,126 @@ fn a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley() {
     refused_and_told(&p, &d, 0.597, "L");
 }
 
+/// A building with an overhang of 0.5 m whose walls (corner, pitch, eave height)
+/// have eaves of their own, turned by `turn` degrees.
+fn uneven(at: &[(f64, f64, f64, f64)], turn: f64) -> Project {
+    let plain: Vec<_> = at.iter().map(|&(x, y, pitch, _)| (x, y, pitch)).collect();
+    let mut b = building(&plain, turn);
+    for (e, &(.., eave)) in b.edges.iter_mut().zip(at) {
+        (e.eave_height, e.overhang) = (eave, 0.5);
+    }
+    job(vec![b])
+}
+
+/// A gable dormer 2 m wide without a front wall, started at `at` and turned
+/// with its building.
+fn turned_with(p: &Project, at: (f64, f64), deg: f64, turn: f64) -> DormerParams {
+    let (sin, cos) = turn.to_radians().sin_cos();
+    let (x, y) = at;
+    let at = (x * cos - y * sin, x * sin + y * cos);
+    dormer(p, DormerKind::Gable, at, deg + turn, 0.0)
+}
+
+/// N-1: the house and its wing in ONE outline, the wing's eave higher. The
+/// calculation keeps the strip of the house's face under the wing's overhang
+/// there too, and the wing's roof comes down onto it: a valley. At y = 0.5 with 60
+/// degrees from 3.3 m: 0.3 + 0.49 tan 60° - 1 tan 40° = 0.310 m. Where the
+/// wing's eave still hangs in the air over the house the front is taken.
+#[test]
+fn a_wing_of_the_same_outline_with_a_higher_eave_is_judged() {
+    let house = |pitch: f64, eave: f64, turn: f64| {
+        let at = [
+            (0., 0., 40., 3.),
+            (3., 0., pitch, eave),
+            (3., -5., 90., 3.),
+            (8., -5., pitch, eave),
+            (8., 0., 40., 3.),
+            (12., 0., 90., 3.),
+            (12., 8., 40., 3.),
+            (0., 8., 90., 3.),
+        ];
+        uneven(&at, turn)
+    };
+    for turn in [0.0, 33.0] {
+        for (pitch, eave, y, by) in [
+            (60.0, 3.3, 0.5, 0.310),
+            (40.0, 3.6, 0.5, 0.172),
+            (40.0, 3.6, 0.25, 0.382),
+        ] {
+            let p = house(pitch, eave, turn);
+            let d = turned_with(&p, (0.99, y), 0.0, turn);
+            refused_and_told(&p, &d, by, &format!("{pitch} {eave} {y}, turned {turn}"));
+        }
+        let p = house(40.0, 3.6, turn);
+        let d = turned_with(&p, (0.99, 0.1), 0.0, turn);
+        check_dormer(&with(&p, &d), 0).unwrap_or_else(|e| panic!("{turn}: {}", e.detail));
+    }
+}
+
+/// N-1: an L whose arm has its eave at 3.5 m: 0.5 + 0.49 tan 40° - 0.75 tan 40° =
+/// 0.282 m.
+#[test]
+fn an_l_with_an_arm_of_a_higher_eave_is_judged() {
+    let at = [
+        (0., 0., 40., 3.),
+        (12., 0., 90., 3.),
+        (12., 6., 40., 3.),
+        (6., 6., 40., 3.5),
+        (6., 12., 90., 3.),
+        (0., 12., 40., 3.5),
+    ];
+    for turn in [0.0, 33.0] {
+        let p = uneven(&at, turn);
+        let d = turned_with(&p, (8.01, 5.75), 180.0, turn);
+        refused_and_told(&p, &d, 0.282, &format!("turned {turn}"));
+    }
+}
+
+/// A hip house from x = 12 whose eave is at 6 m, with an overhang of 0.5 m.
+fn taller_from(x: f64) -> RoofPart {
+    let at = [(x, 0., 40.), (20., 0., 40.), (20., 8., 40.), (x, 8., 40.)];
+    let mut b = building(&at, 0.0);
+    for e in &mut b.edges {
+        (e.eave_height, e.overhang) = (6.0, 0.5);
+    }
+    b
+}
+
+fn taken_and_not_told(before: Option<&Project>, there: &Project, at: &str) {
+    check_dormer_edit(before, there, 0).unwrap_or_else(|e| panic!("{at}: {}", e.detail));
+    let told = input_notices(there, &generate_project(there));
+    assert!(told.iter().all(|n| n.kind != "dormer_below_roof"), "{at}");
+}
+
+/// N-2: the corner is past the hip, off the dormer's own face, and the taller
+/// house beside it has its overhang 1.24 m over the dormer's eave.
+#[test]
+fn a_corner_past_a_hip_under_a_neighbours_overhang_is_taken() {
+    let p = job(vec![house(40.0), taller_from(12.0)]);
+    let geos = host_roof(&p);
+    for width in [1.9, 2.0] {
+        let mut d = default_params(DormerKind::Gable, Point2::new(9.6, 1.0), 0.0, 4.84);
+        d.width = width;
+        d.angle = default_angle((&p.parts, &geos), &d);
+        assert_eq!(d.angle, 0.0);
+        let there = with(&p, &d);
+        taken_and_not_told(None, &there, &format!("{width}"));
+        d.start.x += 0.1;
+        taken_and_not_told(Some(&there), &with(&p, &d), &format!("{width}, moved"));
+    }
+}
+
+/// N-2: a corner up to 2 cm past its own verge, which is allowed (`INP-006`), has
+/// only the taller house's overhang over it.
+#[test]
+fn a_corner_past_its_verge_under_a_neighbours_overhang_is_taken() {
+    let p = job(vec![house(90.0), taller_from(12.1)]);
+    for past in [0.0, 0.005, 0.01, 0.015, 0.019] {
+        let d = dormer(&p, DormerKind::Gable, (10.0 + past, 1.0), 0.0, 1.0);
+        taken_and_not_told(None, &with(&p, &d), &format!("{past}"));
+    }
+}
+
 /// The house with its front wall curved inwards from x = 2 to 10: 12 walls on a
 /// circle of 5 m round (6, -3), 8.855 degrees between two, their corners stored
 /// to millimetres. One of them is at (6, 2).
@@ -434,6 +554,88 @@ fn a_front_deep_under_a_curved_wall_is_refused() {
     let host = host_slope_in(&geos, &d).unwrap();
     d.eave_height = (host.height * 1000.0).round() / 1000.0;
     refused_and_told(&p, &d, 0.252, "2 m");
+}
+
+/// N-2, the other side: two houses of 40 degrees with one eave, 0.5 m of overhang
+/// each, meet in an L, their eaves at (6.5, 6.5). A front on the one that passes
+/// that point a few millimetres outside leaves both roofs there for a moment: the
+/// roof of the other comes down all the same. Its corner at y = 6.05 lies 0.45 m
+/// behind that one's eave, the middle 0.7 m and more behind its own.
+#[test]
+fn a_front_that_cuts_the_corner_of_two_eaves_is_under_the_other_roof() {
+    let house = |x: f64, y: f64| {
+        let at = [(0., 0., 40.), (x, 0., 40.), (x, y, 40.), (0., y, 40.)];
+        let mut house = building(&at, 0.0);
+        for e in &mut house.edges {
+            e.overhang = 0.5;
+        }
+        house
+    };
+    let p = job(vec![house(12.0, 6.0), house(6.0, 12.0)]);
+    for turned in [15.0_f64, 25.0, 40.0] {
+        // Up to 2 cm of it may stand beside the roof.
+        for outside in [-0.005, 0.001, 0.005, 0.006, 0.008, 0.01, 0.013] {
+            let angle = (90.0 + turned).to_radians();
+            let back = (6.5 - 6.05) / angle.sin();
+            let start = Point2::new(6.5 + outside - back * angle.cos(), 6.05);
+            let mut d = default_params(DormerKind::Gable, start, angle, 0.0);
+            d.width = 2.4;
+            let host = host_slope_in(&host_roof(&p), &d).unwrap();
+            d.eave_height = (host.height * 1000.0).round() / 1000.0;
+            let at = format!("{turned} {outside}");
+            let e = check_dormer(&with(&p, &d), 0).expect_err(&at);
+            assert_eq!(e.code, "dormer_below_roof", "{at}");
+            assert!(e.detail.contains("another roof"), "{at}: {}", e.detail);
+        }
+    }
+}
+
+/// The house of [`curved`] with its arc in 17 walls of 0.545 m, 6.25 degrees
+/// between two.
+fn finely_curved() -> Project {
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let mut at = vec![(0., 8., 40.), (0., 0., 40.), (2., 0., 40.)];
+    at.extend((1..17).map(|k| {
+        let a = (143.13 - (143.13 - 36.87) * f64::from(k) / 17.0).to_radians();
+        (mm(6.0 + 5.0 * a.cos()), mm(-3.0 + 5.0 * a.sin()), 40.)
+    }));
+    at.extend([(10., 0., 40.), (12., 0., 40.), (12., 8., 40.)]);
+    job(vec![building(&at, 0.0)])
+}
+
+/// A gable dormer `w` wide, 0.3 m behind the seam in the middle of that arc and
+/// straight across it, its eave on the roof.
+fn across_a_fine_seam(p: &Project, w: f64) -> DormerParams {
+    let a = f64::to_radians(143.13 - (143.13 - 36.87) * 8.0 / 17.0);
+    let (r, along) = (5.3, a - std::f64::consts::FRAC_PI_2);
+    let start = Point2::new(
+        6.0 + r * a.cos() - w / 2.0 * along.cos(),
+        -3.0 + r * a.sin() - w / 2.0 * along.sin(),
+    );
+    let mut d = default_params(DormerKind::Gable, start, along, 0.0);
+    d.width = w;
+    let host = host_slope_in(&host_roof(p), &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    d
+}
+
+/// L-2: on facets of 0.545 m a front of 1.2 m ends 3.0 cm under the second facet
+/// from its middle on, one of 1.4 m 4.3 cm: no more of a valley than the first.
+#[test]
+fn a_front_that_reaches_the_second_facet_of_a_curved_wall_is_taken() {
+    let p = finely_curved();
+    for w in [1.2, 1.4] {
+        let there = with(&p, &across_a_fine_seam(&p, w));
+        taken_and_not_told(None, &there, &format!("{w}"));
+    }
+}
+
+/// L-2: one that lies deeper than 5 cm there is refused as before: 2.2 m wide,
+/// (0.578 sin 3.1° + 0.522 sin 9.4°) tan 40° = 9.8 cm.
+#[test]
+fn a_front_deep_under_the_second_facet_of_a_curved_wall_is_refused() {
+    let p = finely_curved();
+    refused_and_told(&p, &across_a_fine_seam(&p, 2.2), 0.098, "2.2 m");
 }
 
 /// R2A-06: an inner corner of two straight walls that turns as little is a valley:
@@ -565,5 +767,52 @@ fn another_number_of_segments_keeps_the_front_wall() {
         let now = reshaped((&p, &geos), &was, &asked, false);
         assert_eq!(now.segments, segments);
         assert!((wall(&now) - wall(&was)).abs() < 1e-3, "{segments}");
+    }
+}
+
+/// MODEL-R1-02: on walls of 30 degrees with a break to 50 at exactly the eave
+/// height the roof is that of plain walls of 50 (`MODEL-006`), and so are a
+/// dormer's figures on it and the answer to it.
+#[test]
+fn a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall() {
+    for overhang in [0.0, 0.5] {
+        let house = |pitch: f64| {
+            let at = [
+                (0., 0., pitch),
+                (10., 0., 90.),
+                (10., 8., pitch),
+                (0., 8., 90.),
+            ];
+            let mut house = building(&at, 0.0);
+            for e in &mut house.edges {
+                e.overhang = overhang;
+            }
+            job(vec![house])
+        };
+        let (mut broken, plain) = (house(30.0), house(50.0));
+        for e in [0, 2] {
+            let e = &mut broken.parts[0].edges[e];
+            e.breaks = vec![tectora_core::model::PitchBreak {
+                height: e.eave_height,
+                pitch_deg: 50.0,
+            }];
+        }
+        for kind in [DormerKind::Gable, DormerKind::Shed, DormerKind::Hip] {
+            // Taken, too low when turned, too low and too high.
+            for (angle, eave) in [(0.0, 4.5), (0.3, 4.0), (0.0, 3.2), (0.0, 12.0)] {
+                let mut d = default_params(kind, Point2::new(3.0, 1.0), angle, eave);
+                d.width = 1.5;
+                let seen = |p: &Project| {
+                    let host = host_slope_in(&host_roof(p), &d).unwrap();
+                    let answer = check_dormer(&with(p, &d), 0);
+                    (
+                        tectora_core::edit::dormers::section(&d, host),
+                        answer.map_err(|e| (e.code, e.detail)),
+                    )
+                };
+                let at = format!("{kind:?} {angle} {eave}, overhang {overhang}");
+                assert_eq!(seen(&broken), seen(&plain), "{at}");
+            }
+        }
     }
 }

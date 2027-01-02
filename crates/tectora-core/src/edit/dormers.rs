@@ -422,23 +422,27 @@ fn tan_deg(d: f64) -> f64 {
 }
 
 /// Rise and slope length of a wall's profile (pitch, then its breaks) over
-/// a horizontal run from the wall.
+/// a horizontal run from the wall. As the roof has it, a break at the eave, or
+/// stored up to `DRAWN_EPS` below it, gives its pitch from the eave up
+/// (`MODEL-006`, `INP-002`).
 fn profile(e: &EdgeDef, run: f64) -> (f64, f64) {
     let (mut z, mut x, mut len, mut pitch) = (e.eave_height, 0.0, 0.0, e.pitch_deg);
-    let mut breaks: Vec<_> = e.breaks.iter().filter(|b| b.height > z).collect();
+    let lowest = z - crate::own::DRAWN_EPS - crate::own::LEVEL_SLACK;
+    let mut breaks: Vec<_> = e.breaks.iter().filter(|b| b.height >= lowest).collect();
     breaks.sort_by(|a, b| a.height.total_cmp(&b.height));
     for b in breaks {
         let t = tan_deg(pitch);
         if t <= 0.0 {
             break;
         }
-        let dx = (b.height - z) / t;
+        let height = b.height.max(z);
+        let dx = (height - z) / t;
         if x + dx >= run {
             break;
         }
         len += dx / pitch.to_radians().cos();
         x += dx;
-        z = b.height;
+        z = height;
         pitch = b.pitch_deg;
     }
     let rest = run - x;
@@ -807,16 +811,15 @@ const CORNER_HAIR: f64 = 1.5 * PLAN_ROUNDING;
 
 /// The fault `dormer_below_roof` of the front corner of `p` that lies deepest
 /// under the roof `geos`, by the same tolerance as the middle of the front
-/// ([`faults`], `INP-007`). A corner on the dormer's own face is not judged: the
-/// face under the middle, or another stretch of the same wall's profile. So
-/// neither is the uphill corner of a front turned there, nor one that has the
-/// overhang of a higher house in the air over it. But the calculation keeps the
-/// strip of a house's face under the overhang of a wing that is a building of its
-/// own: there the wing's roof comes down onto the face ([`comes_down`]) and
-/// counts. Where the corner lies off that
-/// face, as past a valley, the roof there counts ([`roof_over_corner`]),
-/// whichever building it belongs to, where it is higher than the plane of the
-/// middle; under the next facet of a curved wall only deeper than [`MAX_UNDER_FACET`].
+/// ([`faults`], `INP-007`). Every roof over the corner counts, of any wall of any
+/// building, where it is higher than the plane the middle stands on, but
+/// - the dormer's own wall's, another stretch of its profile too: the uphill
+///   corner of a front turned there is none under another roof;
+/// - an overhang that hangs in the air there ([`FrontRoofs::hangs`]), as that of
+///   a taller house beside it;
+/// - one at most [`MAX_UNDER_FACET`] over it, of another facet of the same curved
+///   wall.
+///
 /// Not of a dormer of no standard kind, whose front has several walls.
 fn corner_below_roof(
     (parts, geos): (&[RoofPart], &[crate::result::RoofGeometry]),
@@ -835,31 +838,45 @@ fn corner_below_roof(
     // Its plane and its wall of one face, where two meet under the middle.
     let host = roof_at(geos, behind)?;
     let own_wall = host.wall;
+    let [a, b] = host.slope;
+    let own = [a, b, host.z - a * behind.x - b * behind.y];
     let depth = |along: f64, inwards: f64| {
         let corner = Point2::new(p.start.x + cos * along, p.start.y + sin * along);
         let beside = Point2::new(
             corner.x + (cos * inwards - sin) * CORNER_HAIR,
             corner.y + (sin * inwards + cos) * CORNER_HAIR,
         );
-        let over = roof_over_corner(geos, corner, beside)?;
-        let own_at = |q: Point2| {
-            host.z + host.slope[0] * (q.x - behind.x) + host.slope[1] * (q.y - behind.y)
+        let roofs = FrontRoofs::of(geos, (corner, mid), (own_wall, own));
+        let judged = |at: Point2| {
+            let over = roofs.at(at);
+            let hidden = (over.iter().map(|&k| &roofs.faces[k]))
+                .filter(|f| f.wall == own_wall)
+                .map(|f| f.z(at))
+                .fold(f64::NEG_INFINITY, f64::max);
+            let outside = |part: usize| {
+                let b = parts.get(part).map(RoofPart::outline);
+                b.is_none_or(|b| !super::position::inside(&b, beside))
+            };
+            (over.iter())
+                .map(|&k| (k, &roofs.faces[k]))
+                .filter(|(_, f)| f.wall != own_wall && f.z(at) > hidden)
+                .filter(|(k, f)| !roofs.hangs(*k, &over, at, outside(f.wall.0)))
+                .map(|(_, f)| (f.z(at), f.steep(), f.wall))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
         };
-        let on_own = [corner, beside]
-            .iter()
-            .any(|at| on_wall_face(geos, own_wall, *at));
-        let hangs = || !comes_down(&geos[over.wall.0], own_at, (corner, mid));
-        if over.wall == own_wall || on_own && (over.wall.0 == own_wall.0 || hangs()) {
+        // Rounded to millimetres, the corner may lie on the wall of a higher
+        // building the front ends at or a hair past it: then the roof on the
+        // front's side counts.
+        let (at, (z, steep, wall)) = [corner, beside]
+            .into_iter()
+            .find_map(|at| Some((at, judged(at)?)))?;
+        let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * steep;
+        let below = z - top;
+        if below <= MAX_UNDER_FACET && same_arc(parts, own_wall, wall) {
             return None;
         }
-        let own = own_at(corner);
-        let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * over.steep();
-        let below = over.z - top;
-        if below <= MAX_UNDER_FACET && next_facet(parts, own_wall, over.wall) {
-            return None;
-        }
-        (below.is_finite() && below > rounded && over.z - own > rounded)
-            .then_some((below, over.steep()))
+        (below.is_finite() && below > rounded && z - roofs.own_z(at) > rounded)
+            .then_some((below, steep))
     };
     let (below, steep) = [depth(0.0, 1.0), depth(p.width, -1.0)]
         .into_iter()
@@ -878,19 +895,19 @@ fn corner_below_roof(
     })
 }
 
-/// How deep a front corner may lie under the next facet of the curved wall the
+/// How deep a front corner may lie under another facet of the curved wall the
 /// dormer stands on, m: the curve is drawn in straight pieces, and a front across
-/// their seam crosses no valley anyone sees (`INP-007`, R2A-06).
+/// their seams crosses no valley anyone sees (`INP-007`, R2A-06, L-2).
 const MAX_UNDER_FACET: f64 = 0.05;
 
-/// Whether the walls `a` and `b` (building and number) are neighbours in one arc
-/// of a building ([`super::arcs::arc_run`]).
-fn next_facet(parts: &[RoofPart], a: (usize, usize), b: (usize, usize)) -> bool {
+/// Whether the walls `a` and `b` (building and number) are of one arc of a
+/// building ([`super::arcs::arc_run`]).
+fn same_arc(parts: &[RoofPart], a: (usize, usize), b: (usize, usize)) -> bool {
     let Some(part) = parts.get(a.0).filter(|_| a.0 == b.0) else {
         return false;
     };
     let n = part.edges.len();
-    if a.1 >= n || b.1 >= n || !((a.1 + 1) % n == b.1 || (b.1 + 1) % n == a.1) {
+    if a.1 >= n || b.1 >= n {
         return false;
     }
     let run = |wall: usize| {
@@ -916,12 +933,6 @@ struct RoofAt {
     wall: (usize, usize),
 }
 
-impl RoofAt {
-    fn steep(&self) -> f64 {
-        self.slope[0].hypot(self.slope[1])
-    }
-}
-
 /// The highest roof of `geos` at `at`, `None` off the roof.
 fn roof_at(geos: &[crate::result::RoofGeometry], at: Point2) -> Option<RoofAt> {
     (geos.iter().enumerate())
@@ -937,65 +948,191 @@ fn roof_at(geos: &[crate::result::RoofGeometry], at: Point2) -> Option<RoofAt> {
         .max_by(|a, b| a.z.total_cmp(&b.z))
 }
 
-/// The roof of `geos` at the front corner `corner` of a dormer, never that of a
-/// face beside it drawn on to the corner. Where the roof steps up there, at the
-/// wall of a higher building the front ends at, it is the one on the front's
-/// side, `beside` (the corner, [`CORNER_HAIR`] further in): the corner is rounded
-/// to millimetres and may lie on the wall or a hair past it.
-fn roof_over_corner(
-    geos: &[crate::result::RoofGeometry],
-    corner: Point2,
-    beside: Point2,
-) -> Option<RoofAt> {
-    let here = roof_at(geos, corner)?;
-    // Further down than the steeper of the two faces falls on the way.
-    let falls =
-        |b: &RoofAt| WALL_HEIGHT_EPS + CORNER_HAIR * 2f64.sqrt() * here.steep().max(b.steep());
-    match roof_at(geos, beside) {
-        Some(beside) if here.z - beside.z > falls(&beside) => Some(beside),
-        _ => Some(here),
+/// A calculated face near the front of a dormer: its building and wall, its plane
+/// `z = a x + b y + c` and its plan.
+struct FrontFace {
+    wall: (usize, usize),
+    plane: [f64; 3],
+    plan: Vec<Point2>,
+}
+
+impl FrontFace {
+    fn z(&self, q: Point2) -> f64 {
+        self.plane[0] * q.x + self.plane[1] * q.y + self.plane[2]
+    }
+
+    fn steep(&self) -> f64 {
+        self.plane[0].hypot(self.plane[1])
+    }
+
+    fn holds(&self, q: Point2) -> bool {
+        super::position::inside(&self.plan, q)
     }
 }
 
-/// Whether the roof `g` of another building comes down onto the plane a dormer
-/// stands on, `own` high at a plan point, along its front between its corner and
-/// its middle: a valley. The overhang of a house beside it ends in the air.
-fn comes_down(
-    g: &crate::result::RoofGeometry,
-    own: impl Fn(Point2) -> f64,
-    (corner, mid): (Point2, Point2),
-) -> bool {
-    let along = |t: f64| {
-        let (dx, dy) = (mid.x - corner.x, mid.y - corner.y);
-        Point2::new(corner.x + dx * t, corner.y + dy * t)
-    };
-    let hair = CORNER_HAIR / corner.distance(mid).max(CORNER_HAIR);
-    g.faces.iter().any(|f| {
-        let Some([a, b, c]) = crate::check::plane_of(&f.polygon) else {
-            return false;
+/// The roofs over one half of a front, from its corner to its middle.
+struct FrontRoofs {
+    faces: Vec<FrontFace>,
+    corner: Point2,
+    mid: Point2,
+    /// The wall whose roof the dormer stands on, and that roof's plane.
+    own_wall: (usize, usize),
+    own: [f64; 3],
+}
+
+impl FrontRoofs {
+    fn of(
+        geos: &[crate::result::RoofGeometry],
+        (corner, mid): (Point2, Point2),
+        (own_wall, own): ((usize, usize), [f64; 3]),
+    ) -> Self {
+        let reach = |q: f64, a: f64, b: f64| {
+            (a.min(b) - 2.0 * CORNER_HAIR..=a.max(b) + 2.0 * CORNER_HAIR).contains(&q)
         };
-        let above = |q: Point2| a * q.x + b * q.y + c - own(q);
-        // Where the two planes meet on the line of the front.
-        let (from, to) = (above(corner), above(mid));
-        let t = from / (from - to);
-        from > 0.0 && (0.0..=1.0).contains(&t) && on_face(f, along((t - hair).max(0.0)))
-    })
-}
+        // Its box meets that of the front.
+        let near = |plan: &[Point2]| {
+            let spans = |of: fn(&Point2) -> f64| {
+                let (lo, hi) = plan
+                    .iter()
+                    .map(of)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+                        (lo.min(v), hi.max(v))
+                    });
+                let (a, b) = (of(&corner), of(&mid));
+                reach(lo, a, b) || reach(hi, a, b) || lo < a && a < hi
+            };
+            spans(|q| q.x) && spans(|q| q.y)
+        };
+        let mut faces = Vec::new();
+        for (part, g) in geos.iter().enumerate() {
+            crate::work::tick(g.faces.len());
+            for f in g.faces.iter().filter(|f| f.edge != usize::MAX) {
+                let plan = crate::planar::plan(f);
+                let Some(plane) = near(&plan)
+                    .then(|| crate::check::plane_of(&f.polygon))
+                    .flatten()
+                else {
+                    continue;
+                };
+                let wall = (part, f.edge);
+                faces.push(FrontFace { wall, plane, plan });
+            }
+        }
+        FrontRoofs {
+            faces,
+            corner,
+            mid,
+            own_wall,
+            own,
+        }
+    }
 
-/// Whether a calculated face of the wall `wall` (its building and number) lies
-/// at the plan point `at`, whatever other roof lies over it there.
-fn on_wall_face(
-    geos: &[crate::result::RoofGeometry],
-    (part, edge): (usize, usize),
-    at: Point2,
-) -> bool {
-    let faces = geos.get(part).into_iter().flat_map(|g| &g.faces);
-    faces.filter(|f| f.edge == edge).any(|f| on_face(f, at))
-}
+    /// The height of the dormer's own plane, drawn on to a plan point.
+    fn own_z(&self, q: Point2) -> f64 {
+        self.own[0] * q.x + self.own[1] * q.y + self.own[2]
+    }
 
-/// Whether the plan point `at` lies within the face `f`.
-fn on_face(f: &crate::result::RoofFace, at: Point2) -> bool {
-    super::position::inside(&crate::planar::plan(f), at)
+    /// What may lie between a roof `steep` that ends at `q` and the dormer's own
+    /// plane where the two meet: a hair where that has its roof there. Where it has
+    /// none, past its eave by the inner corner of two, the front may pass as far
+    /// beside the roof as it may stand ([`super::onroof::MIN_WIDTH`]).
+    fn meets_within(&self, q: Point2, steep: f64) -> f64 {
+        let on_own = (self.faces.iter()).any(|f| f.wall == self.own_wall && f.holds(q));
+        let by = if on_own {
+            2.0 * CORNER_HAIR * steep
+        } else {
+            super::onroof::MIN_WIDTH * (steep + self.own[0].hypot(self.own[1]))
+        };
+        WALL_HEIGHT_EPS + by
+    }
+
+    /// The faces over a plan point.
+    fn at(&self, q: Point2) -> Vec<usize> {
+        (0..self.faces.len())
+            .filter(|&k| self.faces[k].holds(q))
+            .collect()
+    }
+
+    /// Whether the face `k`, one of `over` at `at` by the corner, is an overhang
+    /// that hangs in the air there: followed along the front to its middle the
+    /// roof ends in the air, and does not come down onto a roof below it. An
+    /// overhang is what has another roof under it or lies `outside` the walls of
+    /// its building; a front that runs into a taller building lies under no such.
+    fn hangs(&self, k: usize, over: &[usize], at: Point2, outside: bool) -> bool {
+        let z = self.faces[k].z(at);
+        let lower = |j: &usize| z - self.faces[*j].z(at) > self.step(k, *j);
+        (outside || over.iter().any(lower)) && !self.comes_down(k)
+    }
+
+    /// More than two faces that meet differ within a hair of their common line, m.
+    fn step(&self, a: usize, b: usize) -> f64 {
+        WALL_HEIGHT_EPS + 2.0 * CORNER_HAIR * (self.faces[a].steep() + self.faces[b].steep())
+    }
+
+    /// Whether the roof over the corner, from the face `k` on, comes down onto the
+    /// dormer's own plane without a step: over other faces it meets on the way too.
+    fn comes_down(&self, k: usize) -> bool {
+        let half = self.corner.distance(self.mid).max(CORNER_HAIR);
+        let hair = CORNER_HAIR / half;
+        let along = |t: f64| {
+            let (dx, dy) = (self.mid.x - self.corner.x, self.mid.y - self.corner.y);
+            Point2::new(self.corner.x + dx * t, self.corner.y + dy * t)
+        };
+        let (mut k, mut t) = (k, 0.0);
+        let mut passed = vec![false; self.faces.len()];
+        loop {
+            passed[k] = true;
+            t = self.end_of(k, t, hair, along);
+            let (face, q) = (&self.faces[k], along((t + hair).min(1.0)));
+            if t >= 1.0 || face.z(q) - self.own_z(q) <= self.meets_within(q, face.steep()) {
+                return true;
+            }
+            crate::work::tick(self.faces.len());
+            let meets = |j: &usize| {
+                let f = &self.faces[*j];
+                !passed[*j] && f.holds(q) && (f.z(q) - face.z(q)).abs() <= self.step(k, *j)
+            };
+            let next: Vec<usize> = (0..self.faces.len()).filter(meets).collect();
+            if next.iter().any(|&j| self.faces[j].wall == self.own_wall) {
+                return true;
+            }
+            match next.first() {
+                Some(&j) => k = j,
+                None => return false,
+            }
+        }
+    }
+
+    /// Where on the front, as a share of the way `along` it, the face `k` ends
+    /// after `from`.
+    fn end_of(&self, k: usize, from: f64, hair: f64, along: impl Fn(f64) -> Point2) -> f64 {
+        // The corner may stand on its very edge.
+        if !self.faces[k].holds(along((from + hair).min(1.0))) {
+            return from;
+        }
+        let plan = &self.faces[k].plan;
+        let (a, b) = (self.corner, self.mid);
+        let side = |q: Point2| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+        let share = |q: Point2| {
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy)
+        };
+        let mut cuts: Vec<f64> = (0..plan.len())
+            .filter_map(|i| {
+                let (p, q) = (plan[i], plan[(i + 1) % plan.len()]);
+                let (u, v) = (side(p), side(q));
+                ((u > 0.0) != (v > 0.0)).then(|| {
+                    let w = u / (u - v);
+                    share(Point2::new(p.x + w * (q.x - p.x), p.y + w * (q.y - p.y)))
+                })
+            })
+            .filter(|t| *t > from && *t < 1.0)
+            .collect();
+        cuts.sort_by(f64::total_cmp);
+        (cuts.into_iter())
+            .find(|t| !self.faces[k].holds(along((t + hair).min(1.0))))
+            .unwrap_or(1.0)
+    }
 }
 
 /// The fault `dormer_too_high` of a dormer that stands `above` its building's
@@ -1715,6 +1852,36 @@ mod tests {
         let d = build_dormer(&p);
         assert_eq!(parse_dormer(&d).kind, DormerKind::Round);
         assert_eq!(d.edges[0].breaks.len() + 1, MAX_ROUND_SEGMENTS as usize);
+    }
+
+    /// MODEL-R1-02: a break at the eave, or up to 5 mm below it in an older job,
+    /// gives the cheek its pitch from the eave up (`MODEL-006`, `INP-002`).
+    #[test]
+    fn a_break_at_the_eave_is_read_from_the_eave_up() {
+        let eave = 4.2;
+        let wall = |pitch_deg: f64, height: Option<f64>| {
+            let mut e = plain_edge(Point2::new(0.0, 0.0), pitch_deg, eave, 0.3);
+            e.breaks = (height.into_iter())
+                .map(|height| crate::model::PitchBreak {
+                    height,
+                    pitch_deg: 50.0,
+                })
+                .collect();
+            e
+        };
+        let steep = profile(&wall(50.0, None), 1.5);
+        for below in [0.0, 1e-9, 0.003, 0.005] {
+            let read = profile(&wall(30.0, Some(eave - below)), 1.5);
+            assert!(near(read.0, steep.0, 1e-9), "{below}: {read:?} {steep:?}");
+            assert!(near(read.1, steep.1, 1e-9), "{below}: {read:?} {steep:?}");
+        }
+        // One farther below is no break of a roof there is.
+        let flat = profile(&wall(30.0, None), 1.5);
+        assert_eq!(profile(&wall(30.0, Some(eave - 0.006)), 1.5), flat);
+        // And one above the eave counts from its height on.
+        let (rise, _) = profile(&wall(30.0, Some(eave + 0.5)), 1.5);
+        let by_hand = 0.5 + (1.5 - 0.5 / tan_deg(30.0)) * tan_deg(50.0);
+        assert!(near(rise, by_hand, 1e-9), "{rise} {by_hand}");
     }
 
     fn near(a: f64, b: f64, tol: f64) -> bool {
