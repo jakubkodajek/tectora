@@ -968,6 +968,8 @@ export interface AppSettingsView {
   effective: {
     projects_dir: string;
     drawings_dir: string;
+    /** The chosen jobs folder the app could not open at start; `projects_dir` is the one in use then (HOME-05). */
+    projects_dir_unreachable?: string;
     projects_dir_from_env: boolean;
     default_projects_dir: string;
     settings_file: string;

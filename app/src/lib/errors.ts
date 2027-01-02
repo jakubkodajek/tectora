@@ -15,6 +15,8 @@ export interface AppError {
   code: string;
   id?: string;
   detail?: string;
+  /** The jobs folder in use in place of the one `id` names (`projects_dir_unreachable`). */
+  in_use?: string;
 }
 
 /** What a failed action did, for the message title. */
@@ -142,6 +144,7 @@ const KNOWN = new Set([
   "figures_too_large",
   "settings_unreadable",
   "inbox_not_allowed",
+  "projects_dir_unreachable",
   "result_dropped",
   "labels_cut",
   "tower_over_object",
@@ -230,7 +233,7 @@ export function describeError(e: unknown, action?: Action): Described {
   return {
     code: err.code,
     title,
-    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : jobTooLarge ? t("err.job_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "" }),
+    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : jobTooLarge ? t("err.job_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "", in_use: err.in_use ?? "" }),
     detail: err.detail,
   };
 }

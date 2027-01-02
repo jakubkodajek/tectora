@@ -16,7 +16,7 @@
   import { anyWriterOpen } from "./lib/dragsession";
   import { t } from "./lib/i18n.svelte";
   import { actorName, live } from "./lib/live.svelte";
-  import { info, notify, notifyError, notifySettingsDamaged, notifyWarning, settingsRepaired } from "./lib/notify.svelte";
+  import { info, notify, notifyError, notifyFolderUnreachable, notifySettingsDamaged, notifyWarning, settingsRepaired } from "./lib/notify.svelte";
   import { isBenignError } from "./lib/inflight";
   import { app as appSettings, applySettings, loadSettings, prefs } from "./lib/settings.svelte";
   import FolderRequest from "./lib/FolderRequest.svelte";
@@ -174,7 +174,9 @@
       () => {},
     );
     // A damaged settings file is a lasting notice with a way to Settings (UX-302).
-    const warn = (w: { code: string }) => (w.code === "settings_unreadable" ? notifySettingsDamaged(w, () => (settingsOpen = true)) : notifyError(w));
+    const openSettings = () => (settingsOpen = true);
+    const warn = (w: { code: string }) =>
+      w.code === "settings_unreadable" ? notifySettingsDamaged(w, openSettings) : w.code === "projects_dir_unreachable" ? notifyFolderUnreachable(w, openSettings) : notifyError(w);
     api.startupWarnings().then(
       (ws) => ws.forEach(warn),
       () => {},

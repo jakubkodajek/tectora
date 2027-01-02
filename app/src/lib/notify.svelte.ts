@@ -148,6 +148,24 @@ export function notifySettingsDamaged(e: unknown, openSettings: () => void): num
 }
 
 /**
+ * The chosen jobs folder could not be opened at start and another is in use
+ * (HOME-05): stays until closed, since new jobs land in the other folder.
+ */
+export function notifyFolderUnreachable(e: unknown, openSettings: () => void): number {
+  const d = describeError(e);
+  return notify({
+    kind: "warning",
+    code: d.code,
+    title: t("err.action.folder"),
+    message: d.message,
+    detail: d.detail,
+    sticky: true,
+    key: d.code,
+    action: { label: t("settings.damaged.open"), run: openSettings },
+  });
+}
+
+/**
  * A settings write that failed (an AI's file or folder request answered):
  * a damaged file is the lasting notice of [`notifySettingsDamaged`], as
  * Settings and the start say it (review r4); anything else a settings error.

@@ -136,6 +136,9 @@
         </div>
         <div class="control">
           <code class="path" title={eff?.projects_dir}>{eff?.projects_dir ?? "…"}</code>
+          {#if eff?.projects_dir_unreachable}
+            <small class="err" role="status" data-testid="folder-unreachable">{t("settings.projectsDirUnreachable", { path: eff.projects_dir_unreachable })}</small>
+          {/if}
           <div class="buttons">
             <button class="btn" onclick={() => pick("projects_dir")} disabled={!!eff?.projects_dir_from_env || busy !== null}>
               {t("settings.change")}
