@@ -623,3 +623,31 @@ fn an_answer_that_uses_unreadable_settings_says_so() {
     assert_eq!(listed["settings_error"], told);
     std::fs::remove_dir_all(&base).unwrap();
 }
+
+/// R3-TOOLS-05: the next checker hears of a finding's wall what `get_check`
+/// says of it.
+#[test]
+fn the_next_check_and_get_check_agree_whether_a_wall_changed() {
+    let overhang = json!({ "overhang": 0.51 });
+    for change in [overhang, json!({ "material": 2 }), json!({ "priority": 1 })] {
+        let mut s = server();
+        let id = checked_job(&mut s);
+        let st = start(&mut s, &id);
+        let args = json!({ "check_id": check_id(&st), "summary": "x", "severity": "error",
+            "checklist": "overhang", "target": { "part": 0, "wall": 0 } });
+        ok(&mut s, "report_finding", args);
+        ok(&mut s, "finish_check", answers(&st, &["overhang"]));
+        let mut c = change.clone();
+        c["index"] = json!(0);
+        ok(&mut s, "update_edges", of(&id, &json!({ "changes": [c] })));
+        let v = ok(&mut s, "get_check", json!({ "id": id }));
+        let told = v["findings"][0]["target_state"].clone();
+        let next = start(&mut s, &id);
+        assert_eq!(told, "changed", "{change}");
+        assert_eq!(
+            next["earlier_findings"][0]["target_state"], told,
+            "{change}"
+        );
+        cleanup(&s);
+    }
+}

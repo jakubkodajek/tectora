@@ -536,7 +536,7 @@ impl Store {
             .into_iter()
             .map(|f| checksession::FindingView {
                 finding: f.clone(),
-                target_state: f.target.state(Some(&project)),
+                target_state: file.target_state(f, Some(&project)),
                 open: true,
                 mark: f.target.mark(&project),
             })

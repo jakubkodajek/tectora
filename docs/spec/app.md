@@ -1847,6 +1847,7 @@ digest of its target (an older Tectora's) is compared by its snapshot.
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_reading_read_again_closes_its_mismatch_on_an_unchanged_job`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_miscount_is_still_not_resolved_on_an_unchanged_job`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_mismatch_of_the_overhangs_names_both_cases`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::the_next_check_and_get_check_agree_whether_a_wall_changed`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_mismatch_of_exactly_the_overhangs_says_which_value_is_the_roof_edge`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_finding_sees_every_change_of_what_it_is_about`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_finding_of_an_older_check_file_is_compared_by_its_snapshot`
