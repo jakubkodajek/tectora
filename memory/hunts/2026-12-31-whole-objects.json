@@ -689,11 +689,14 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/r2b.md",
     "repro": "target/work/2026-12-31-whole-objects/r2b/f01.py",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "GEO-015: the 5 mm is asked per roof face; a roof that does not go on for 5 mm before the side is none for that side",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_shaft_before_a_dormers_front_is_clad_from_the_dormer_at_every_turn",
+      "a_shaft_side_on_a_taller_houses_wall_is_clad_from_that_house_at_every_turn"
+    ]
   },
   {
     "id": "R2B-02",
@@ -713,10 +716,13 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-objects/r2b.md",
     "repro": "target/work/2026-12-31-whole-objects/r2b/f03.py",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "GEO-014: a rectangular tower seam is judged on both pairs of sides; the whole ring is listed when either folds more than 0.5 degrees",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width",
+      "a_rectangular_tower_is_the_same_whichever_side_is_the_width"
+    ]
   }
 ]
