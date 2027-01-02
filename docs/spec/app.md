@@ -33,6 +33,9 @@ calculated as the break at the eave (`MODEL-006`), and it has no warning of its
 own. One stored farther below is a wrong input, and its building has no roof
 (`break_below_eave`). A half-hip counts as below the eave from 5 mm on: nearer,
 its roof differs from the one at the eave by no more than those millimetres.
+An eave height given to a whole building takes the breaks along: one at the eave
+or above it is not below the new eave, though moved heights are stored to the
+millimetre and the eave as typed.
 
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
@@ -42,6 +45,8 @@ its roof differs from the one at the eave by no more than those millimetres.
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::each_rule_a_write_introduces_is_refused`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_write_refuses_a_break_a_hair_below_the_eave`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_edit`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_break_at_the_eave_stays_there_when_the_eave_height_is_moved`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_half_hip_a_hair_below_the_eave_is_nearly_the_one_at_the_eave`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_break_a_hair_below_the_eave_is_refused_on_every_route`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_tool`

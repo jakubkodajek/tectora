@@ -58,9 +58,19 @@ fn shift(e: &mut EdgeDef, d: f64) {
     if d == 0.0 {
         return;
     }
-    e.eave_height = round_to(e.eave_height + d, 3);
+    // A way of whole millimetres is the building height's, whose eaves are stored
+    // to the millimetre; any other ends at an eave height kept as typed (here but
+    // for the last digits of the sum), and no break at the eave or above it is
+    // rounded to below that (`INP-002`).
+    let was = e.eave_height;
+    let typed = (d != round_to(d, 3)).then(|| round_to(was + d, 12));
+    e.eave_height = round_to(was + d, 3);
     for b in &mut e.breaks {
+        let at_or_above = was - b.height <= crate::own::LEVEL_SLACK;
         b.height = round_to(b.height + d, 3);
+        if let Some(eave) = typed.filter(|_| at_or_above) {
+            b.height = b.height.max(eave);
+        }
     }
     if let Some(h) = &mut e.half_hip {
         h.height = round_to(h.height + d, 3);
