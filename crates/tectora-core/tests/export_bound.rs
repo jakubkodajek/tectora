@@ -6,6 +6,7 @@
 //! ERR-01 of the hunt 2026-12-31). Counted, not timed.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use tectora_core::Project;
 use tectora_core::calc::{core_runs, generate_project};
@@ -137,11 +138,11 @@ fn exported_everywhere(p: &Project) {
     assert!(list.contains("\nStena : 1 "), "{name}");
     let v = export_preview(p, "x".into(), "s".into(), &BTreeMap::new()).unwrap();
     assert_eq!(v["list"].as_str(), Some(&*list), "{name}");
-    let path = std::env::temp_dir().join(format!(
-        "tectora-bound-{}-{}.pdf",
-        p.parts.len(),
-        std::process::id()
-    ));
+    // A file of its own for each call: two tests may have a job of one size.
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let file = format!("tectora-bound-{}-{n}.pdf", std::process::id());
+    let path = std::env::temp_dir().join(file);
     export_plan_file(p, "s", &path, &BTreeMap::new()).unwrap();
     let pdf = std::fs::read(&path).unwrap();
     let _ = std::fs::remove_file(&path);

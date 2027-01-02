@@ -26,17 +26,23 @@ fn job(name: &str, plans: Vec<Vec<(f64, f64)>>) -> Project {
     p
 }
 
+/// A folder no other test of this run has, also where two tests share a job.
+fn folder() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = format!("tectora-mcp-export-bound-{}-{n}", std::process::id());
+    let dir = std::env::temp_dir().join(dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
 fn listed(p: &Project) {
     let name = &p.name;
     let (roofs, steps) = bounded_by(LIMIT, || tectora_core::calc::generate_project(p).len());
     assert_eq!(roofs, Ok(p.parts.len()), "{name}");
     assert!(steps > LIMIT / 5, "{name}: heavy by its steps: {steps}");
-    let dir = std::env::temp_dir().join(format!(
-        "tectora-mcp-bound-{}-{}",
-        p.parts.len(),
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = folder();
     let store = Store::new(dir.clone()).unwrap();
     let id = store.save(None, p).unwrap();
     let mut server = Server::new(store);
@@ -82,8 +88,7 @@ fn the_list_takes_one_calculation_of_the_job() {
     let p = t_houses(10);
     let big = 100 * LIMIT;
     let calc = bounded_by(big, || tectora_core::calc::generate_project(&p)).1;
-    let dir = std::env::temp_dir().join(format!("tectora-mcp-once-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = folder();
     let store = Store::new(dir.clone()).unwrap();
     let id = store.save(None, &p).unwrap();
     let mut server = Server::new(store);
