@@ -677,7 +677,7 @@ Open, because the corners alone do not say what was meant:
   straight wall) moved by just one repeat keeps a corner or a wall and is read as
   changed in place;
 - a building moved and changed so that fewer than two of its corners are left of
-  the same kind (a rectangle with a wall bent or a corner cut off) has no shift and
+  the same kind (a rectangle with a wall bent and made longer) has no shift and
   is compared where it stood;
 - an outline changed in place so that neither a wall nor a corner of the same
   kind stays may be read as moved;
