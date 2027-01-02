@@ -1803,7 +1803,8 @@ registers as `roof_plan`:
   pitches a, b, by at most |o tan a − p tan b| / max(tan a, tan b) (more at an obtuse
   corner, as of a bay: its hips then count as not drawn). Here they count as drawn when a drawn
   line lies within the largest such distance of the building beside the tolerance;
-  `roof_lines_on_drawing` still tells them as off.
+  `roof_lines_on_drawing` still tells them as off. Walls a drawn roof line runs on past
+  need no such proof.
 
 Where a wall on a drawn line stands right, or, with no roof line to decide, has its
 own eave line drawn at its overhang, no wall of the building is called at the roof
@@ -1824,6 +1825,8 @@ What stays:
   names the other case (no overhang there).
 - A roof edge drawn more than 2 m outside right walls is not told.
 - An overhang of less than about 1 mm on the sheet is not told from the wall.
+- A misread overhang of two walls of a hip of two pitches can stay silent here; the hips
+  are then told by `roof_line_on_drawing`.
 - Without roof lines, a dimension line just at the overhang passes for the eave line.
 - The extension line of a dimension of the ridge that touches the roof edge passes for
   the ridge; so does, on a floor plan registered as `roof_plan`, a wall drawn under

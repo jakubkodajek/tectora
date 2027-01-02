@@ -909,7 +909,9 @@ fn corner_run(sheet: &Sheet, v: &Wall, w: &Wall, line: Seg, distances: &[f64]) -
             })
         })
         .collect();
-    let (ends, drawn) = if as_calculated || up_to.contains(&true) {
+    // Overhangs that differ put the corner on neither: the line just goes on.
+    let goes_on = sheet.part_drawn((at, ahead(at, u, 2.5 * tol)), tol) >= RUNS_ON && inside;
+    let (ends, drawn) = if as_calculated || goes_on || up_to.contains(&true) {
         (Ends::Outside, true)
     } else {
         (Ends::On, inside)
@@ -973,7 +975,7 @@ fn verge(sheet: &Sheet, v: &Wall, w: &Wall, out: f64) -> Option<Verge> {
     let back = INSIDE_M.min(0.5 * seg_len(v.line.0, v.line.1));
     let beside = on(sheet.part_drawn((ahead(at, u, -back), at), tol));
     let past = sheet.just_past(at, u, tol);
-    let far = sheet.part_drawn((at, ahead(at, u, VERGE_M * slant)), tol) >= RUNS_ON;
+    let far = sheet.part_drawn((at, ahead(at, u, VERGE_M * slant)), tol) >= 0.9;
     Some(Verge {
         runs_on: beside && past,
         ends: beside && !past,
@@ -1202,8 +1204,10 @@ fn verges_around(
                 flush.push(to_an_eave);
             }
         }
-        // At both ends: the dimensions of one side can pass for one.
-        if !flush.is_empty() && flush.iter().all(|&f| f) {
+        // At both ends: the dimensions of one side can pass for one. And to a
+        // line there.
+        let meets = out[k].line(false).is_some();
+        if meets && !flush.is_empty() && flush.iter().all(|&f| f) {
             out[k].votes[1] += flush.len();
         }
     }
@@ -1226,6 +1230,8 @@ struct Building {
     off: Vec<Told>,
     /// A wall of it is on a drawn line and placed right.
     placed: bool,
+    /// The same, shown by a drawn roof line that runs on past it.
+    shown_right: bool,
     /// A wall of it is drawn at its eave line alone: its place is right, and
     /// the others can have no overhang.
     eave_only: bool,
@@ -1283,6 +1289,7 @@ fn at_the_roof_edge(
             Some(Ends::On) => b.on_edge.push(w.index),
             Some(Ends::Outside) => {
                 b.placed = true;
+                b.shown_right |= near.votes != [0, 0];
                 let edge = near.edge.filter(|_| !at_eave);
                 b.off.extend(edge.map(|l| (w.index, l, w.overhang)));
             }
@@ -1292,7 +1299,9 @@ fn at_the_roof_edge(
     }
     for (part, mut b) in parts {
         let roof_drawn = (roof_of.get(&part)).is_none_or(|&(on_m, all)| on(on_m / all));
-        if !roof_drawn {
+        // Walls its drawn roof lines show to stand right need no such proof:
+        // a wrong overhang can push the other ones far off.
+        if !roof_drawn && !b.shown_right {
             continue;
         }
         let over = |i: usize| project.parts[part].edges[i].overhang;
