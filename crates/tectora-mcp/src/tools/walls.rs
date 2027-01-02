@@ -17,9 +17,10 @@ use tectora_core::settings::Settings;
 
 use crate::Server;
 use crate::args::{
-    apply_edge_fields, apply_edge_fields_with, arc_segments, arg, arg_f64, arg_str, default_edge,
-    edge_index, edge_indices, given, not_used, not_used_into, opt, parse_part, parse_points,
-    part_arg, part_index, point, req, req_f64,
+    NOT_OF_A_GABLE, apply_edge_fields, apply_edge_fields_with, arc_segments, arg, arg_f64,
+    arg_f64_in, arg_str, at_item, default_edge, edge_index, edge_indices, given, height_range,
+    not_used, not_used_into, opt, overhang_range, parse_part, parse_points, part_arg, part_index,
+    pitch_range, point, req, req_f64, req_f64_in, side_range, unused_by_gable,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -28,7 +29,7 @@ use crate::tools::{edge_change_props, edge_props, id_prop, part_prop, schema, su
 pub(crate) fn update_edges_tool() -> Value {
     json!({
         "name": "update_edges",
-        "description": "Change roof definitions of edges (pitch, gable, eave height, overhang, half-hip, breaks, priority, material). Select the edges of each change with one of `indices`, `index` or `all: true` (two in one change are refused).",
+        "description": "Change roof definitions of edges (pitch, gable, eave height, overhang, half-hip, breaks, priority, material). Select the edges of each change with one of `indices`, `index` or `all: true` (two in one change are refused). A `pitch_deg` a gable does not use is named in `not_used`.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer", "description": "Part index (default 0)." },
@@ -105,7 +106,7 @@ pub(crate) fn transform_part_tool() -> Value {
             "dy": { "type": "number", "description": "move only: metres along y (default 0). rotate and mirror do not read it." },
             "centre": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "rotate/mirror: pivot or a point on the mirror line [x, y]; default the part's centre." },
             "deg": { "type": "number", "description": "rotate: angle, counter-clockwise; mirror: direction of the mirror line; both need it. move does not read it." },
-            "copies": { "type": "integer", "minimum": 0, "maximum": 50, "description": "Copies to add (a mirror: 0 or 1)." },
+            "copies": { "type": "integer", "minimum": 0, "maximum": 50, "description": "Copies to add (a mirror: 0 or 1); a move with copies needs `dx` or `dy`." },
             "summary": summary_prop(),
         }), &["id", "op", "summary"]),
     })
@@ -204,7 +205,7 @@ pub(crate) fn standard_width(args: &Value, kind: StandardRoof, length: f64) -> R
     let width = if pyramid {
         length
     } else {
-        req_f64(args, "width")?
+        req_f64_in(args, "width", &side_range())?
     };
     if length <= 0.0 || width <= 0.0 {
         let sides = if pyramid {
@@ -216,6 +217,30 @@ pub(crate) fn standard_width(args: &Value, kind: StandardRoof, length: f64) -> R
     }
     tectora_core::edit::check_standard_size(length, width)?;
     Ok(width)
+}
+
+/// Names the changes of `update_edges` that select no wall (`empty`) in the
+/// answer's note: a write that changed nothing because of them alone (`only`)
+/// does not say that the job has the values already.
+fn no_wall_into(out: &mut Value, empty: &[String], only: bool) {
+    if empty.is_empty() {
+        return;
+    }
+    let said = empty.join(", ");
+    let note = out["note"].as_str().unwrap_or_default();
+    let note = if out["saved"] != json!(false) {
+        format!("{note} {said}.")
+    } else if only {
+        format!("Nothing changed: {said}, so nothing was saved.")
+    } else {
+        let rest = match out.get("not_used") {
+            // "`changes[1].pitch_deg` is not used by a gable, and …"
+            Some(_) => note.trim_start_matches("Nothing changed: "),
+            None => "and the job already has every other value given, so nothing was saved.",
+        };
+        format!("Nothing changed: {said}, {rest}")
+    };
+    out["note"] = json!(note);
 }
 
 impl Server {
@@ -230,12 +255,23 @@ impl Server {
         let changes = arg(args, "changes")?
             .as_array()
             .ok_or("`changes` must be a list")?;
+        // The walls of each change, before any is made.
+        let picked: Vec<Vec<usize>> = (changes.iter().enumerate())
+            .map(|(k, c)| edge_indices(c, part.edges.len()).map_err(|m| at_item("changes", k, m)))
+            .collect::<Result<_, _>>()?;
+        let empty: Vec<String> = (picked.iter().enumerate())
+            .filter(|(_, walls)| walls.is_empty())
+            .map(|(k, _)| format!("`changes[{k}]` selects no wall"))
+            .collect();
+        let mut unused = Vec::new();
         // A wall's eave is not the building height: the building
         // keeps the height it shows (RoofPart::freeze_height).
-        if changes.iter().any(|c| given(c, "eave_height").is_some()) {
+        if (changes.iter().zip(&picked))
+            .any(|(c, walls)| !walls.is_empty() && given(c, "eave_height").is_some())
+        {
             part.freeze_height();
         }
-        for c in changes {
+        for (k, (c, walls)) in changes.iter().zip(&picked).enumerate() {
             // As the editor's "apply to all walls": a pitch for every
             // wall leaves gables and direction changes as they are,
             // unless the same change turns the gables into eaves
@@ -247,19 +283,34 @@ impl Server {
                 o.remove("pitch_deg");
             }
             let preset = Settings::load().roof_defaults.pitch_deg;
-            for i in edge_indices(c, part.edges.len())? {
+            let mut uses_pitch = false;
+            for &i in walls {
                 let e = &part.edges[i];
                 let keep = all && ((e.is_gable() && !to_eave) || e.direction_rad.is_some());
+                uses_pitch |= !keep;
                 let fallback = tectora_core::edit::eave_pitch(&part.edges, i, None, preset);
                 apply_edge_fields_with(
                     &mut part.edges[i],
                     if keep { &no_pitch } else { c },
                     Some(fallback),
                 )
-                .map_err(|m| format!("edge {i}: {m}"))?;
+                .map_err(|m| at_item("changes", k, format!("edge {i}: {m}")))?;
             }
+            let path = format!("changes[{k}]");
+            if walls.is_empty() {
+                continue;
+            }
+            // A pitch every wall of the change is a gable for (ERR-06).
+            unused.extend(if uses_pitch {
+                unused_by_gable(c, &path)
+            } else {
+                not_used(c, &path, NOT_OF_A_GABLE)
+            });
         }
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        not_used_into(&mut out, &unused, "a gable");
+        no_wall_into(&mut out, &empty, empty.len() == changes.len());
+        Ok(out)
     }
 
     pub(crate) fn set_outline(&self, args: &Value) -> ToolResult {
@@ -284,8 +335,10 @@ impl Server {
             },
             (None, None) => default_edge(&json!({}))?,
         };
+        let mut unused = Vec::new();
         if let Some(d) = given(args, "defaults") {
             apply_edge_fields(&mut template, d)?;
+            unused = unused_by_gable(d, "defaults");
         }
         let edges = points
             .iter()
@@ -320,22 +373,33 @@ impl Server {
                 o.insert("new_walls".into(), json!(new_walls));
             }
         }
+        not_used_into(&mut out, &unused, "a gable");
         Ok(out)
     }
 
     pub(crate) fn add_part(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let part = parse_part(arg(args, "part")?, p.parts.len())?;
+        let (part, unused) = parse_part(arg(args, "part")?, p.parts.len(), "part")?;
         p.parts.push(part);
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        not_used_into(&mut out, &unused, "a gable");
+        Ok(out)
     }
 
     pub(crate) fn set_part_height(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
         let part: usize = req(args, "part")?;
-        match (arg_f64(args, "height")?, arg_f64(args, "eave_height")?) {
+        let range = format!(
+            "from {} to {} m",
+            tectora_core::edit::height::MIN_PART_HEIGHT,
+            tectora_core::edit::height::MAX_PART_HEIGHT
+        );
+        match (
+            arg_f64_in(args, "height", &range)?,
+            arg_f64_in(args, "eave_height", &range)?,
+        ) {
             (Some(h), None) => {
                 if !tectora_core::edit::height::set_part_height(&mut p, part, h)? {
                     return Err(format!("part {part} already is {h} m high"));
@@ -379,10 +443,7 @@ impl Server {
             shifting = shifts;
             let n = part.edges.len();
             let xy = || -> Result<Point2, String> {
-                Ok(Point2::new(
-                    arg_f64(op, "x")?.ok_or("missing `x`")?,
-                    arg_f64(op, "y")?.ok_or("missing `y`")?,
-                ))
+                Ok(Point2::new(req_f64(op, "x")?, req_f64(op, "y")?))
             };
             let kind = arg_str(op, "op").map_err(at)?;
             unused.extend(not_used(op, &format!("operations[{k}]"), &unread_by(kind)));
@@ -445,20 +506,19 @@ impl Server {
                 }
                 "shift_wall" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let d =
-                        arg_f64(op, "distance")?.ok_or_else(|| at("missing `distance`".into()))?;
+                    let d = req_f64(op, "distance").map_err(at)?;
                     shift_wall(part, i, d).map_err(at)?;
                 }
                 "rename" => part.name = arg_str(op, "name").map_err(at)?.to_string(),
                 "round_corner" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let r = arg_f64(op, "radius")?.ok_or_else(|| at("missing `radius`".into()))?;
+                    let r = req_f64(op, "radius").map_err(at)?;
                     let segs = arc_segments(op).map_err(at)?;
                     tectora_core::edit::arcs::round_corner(part, i, r, segs).map_err(at)?;
                 }
                 "bend_wall" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let b = arg_f64(op, "bulge")?.ok_or_else(|| at("missing `bulge`".into()))?;
+                    let b = req_f64(op, "bulge").map_err(at)?;
                     let segs = arc_segments(op).map_err(at)?;
                     tectora_core::edit::arcs::bend_wall(part, i, b, segs).map_err(at)?;
                 }
@@ -468,13 +528,13 @@ impl Server {
                 }
                 "reshape_arc" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let b = arg_f64(op, "bulge")?.ok_or_else(|| at("missing `bulge`".into()))?;
+                    let b = req_f64(op, "bulge").map_err(at)?;
                     let segs = arc_segments(op).map_err(at)?;
                     tectora_core::edit::arcs::reshape(part, i, b, segs).map_err(at)?;
                 }
                 "change_corner_radius" => {
                     let i = edge_index(op, "index", n).map_err(at)?;
-                    let r = arg_f64(op, "radius")?.ok_or_else(|| at("missing `radius`".into()))?;
+                    let r = req_f64(op, "radius").map_err(at)?;
                     let segs = arc_segments(op).map_err(at)?;
                     tectora_core::edit::arcs::change_corner_radius(part, i, r, segs).map_err(at)?;
                 }
@@ -519,17 +579,26 @@ impl Server {
             },
             "rotate" => PlanMap::Rotate {
                 centre: centre()?,
-                deg: arg_f64(args, "deg")?.ok_or("missing `deg`")?,
+                deg: req_f64(args, "deg")?,
             },
             "mirror" => PlanMap::Mirror {
                 centre: centre()?,
-                deg: arg_f64(args, "deg")?.ok_or("missing `deg`")?,
+                deg: req_f64(args, "deg")?,
             },
             other => return Err(format!("unknown op `{other}`")),
         };
         let copies: u32 = opt(args, "copies")?.unwrap_or(0);
         if copies > MAX_COPIES {
             return Err(format!("at most {MAX_COPIES} copies"));
+        }
+        // Under half a millimetre a copy comes to the original's corners.
+        if let PlanMap::Move { dx, dy } = m
+            && copies > 0
+            && dx.abs().max(dy.abs()) < 0.0005
+        {
+            return Err(
+                "a copy needs `dx` or `dy`: it would lie on the original; nothing was saved".into(),
+            );
         }
         // The second mirror image is the part itself, stacked on it (HUNTC-001).
         if matches!(m, PlanMap::Mirror { .. }) && copies > 1 {
@@ -573,15 +642,15 @@ impl Server {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
         let preset = tectora_core::settings::Settings::load().roof_defaults;
-        let pitch = arg_f64(args, "pitch_deg")?.unwrap_or(preset.pitch_deg);
-        let eave = arg_f64(args, "eave_height")?.unwrap_or(preset.eave_height);
-        let overhang = arg_f64(args, "overhang")?.unwrap_or(preset.overhang);
+        let pitch = arg_f64_in(args, "pitch_deg", &pitch_range())?.unwrap_or(preset.pitch_deg);
+        let eave = arg_f64_in(args, "eave_height", &height_range())?.unwrap_or(preset.eave_height);
+        let overhang = arg_f64_in(args, "overhang", &overhang_range())?.unwrap_or(preset.overhang);
         tectora_core::edit::check_new_wall(pitch, eave, overhang)?;
         let at = point(args, "at")?;
         let shape = arg_str(args, "shape")?;
         let mut part = if shape == "regular_polygon" {
             let sides: usize = req(args, "sides")?;
-            let side = arg_f64(args, "side")?.ok_or("missing `side`")?;
+            let side = req_f64_in(args, "side", &side_range())?;
             if !(3..=MAX_POLYGON_SIDES).contains(&sides) || side.is_nan() || side <= 0.0 {
                 return Err(format!(
                     "a polygon needs 3 to {MAX_POLYGON_SIDES} sides of positive length"
@@ -610,7 +679,7 @@ impl Server {
         } else {
             let kind: StandardRoof = serde_json::from_value(json!(shape))
                 .map_err(|_| format!("unknown shape `{shape}`"))?;
-            let length = arg_f64(args, "length")?.ok_or("missing `length`")?;
+            let length = req_f64_in(args, "length", &side_range())?;
             let width = standard_width(args, kind, length)?;
             let mut part = standard_roof(kind, length, width, pitch, eave, overhang);
             let (dx, dy) = match at {

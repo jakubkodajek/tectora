@@ -183,7 +183,9 @@ impl Server {
         let edge = edge_index(args, "edge", es.len())?;
         let target: Option<Target> = opt(args, "target")?;
         let need_target = || {
-            target.ok_or_else(|| "missing `target` (pitch, eave, overhang or position)".to_string())
+            target.ok_or_else(|| {
+                "missing argument `target` (pitch, eave, overhang or position)".to_string()
+            })
         };
         let tool = arg_str(args, "tool")?;
         let unused = not_used(args, "", &unread_by(tool, args));
@@ -202,7 +204,7 @@ impl Server {
                 for s in &steps {
                     parsed.push(ParallelStep {
                         field: req(s, "field")?,
-                        value: arg_f64(s, "value")?.ok_or("missing `value`")?,
+                        value: req_f64(s, "value")?,
                     });
                 }
                 HelperRequest::Parallel {
@@ -254,12 +256,12 @@ impl Server {
                 // misspelt neighbour gave the other wall's pitch.
                 neighbour: opt::<Neighbour>(args, "neighbour")?.unwrap_or_default(),
                 by: opt::<HipBy>(args, "by")?.unwrap_or_default(),
-                hip: arg_f64(args, "hip")?.ok_or("missing `hip`")?,
-                first: arg_f64(args, "first")?.ok_or("missing `first`")?,
-                second: arg_f64(args, "second")?.ok_or("missing `second`")?,
+                hip: req_f64(args, "hip")?,
+                first: req_f64(args, "first")?,
+                second: req_f64(args, "second")?,
             },
             "build_up" => HelperRequest::BuildUp {
-                thickness: arg_f64(args, "thickness")?.ok_or("missing `thickness`")?,
+                thickness: req_f64(args, "thickness")?,
                 eave: opt::<BuildUpEave>(args, "eave")?.unwrap_or_default(),
             },
             "context" => {

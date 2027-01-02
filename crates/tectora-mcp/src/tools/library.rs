@@ -10,8 +10,9 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{
-    MAX_INDEX, arg, arg_f64, arg_str, not_used, not_used_into, parse_part, parse_status, req_f64,
-    text_arg, whole_arg, whole_numbers, without_nulls,
+    MAX_INDEX, arg, arg_f64_in, arg_str, height_range, not_used, not_used_into, overhang_range,
+    parse_part, parse_status, pitch_range, req_f64_in, side_range, text_arg, whole_arg,
+    whole_numbers, without_nulls,
 };
 use crate::present::{
     calc_error_in, coded, coded_file, describe_part, placements_with_facts, quantities_of, round,
@@ -101,6 +102,22 @@ fn roof_gap(
     ))
 }
 
+/// [`quantities_of`] a job for an answer that gives no other word of the roof:
+/// a roof that is not whole says so in `roof` and `roof_note` ([`roof_gap`]),
+/// and one that is not calculated has no area and no ridge, not 0 (RES-04).
+pub(crate) fn job_quantities(geos: &[tectora_core::result::RoofGeometry], p: &Project) -> Value {
+    let mut q = quantities_of(geos, p);
+    if let Some((state, why)) = roof_gap(geos, p) {
+        q["roof"] = json!(state);
+        q["roof_note"] = json!(why);
+        if state == "not_calculated" {
+            q["roof_area_m2"] = Value::Null;
+            q["ridge_height_m"] = Value::Null;
+        }
+    }
+    q
+}
+
 pub(crate) fn list_projects_tool() -> Value {
     json!({
         "name": "list_projects",
@@ -124,7 +141,7 @@ pub(crate) fn list_projects_tool() -> Value {
 pub(crate) fn get_project_tool() -> Value {
     json!({
         "name": "get_project",
-        "description": "Full design: parts with an edge table (index, from, to, length, eave/gable, pitch, eave height, overhang, half-hip, breaks, priority, material, `clad` for a clad gable, `direction_change` + `direction_deg` for a stored direction change, a wall without length: none can be added or turned; its other values can be changed, it moves with its corner and is deleted with it or alone, `edit_walls` delete_point), job data and quantities. `dormers[].section`: the dormer's section as the dormer dialog shows it (roof height and pitch under it, wall height, depth, ridge length, top height). `placements`: for every dormer, chimney, roof opening and window (null when off the roof) what the object editor shows: `part`, `edge` (wall), `face` and `pitch_deg` of the face it stands on, `from_eave` (along the slope; `measured_from`: eave or pitch_break), `from_eave_plan`, `from_left`, `from_right`, the dimension lines, `plan_area` and `slope_area` (the plan area laid on its face), for chimneys and openings `deducted_m2` (what the calculated roof loses to it over every face it cuts; quote this one), for chimneys `above_roof` {upper, lower} (top above the roof on its upper and lower side) and `top_below_roof`, for chimneys and openings `box` {x, y, width, depth, rotation_deg} (as update_opening takes it), for windows `outline` in plan. `result_recalculation`: Tectora's recalculation the stored result is (its `entry_ts_ms` for restore_offer_result), or null; with `offer_record_unreadable: true` it is null because the record cannot be read now, and `note` says so. `load_warnings`: what reading the job left out or cut (`result_dropped`: a stored result with an impossible date or figure, left out; `labels_cut`: names of buildings, towers, lines, faces or materials over 200 characters, cut; the next save stores the cut names); tell the user. `quantities.roof`, only when the roof is not whole: `partial` (some of it is not calculated, the figures are of the rest) or `not_calculated` (no roof: `roof_area_m2` is null), with `quantities.roof_note` saying what and why; call calc for the details and never quote such an area as the roof's. `files` is null with `files_error` when the attached files cannot be listed.",
+        "description": "Full design: parts with an edge table (index, from, to, length, eave/gable, pitch, eave height, overhang, half-hip, breaks, priority, material, `clad` for a clad gable, `direction_change` + `direction_deg` for a stored direction change, a wall without length: none can be added or turned; its other values can be changed, it moves with its corner and is deleted with it or alone, `edit_walls` delete_point), job data and quantities. `dormers[].section`: the dormer's section as the dormer dialog shows it (roof height and pitch under it, wall height, depth, ridge length, top height). `placements`: for every dormer, chimney, roof opening and window (null when off the roof) what the object editor shows: `part`, `edge` (wall), `face` and `pitch_deg` of the face it stands on, `from_eave` (along the slope; `measured_from`: eave or pitch_break), `from_eave_plan`, `from_left`, `from_right`, the dimension lines, `plan_area` and `slope_area` (the plan area laid on its face), for chimneys and openings `deducted_m2` (what the calculated roof loses to it over every face it cuts; quote this one), for chimneys `above_roof` {upper, lower} (top above the roof on its upper and lower side) and `top_below_roof`, for chimneys and openings `box` {x, y, width, depth, rotation_deg} (as update_opening takes it), for windows `outline` in plan. `result_recalculation`: Tectora's recalculation the stored result is (its `entry_ts_ms` for restore_offer_result), or null; with `offer_record_unreadable: true` it is null because the record cannot be read now, and `note` says so. `load_warnings`: what reading the job left out or cut (`result_dropped`: a stored result with an impossible date or figure, left out; `labels_cut`: names of buildings, towers, lines, faces or materials over 200 characters, cut; the next save stores the cut names); tell the user. `quantities.roof`, only when the roof is not whole: `partial` (some of it is not calculated, the figures are of the rest) or `not_calculated` (no roof: `roof_area_m2` and `ridge_height_m` are null), with `quantities.roof_note` saying what and why; call calc for the details and never quote such an area as the roof's. `files` is null with `files_error` when the attached files cannot be listed.",
         "inputSchema": schema(json!({ "id": { "type": "string" } }), &["id"]),
     })
 }
@@ -182,7 +199,7 @@ pub(crate) fn update_job_tool() -> Value {
 pub(crate) fn show_project_tool() -> Value {
     json!({
         "name": "show_project",
-        "description": "Bring a design to the front in the user's Tectora app. The answer has `shown: false` and the reason when the app does not look at this jobs folder or could not be told: then tell the user where the job is.",
+        "description": "Bring a design to the front in the user's Tectora app. The answer has `shown: false` and the reason when the app does not look at this jobs folder, could not be told, or the user has switched off following the AI in the app: then tell the user which job it is and where.",
         "inputSchema": schema(json!({ "id": { "type": "string" } }), &["id"]),
     })
 }
@@ -270,6 +287,9 @@ impl Server {
     pub(crate) fn list_projects(&self, args: &Value) -> ToolResult {
         self.live("browsing", None, "Browsing the design library".into(), None);
         let limit: Option<usize> = whole_arg(args, "limit", 0, MAX_INDEX)?;
+        if limit == Some(0) {
+            return Err("`limit` must be a whole number from 1, not 0".into());
+        }
         let mut q: tectora_core::library::Query =
             serde_json::from_value(without_nulls(&whole_numbers(args)))
                 .map_err(|e| format!("invalid search: {e}"))?;
@@ -377,17 +397,7 @@ impl Server {
                     }
                 },
                 json!(tectora_core::snapshot::status_of(&geos, &p)),
-                {
-                    let mut q = quantities_of(&geos, &p);
-                    if let Some((state, why)) = roof_gap(&geos, &p) {
-                        q["roof"] = json!(state);
-                        q["roof_note"] = json!(why);
-                        if state == "not_calculated" {
-                            q["roof_area_m2"] = Value::Null;
-                        }
-                    }
-                    q
-                },
+                job_quantities(&geos, &p),
                 tectora_core::notices::input_notices(&p, &geos),
             )
         });
@@ -493,12 +503,12 @@ impl Server {
     pub(crate) fn create_standard_roof(&self, args: &Value) -> ToolResult {
         let kind: StandardRoof = serde_json::from_value(arg(args, "type")?.clone())
             .map_err(|_| "type must be gable, shed, hip, pyramid or half_hip".to_string())?;
-        let length = req_f64(args, "length")?;
+        let length = req_f64_in(args, "length", &side_range())?;
         let width = standard_width(args, kind, length)?;
-        let pitch = req_f64(args, "pitch_deg")?;
+        let pitch = req_f64_in(args, "pitch_deg", &pitch_range())?;
         let preset = Settings::load().roof_defaults;
-        let eave = arg_f64(args, "eave_height")?.unwrap_or(preset.eave_height);
-        let overhang = arg_f64(args, "overhang")?.unwrap_or(preset.overhang);
+        let eave = arg_f64_in(args, "eave_height", &height_range())?.unwrap_or(preset.eave_height);
+        let overhang = arg_f64_in(args, "overhang", &overhang_range())?.unwrap_or(preset.overhang);
         // One check for every creating command (ARCH-007), the pitch with its
         // real lower limit (HUNT-108).
         tectora_core::edit::check_new_wall(pitch, eave, overhang)?;
@@ -525,12 +535,17 @@ impl Server {
             .ok_or("`parts` must be a list")?;
         // No parts is an empty job to draw on, as the app's New
         // job "Draw the footprint" makes.
+        let mut unused = Vec::new();
         for (i, v) in parts.iter().enumerate() {
-            p.parts
-                .push(parse_part(v, i).map_err(|m| format!("part {i}: {m}"))?);
+            let (part, more) =
+                parse_part(v, i, &format!("parts[{i}]")).map_err(|m| format!("part {i}: {m}"))?;
+            p.parts.push(part);
+            unused.extend(more);
         }
         apply_new_job_args(&mut p, args)?;
-        self.commit(None, None, &p, arg_str(args, "summary")?)
+        let mut out = self.commit(None, None, &p, arg_str(args, "summary")?)?;
+        not_used_into(&mut out, &unused, "a gable");
+        Ok(out)
     }
 
     pub(crate) fn update_job(&self, args: &Value) -> ToolResult {
@@ -601,7 +616,7 @@ impl Server {
             format!("Showing “{}”", p.name),
             &id,
         );
-        Ok(match self.not_shown(&id, asked) {
+        Ok(match self.not_shown(&id, &p, asked) {
             None => json!({ "id": id, "shown": true }),
             Some(why) => json!({ "id": id, "shown": false, "note": why }),
         })
@@ -609,8 +624,9 @@ impl Server {
 
     /// Why the app does not show job `id` though it was asked to at `asked`
     /// (ERR-14): it looks at another jobs folder, as the note of a write
-    /// says ([`Server::saved_note`]), or the request could not be written.
-    fn not_shown(&self, id: &str, asked: u64) -> Option<String> {
+    /// says ([`Server::saved_note`]), the user does not follow the AI, or the
+    /// request could not be written.
+    fn not_shown(&self, id: &str, p: &Project, asked: u64) -> Option<String> {
         let here = self.store.dir.display();
         if self.saved_note() != SAVED_VISIBLE {
             let (settings, error) = Settings::load_checked();
@@ -623,6 +639,17 @@ impl Server {
                     settings.projects_dir().display()
                 ),
             });
+        }
+        if !Settings::load().follow_ai {
+            let number = p.job.number.trim();
+            let job = if number.is_empty() {
+                format!("name, “{}”: it has no number", p.name)
+            } else {
+                format!("number {number} (“{}”)", p.name)
+            };
+            return Some(format!(
+                "Not shown: the user has switched off following the AI in the app, so the app does not open the job by itself: tell them the job's {job}, to open it in the library."
+            ));
         }
         // Ours, or what another program wrote after it.
         let written = self.store.live().is_some_and(|l| {

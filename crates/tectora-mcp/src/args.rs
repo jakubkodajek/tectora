@@ -2,8 +2,9 @@
 //! fields, and the check of the arguments against the tool's input schema.
 
 use serde_json::{Value, json};
+use tectora_core::edit::{MAX_STANDARD_SIDE, MIN_STANDARD_SIDE};
 use tectora_core::geom::Point2;
-use tectora_core::model::{MAX_HEIGHT, MIN_PITCH_DEG};
+use tectora_core::model::{MAX_HEIGHT, MAX_WALL_OVERHANG, MIN_PITCH_DEG};
 use tectora_core::settings::Settings;
 use tectora_core::{EdgeDef, HalfHip, JobStatus, PitchBreak, Project, RoofPart};
 
@@ -55,33 +56,65 @@ pub(crate) fn text_arg(args: &Value, key: &str) -> Result<Option<String>, String
 /// one is refused here, so no refusal echoes 300 digits.
 const MAX_NUMBER: f64 = 1e9;
 
-/// The number `v` sent as `name`, refused beyond [`MAX_NUMBER`].
-fn number(name: &str, v: &Value) -> Result<f64, String> {
+/// The ranges of numbers several tools take, as [`arg_f64_in`] names them.
+pub(crate) fn pitch_range() -> String {
+    format!("from {MIN_PITCH_DEG} to below 90 degrees")
+}
+pub(crate) fn height_range() -> String {
+    format!("from 0 to {MAX_HEIGHT} m")
+}
+pub(crate) fn overhang_range() -> String {
+    format!("from 0 to {MAX_WALL_OVERHANG} m")
+}
+pub(crate) fn side_range() -> String {
+    format!("from {MIN_STANDARD_SIDE} to {MAX_STANDARD_SIDE} m")
+}
+
+/// The number `v` sent as `name`, refused beyond [`MAX_NUMBER`] with the
+/// argument's own `range` where the caller knows it; the limit here is no
+/// argument's and is never named as one.
+fn number(name: &str, v: &Value, range: Option<&str>) -> Result<f64, String> {
     let f = v
         .as_f64()
         .filter(|f| f.is_finite())
         .ok_or_else(|| format!("`{name}` must be a number, not {}", shown(v)))?;
     if f.abs() > MAX_NUMBER {
         return Err(format!(
-            "`{name}` is out of range: {} (at most {MAX_NUMBER} either way)",
-            shown(v)
+            "`{name}` is out of range: {} ({})",
+            shown(v),
+            range.unwrap_or("no size, place or angle is that large")
         ));
     }
     Ok(f)
 }
 
-/// An optional number.
+/// An optional number. Prefer [`arg_f64_in`] where the range is known.
 ///
 /// `let height = arg_f64(args, "height")?.unwrap_or(1.0);`
 pub(crate) fn arg_f64(args: &Value, key: &str) -> Result<Option<f64>, String> {
-    given(args, key).map(|v| number(key, v)).transpose()
+    given(args, key).map(|v| number(key, v, None)).transpose()
+}
+
+/// [`arg_f64`] of an argument whose range the caller knows: a number far
+/// beyond it is refused with that range. One nearer is judged by the tool.
+///
+/// `let pitch = arg_f64_in(args, "pitch_deg", &pitch_range())?;`
+pub(crate) fn arg_f64_in(args: &Value, key: &str, range: &str) -> Result<Option<f64>, String> {
+    given(args, key)
+        .map(|v| number(key, v, Some(range)))
+        .transpose()
 }
 
 /// A required number (PAR-009).
 ///
 /// `let width = req_f64(args, "width")?;`
 pub(crate) fn req_f64(args: &Value, key: &str) -> Result<f64, String> {
-    number(key, arg(args, key)?)
+    number(key, arg(args, key)?, None)
+}
+
+/// [`req_f64`] with the argument's range, as [`arg_f64_in`].
+pub(crate) fn req_f64_in(args: &Value, key: &str, range: &str) -> Result<f64, String> {
+    number(key, arg(args, key)?, Some(range))
 }
 
 /// `v` as the client sent it, cut so an answer never echoes a whole
@@ -291,6 +324,28 @@ pub(crate) fn parse_status(s: &str) -> Result<JobStatus, String> {
     serde_json::from_value(json!(s)).map_err(|_| format!("unknown status `{s}`"))
 }
 
+/// The fields of a wall a gable does not use (PAR-010): the pitch, where the
+/// same entry `v` makes or keeps the wall a gable. It keeps every other one:
+/// eave height, overhang, priority, material and cladding are the gable's own,
+/// and a half-hip, pitch breaks and `roof_continues` are refused where they
+/// do not fit.
+pub(crate) const NOT_OF_A_GABLE: &[&str] = &["pitch_deg"];
+
+/// Whether `v` makes its wall a gable, or keeps it one.
+fn to_gable(v: &Value) -> bool {
+    given(v, "gable") == Some(&json!(true))
+}
+
+/// The fields of the wall entry `v` at `path` that its `gable: true` leaves
+/// unused ([`NOT_OF_A_GABLE`]), for the answer's `not_used`.
+pub(crate) fn unused_by_gable(v: &Value, path: &str) -> Vec<String> {
+    if to_gable(v) {
+        not_used(v, path, NOT_OF_A_GABLE)
+    } else {
+        Vec::new()
+    }
+}
+
 /// Applies the optional per-edge fields of `v` to `edge`.
 pub(crate) fn apply_edge_fields(edge: &mut EdgeDef, v: &Value) -> Result<(), String> {
     apply_edge_fields_with(edge, v, None)
@@ -310,7 +365,11 @@ pub(crate) fn apply_edge_fields_with(
     let misplaced = |e: &EdgeDef| e.roof_continues && !e.continues_roof();
     let (was_misplaced, continued) = (misplaced(edge), edge.continues_roof());
     let had: Vec<&str> = edge.problems().map(|(code, _)| code).collect();
-    if let Some(p) = arg_f64(v, "pitch_deg")? {
+    let pitch = arg_f64_in(v, "pitch_deg", &pitch_range());
+    // Not the pitch of a gable, which is not judged (PAR-010).
+    if !to_gable(v)
+        && let Some(p) = pitch.clone()?
+    {
         // The editor's wall bar refuses the same values (UX-010).
         tectora_core::edit::check_eave_pitch(p, MIN_PITCH_DEG)?;
         edge.pitch_deg = p;
@@ -328,7 +387,7 @@ pub(crate) fn apply_edge_fields_with(
     match gable {
         Some(true) => tectora_core::edit::wallrules::to_gable(edge, sets_half_hip),
         Some(false) if edge.is_gable() => {
-            let pitch = match arg_f64(v, "pitch_deg")? {
+            let pitch = match pitch? {
                 Some(p) => p,
                 None => eave_fallback.unwrap_or_else(|| Settings::load().roof_defaults.pitch_deg),
             };
@@ -341,13 +400,13 @@ pub(crate) fn apply_edge_fields_with(
     if was_gable && !edge.is_gable() && gable != Some(true) {
         tectora_core::edit::wallrules::to_eave(edge, edge.pitch_deg);
     }
-    if let Some(h) = arg_f64(v, "eave_height")? {
+    if let Some(h) = arg_f64_in(v, "eave_height", &height_range())? {
         if h < 0.0 {
             return Err(format!("eave_height {h} must be zero or positive"));
         }
         edge.eave_height = h;
     }
-    if let Some(o) = arg_f64(v, "overhang")? {
+    if let Some(o) = arg_f64_in(v, "overhang", &overhang_range())? {
         if o < 0.0 {
             return Err("overhang must not be negative".into());
         }
@@ -459,7 +518,11 @@ pub(crate) fn apply_edge_fields_with(
 
 /// `height` and `pitch_deg` of a half-hip or a pitch break, both needed.
 fn height_and_pitch(v: &Value) -> Result<(f64, f64), String> {
-    Ok((req_f64(v, "height")?, req_f64(v, "pitch_deg")?))
+    let pitch = format!("from {MIN_PITCH_DEG} to 90 degrees");
+    Ok((
+        req_f64_in(v, "height", &height_range())?,
+        req_f64_in(v, "pitch_deg", &pitch)?,
+    ))
 }
 
 /// The bound of an eave height (`eave_range`, `INP-007`) for the height
@@ -513,12 +576,18 @@ fn corners_of(name: &str, v: &Value, few: &str) -> Result<Vec<Point2>, String> {
 /// overhang otherwise from the user's settings (Settings › New roofs).
 pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
     let preset = Settings::load().roof_defaults;
-    let pitch = arg_f64(defaults, "pitch_deg")?;
+    // Not the pitch of gables, which is not judged (PAR-010).
+    let pitch = if to_gable(defaults) {
+        None
+    } else {
+        arg_f64_in(defaults, "pitch_deg", &pitch_range())?
+    };
     let edge = EdgeDef {
         start: Point2::new(0.0, 0.0),
         pitch_deg: pitch.unwrap_or(preset.pitch_deg),
-        eave_height: arg_f64(defaults, "eave_height")?.unwrap_or(preset.eave_height),
-        overhang: arg_f64(defaults, "overhang")?.unwrap_or(preset.overhang),
+        eave_height: arg_f64_in(defaults, "eave_height", &height_range())?
+            .unwrap_or(preset.eave_height),
+        overhang: arg_f64_in(defaults, "overhang", &overhang_range())?.unwrap_or(preset.overhang),
         half_hip: None,
         direction_rad: None,
         breaks: Vec::new(),
@@ -550,12 +619,18 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
     Ok(edge)
 }
 
-/// Builds a part from `{name?, points, defaults?, edges?}`.
-pub(crate) fn parse_part(v: &Value, index: usize) -> Result<RoofPart, String> {
+/// Builds a part from `{name?, points, defaults?, edges?}`, sent as `path`,
+/// with the arguments its gables do not use ([`unused_by_gable`]).
+pub(crate) fn parse_part(
+    v: &Value,
+    index: usize,
+    path: &str,
+) -> Result<(RoofPart, Vec<String>), String> {
     let raw = arg(v, "points")?;
     let points = parse_points(raw)?;
     let defaults = v.get("defaults").cloned().unwrap_or(json!({}));
     let base = default_edge(&defaults)?;
+    let mut unused = unused_by_gable(&defaults, &format!("{path}.defaults"));
     let mut specs = v
         .get("edges")
         .and_then(Value::as_array)
@@ -580,6 +655,7 @@ pub(crate) fn parse_part(v: &Value, index: usize) -> Result<RoofPart, String> {
         e.start = *p;
         if let Some(spec) = specs.get(i) {
             apply_edge_fields(&mut e, spec).map_err(|m| format!("edge {i}: {m}"))?;
+            unused.extend(unused_by_gable(spec, &format!("{path}.edges[{i}]")));
         }
         edges.push(e);
     }
@@ -600,7 +676,7 @@ pub(crate) fn parse_part(v: &Value, index: usize) -> Result<RoofPart, String> {
         edges,
     };
     part.normalize_ccw();
-    Ok(part)
+    Ok((part, unused))
 }
 
 /// Selected edge indices: `indices: [..]`, `all: true`, or `index`.
@@ -909,8 +985,8 @@ pub(crate) fn point(args: &Value, key: &str) -> Result<Option<Point2>, String> {
     };
     match v.as_array().map(Vec::as_slice) {
         Some([x, y]) if x.is_number() && y.is_number() => Ok(Some(Point2::new(
-            number(&format!("{key}[0]"), x)?,
-            number(&format!("{key}[1]"), y)?,
+            number(&format!("{key}[0]"), x, None)?,
+            number(&format!("{key}[1]"), y, None)?,
         ))),
         _ => Err(format!("`{key}` must be [x, y]: two numbers")),
     }
