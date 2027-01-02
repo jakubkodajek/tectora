@@ -122,8 +122,10 @@
   "decision": "fix",
   "decision_text": "Reading B (MODEL-017, level eaves: the roof a gable upright on its eave line gives), which the core already builds once the jog wall has 0.2 mm of overhang: one roof inside and outside the walls, no mix of two sweeps.",
   "package": "layers",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_gable_set_back_by_no_more_than_its_overhang_has_one_roof"
+  ],
+  "status": "fixed"
  },
  {
   "id": "ROOF-R1-02",
@@ -134,8 +136,10 @@
   "decision": "fix",
   "decision_text": "A hipped wing before a gable of a house with higher eaves runs under the verge (MODEL-017, in front of a gable): its end plane is no band across the gable; T 30.20 and 143.563 m2 on the repro.",
   "package": "layers",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it"
+  ],
+  "status": "fixed"
  },
  {
   "id": "ROOF-R1-03",
@@ -146,8 +150,10 @@
   "decision": "fix",
   "decision_text": "A correct sweep is not refused through missing_layers because the definition's roof failed; MODEL-017 'Front' gets the sentence on the cut at an obtuse corner; no plan outside the eave line.",
   "package": "layers",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights"
+  ],
+  "status": "fixed"
  },
  {
   "id": "ROOF-R1-04",
@@ -158,8 +164,10 @@
   "decision": "fix",
   "decision_text": "overhang_left_out is not told for a gable's eave (MODEL-017 defines it as the lowest eave of the planes over it, MODEL-024's exemption applies).",
   "package": "layers",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out"
+  ],
+  "status": "fixed"
  },
  {
   "id": "ROOF-R1-05",
@@ -341,8 +349,10 @@
   "decision": "fix",
   "decision_text": "MODEL-002's closure of facing overhangs is decided alike in every pose: the comparison on DRAWN_EPS carries the slack drawn_level has, and is made on the straightened drawing (MODEL-026) so a turn stored to the millimetre does not flip it.",
   "package": "layers",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "overhangs_five_millimetres_short_of_each_other_close_a_recess_in_every_pose"
+  ],
+  "status": "fixed"
  },
  {
   "id": "MATH-R1-02",
@@ -702,8 +712,10 @@
   "decision": "fix",
   "decision_text": "A refusal is right while the roof cannot be given whole (MODEL-017), a silently short area was not; the missing layer is to be built: with the layers package (outside/bands.rs, layers.rs).",
   "package": "layers",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_half_hips_overhang_goes_on_over_the_lower_roof_at_every_overhang"
+  ],
+  "status": "fixed"
  },
  {
   "id": "GABLE-R1-02",
@@ -768,5 +780,29 @@
   "package": "",
   "oracle": [],
   "status": "other_thread"
+ },
+ {
+  "id": "LAYERS-R1-01",
+  "title": "Left open by the layers fixes and written as Open in MODEL-017 / MODEL-002: a jog eave not level with the gable's planes still mixes two roofs (202.445 m2 at 2.8, 202.101 at 3.5), as does a gable set back by more than its overhang from a wall without one; a wing flush with the side of the house still has the band (35.13 m of eaves for 27.70); the L with a half-hip less than about 8 m deep is still refused; recess walls on half centimetres turned and stored to the millimetre still close or not by the turn (gaps 4.44 to 5.56 mm); 10 of 20,000 random houses are newly refused and 10 have less area (six not traced)",
+  "severity": "A",
+  "source": "/home/user/tectora-hunt-layers/target/work/",
+  "repro": "/home/user/tectora-hunt-layers/target/work/",
+  "decision": "",
+  "decision_text": "",
+  "package": "",
+  "oracle": [],
+  "status": "open"
+ },
+ {
+  "id": "LAYERS-R1-02",
+  "title": "A house with a cut corner and a wall raised wholly above the roof stays refused (157 of 20,000 random cut-corner houses): the existing test a_piece_beyond_a_lower_eave_line_is_missed_from_five_millimetres_on requires it",
+  "severity": "B",
+  "source": "/home/user/tectora-hunt-layers/target/work/",
+  "repro": "",
+  "decision": "owner",
+  "decision_text": "Roofing those houses means changing what an existing test asserts: the owner's decision.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
  }
 ]
