@@ -280,8 +280,9 @@ impl FindingTarget {
         Ok(())
     }
 
-    /// How the target stands in `project` now; `gone` for everything
-    /// targeted when the job cannot be read.
+    /// How the target stands in `project` now by the values of its snapshot;
+    /// `gone` for everything targeted when the job cannot be read.
+    /// [`super::CheckFile::target_state`] compares every stored value.
     pub fn state(&self, project: Option<&Project>) -> TargetState {
         if self.is_empty() {
             return TargetState::None;
@@ -342,6 +343,44 @@ impl FindingTarget {
 }
 
 impl FindingTarget {
+    /// The digest of every stored value of what is targeted in `project`:
+    /// the whole wall (or, without one, the whole building), object, reading
+    /// and sheet as the job file holds them, so a half-hip, a covering or a
+    /// tower's tier counts like the values [`TargetWas`] shows
+    /// ([`super::CheckFile::target_digests`]). `None` for a target that is
+    /// empty or not in the job.
+    pub(crate) fn digest(&self, project: &Project) -> Option<String> {
+        use serde_json::to_string as json;
+        if self.is_empty() {
+            return None;
+        }
+        let mut text = String::new();
+        if let Some(p) = self.part {
+            let part = project.parts.get(p)?;
+            text += &match self.wall {
+                Some(w) => json(part.edges.get(w)?).ok()?,
+                None => json(part).ok()?,
+            };
+        }
+        if let Some(o) = self.object {
+            text += &match o.kind {
+                ObjectKind::Dormer => json(project.dormers.get(o.index)?),
+                ObjectKind::Chimney => json(project.chimneys.get(o.index)?),
+                ObjectKind::Window => json(project.windows.get(o.index)?),
+                ObjectKind::Opening => json(project.roof_openings.get(o.index)?),
+                ObjectKind::Tower => json(project.towers.get(o.index)?),
+            }
+            .ok()?;
+        }
+        if let Some(id) = self.reading {
+            text += &json(reading(project, id)?).ok()?;
+        }
+        if let Some(s) = self.sheet {
+            text += &json(project.evidence.as_ref()?.sheets.get(s)?).ok()?;
+        }
+        Some(format!("{:016x}", super::fnv(text.as_bytes())))
+    }
+
     /// Where the app marks this target in `project` (plan design 7): a
     /// wall's midpoint, an object's position, the wall of a reading; a wall
     /// or object no longer in the job at its snapshot's position. `None`

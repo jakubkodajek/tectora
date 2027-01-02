@@ -575,6 +575,15 @@ fn corners_of(name: &str, v: &Value, few: &str) -> Result<Vec<Point2>, String> {
     Ok(pts)
 }
 
+/// The `pitch_deg` of `defaults` on an eave is held to the rule of a wall's
+/// own, as `update_edges` and an entry of `edges` take it: [`EdgeDef::problems`]
+/// takes a wall leaning outward too.
+fn check_default_pitch(pitch: Option<f64>) -> Result<(), String> {
+    pitch.map_or(Ok(()), |p| {
+        tectora_core::edit::check_eave_pitch(p, MIN_PITCH_DEG).map_err(|m| format!("defaults: {m}"))
+    })
+}
+
 /// A new wall: every edge field given in `defaults`; pitch, eave height and
 /// overhang otherwise from the user's settings (Settings › New roofs).
 pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
@@ -603,12 +612,7 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
     if let Some((code, msg)) = edge.problems().next() {
         return Err(format!("defaults: {code}: {msg}"));
     }
-    if let Some(p) = pitch {
-        // As `pitch_deg` of `update_edges` and of an entry of `edges`: the
-        // rule above takes a wall leaning outward too.
-        tectora_core::edit::check_eave_pitch(p, MIN_PITCH_DEG)
-            .map_err(|m| format!("defaults: {m}"))?;
-    }
+    check_default_pitch(pitch)?;
     // Every other field of an edge (gable, breaks, half_hip, material,
     // priority, clad, roof_continues) applies to every edge too, as the schema says.
     let mut edge = edge;
@@ -622,18 +626,63 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
     Ok(edge)
 }
 
-/// Builds a part from `{name?, points, defaults?, edges?}`, sent as `path`,
-/// with the arguments its gables do not use ([`unused_by_gable`]).
+/// The roof values of new walls that no argument gave, with the values they
+/// got: for an answer's `defaults_used` (PAR-009).
+#[derive(Default)]
+pub(crate) struct DefaultsUsed(serde_json::Map<String, Value>);
+
+impl DefaultsUsed {
+    /// Of the wall `e`, made from the entries `sent` (its own and the
+    /// `defaults`). A gable has no pitch to name.
+    pub(crate) fn wall(&mut self, e: &EdgeDef, sent: &[&Value]) {
+        let values = [
+            ("pitch_deg", json!(e.pitch_deg)),
+            ("eave_height", json!(e.eave_height)),
+            ("overhang", json!(e.overhang)),
+            ("material", json!(e.material)),
+        ];
+        for (key, value) in values {
+            let given = sent.iter().any(|v| given(v, key).is_some());
+            if !given && !(key == "pitch_deg" && e.is_gable()) {
+                self.0.entry(key).or_insert(value);
+            }
+        }
+    }
+
+    /// Names them in the answer `out`; nothing when every value was given.
+    pub(crate) fn into_answer(self, out: &mut Value) {
+        if self.0.is_empty() {
+            return;
+        }
+        let said = "The values in `defaults_used` were not given: they are Tectora's defaults for new roofs, not from the drawing; set them before quoting a figure.";
+        out["note"] = match out["note"].as_str() {
+            Some(n) => json!(format!("{n} {said}")),
+            None => json!(said),
+        };
+        out["defaults_used"] = Value::Object(self.0);
+    }
+}
+
+/// A part of the arguments, and what its answer says of them.
+pub(crate) struct ParsedPart {
+    pub(crate) part: RoofPart,
+    /// The arguments its gables do not use ([`unused_by_gable`]).
+    pub(crate) unused: Vec<String>,
+}
+
+/// Builds a part from `{name?, points, defaults?, edges?}`, sent as `path`.
+/// The values nobody gave are added to `used`.
 pub(crate) fn parse_part(
     v: &Value,
     index: usize,
     path: &str,
-) -> Result<(RoofPart, Vec<String>), String> {
+    used: &mut DefaultsUsed,
+) -> Result<ParsedPart, String> {
     let raw = arg(v, "points")?;
     let points = parse_points(raw)?;
     let defaults = v.get("defaults").cloned().unwrap_or(json!({}));
     let base = default_edge(&defaults)?;
-    let mut unused = unused_by_gable(&defaults, &format!("{path}.defaults"));
+    let mut unused = Vec::new();
     let mut specs = v
         .get("edges")
         .and_then(Value::as_array)
@@ -653,14 +702,32 @@ pub(crate) fn parse_part(
         ));
     }
     let mut edges = Vec::with_capacity(points.len());
+    // A wall took the pitch of `defaults` that make it a gable.
+    let mut took = false;
     for (i, p) in points.iter().enumerate() {
         let mut e = base.clone();
         e.start = *p;
-        if let Some(spec) = specs.get(i) {
-            apply_edge_fields(&mut e, spec).map_err(|m| format!("edge {i}: {m}"))?;
-            unused.extend(unused_by_gable(spec, &format!("{path}.edges[{i}]")));
-        }
+        let spec = specs.get(i).unwrap_or(&Value::Null);
+        // The pitch for every wall is also that of a wall `gable: false`
+        // takes out of `defaults.gable: true`; judged only where it is used.
+        let to_eave = given(spec, "gable") == Some(&json!(false));
+        let fallback = if base.is_gable() && to_eave && given(spec, "pitch_deg").is_none() {
+            arg_f64_in(&defaults, "pitch_deg", &pitch_range())?
+        } else {
+            None
+        };
+        apply_edge_fields_with(&mut e, spec, fallback).map_err(|m| format!("edge {i}: {m}"))?;
+        check_default_pitch(fallback)?;
+        took |= fallback.is_some();
+        used.wall(&e, &[spec, &defaults]);
+        unused.extend(unused_by_gable(spec, &format!("{path}.edges[{i}]")));
         edges.push(e);
+    }
+    if !took {
+        unused.splice(
+            0..0,
+            unused_by_gable(&defaults, &format!("{path}.defaults")),
+        );
     }
     let mut part = RoofPart {
         height: None,
@@ -679,14 +746,16 @@ pub(crate) fn parse_part(
         edges,
     };
     part.normalize_ccw();
-    Ok((part, unused))
+    Ok(ParsedPart { part, unused })
 }
+
+/// The refusal of a wall of a building that has none (ERR-007).
+const NO_WALLS: &str = "the part has no walls; give it an outline with set_outline first";
 
 /// Selected edge indices: `indices: [..]`, `all: true`, or `index`.
 pub(crate) fn edge_indices(v: &Value, n: usize) -> Result<Vec<usize>, String> {
-    // `n - 1` of an empty part read "0..18446744073709551615" (ERR-007).
     if n == 0 {
-        return Err("the part has no walls; give it an outline with set_outline first".to_string());
+        return Err(NO_WALLS.into());
     }
     // One change names its walls one way only: a second selector beside
     // the first was dropped without a word (HUNT-004, 2026-12-13 r1).
@@ -1013,13 +1082,13 @@ pub(crate) fn arc_segments(op: &Value) -> Result<Option<usize>, String> {
 
 pub(crate) fn edge_index(args: &Value, key: &str, n: usize) -> Result<usize, String> {
     let i = index_req(args, key, "a wall index")?;
+    if n == 0 {
+        return Err(NO_WALLS.into());
+    }
     if i >= n {
-        // `n - 1` of a part without walls would overflow (ERR-007).
-        let range = n
-            .checked_sub(1)
-            .map_or("none".into(), |l| format!("0..{l}"));
         return Err(format!(
-            "edge {i} does not exist (the part has {n} edges, {range})"
+            "edge {i} does not exist (the part has {n} edges, 0..{})",
+            n - 1
         ));
     }
     Ok(i)

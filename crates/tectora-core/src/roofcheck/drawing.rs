@@ -7,8 +7,15 @@
 //! their plan projection. An `ok` is no proof: any drawn line along a
 //! roof line counts (tile hatching), so a `warning` is the signal.
 //!
+//! Walls on drawn lines are no `ok` by themselves either: on a roof plan the
+//! outer line is the roof edge, so walls lying on it while nothing is drawn
+//! at their eave lines may have been entered there (`PAR-013`,
+//! [`at_the_roof_edge`]).
+//!
 //! The threshold and the tolerance are starting values taken from
 //! `trace_outline`'s own rule (plan A1), to be measured on real drawings.
+
+use std::collections::BTreeMap;
 
 use crate::geom::{Point2, signed_area};
 use crate::model::{Project, SheetRole};
@@ -130,6 +137,8 @@ struct Wall {
     index: usize,
     line: Seg,
     eave: Option<Seg>,
+    /// The overhang, m (0 without an eave line).
+    overhang: f64,
     line_pieces: Vec<Seg>,
     eave_pieces: Vec<Seg>,
 }
@@ -143,8 +152,8 @@ struct Outlines {
 
 /// The walls of every part, longer than [`MIN_WALL_M`], with their eave
 /// lines: each wall pushed out by its overhang, ended where it meets its
-/// neighbours' pushed-out lines.
-fn walls(project: &Project) -> Vec<Wall> {
+/// neighbours' pushed-out lines. Their pieces are empty ([`walls`]).
+fn whole_walls(project: &Project) -> (Vec<Wall>, Vec<Outlines>) {
     let mut out = Vec::new();
     let mut outlines: Vec<Outlines> = Vec::new();
     for (pi, part) in project.parts.iter().enumerate() {
@@ -215,11 +224,18 @@ fn walls(project: &Project) -> Vec<Wall> {
                 index: i,
                 line,
                 eave,
+                overhang: ov,
                 line_pieces: Vec::new(),
                 eave_pieces: Vec::new(),
             });
         }
     }
+    (out, outlines)
+}
+
+/// [`whole_walls`] with their pieces outside the other buildings.
+fn walls(project: &Project) -> Vec<Wall> {
+    let (mut out, outlines) = whole_walls(project);
     let mut budget = CUT_BUDGET;
     for w in &mut out {
         let others = || outlines.iter().filter(|o| o.part != w.part);
@@ -231,6 +247,31 @@ fn walls(project: &Project) -> Vec<Wall> {
             .map_or_else(Vec::new, |e| outside(e, &eaves, &mut budget));
     }
     out
+}
+
+/// How far the roof edge of building `part` (of the whole job for `None`)
+/// reaches past its walls, both ends together, m: along x and along y.
+/// `None` without a wall.
+pub(crate) fn overhang_past_walls(project: &Project, part: Option<usize>) -> Option<[f64; 2]> {
+    let (walls, _) = whole_walls(project);
+    let mine = || walls.iter().filter(|w| part.is_none_or(|p| p == w.part));
+    let size = |points: &mut dyn Iterator<Item = Point2>| {
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for p in points {
+            for (k, v) in [p.x, p.y].into_iter().enumerate() {
+                lo[k] = lo[k].min(v);
+                hi[k] = hi[k].max(v);
+            }
+        }
+        [hi[0] - lo[0], hi[1] - lo[1]]
+    };
+    let line = size(&mut mine().flat_map(|w| [w.line.0, w.line.1]));
+    let edge = size(&mut mine().flat_map(|w| {
+        let (a, b) = w.eave.unwrap_or(w.line);
+        [a, b]
+    }));
+    let past = [edge[0] - line[0], edge[1] - line[1]];
+    past.iter().all(|v| v.is_finite()).then_some(past)
 }
 
 /// The pieces of `seg` outside every polygon of `polys` (a point on a
@@ -480,6 +521,7 @@ pub(super) fn items(
             continue;
         }
         let tol = line_tolerance_mm(fit.scale);
+        let mut measured: Vec<(&Wall, f64, f64)> = Vec::new();
         for w in &walls {
             if w.line_pieces.is_empty() && w.eave_pieces.is_empty() {
                 // Wholly under the other buildings (MATH-001).
@@ -487,6 +529,7 @@ pub(super) fn items(
             }
             let on_wall = pieces_share(lines_of, fit, &w.line_pieces, tol);
             let on_eave = pieces_share(lines_of, fit, &w.eave_pieces, tol);
+            measured.push((w, on_wall, on_eave));
             let (actual, on) = if on_eave > on_wall {
                 (on_eave, "eave")
             } else {
@@ -512,6 +555,8 @@ pub(super) fn items(
             out.push(one("not_calculated", Some(idx)));
             continue;
         }
+        // Per building: its roof lines on the drawing and in all, m.
+        let mut roof_of: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
         for kind in [LineKind::Ridge, LineKind::Hip, LineKind::Valley] {
             let of_kind: Vec<_> = lines.iter().filter(|l| l.1 == kind).collect();
             if of_kind.is_empty() {
@@ -523,6 +568,9 @@ pub(super) fn items(
                 let s = share(lines_of, fit, a, b, tol);
                 on += s * len;
                 total += len;
+                let of_part = roof_of.entry(pi).or_default();
+                of_part.0 += s * len;
+                of_part.1 += len;
                 let s = round(s, 2);
                 if s < SHARE_THRESHOLD {
                     below.push(CheckItem {
@@ -560,6 +608,78 @@ pub(super) fn items(
             });
             out.extend(below);
         }
+        // Only a sheet the evidence calls a roof plan: on a floor plan the
+        // outer line is the wall.
+        if known.is_some_and(|s| s.role == SheetRole::RoofPlan) {
+            at_the_roof_edge(idx, tol * fit.scale / 1000.0, &measured, &roof_of, out);
+        }
+    }
+}
+
+/// What `walls_on_roof_edge` says in its `detail`.
+pub const WALLS_ON_ROOF_EDGE: &str = "on a roof plan the outer drawn line is the roof edge: these walls lie on it, nothing is drawn along their eave lines, and they have an overhang, so they may have been entered at the roof edge and the roof is then bigger by the overhang. Where the drawn line is the roof edge, move the walls in by their overhang; where the sheet says that it is the wall line, leave them and say so in the notes";
+
+/// Warns of the buildings whose walls seem to stand on the drawn roof edge
+/// of sheet `sheet` (`PAR-013`). Judged are the walls with an overhang over
+/// `tol_m` (a smaller one cannot be told from its wall on the sheet) whose
+/// wall and eave line both have a piece outside the other buildings, by
+/// length: more of them on a drawn line with none along their eave line than
+/// with one along both (a plan that draws the walls under the roof as well).
+/// And most of the building's ridges, hips and valleys (`roof_of`: on the
+/// drawing and in all, m) lie on drawn lines, or it has none: a sheet that
+/// does not draw them is no roof plan of this roof.
+fn at_the_roof_edge(
+    sheet: usize,
+    tol_m: f64,
+    measured: &[(&Wall, f64, f64)],
+    roof_of: &BTreeMap<usize, (f64, f64)>,
+    out: &mut Vec<CheckItem>,
+) {
+    #[derive(Default)]
+    struct Edge {
+        walls: Vec<usize>,
+        /// Their length, and the part of it with a line along the eave, m.
+        length: f64,
+        eave: f64,
+        /// The length of the walls with both lines drawn, m.
+        both: f64,
+    }
+    let on = |share: f64| round(share, 2) >= SHARE_THRESHOLD;
+    let mut parts: BTreeMap<usize, Edge> = BTreeMap::new();
+    for &(w, on_wall, on_eave) in measured {
+        let told_apart = w.overhang > tol_m + EPS;
+        if !told_apart || w.line_pieces.is_empty() || w.eave_pieces.is_empty() || !on(on_wall) {
+            continue;
+        }
+        let length: f64 = w.line_pieces.iter().map(|(a, b)| seg_len(*a, *b)).sum();
+        let e = parts.entry(w.part).or_default();
+        if on(on_eave) {
+            e.both += length;
+        } else {
+            e.walls.push(w.index);
+            e.length += length;
+            e.eave += on_eave * length;
+        }
+    }
+    for (part, e) in parts {
+        let roof_drawn = (roof_of.get(&part)).is_none_or(|&(on_m, all)| on(on_m / all));
+        if e.length <= e.both || !roof_drawn {
+            continue;
+        }
+        out.push(CheckItem {
+            detail: Some(WALLS_ON_ROOF_EDGE.into()),
+            target: Some(CheckTarget {
+                part: Some(part),
+                walls: Some(e.walls),
+                sheet: Some(sheet),
+                ..Default::default()
+            }),
+            actual: Some(round(e.eave / e.length, 2)),
+            threshold: Some(SHARE_THRESHOLD),
+            on: Some("wall"),
+            unit: Some("share"),
+            ..CheckItem::new("walls_on_roof_edge", GROUP, Status::Warning)
+        });
     }
 }
 
