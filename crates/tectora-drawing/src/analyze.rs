@@ -352,8 +352,10 @@ impl PageContent {
             for c in read.iter().flatten().filter(sure) {
                 c.marks.iter().for_each(|&m| marked[m] += 1);
             }
-            let new = (0..lines.len()).filter(|&i| marked[i] > 0 && !known[i]);
-            let of_chains: Vec<Segment> = new.map(|i| lines[i]).collect();
+            let new: Vec<usize> = (0..lines.len())
+                .filter(|&i| marked[i] > 0 && !known[i])
+                .collect();
+            let of_chains: Vec<Segment> = new.iter().map(|&i| lines[i]).collect();
             if of_chains.is_empty() {
                 break;
             }
@@ -362,9 +364,16 @@ impl PageContent {
             sheet = sheet.with_passing(&marked);
             let mut again: Vec<usize> = (0..candidates.len())
                 .filter(|&i| {
-                    let on = &lines[candidates[i]];
-                    let crosses = |k: &usize| intersect(&of_chains[*k], on).is_some();
-                    index.near(on).iter().any(crosses)
+                    let (on, was) = (&lines[candidates[i]], &read[i]);
+                    // Only one that stands square on it can be its mark.
+                    let marks = |&k: &usize| {
+                        let m = &of_chains[k];
+                        let own = was.as_ref().is_some_and(|c| c.marks.contains(&new[k]));
+                        angle_between(m.angle_deg(), on.angle_deg()) >= SQUARE_DEG
+                            && marked[new[k]] > usize::from(own)
+                            && intersect(m, on).is_some()
+                    };
+                    index.near(on).iter().any(marks)
                 })
                 .collect();
             again.extend(long_ends.iter().filter(|&&i| read[i].is_none()));
@@ -943,9 +952,14 @@ impl<'a> Lines<'a> {
         let line_angle = angle_of(on.a, on.b);
         let across = |p: [f64; 2]| (p[1] - on.a[1]) * dx - (p[0] - on.a[0]) * dy;
         let mut out = Vec::new();
+        let mut longs = 0;
         for k in self.index.near(on) {
             let line = self.marks[k];
             let m = &self.lines[line];
+            let is_long = m.length() > MARK_MAX_MM && !self.passing[line];
+            if is_long && longs > MAX_LONG_MARKS {
+                continue;
+            }
             let angle = angle_of(m.a, m.b);
             let turn = angle_between(angle, line_angle);
             if line == l || turn < MIN_MARK_DEG {
@@ -976,9 +990,10 @@ impl<'a> Lines<'a> {
             if t < -TOUCH_MM || t > len + TOUCH_MM {
                 continue;
             }
-            if m.length() > MARK_MAX_MM && nearer > OVERRUN_MM && !self.passing[line] {
+            if is_long && nearer > OVERRUN_MM {
                 continue;
             }
+            longs += usize::from(is_long);
             out.push(Mark {
                 line,
                 at: p,

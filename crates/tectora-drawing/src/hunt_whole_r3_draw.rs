@@ -332,3 +332,51 @@ fn a_file_cut_before_its_first_page_is_told() {
     assert!(matches!(e, DrawingError::CutOff), "{e}");
     assert!(e.to_string().contains("ask the user for the whole file"));
 }
+
+/// A dimension beside `lines` long parallel lines, each crossed by `strokes`
+/// short ones of every direction and length.
+fn fan(lines: usize, strokes: usize) -> PageContent {
+    let mut all = vec![line([100.0, 90.0], [220.0, 90.0], 0.18)];
+    all.extend([100.0, 150.0, 220.0].map(|x| line([x, 99.0], [x, 88.5], 0.18)));
+    for i in 0..lines {
+        let y = 300.0 + 0.1 * i as f64;
+        all.push(line([250.0, y], [830.0, y], 0.13));
+    }
+    // Multiples of irrational numbers never repeat and fill their range.
+    let part = |i: usize, k: f64| (i as f64 * k).fract();
+    for i in 0..strokes {
+        let x = 250.0 + 580.0 * part(i, 0.618_033_988_7);
+        let (s, c) = (0.6 + 1.9 * part(i, 0.414_213_562_4)).sin_cos();
+        let half = 1.5 + 10.5 * part(i, 0.732_050_807_6);
+        let y = 300.0 + 0.05 * lines as f64;
+        let (from, to) = ([x - half * c, y - half * s], [x + half * c, y + half * s]);
+        all.push(line(from, to, 0.13));
+    }
+    drawn(all)
+}
+
+/// The same dimension beside a grid of `n` long lines.
+fn grid(n: usize) -> PageContent {
+    let mut all = fan(0, 0).segments;
+    for i in 0..n / 2 {
+        let k = i as f64 / (n / 2) as f64;
+        let (x, y) = (250.0 + 580.0 * k, 10.0 + 570.0 * k);
+        all.push(line([250.0, y], [830.0, y], 0.13));
+        all.push(line([x, 10.0], [x, 580.0], 0.13));
+    }
+    drawn(all)
+}
+
+/// Every mark was compared with every kind of mark: a minute for the first
+/// sheet in a debug build, where it takes 8 s now.
+#[test]
+fn thousands_of_strokes_over_long_lines_are_read_in_time() {
+    for (what, c) in [("fan", fan(20, 5000)), ("grid", grid(20_000))] {
+        let start = std::time::Instant::now();
+        let found = c.find_dimensions(None);
+        let took = start.elapsed().as_secs_f64();
+        assert!(took < 40.0, "{what}: {took:.0} s");
+        let the_dimension = |k: &DimensionChain| lengths(k) == [50.0, 70.0];
+        assert!(found.chains.iter().any(the_dimension), "{what}");
+    }
+}
