@@ -40,6 +40,9 @@ const INBOX_DEPTH: usize = 3;
 const MAX_INBOX_ENTRIES: usize = 100_000;
 /// Points in the `joined_over` of a line at most.
 const MAX_JOINED_OVER: usize = 20;
+/// Points in all `joined_over` of an answer at most: on a grid of crossing
+/// lines they made it four times as long.
+const MAX_JOINED_OVER_ALL: usize = 200;
 /// What a drawing tool says about a file that ends too early.
 const CUT_OFF: &str = "The PDF file is cut off before its end, so lines, texts or pages can be missing and texts can be garbage; ask the user for the whole file.";
 
@@ -89,7 +92,7 @@ pub(crate) fn tools() -> Vec<Value> {
                 "dpi": { "type": "number", "description": "Resolution in dots per inch, at most 1200 (a higher one counts as 1200; 0 or less counts as left out). Default: as sharp as fits `max_px`. It is lowered where the image would be longer than `max_px`, and raised where its shorter edge would be under 200 px, unless the longer edge would pass 4096 px; then the shorter edge may be smaller. The answer's `dpi` is the one used." },
                 "max_px": { "type": "integer", "description": "Longest image edge, px (default 1568); below 200 it counts as 200, above 4096 as 4096. The shorter edge is kept at 200 px or more, unless the longer edge would pass 4096 px; then the shorter edge may be smaller. So a small `max_px` or a long narrow crop gives a longer image than `max_px` (never over 4096); `image_px` in the answer is the size." },
                 "rotate": { "type": "integer", "enum": [0, 90, 180, 270], "description": "Turn the image clockwise, degrees." },
-                "grid": { "description": "true (default): sheet-mm grid with a step that fits the crop; a number: grid step in mm; false: no grid.", "type": ["boolean", "number"] },
+                "grid": { "description": "true (default): sheet-mm grid with a step that fits the crop; a number: grid step in mm, drawn no closer than 8 px, so a smaller one is raised (`grid_mm` in the answer is the step drawn); false: no grid.", "type": ["boolean", "number"] },
                 "overlay": {
                     "type": "object",
                     "description": "Draw a design's calculated roof over the drawing, to check the model against the plan. Faces are tinted by material (tiles yellow, sheet metal blue), lines coloured by kind as in the app (ridge red, hip green, valley violet, eave blue, verge orange), roof openings and chimneys white with a dark outline, roof windows marked with a cross at their position point. Where a coloured line leaves the drawn one, the model or a reading is off. Without `region` the crop is the roof's extent. Refused with `no_roof_to_draw` on a job without a building or its walls (hand-drawn faces are not drawn).",
@@ -104,7 +107,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_dimensions",
-            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
+            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. `possible_marks`: places [x, y] where another line meets the chain as an extension line drawn otherwise would, so a dimension may be divided there; measure its parts with measure_drawing. A chain that touches `region` is given whole, also its dimensions outside it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
@@ -123,11 +126,11 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_lines",
-            "description": "The straight lines drawn in a region of a vector PDF, in sheet mm, longest first (collinear pieces merged), and the text of the PDF's text layer in that region. Use it to find wall lines and dimension lines. A line may run on over a crossing line of the same pen (a wall and the extension line at its corner become one line): `joined_over` names the points where it may really end, [x, y] in sheet mm (the first 20; `joined_over_total` when there are more). For the labels only, pass `limit: 0` and `text_contains`, e.g. [\"+\", \"°\"] for every height and pitch label of a sheet.",
+            "description": "The straight lines drawn in a region of a vector PDF, in sheet mm, longest first (collinear pieces merged), each at its full length also where it runs out of the region or only through it, and the text of the PDF's text layer in that region. Use it to find wall lines and dimension lines. A line may run on over a crossing line of the same pen (a wall and the extension line at its corner become one line): `joined_over` names the points where it may really end, [x, y] in sheet mm (the first 20 of a line and 200 of an answer; `joined_over_total` when there are more). For the labels only, pass `limit: 0` and `text_contains`, e.g. [\"+\", \"°\"] for every height and pitch label of a sheet.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "min_length_mm": { "type": "number", "description": "Shortest line returned, 0 or more (default 2 mm)." },
-                "limit": { "type": "integer", "description": "Most lines returned, 0 or more (default 200; above 2000 counts as 2000; 0 = no lines, texts only)." },
+                "limit": { "type": "integer", "description": "Most lines returned, 0 or more (default 200; above 2000 counts as 2000; 0 = no lines, texts only). `lines_total` says how many there are, and `lines_truncated: true` that the shorter ones are left out: take a smaller region, a larger `min_length_mm` or `directions_deg`." },
                 "text_limit": { "type": "integer", "description": "Most texts returned, 0 or more (default 1000; above 5000 counts as 5000; 0 = no texts, lines only). `texts_total` says how many the region has." },
                 "text_contains": { "type": "array", "items": { "type": "string" }, "description": "Keep only texts that contain one of these strings (at most 8), e.g. [\"+\", \"°\"]." },
                 "directions_deg": { "type": "array", "items": { "type": "number" }, "description": "Keep only lines within 1° of these sheet directions, e.g. [0, 90] for the walls and roof edges of a plan drawn square to the sheet. Use it on hatched or tiled roof plans, where the pattern otherwise fills the limit." },
@@ -326,7 +329,7 @@ impl Server {
             "dpi": round(r.px_per_mm * 25.4, 1),
             "rotate": r.turn.degrees(),
             "pixel_to_sheet": m,
-            "grid_mm": grid,
+            "grid_mm": r.grid_mm.map(|g| round(g, 3)),
             "note": "sheet x = m0*u + m1*v + m2, y = m3*u + m4*v + m5 for image pixel (u, v)",
         });
         if let Some((_, _, summary)) = overlay {
@@ -514,42 +517,51 @@ impl Server {
             Some(_) => return Err("`directions_deg` must be an array of at most 8 numbers".into()),
         };
         let content = d.content(page).map_err(|e| e.to_string())?;
-        let lines: Vec<Value> = if limit == 0 {
-            Vec::new()
-        } else {
-            content.joined_lines(Some(region), min_len, limit, &directions)
-        }
-        .iter()
-        .map(|l| {
-            let s = &l.line;
-            let mut v = json!({
-                "a": [round(s.a[0], 2), round(s.a[1], 2)],
-                "b": [round(s.b[0], 2), round(s.b[1], 2)],
-                "length_mm": round(s.length(), 2),
-                "angle_deg": round(s.angle_deg(), 2),
-                "width_mm": round(s.width, 2),
-                "dashed": s.dashed,
-            });
-            let over = &l.joined_over;
-            if !over.is_empty() {
-                let at = over.iter().take(MAX_JOINED_OVER);
-                let at: Vec<_> = at.map(|p| p.map(|x| round(x, 2))).collect();
-                v["joined_over"] = json!(at);
-            }
-            if over.len() > MAX_JOINED_OVER {
-                v["joined_over_total"] = json!(over.len());
-            }
-            v
-        })
-        .collect();
-        let found = select_texts(content.texts_in(Some(region)), &contains);
-        let total = found.len();
-        let texts: Vec<Value> = found
+        let found = match limit {
+            0 => tectora_drawing::LineSearch::default(),
+            _ => content.find_lines(Some(region), min_len, limit, &directions),
+        };
+        let mut points_left = MAX_JOINED_OVER_ALL;
+        let lines: Vec<Value> = (found.lines.iter())
+            .map(|l| {
+                let s = &l.line;
+                let mut v = json!({
+                    "a": [round(s.a[0], 2), round(s.a[1], 2)],
+                    "b": [round(s.b[0], 2), round(s.b[1], 2)],
+                    "length_mm": round(s.length(), 2),
+                    "angle_deg": round(s.angle_deg(), 2),
+                    "width_mm": round(s.width, 2),
+                    "dashed": s.dashed,
+                });
+                let over = &l.joined_over;
+                let given = over.len().min(MAX_JOINED_OVER).min(points_left);
+                points_left -= given;
+                if given > 0 {
+                    let at: Vec<_> = (over[..given].iter())
+                        .map(|p| p.map(|x| round(x, 2)))
+                        .collect();
+                    v["joined_over"] = json!(at);
+                }
+                if over.len() > given {
+                    v["joined_over_total"] = json!(over.len());
+                }
+                v
+            })
+            .collect();
+        let labels = select_texts(content.texts_in(Some(region)), &contains);
+        let total = labels.len();
+        let texts: Vec<Value> = labels
             .into_iter()
             .take(text_limit)
             .map(|t| json!(t))
             .collect();
         let mut out = json!({ "page": page, "lines": lines, "texts": texts, "texts_total": total });
+        if limit > 0 {
+            out["lines_total"] = json!(found.total);
+        }
+        if found.total > found.lines.len() {
+            out["lines_truncated"] = json!(true);
+        }
         if total > text_limit {
             out["texts_truncated"] = json!(true);
         }
@@ -642,6 +654,9 @@ impl Server {
                 if c.possible_box_side {
                     v["possible_box_side"] = json!(true);
                 }
+                if !c.possible_marks.is_empty() {
+                    v["possible_marks"] = json!(c.possible_marks);
+                }
                 v
             })
             .collect();
@@ -667,7 +682,7 @@ impl Server {
                 )
             } else {
                 format!(
-                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it); an extension line drawn with the wall's pen and without a gap is part of the wall here.{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
+                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only where it runs over the line by at most 3 mm, or ends at it as short ones beside it do); an extension line drawn with the wall's pen and without a gap is part of the wall here.{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
                     search.candidate_lines,
                     search.lines_without_marks,
                     boxes_left_out(&search)
@@ -827,9 +842,12 @@ pub(crate) fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> S
     if chains.iter().any(|c| c.possible_box_side) {
         out += " A chain with `possible_box_side` is the dimension of an edge drawn with the same pen, or the side of a box such as a chimney: look at the sheet before you use it.";
     }
+    if chains.iter().any(|c| !c.possible_marks.is_empty()) {
+        out += " At `possible_marks` another line meets the chain, so the dimension there may be two: look at the sheet and measure its parts with measure_drawing.";
+    }
     if search.unlisted_lines > 0 {
         out += &format!(
-            " {} more dimension-like lines have fewer than two marks and are not listed: most are walls and other lines, but some can be dimensions whose extension lines stop short of the line; measure a dimension you see on the sheet and miss here with measure_drawing.",
+            " {} more dimension-like lines have fewer than two marks and are not listed: most are walls and other lines, but some can be dimensions whose extension lines stop short of the line or are over 25 mm long; measure a dimension you see on the sheet and miss here with measure_drawing.",
             search.unlisted_lines
         );
     }
