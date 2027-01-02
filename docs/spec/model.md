@@ -1737,6 +1737,24 @@ the two sweeps still give one roof inside the walls and another in the overhang
 the gable is set back by more than its overhang from a wall without one, the plane
 of the wall between still runs under the verge to the gable's wall.
 
+So does a lower roof between two walls of one gable whose end plane comes to the
+gable's eave line before its own ridge closes, but not to the gable's wall (decided
+2026-12-31, ROOF-R1-02). The gable stands on its wall line inside the walls, and
+the lower roof is whole up to it, under the verge; over it the planes over the
+gable go out to the gable's eave line. In the sweep on the eave lines the end
+plane is upright from that line on, as the gable is, and does not go on over it
+(`MODEL-008`). A house of `10 x 8` m with its eaves at 4.0 and its gables' overhang
+0.5, in front of one of them a wing of `5 x 2.6` m with a hipped end and its
+eaves at 3.0, everything else 35 degrees and 0.5, has `(99 + 18.6) / cos 35°` =
+143.563 m², 30.20 m of eaves and 9.10 m of ridge. Until then the end plane lay as a
+band across the whole gable in its overhang only, with an eave of 38.06 m
+together and 143.368 m². Where the end plane comes to the gable's wall too, it goes
+on over the gable inside the walls as in the overhang, one roof, as it does where
+the eaves are level (`MODEL-008`).
+Open: beside a lower roof that runs on past the gable's end, flush with the side of
+the house, the end plane still goes on over the gable in its overhang only (that
+house with the wing `4 x 2.1` m in its corner has 35.13 m of eaves for 27.70).
+
 **A half-hip at an inside corner** (Fable decision 2026-12-23, math review
 own-core-83, GAP-MATH-002). There too the half-hip is an eave wall with eave
 `H`, whatever the two pitches are: the plane with the lower eave runs under
@@ -3660,6 +3678,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose`
 - Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it`
 - Oracle: `crates/tectora-core/tests/roof_layers.rs::a_gable_set_back_by_no_more_than_its_overhang_has_one_roof`
 - Oracle: `crates/tectora-core/tests/roof_layers.rs::a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
