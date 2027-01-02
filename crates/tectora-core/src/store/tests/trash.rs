@@ -424,3 +424,43 @@ fn a_file_whose_job_is_in_the_trash_says_to_restore_the_job_first() {
     assert_eq!(store.restore(&file).unwrap(), back);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// Hunt 2026-12-31 JOBS-R4-01: a job whose file in the trash cannot be opened
+/// comes back all the same, and the answer says so with the code the library
+/// gives for it.
+#[test]
+fn a_job_that_comes_back_unreadable_is_restored_and_said() {
+    let store = temp_store("trash-damaged");
+    let p = examples::find("gable").unwrap().project();
+    for (code, text) in [
+        ("unreadable", "{ x".to_string()),
+        ("newer_format", r#"{"schema_version": 999}"#.to_string()),
+    ] {
+        let id = store.save_as(None, &p, USER_ACTOR, "Made.").unwrap();
+        let entry = store.delete(&id, USER_ACTOR, "Old").unwrap().entry;
+        let file = store.trash_dir().join(&entry);
+        fs::write(file.join(format!("{id}.{EXTENSION}")), &text).unwrap();
+        let back = store.restore_reported(&entry, USER_ACTOR).unwrap();
+        assert_eq!(back.id, id);
+        let broken = back.unreadable.expect("said");
+        assert_eq!((broken.id.as_str(), broken.code), (id.as_str(), code));
+        // The file is back as it was, and the library lists it as broken.
+        assert_eq!(fs::read_to_string(store.path(&id).unwrap()).unwrap(), text);
+        let (_, listed) = store.scan().unwrap();
+        assert!(listed.iter().any(|b| b.id == id && b.code == code));
+        assert!(store.trash().is_empty());
+        fs::remove_file(store.path(&id).unwrap()).unwrap();
+    }
+    // A job that opens, and a file put back into one, say nothing of it.
+    let id = store.save_as(None, &p, USER_ACTOR, "Made.").unwrap();
+    store.add_attachment(&id, "plan.pdf", b"%PDF").unwrap();
+    let file = store
+        .remove_attachment(&id, "plan.pdf", USER_ACTOR, "Wrong")
+        .unwrap();
+    let back = store.restore_reported(&file.entry, USER_ACTOR).unwrap();
+    assert!(back.unreadable.is_none());
+    let entry = store.delete(&id, USER_ACTOR, "Old").unwrap().entry;
+    let back = store.restore_reported(&entry, USER_ACTOR).unwrap();
+    assert!(back.unreadable.is_none() && !back.trash_note_not_written);
+    let _ = fs::remove_dir_all(&store.dir);
+}

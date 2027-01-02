@@ -120,7 +120,10 @@ app, restart the AI app, and try again.
    faces and no building: build the walls, unless the user asked for a flat
    take-off of areas. A footprint read again goes in with `set_outline`: the
    walls keep their roofs, and `new_walls` in the answer lists those that are
-   new and got a plain eave: check them. `add_shape_part` with `replace_part` and no `at` puts a
+   new and got a plain eave: check them; chimneys, roof windows, openings and
+   dormers stay where they were (`transform_part` moves them along), and a
+   mirrored outline keeps its roofs only when the building is placed elsewhere;
+   in place use `transform_part`. `add_shape_part` with `replace_part` and no `at` puts a
    standard roof in the replaced part's place.
    A turret, spire or tower through the roof is one `set_tower` (shaft
    shape and width from the plan, `base_height` and one tier per change of
@@ -194,7 +197,7 @@ app, restart the AI app, and try again.
    one call at a time.
    A refused call saved nothing; answers with `stored_result`,
    `load_warnings`, `review_not_written`, `record_not_written`,
-   `trash_note_not_written`, `warnings` or `roof_trouble`, and every revert answer,
+   `trash_note_not_written`, `restored_unreadable`, `warnings` or `roof_trouble`, and every revert answer,
    are explained in the guide: tell the user what they say. A refused value
    is often m against cm or mm: fix it and call again.
 7. In the check step record what you read, once the geometry is final

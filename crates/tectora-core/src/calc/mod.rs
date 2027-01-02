@@ -260,6 +260,7 @@ pub(crate) fn generate_project_by(
                             *e = n - 1 - *e;
                         }
                     };
+                    g.clad_faces.iter_mut().for_each(|c| flip(&mut c.edge));
                     for w in g.warnings.iter_mut() {
                         w.edges.iter_mut().for_each(flip);
                         // Walls in the order the user numbers them

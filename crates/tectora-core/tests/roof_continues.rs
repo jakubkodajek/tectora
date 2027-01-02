@@ -20,7 +20,7 @@ mod support;
 
 use support::cut_out::{CUT_WALL, WEST, cut_out_roof};
 use support::plain_roofs::plain_roofs;
-use support::{G, cos, edge, generate_project, project, rect, tan};
+use support::{G, cos, edge, generate_project, posed, project, rect, tan};
 
 /// Raw lengths, metres.
 const TOL: f64 = 1e-6;
@@ -525,6 +525,85 @@ fn the_tiles_line_rows_hold_no_uncounted_verge() {
             assert!((got - want).abs() < 0.0051, "stored {material} {code}");
         }
     }
+}
+
+/// An edge past which the roof goes on beside a building of another covering,
+/// closer than the lines of two coverings are told apart (2 cm in plan, 4 cm in
+/// height): it is in no covering's rows either, whichever covering it has.
+/// Houses of 10 x 8 m at 45 degrees, verges `4 / cos 45` each; the second one
+/// 2 cm higher, 1.5 cm away, or 5 cm higher (told apart before too). Then two
+/// sheds back to back: their top edge of 10 m is the metal one's alone.
+#[test]
+fn an_uncounted_edge_beside_another_covering_is_in_no_covering() {
+    let house = |x: f64, eave: f64, material: u8| {
+        let mut b = block(x, x + 10.0, 0.0, 8.0, eave, 0.0);
+        for (i, e) in b.edges.iter_mut().enumerate() {
+            e.pitch_deg = if i % 2 == 0 { 45.0 } else { G };
+            e.material = material;
+        }
+        b
+    };
+    let rows = |p: &Project| covering_lines_of(p, &generate_project(p)).expect("two coverings");
+    let verge = 4.0 / cos(45.0);
+    for (gap, up) in [(0.0, 0.02), (0.015, 0.0), (0.0, 0.05)] {
+        for (first, second) in [(1, 2), (2, 1)] {
+            let what = format!("{gap} m beside, {up} m up, materials {first} and {second}");
+            let plain = job(vec![
+                house(0.0, 3.0, first),
+                house(10.0 + gap, 3.0 + up, second),
+            ]);
+            let lines = rows(&flagged(&plain, &[(0, 1)]));
+            // The first building's own west end, and the second's two ends.
+            let of = |m: u8| if m == first { verge } else { 2.0 * verge };
+            for code in ["OL", "OR"] {
+                let (tiles, metal) = (lines.tiles.codes[code], lines.other[0].lines.codes[code]);
+                assert!(
+                    (tiles - of(1)).abs() < 0.0051,
+                    "{what}: tiles {code} {tiles}"
+                );
+                assert!(
+                    (metal - of(2)).abs() < 0.0051,
+                    "{what}: metal {code} {metal}"
+                );
+            }
+        }
+    }
+    let shed = |walls: [(f64, f64, f64); 4], material: u8| {
+        let mut b = RoofPart::new(
+            "shed",
+            walls
+                .map(|(x, y, pitch)| edge(x, y, pitch, 3.0, 0.0))
+                .to_vec(),
+        );
+        b.edges.iter_mut().for_each(|e| e.material = material);
+        b
+    };
+    let plain = job(vec![
+        shed(
+            [
+                (0.0, 0.0, 20.0),
+                (10.0, 0.0, G),
+                (10.0, 4.0, G),
+                (0.0, 4.0, G),
+            ],
+            1,
+        ),
+        shed(
+            [
+                (0.0, 4.015, G),
+                (10.0, 4.015, G),
+                (10.0, 8.015, 20.0),
+                (0.0, 8.015, G),
+            ],
+            2,
+        ),
+    ]);
+    let cut = flagged(&plain, &[(0, 2)]);
+    let lines = rows(&cut);
+    assert_eq!(lines.tiles.codes.get("P"), None, "{:?}", lines.tiles.codes);
+    assert!((lines.other[0].lines.codes["P"] - 10.0).abs() < 0.0051);
+    let list = dacad_list_of(&cut, &generate_project(&cut), &ListOptions::new("", ""));
+    assert!(!list.contains("Pult"), "the list of the tiles: {list}");
 }
 
 // ------------------------------------------------------------- criterion 7
@@ -1362,6 +1441,188 @@ fn a_step_along_an_eave_is_left_out_like_one_along_a_top_edge() {
             report["uncounted"]["codes"][code], 0.5,
             "{what}: {report:#}"
         );
+    }
+}
+
+/// A chimney or an opening on the step takes its stretch out of it, and the
+/// rest is left out all the same. House of 10 and 12 x 8 m at 45 degrees with
+/// 0.5 m of overhang, its east gable stepped by 2 m at y = 4: the step's eave
+/// runs at y = 3.5 from x = 10.5 to 12.5. Object by object, from `x0` to `x1`:
+/// in the middle of it, at its two ends, where it also takes the corner and so
+/// 0.1 m in plan off the verge there, and two on it. The eaves counted are the
+/// south one of 11 m and the north one of 13 m.
+#[test]
+fn a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too() {
+    let plain = project(
+        [
+            (0.0, 0.0, 45.0),
+            (10.0, 0.0, G),
+            (10.0, 4.0, G),
+            (12.0, 4.0, G),
+            (12.0, 8.0, 45.0),
+            (0.0, 8.0, G),
+        ]
+        .map(|(x, y, pitch)| edge(x, y, pitch, 3.0, 0.5))
+        .to_vec(),
+    );
+    let walls = [(0, 1), (0, 2), (0, 3)];
+    let at = |x0: f64, x1: f64, y0: f64, y1: f64| {
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .map(|(x, y)| Point2::new(x, y))
+            .to_vec()
+    };
+    for turn in [0.0, 0.3, 2.0] {
+        for (spots, step) in [
+            (vec![], 2.0),
+            (vec![at(10.8, 11.5, 3.3, 4.5)], 1.3),
+            (vec![at(10.3, 11.0, 3.4, 3.8)], 1.5),
+            (vec![at(12.0, 12.7, 3.4, 3.8)], 1.5),
+            (
+                vec![at(10.7, 11.1, 3.3, 3.9), at(11.6, 12.0, 3.3, 3.9)],
+                1.2,
+            ),
+        ] {
+            for opening in [false, true] {
+                let what = format!("turned {turn}, opening {opening}, {spots:?}");
+                let mut p = flagged(&plain, &walls);
+                for corners in &spots {
+                    let corners = corners.clone();
+                    let cut = tectora_core::model::Chimney {
+                        corners,
+                        height: 9.0,
+                    };
+                    let list = match opening {
+                        true => &mut p.roof_openings,
+                        false => &mut p.chimneys,
+                    };
+                    list.push(cut);
+                }
+                let p = posed(&p, turn);
+                let left = uncounted(&generate_project(&p)).0;
+                let t = left.get("T").copied().unwrap_or(0.0);
+                assert!((t - step).abs() < 1e-4, "{what}: {left:?}");
+            }
+        }
+    }
+}
+
+/// PROD-013: what stands on a step may also cover the whole edge of the wall
+/// the step ends at, and a step may lie in line with the ridge; the rest of the
+/// steps is left out all the same.
+#[test]
+fn a_step_whose_end_wall_is_covered_whole_is_left_out_too() {
+    let house = |corners: &[(f64, f64)], over: f64| {
+        let n = corners.len();
+        let wall = |(i, &(x, y)): (usize, &(f64, f64))| {
+            let pitch = if i == 0 || i == n - 2 { 45.0 } else { G };
+            edge(x, y, pitch, 3.0, over)
+        };
+        project(corners.iter().enumerate().map(wall).collect())
+    };
+    let ell = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 7.3),
+        (8.0, 7.3),
+        (8.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let wing = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 0.7),
+        (10.0, 0.7),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let two = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 3.0),
+        (10.8, 3.0),
+        (10.8, 4.0),
+        (11.8, 4.0),
+        (11.8, 8.0),
+        (0.0, 8.0),
+    ];
+    let cases = [
+        // The last wall of the run and, mirrored, the first.
+        (house(&ell, 0.5), [(7.9, 7.2), (8.7, 8.55)], 1.8),
+        (house(&wing, 0.5), [(7.9, -0.55), (8.7, 0.8)], 1.8),
+        // The wall between two steps, the second in line with the ridge.
+        (house(&two, 0.0), [(10.421, 2.9), (11.421, 4.3)], 0.8),
+    ];
+    for (k, (plain, [(x0, y0), (x1, y1)], step)) in cases.into_iter().enumerate() {
+        let n = plain.parts[0].edges.len();
+        let walls: Vec<_> = (1..n - 2).map(|i| (0, i)).collect();
+        let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Point2::new(x, y));
+        for (turn, opening) in [(0.0, false), (0.0, true), (0.3, false), (2.0, true)] {
+            let mut p = flagged(&plain, &walls);
+            let cut = tectora_core::model::Chimney {
+                corners: corners.to_vec(),
+                height: 9.0,
+            };
+            match opening {
+                true => p.roof_openings.push(cut),
+                false => p.chimneys.push(cut),
+            }
+            let left = uncounted(&generate_project(&posed(&p, turn))).0;
+            // In line with the ridge it is the top edge of the one plane there.
+            let t: f64 = ["T", "P"].iter().filter_map(|c| left.get(*c)).sum();
+            let what = format!("case {k}, turned {turn}, opening {opening}");
+            assert!((t - step).abs() < 1e-4, "{what}: {left:?}, want {step}");
+        }
+    }
+}
+
+/// PROD-013: an eave that does not continue, a few decimetres long between two
+/// runs of continuing walls, stays counted: with a chimney in the middle of the
+/// roof or on another house as without one, and from every start corner.
+#[test]
+fn an_eave_between_two_runs_stays_counted_whatever_stands_on_the_roof() {
+    let house = |from: usize| {
+        let mut walls = [
+            (0.0, 0.0, 45.0, false),
+            (10.0, 0.0, G, false),
+            (10.0, 5.0, G, true),
+            (9.5, 5.0, G, true),
+            (9.5, 6.0, 45.0, false),
+            (9.0, 6.0, G, true),
+            (9.0, 8.0, 45.0, false),
+            (0.0, 8.0, G, false),
+        ];
+        walls.rotate_left(from);
+        let flags = (walls.iter().enumerate()).filter(|(_, w)| w.3);
+        let flags: Vec<(usize, usize)> = flags.map(|(i, _)| (0, i)).collect();
+        let edges = walls.map(|(x, y, pitch, _)| edge(x, y, pitch, 3.0, 1.0));
+        flagged(&project(edges.to_vec()), &flags)
+    };
+    let figures = |p: &Project| uncounted(&generate_project(p)).0;
+    let plain = figures(&house(0));
+    let t = plain.get("T").copied().unwrap_or(0.0);
+    assert!(t.abs() < 1e-6, "{plain:?}");
+    let far = {
+        let corners = [(50.0, 0.0), (58.0, 0.0), (58.0, 8.0), (50.0, 8.0)];
+        corners.map(|(x, y)| edge(x, y, 40.0, 3.0, 0.5)).to_vec()
+    };
+    for from in 0..8 {
+        for at in [None, Some((4.0, 1.5)), Some((53.0, 3.0))] {
+            let mut p = house(from);
+            p.parts.push(RoofPart::new("far", far.clone()));
+            if let Some((x, y)) = at {
+                let corners = [(x, y), (x + 0.5, y), (x + 0.5, y + 0.5), (x, y + 0.5)];
+                p.chimneys.push(tectora_core::model::Chimney {
+                    corners: corners.map(|(x, y)| Point2::new(x, y)).to_vec(),
+                    height: 9.0,
+                });
+            }
+            let got = figures(&p);
+            let same = got.len() == plain.len()
+                && got
+                    .iter()
+                    .all(|(c, v)| (plain.get(c).copied().unwrap_or(0.0) - v).abs() < 1e-6);
+            assert!(same, "from corner {from}, {at:?}: {got:?}, not {plain:?}");
+        }
     }
 }
 

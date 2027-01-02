@@ -962,8 +962,9 @@ impl Server {
                          change was made, and nothing was saved. Do not create it again \
                          unless the user asks; call list_projects to see the ids"
                     ),
-                    // Also where a check began while this change was made
-                    // (ADR 0011).
+                    // With its code: a check began while this change was
+                    // made (ADR 0011), or another program holds the job's
+                    // lock (`busy`, hunt 2026-12-31 WR-08).
                     e => crate::present::coded(e),
                 })?;
             match saved {
@@ -981,7 +982,7 @@ impl Server {
                     )
                     .map_err(|paths| {
                         format!(
-                            "design `{id}` was changed in the app while this change was made, \
+                            "edit_conflict: design `{id}` was changed in the app while this change was made, \
                              at the same values ({}); nothing was saved. Load it again \
                              (get_project) and repeat the change.",
                             paths.join(", ")

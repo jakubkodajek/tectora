@@ -12,8 +12,12 @@ const SAME_CORNER: f64 = 1e-3;
 /// A corner of a building that was moved lands on one this near, m: each of the
 /// two is written to millimetres.
 const LANDS: f64 = 2.0 * SAME_CORNER;
-/// Walls this far apart lie along one line, m: corners written to centimetres.
+/// A corner this near to an old one is that corner for a wall that starts or
+/// ends there, and walls this far apart lie along one line, m: corners written
+/// to centimetres.
 const SAME_LINE: f64 = 0.01;
+/// What the arithmetic may add to a distance of just [`SAME_LINE`], m.
+const NOISE: f64 = 1e-9;
 /// Cosine of the turn up to which two walls run one way (2.5 degrees).
 const PARALLEL: f64 = 0.999;
 /// Cosine of the turn a wall may take when one of its corners is moved.
@@ -35,16 +39,16 @@ pub(crate) type Wall = (Point2, Point2);
 /// How a new wall may be an old one, the surest first.
 #[derive(Clone, Copy)]
 enum Same {
-    /// Between the same two corners, either way round.
+    /// Between the same two corners, the same way.
     Corners,
     /// Along the same line the same way.
     Line,
     /// From the same first corner, or to the same last one, one way.
     Start,
     End,
-    /// Moved: the same way, elsewhere.
-    Moved,
 }
+
+const PLACES: [Same; 4] = [Same::Corners, Same::Line, Same::Start, Same::End];
 
 /// The usual eave of `part`, for a wall that is none of its walls: the eave
 /// definition most of its walls have, of two as common the one with more
@@ -78,51 +82,145 @@ pub fn default_wall(part: &RoofPart) -> Option<EdgeDef> {
         .map(|s| s.0)
 }
 
+/// Which wall of the old outline each wall of the new one is
+/// ([`match_walls`]).
+///
+/// The walls are those of the building after the call, `new.edges`. Their order
+/// is not always that of the points given: these are put counter-clockwise, and
+/// for the same corners the building keeps its stored order, so that `from` is
+/// then the identity. The old numbers are those of the building as it was
+/// stored. Where several walls name one old wall, the one that is not in
+/// `new_walls` is that wall and the others are pieces cut off it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WallMatch {
+    /// For each wall of the new outline the number of the old wall whose
+    /// definition it has, counted as the old building has them stored; `None`
+    /// for a wall that got none and is new.
+    pub from: Vec<Option<usize>>,
+    /// The walls that are no old one, by their numbers in the building
+    /// after the call: those without one, and the pieces cut off an old one.
+    pub new_walls: Vec<usize>,
+}
+
+/// [`match_walls`], of which only the walls that are new are wanted.
+pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usize> {
+    match_walls(old, new, fresh).new_walls
+}
+
 /// Gives each wall of `new` (its corners; it runs counter-clockwise) the
-/// definition of the wall of `old` it is, and returns the walls that are no
-/// old one, which take `fresh`.
+/// definition of the wall of `old` it is, and returns which one that was; the
+/// walls that are no old one take `fresh`.
 ///
-/// A building that was moved is matched where it stands now ([`moved_onto`]),
-/// so an outline moved and changed in one call is the one changed in place and
-/// then moved.
+/// The same corners are the same building, from whichever one they are listed:
+/// its walls stay as they are stored, in their order. A building that was
+/// moved is matched where it stands now ([`moved_onto`]), so an outline moved
+/// and changed in one call is the one changed in place and then moved.
 ///
-/// The same corners are the same building. An outline that is the old one
-/// moved, turned, scaled, mirrored or corrected (`whole`) keeps its walls in
-/// their order, direction changes too. Else each wall is the one between the
-/// same two corners, else the one it lies along by the longest piece, else
-/// the one with one of its corners, else the nearest that runs the same way.
-/// An old wall is one new wall, so of a wall cut in two the longer piece keeps
-/// the roof; in an outline of as many walls one that is left over is the old
-/// one after the wall before it. Neither the first corner nor the way round
-/// the outline is given changes any of this.
+/// An outline that is the old one moved, turned, scaled, mirrored or corrected
+/// (`whole`) keeps its walls in their order, direction changes too. Else each
+/// wall is the one between the same two corners, else the one it lies along by
+/// the longest piece, else the one with one of its corners, else the one that
+/// stood in its position between walls that are found, if that can be told
+/// ([`by_position`]). An old wall is one new wall, so of a wall cut in two the
+/// longer piece keeps the roof. Neither the first corner nor the way round the
+/// outline is given changes any of this.
 ///
 /// The roof goes on past a new wall (`PROD-013`) only where it is made of old
 /// walls that all continued: one, a piece of one, which takes its definition
 /// too, or several made one. Where it is unclear which it is, it does not.
-pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usize> {
+pub fn match_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> WallMatch {
+    let stored = old;
     let mut old = old.clone();
     old.normalize_ccw();
+    let corners = new.outline();
+    let all = old.edges.len();
+    // Turned round, the last wall is the first.
+    let back = signed_area(&stored.outline()) < 0.0;
+    let number = |i: usize| if back { all - 1 - i } else { i };
+    let known = |edges: &[Placed]| WallMatch {
+        from: edges.iter().map(|&(i, _)| Some(number(i))).collect(),
+        new_walls: Vec::new(),
+    };
+    match same_corners(&old, &corners) {
+        Some(Corners::Exactly) => {
+            new.edges = stored.edges.clone();
+            return WallMatch {
+                from: (0..all).map(Some).collect(),
+                new_walls: Vec::new(),
+            };
+        }
+        Some(Corners::Nearly(edges)) => {
+            let found = known(&edges);
+            new.edges = unnumbered(edges);
+            return found;
+        }
+        None => {}
+    }
+    let stays = stays(&old, new);
     if let Some(moved) = moved_onto(&old, new) {
         old = moved;
-    }
-    let corners = new.outline();
-    if let Some(edges) = same_corners(&old, &corners) {
-        new.edges = edges;
-        return Vec::new();
+        // Moved and no more, its direction changes listed too.
+        let edges = match same_corners(&old, &corners) {
+            Some(Corners::Exactly) => Some(old.edges.iter().cloned().enumerate().collect()),
+            Some(Corners::Nearly(edges)) => Some(edges),
+            None => None,
+        };
+        if let Some(mut edges) = edges {
+            let (n, at) = (edges.len(), |e: &Placed| e.1.start == corners[0]);
+            let first = (0..n).find(|&i| at(&edges[i]) && !at(&edges[(i + n - 1) % n]));
+            edges.rotate_left(first.unwrap_or(0));
+            let found = known(&edges);
+            new.edges = unnumbered(edges);
+            return found;
+        }
     }
     // The same shape in the same place, its corners elsewhere on it.
-    let stands = one_shape(&Walls::of(&old).corners, &corners);
-    if let Some(edges) = whole(&old, &corners, stands) {
-        new.edges = edges;
-        if stands {
-            continue_in_place(&old, new);
+    let one = one_shape(&Walls::of(&old).corners, &corners);
+    if let Some(edges) = whole(&old, &corners, one || stays) {
+        let mut found = known(&edges);
+        new.edges = unnumbered(edges);
+        if one {
+            for (k, i) in continue_in_place(&old, new) {
+                take_piece(&mut found.from, &mut found.new_walls, k, number(i));
+            }
         }
-        return Vec::new();
+        return found;
     }
-    let mut fresh_ones = wall_by_wall(&old, new, fresh);
-    let pieces = continue_in_place(&old, new);
-    fresh_ones.retain(|k| !pieces.contains(k));
-    fresh_ones
+    let mut from = wall_by_wall(&old, new, fresh);
+    let mut new_walls = (0..from.len()).filter(|&k| from[k].is_none()).collect();
+    for (k, i) in continue_in_place(&old, new) {
+        take_piece(&mut from, &mut new_walls, k, i);
+    }
+    for i in from.iter_mut().flatten() {
+        *i = number(*i);
+    }
+    WallMatch { from, new_walls }
+}
+
+/// Wall `k` has the definition of the old wall `i` now, a piece of which it is:
+/// it is new if another wall is that one already.
+fn take_piece(from: &mut [Option<usize>], new_walls: &mut Vec<usize>, k: usize, i: usize) {
+    from[k] = None;
+    if from.contains(&Some(i)) && !new_walls.contains(&k) {
+        new_walls.push(k);
+        new_walls.sort_unstable();
+    }
+    from[k] = Some(i);
+}
+
+/// A wall on its new corner, with the number it had.
+type Placed = (usize, EdgeDef);
+
+fn unnumbered(edges: Vec<Placed>) -> Vec<EdgeDef> {
+    edges.into_iter().map(|e| e.1).collect()
+}
+
+/// Whether `old` still stands in `new` ([`still_there`]).
+fn stays(old: &RoofPart, new: &RoofPart) -> bool {
+    let (was, to) = (Walls::of(old).corners, Walls::of(new).corners);
+    to.len() <= MAX_PART_WALLS
+        && was.iter().chain(&to).all(finite)
+        && still_there(&Corner::of(&was), &Corner::of(&to))
 }
 
 /// `old` where `new` stands, if it was moved: by the shift that puts the most
@@ -190,6 +288,11 @@ impl Corner {
     }
 }
 
+/// Whether two corners are one where each may be written to centimetres.
+fn same_place(a: Point2, b: Point2) -> bool {
+    a.distance(b) <= SAME_LINE + NOISE
+}
+
 /// Whether the building `was` still stands in `now`: a wall lies between the
 /// same two corners, the building on the same side, or a corner of the same
 /// kind is where it was. One moved by just its own width has old corners too,
@@ -197,11 +300,11 @@ impl Corner {
 fn still_there(was: &[Corner], now: &[Corner]) -> bool {
     crate::work::tick(was.len() * now.len());
     let (n, m) = (was.len(), now.len());
-    let near = |i: usize, j: usize| was[i].at.distance(now[j].at) <= SAME_CORNER;
+    let near = |i: usize, j: usize| same_place(was[i].at, now[j].at);
     (0..n).any(|i| {
         (0..m).any(|j| {
             let (next, end) = ((i + 1) % n, (j + 1) % m);
-            let long = now[j].at.distance(now[end].at) > LANDS;
+            let long = now[j].at.distance(now[end].at) > 2.0 * SAME_LINE;
             near(i, j) && (was[i].same_kind(&now[j]) || (long && near(next, end)))
         })
     })
@@ -279,7 +382,7 @@ fn one_shape(a: &[Point2], b: &[Point2]) -> bool {
         let (x, y) = (p.x - s.x, p.y - s.y);
         let along = x * ux + y * uy;
         let off = (y * ux - x * uy).abs();
-        off <= SAME_LINE && along >= -SAME_LINE && along <= long + SAME_LINE
+        off <= SAME_LINE + NOISE && along >= -SAME_LINE - NOISE && along <= long + SAME_LINE + NOISE
     };
     let lies = |of: &[Point2], walls: &[Wall]| of.iter().all(|&p| walls.iter().any(|&w| on(p, w)));
     lies(a, &walls(b)) && lies(b, &walls(a))
@@ -287,9 +390,9 @@ fn one_shape(a: &[Point2], b: &[Point2]) -> bool {
 
 /// Judges the walls of `new` that lie wholly along walls of `old` by these:
 /// such a wall continues only where all of them did. A piece of a continuing
-/// wall that got another definition gets the one of that wall. Returns those
-/// that continue; the other walls stay as they are.
-fn continue_in_place(old: &RoofPart, new: &mut RoofPart) -> Vec<usize> {
+/// wall that got another definition gets the one of that wall. Returns these
+/// pieces, each with that wall's index; the other walls stay as they are.
+fn continue_in_place(old: &RoofPart, new: &mut RoofPart) -> Vec<(usize, usize)> {
     let kept = Walls::of(old);
     let was = walls(&kept.corners);
     let now = walls(&new.outline());
@@ -297,11 +400,11 @@ fn continue_in_place(old: &RoofPart, new: &mut RoofPart) -> Vec<usize> {
     let mut out = Vec::new();
     for (k, w) in now.iter().enumerate() {
         // The old walls it lies along, each with how much of it.
-        let along: Vec<(&EdgeDef, f64)> = (was.iter().zip(&kept.index))
+        let along: Vec<(usize, f64)> = (was.iter().zip(&kept.index))
             .filter_map(|(o, &i)| {
                 let shared = -apart(Same::Line, o, w)?;
                 // What is only a corner written to centimetres is no piece.
-                (shared > AS_IT_WAS).then_some((&old.edges[i], shared))
+                (shared > AS_IT_WAS).then_some((i, shared))
             })
             .collect();
         let sum: f64 = along.iter().map(|a| a.1).sum();
@@ -310,19 +413,17 @@ fn continue_in_place(old: &RoofPart, new: &mut RoofPart) -> Vec<usize> {
             continue;
         }
         let longest = along.iter().max_by(|a, b| a.1.total_cmp(&b.1));
-        if !along.iter().all(|(e, _)| e.continues_roof()) {
+        if !along.iter().all(|&(i, _)| old.edges[i].continues_roof()) {
             // A stored flag that means nothing stays as it was.
             e.roof_continues &= !e.is_gable();
-        } else if let Some((from, _)) = longest {
-            if !e.continues_roof() {
-                *e = EdgeDef {
-                    start: e.start,
-                    direction_rad: None,
-                    source: None,
-                    ..(*from).clone()
-                };
-            }
-            out.push(k);
+        } else if let Some(&(from, _)) = longest.filter(|_| !e.continues_roof()) {
+            *e = EdgeDef {
+                start: e.start,
+                direction_rad: None,
+                source: None,
+                ..old.edges[from].clone()
+            };
+            out.push((k, from));
         }
     }
     out
@@ -351,7 +452,7 @@ impl Walls {
 
     /// The walls of `part` on `corners`, the first of them wall `shift`, each
     /// with the direction changes at its start, turned by `turn`.
-    fn placed(&self, part: &RoofPart, corners: &[Point2], shift: usize, turn: f64) -> Vec<EdgeDef> {
+    fn placed(&self, part: &RoofPart, corners: &[Point2], shift: usize, turn: f64) -> Vec<Placed> {
         let (n, all) = (self.index.len(), part.edges.len());
         let mut out = Vec::with_capacity(all);
         for (k, &start) in corners.iter().enumerate() {
@@ -360,14 +461,15 @@ impl Walls {
             let mut i = (self.index[(j + n - 1) % n] + 1) % all;
             loop {
                 let e = &part.edges[i];
-                out.push(EdgeDef {
+                let e = EdgeDef {
                     start,
                     direction_rad: e.direction_rad.map(|d| match turn {
                         0.0 => d,
                         _ => (d + turn).rem_euclid(TAU),
                     }),
                     ..e.clone()
-                });
+                };
+                out.push((i, e));
                 if i == to {
                     break;
                 }
@@ -383,30 +485,43 @@ impl Walls {
     }
 }
 
+/// What [`same_corners`] says of an outline of the same corners.
+enum Corners {
+    /// Each is where it was.
+    Exactly,
+    /// The walls on them, in the order they had.
+    Nearly(Vec<Placed>),
+}
+
 /// `old` where `corners` are its own, from whichever one: with its direction
-/// changes, listed once or twice.
-fn same_corners(old: &RoofPart, corners: &[Point2]) -> Option<Vec<EdgeDef>> {
+/// changes, listed once or twice, and its first wall the first.
+fn same_corners(old: &RoofPart, corners: &[Point2]) -> Option<Corners> {
     let n = corners.len();
-    let near = |a: Point2, b: Point2| a.distance(b) <= SAME_CORNER;
-    let first = |was: &[Point2]| {
+    let first = |was: &[Point2], near: fn(Point2, Point2) -> bool| {
         if was.len() != n {
             return None;
         }
         crate::work::tick(n);
-        (0..n).find(|&s| (0..n).all(|k| near(corners[k], was[(k + s) % n])))
+        (0..n).find(|&s| (0..n).all(|k| near(corners[(k + s) % n], was[k])))
     };
-    let all = old.outline();
-    if let Some(s) = first(&all) {
-        let mut edges = old.edges.clone();
-        edges.rotate_left(s);
-        for (e, &c) in edges.iter_mut().zip(corners) {
-            e.start = c;
-        }
-        return Some(edges);
+    let (all, walls) = (old.outline(), Walls::of(old));
+    let same = |a: Point2, b: Point2| a.x == b.x && a.y == b.y;
+    if n > 0 && (first(&all, same).is_some() || first(&walls.corners, same).is_some()) {
+        return Some(Corners::Exactly);
     }
-    let walls = Walls::of(old);
-    let s = first(&walls.corners)?;
-    Some(walls.placed(old, corners, s, 0.0))
+    let near = |a: Point2, b: Point2| a.distance(b) <= SAME_CORNER;
+    let from = |s: usize| {
+        let mut corners = corners.to_vec();
+        corners.rotate_left(s);
+        corners
+    };
+    if let Some(s) = first(&all, near) {
+        let edges =
+            (old.edges.iter().zip(from(s))).map(|(e, start)| EdgeDef { start, ..e.clone() });
+        return Some(Corners::Nearly(edges.enumerate().collect()));
+    }
+    let s = first(&walls.corners, near)?;
+    Some(Corners::Nearly(walls.placed(old, &from(s), 0, 0.0)))
 }
 
 /// One way to read an outline as the old one: its first wall is the old wall
@@ -425,61 +540,65 @@ struct Reading {
 /// The edges of `old` on `corners` where these are its outline moved, turned,
 /// scaled, mirrored or corrected a little; `None` where they are not. One that
 /// `stands` where the old one did was not turned or mirrored.
-fn whole(old: &RoofPart, corners: &[Point2], stands: bool) -> Option<Vec<EdgeDef>> {
+fn whole(old: &RoofPart, corners: &[Point2], stands: bool) -> Option<Vec<Placed>> {
     let walls = Walls::of(old);
     let n = corners.len();
     if walls.corners.len() != n || n < 3 || !corners.iter().all(finite) {
         return None;
     }
-    let mut all = readings(&walls.corners, corners);
-    if stands {
-        all.retain(still);
-    }
+    let all = readings(&walls.corners, corners);
     let by_off = |a: &&Reading, b: &&Reading| a.off.total_cmp(&b.off);
     let place = |r: &Reading| {
         let mut edges = walls.placed(old, corners, r.shift, turn_of(r));
         if !still(r) && r.off > EXACT {
             // Turned and of another size it may as well be another wall.
-            edges.iter_mut().for_each(|e| e.roof_continues = false);
+            edges.iter_mut().for_each(|e| e.1.roof_continues = false);
         }
         Some(edges)
     };
-    // From the same corner, not turned: the list as it was.
-    if let Some(r) = all.iter().find(|r| r.shift == 0 && r.turn.abs() <= NO_TURN) {
-        return place(r);
+    // Not turned: an outline runs all the way round once, so from one corner
+    // at most each wall runs as it did.
+    let unturned = all.iter().filter(|r| still(r)).min_by(by_off);
+    // One that fits well enough was corrected, though a house that is nearly
+    // square fits a little better turned.
+    if stands || unturned.is_some_and(|r| r.off <= EXACT + NOISE) {
+        return unturned.and_then(place);
     }
     let least = all.iter().min_by(by_off).map_or(f64::INFINITY, |r| r.off);
     // The mirror image of a building that is none itself.
-    if least > AS_IT_WAS && !stands {
+    if least > AS_IT_WAS {
         let image = super::transform::mirrored(old);
         let was = Walls::of(&image);
-        let read = readings(&was.corners, corners);
-        if let Some(r) = read.iter().min_by(by_off).filter(|r| r.off <= AS_IT_WAS) {
-            return Some(was.placed(&image, corners, r.shift, turn_of(r)));
+        let read: Vec<Reading> = (readings(&was.corners, corners).into_iter())
+            .filter(|r| r.off <= AS_IT_WAS)
+            .collect();
+        if let Some(r) = best(&read, |_| true) {
+            let mut edges = was.placed(&image, corners, r.shift, turn_of(r));
+            // The image has the walls the other way round.
+            let last = old.edges.len() - 1;
+            edges.iter_mut().for_each(|e| e.0 = last - e.0);
+            return Some(edges);
         }
     }
     if least <= EXACT {
         return best(&all, |_| true).and_then(place);
     }
+    if let Some(r) = unturned {
+        return place(r);
+    }
     // Another size: where it stands says more than how it would fit turned.
-    let along = |how: Same| {
-        let shares = |j: usize, k: usize| {
-            let old = (walls.corners[j], walls.corners[(j + 1) % n]);
-            apart(how, &old, &(corners[k], corners[(k + 1) % n])).is_some()
-        };
+    let between = || {
         crate::work::tick(n * n);
-        (0..n).any(|k| (0..n).any(|j| shares(j, k)))
+        let was = self::walls(&walls.corners);
+        let now = self::walls(corners);
+        (now.iter()).any(|w| was.iter().any(|o| apart(Same::Corners, o, w).is_some()))
     };
     let size = diagonal(corners).min(diagonal(&walls.corners));
-    let near = middle(corners).distance(middle(&walls.corners)) <= 0.25 * size;
-    if all.iter().any(still) && (near || along(Same::Line)) {
-        return best(&all, still).and_then(place);
-    }
-    let stands = along(Same::Corners);
-    let may = |r: &Reading| still(r) || r.scaled || (r.off <= 0.1 * size && !stands);
+    let stands = between();
+    let may = |r: &Reading| r.scaled || (r.off <= 0.1 * size && !stands);
     let near = best(&all, may)?;
     // Turned and of another size: in the order of the list where that fits.
-    let listed = all.iter().find(|r| r.shift == 0 && may(r) && !still(near));
+    let listed = all.iter().find(|r| r.shift == 0 && may(r));
     place(listed.unwrap_or(near))
 }
 
@@ -646,8 +765,9 @@ fn finite(p: &Point2) -> bool {
     p.x.is_finite() && p.y.is_finite()
 }
 
-/// [`keep_walls`] for an outline that is not the old one as a whole.
-fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usize> {
+/// [`match_walls`] for an outline that is not the old one as a whole: for each
+/// wall of `new` the wall of `old` it is.
+fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<Option<usize>> {
     let kept = Walls::of(old);
     let was = walls(&kept.corners);
     let now = walls(&new.outline());
@@ -655,13 +775,7 @@ fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usiz
     crate::work::tick(5 * n * m);
     let mut from: Vec<Option<usize>> = vec![None; n];
     let mut used = vec![false; m];
-    for how in [
-        Same::Corners,
-        Same::Line,
-        Same::Start,
-        Same::End,
-        Same::Moved,
-    ] {
+    for how in PLACES {
         // Every pair that is the same wall this way, the best first; of two
         // as good the one nearer the old wall's start.
         let mut pairs: Vec<(f64, f64, usize, usize)> = Vec::new();
@@ -686,30 +800,12 @@ fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usiz
             }
         }
     }
+    by_position(&was, &now, &mut from, &mut used);
     let mut sure: Vec<bool> = from.iter().map(Option::is_some).collect();
-    if n == m && from.iter().any(Option::is_some) {
-        // The walls left over follow the one before them.
-        let first = from.iter().position(Option::is_some).unwrap_or(0);
-        for i in 1..n {
-            let (k, before) = ((first + i) % n, (first + i - 1) % n);
-            if from[k].is_some() {
-                continue;
-            }
-            let j = from[before].map(|j| (j + 1) % m);
-            if let Some(j) = j.filter(|j| !used[*j]) {
-                from[k] = Some(j);
-                used[j] = true;
-            }
-        }
-    }
     // Of several walls that run the way of one that is gone any may be it.
     for (k, w) in now.iter().enumerate() {
-        let moved = from[k].is_some_and(|j| {
-            let as_it_was = [Same::Corners, Same::Line, Same::Start, Same::End];
-            !as_it_was
-                .iter()
-                .any(|&how| apart(how, &was[j], w).is_some())
-        });
+        let moved =
+            from[k].is_some_and(|j| !(PLACES.iter()).any(|&how| apart(how, &was[j], w).is_some()));
         let same_way = |l: &Wall| shared(w, l).is_some_and(|s| s.way > PARALLEL);
         let other = |i: usize| i != k && !sure[i] && same_way(&now[i]);
         crate::work::tick(n);
@@ -725,11 +821,263 @@ fn wall_by_wall(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usiz
             ..e.clone()
         };
         if let Some(j) = one.filter(|_| e.roof_continues) {
-            let with = |i: usize| old.edges[kept.index[i]].roof_continues;
+            // The flag of a wall that went into it counts where it meant something.
+            let with = |i: usize| old.edges[kept.index[i]].continues_roof();
             new.edges[k].roof_continues = sure[k] && made_one(&was, &used, j, &now[k]).all(with);
         }
     }
-    (0..n).filter(|&k| from[k].is_none()).collect()
+    (from.iter())
+        .map(|one| one.map(|j| kept.index[j]))
+        .collect()
+}
+
+/// The old walls a new wall stands on, in the order of the outline: the first
+/// and the last one. One that is an old wall, or a piece of it, has it twice.
+type Stands = Option<(usize, usize)>;
+
+/// Pairs the walls no place tells, by where they stand between walls that are
+/// found: `from` and `used` of [`wall_by_wall`]. Only where the pairing can be
+/// told (`INP-007`, 3); a wall that is gone takes its definition with it.
+fn by_position(was: &[Wall], now: &[Wall], from: &mut [Option<usize>], used: &mut [bool]) {
+    let (n, m) = (now.len(), was.len());
+    crate::work::tick(2 * n * (n + m));
+    let mut stands: Vec<Stands> = (0..n)
+        .map(|k| stands_on(was, &now[k], from[k], used))
+        .collect();
+    // The next wall found, in line with it, tells a piece too: the old wall may
+    // be a few centimetres askew.
+    let found = stands.clone();
+    for k in (0..n).filter(|&k| found[k].is_none()) {
+        let next = |step: usize| {
+            let at = (1..n)
+                .map(|d| (k + d * step) % n)
+                .find(|&i| found[i].is_some())?;
+            let (first, last) = found[at]?;
+            let j = if step == 1 { first } else { last };
+            in_line(&now[at], &now[k]).then_some((j, j))
+        };
+        stands[k] = next(1).or_else(|| next(n - 1));
+    }
+    // Old walls that went into a new one.
+    let mut gone = vec![false; m];
+    for &(a, b) in stands.iter().flatten() {
+        gone[a] |= !used[a];
+        gone[b] |= !used[b];
+    }
+    let long = |w: &Wall| w.0.distance(w.1);
+    // A pair found parts the walls left over anew. Each round finds the
+    // longest at least, so few are needed; the bound is for odd outlines.
+    for _ in 0..32 {
+        let open = stands.iter().all(Option::is_none);
+        let mut gaps = gaps(was, now, &stands, used);
+        for (olds, _) in &mut gaps {
+            olds.retain(|&j| !gone[j]);
+        }
+        let mut found: Vec<(usize, usize)> = Vec::new();
+        for (i, (olds, news)) in gaps.iter().enumerate() {
+            let mut pairs = pairs_in_gap(was, now, olds, news, open);
+            // Several gaps may lie between the same old walls: the longest of
+            // all their walls, if it can be told, is the old one.
+            pairs.retain(|&(j, k)| {
+                (gaps.iter().enumerate())
+                    .filter(|(other, gap)| *other != i && gap.0.contains(&j))
+                    .flat_map(|(_, gap)| &gap.1)
+                    .filter(|&&r| shared(&was[j], &now[r]).is_some_and(|s| s.way > ONE_WAY))
+                    .all(|&r| long(&now[r]) + SAME_LINE < long(&now[k]))
+            });
+            found.extend(pairs);
+        }
+        if found.is_empty() {
+            return;
+        }
+        for (j, k) in found {
+            (from[k], stands[k], used[j]) = (Some(j), Some((j, j)), true);
+            // A wall that grew took the walls in line with it.
+            if long(&now[k]) <= long(&was[j]) + SAME_LINE {
+                continue;
+            }
+            for step in [1, m - 1] {
+                (1..m)
+                    .map(|i| (j + i * step) % m)
+                    .take_while(|&i| !used[i] && in_line(&was[j], &was[i]))
+                    .for_each(|i| gone[i] = true);
+            }
+        }
+    }
+}
+
+/// The old walls the new wall `w` stands on: `is`, the one it is, and those it
+/// lies along. One that is none is a piece of a wall that is found (`used`) if
+/// it lies on its line, beside it too where a neighbour of that wall is gone:
+/// what lies between two pieces stands in that wall and is new.
+fn stands_on(was: &[Wall], w: &Wall, is: Option<usize>, used: &[bool]) -> Stands {
+    let long = w.0.distance(w.1);
+    // How far along `w` the old wall starts.
+    let starts = |j: usize| {
+        let o = was[j].0;
+        ((o.x - w.0.x) * (w.1.x - w.0.x) + (o.y - w.0.y) * (w.1.y - w.0.y)) / long
+    };
+    let along: Vec<usize> = (0..was.len())
+        .filter(|&j| is == Some(j) || apart(Same::Line, &was[j], w).is_some_and(|d| -d > AS_IT_WAS))
+        .collect();
+    let by = |a: &usize, b: &usize| starts(*a).total_cmp(&starts(*b));
+    let ends = (along.iter().copied().min_by(by)).zip(along.iter().copied().max_by(by));
+    let gap = |j: usize| shared(w, &was[j]).map_or(f64::INFINITY, |s| -s.length);
+    ends.or_else(|| {
+        (0..was.len())
+            .filter(|&j| used[j] && in_line(&was[j], w))
+            .min_by(|&a, &b| gap(a).total_cmp(&gap(b)))
+            .map(|j| (j, j))
+    })
+}
+
+/// The walls left over between each two walls found next to each other, the
+/// old ones (none where the order of the walls does not tell which they are)
+/// and the new ones; all of them where none is found.
+fn gaps(
+    was: &[Wall],
+    now: &[Wall],
+    stands: &[Stands],
+    used: &[bool],
+) -> Vec<(Vec<usize>, Vec<usize>)> {
+    let (n, m) = (now.len(), was.len());
+    let found: Vec<(usize, (usize, usize))> =
+        (0..n).filter_map(|k| Some((k, stands[k]?))).collect();
+    crate::work::tick(n * m);
+    if found.is_empty() {
+        return vec![((0..m).collect(), (0..n).collect())];
+    }
+    let mut out = Vec::new();
+    for (i, &(k, (_, j))) in found.iter().enumerate() {
+        let (k_next, (j_next, _)) = found[(i + 1) % found.len()];
+        // How many walls from one to the next, all the way round for itself.
+        let between = |a: usize, b: usize, all: usize| match (b + all - a) % all {
+            0 => all,
+            d => d,
+        };
+        let news: Vec<usize> = (1..between(k, k_next, n)).map(|d| (k + d) % n).collect();
+        if news.is_empty() {
+            continue;
+        }
+        // Two pieces of one wall, the second farther along it.
+        let (a, b) = (now[k], now[k_next]);
+        let on = (b.0.x - a.0.x) * (a.1.x - a.0.x) + (b.0.y - a.0.y) * (a.1.y - a.0.y);
+        if k != k_next && j == j_next && on > 0.0 {
+            continue;
+        }
+        let olds: Vec<usize> = (1..between(j, j_next, m)).map(|d| (j + d) % m).collect();
+        if !olds.iter().any(|&o| used[o]) {
+            out.push((olds, news));
+        }
+    }
+    out
+}
+
+/// The pairs (old, new) of the walls left over in one place that can be told.
+/// As many as there were, each turned by less than 60 degrees, are the same
+/// walls. Else a wall is the longest of those that run its way, by more than a centimetre,
+/// and of several old ones only one whose building lies on the same sides of
+/// its ends. `open`: no wall is found yet, and the walls go all the way round.
+fn pairs_in_gap(
+    was: &[Wall],
+    now: &[Wall],
+    olds: &[usize],
+    news: &[usize],
+    open: bool,
+) -> Vec<(usize, usize)> {
+    crate::work::tick(3 * olds.len() * news.len());
+    let long = |w: &Wall| w.0.distance(w.1);
+    let way = |j: usize, k: usize| shared(&was[j], &now[k]).map_or(-1.0, |s| s.way);
+    let off = |j: usize, k: usize| shared(&was[j], &now[k]).map_or(f64::INFINITY, |s| s.off);
+    let bends = |j: usize, k: usize| {
+        let (o, w) = (bends_at(was, j), bends_at(now, k));
+        olds.len() == 1 || off(j, k) <= EXACT || (o.0 * w.0 >= 0 && o.1 * w.1 >= 0)
+    };
+    let pair = |(&j, &k): (&usize, &usize)| (j, k);
+    let told = |&(j, k): &(usize, usize)| way(j, k) > PARALLEL && bends(j, k);
+    let in_order: Vec<(usize, usize)> = olds.iter().zip(news).map(pair).collect();
+    let as_it_ran = |&(j, k): &(usize, usize)| way(j, k) > ONE_WAY && bends(j, k);
+    if !open && olds.len() == news.len() && in_order.iter().all(as_it_ran) {
+        return in_order;
+    }
+    // The longest of `of`, if it is the only one or clearly so. Of those on
+    // one line with it, pieces of one wall, it is the one that starts nearest
+    // to the wall `to`.
+    let longest = |of: &[usize], walls: &[Wall], to: &Wall| {
+        let most =
+            (of.iter().copied()).max_by(|&a, &b| long(&walls[a]).total_cmp(&long(&walls[b])))?;
+        let (pieces, others): (Vec<usize>, Vec<usize>) =
+            (of.iter().copied()).partition(|&i| i == most || in_line(&walls[most], &walls[i]));
+        let far = |i: usize| walls[i].0.distance(to.0);
+        (others.iter())
+            .all(|&i| long(&walls[i]) + SAME_LINE < long(&walls[most]))
+            .then(|| (pieces.into_iter()).min_by(|&a, &b| far(a).total_cmp(&far(b))))
+            .flatten()
+    };
+    let new_of = |j: usize| {
+        let of: Vec<usize> = (news.iter().copied())
+            .filter(|&k| way(j, k) > ONE_WAY)
+            .collect();
+        longest(&of, now, &was[j])
+    };
+    let old_of = |k: usize| {
+        let of: Vec<usize> = (olds.iter().copied())
+            .filter(|&j| way(j, k) > ONE_WAY)
+            .collect();
+        // One that stood there, if only one did.
+        let stood = |j: usize| {
+            let most = 0.5 * long(&was[j]).min(long(&now[k]));
+            off(j, k) <= EXACT && shared(&was[j], &now[k]).is_some_and(|s| s.length >= most)
+        };
+        let mut there = of.iter().copied().filter(|&j| stood(j));
+        if let (Some(j), None) = (there.next(), there.next()) {
+            return Some(j);
+        }
+        // Which of several walls it is only where length and place agree.
+        let most = longest(&of, was, &now[k])?;
+        (of.iter().all(|&j| off(most, k) <= off(j, k) + SAME_LINE)).then_some(most)
+    };
+    let mut both: Vec<(usize, usize)> = (olds.iter().enumerate())
+        .filter_map(|(a, &j)| {
+            let k = new_of(j)?;
+            let b = news.iter().position(|&i| i == k)?;
+            (old_of(k) == Some(j) && told(&(j, k))).then_some((a, b))
+        })
+        .collect();
+    both.sort_by(|a, b| long(&now[news[b.1]]).total_cmp(&long(&now[news[a.1]])));
+    let mut out: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in both {
+        // Walls keep their order; all the way round one is needed to tell it.
+        let fits = |&(c, d): &(usize, usize)| (a < c) == (b < d);
+        if (out.is_empty() || !open) && out.iter().all(fits) {
+            out.push((a, b));
+        }
+    }
+    out.into_iter().map(|(a, b)| (olds[a], news[b])).collect()
+}
+
+/// Whether the outline turns left (1), right (-1) or not (0) at the start and
+/// at the end of wall `i`.
+fn bends_at(walls: &[Wall], i: usize) -> (i32, i32) {
+    let n = walls.len();
+    let bend = |a: &Wall, b: &Wall| {
+        let (u, v) = (
+            [a.1.x - a.0.x, a.1.y - a.0.y],
+            [b.1.x - b.0.x, b.1.y - b.0.y],
+        );
+        let sin = (u[0] * v[1] - u[1] * v[0]) / (u[0].hypot(u[1]) * v[0].hypot(v[1]));
+        // As PARALLEL: 2.5 degrees are straight on.
+        i32::from(sin > 0.0447) - i32::from(sin < -0.0447)
+    };
+    (
+        bend(&walls[(i + n - 1) % n], &walls[i]),
+        bend(&walls[i], &walls[(i + 1) % n]),
+    )
+}
+
+/// Whether the walls `a` and `b` lie on one line, one way.
+fn in_line(a: &Wall, b: &Wall) -> bool {
+    shared(a, b).is_some_and(|s| s.way > PARALLEL && s.off <= SAME_LINE + NOISE)
 }
 
 /// The old walls that are gone into the new wall `w`, which is the old wall
@@ -788,6 +1136,7 @@ pub(crate) fn shared(w: &Wall, o: &Wall) -> Option<Shared> {
 /// less being better; `None` where it is not.
 fn apart(how: Same, o: &Wall, w: &Wall) -> Option<f64> {
     let near = |a: Point2, b: Point2| a.distance(b) <= SAME_CORNER;
+    let corner = |a: Point2, b: Point2| same_place(a, b).then(|| a.distance(b));
     let (long, wide) = (o.0.distance(o.1), w.0.distance(w.1));
     if !(long > 2.0 * SAME_CORNER && wide > 2.0 * SAME_CORNER) {
         return None;
@@ -801,18 +1150,23 @@ fn apart(how: Same, o: &Wall, w: &Wall) -> Option<f64> {
     let ((s, off_s), (e, off_e)) = (at(w.0), at(w.1));
     let way = (e - s) / wide;
     match how {
-        Same::Corners => {
-            let same = near(o.0, w.0) && near(o.1, w.1);
-            (same || (near(o.0, w.1) && near(o.1, w.0))).then_some(0.0)
-        }
+        Same::Corners => (near(o.0, w.0) && near(o.1, w.1)).then_some(0.0),
         Same::Line => {
             let shared = e.min(long) - s.max(0.0);
-            let on = off_s.abs() <= SAME_LINE && off_e.abs() <= SAME_LINE;
-            (on && way > PARALLEL && shared > 2.0 * SAME_CORNER).then_some(-shared)
+            let near = |off: f64| off.abs() <= SAME_LINE + NOISE;
+            // Judged where both stand: the old wall may be askew by the
+            // rounding of its corners, and its line drawn on is farther off.
+            // A short stretch may only cross it and is judged by the whole.
+            let off = |along: f64| off_s + (off_e - off_s) * (along - s) / (e - s);
+            let beside = near(off(s.max(0.0))) && near(off(e.min(long)));
+            let most = shared >= 0.5 * long.min(wide);
+            let on = (near(off_s) && near(off_e)) || (most && beside);
+            // What is only a corner written to centimetres is no piece.
+            let piece = shared > 2.0 * SAME_CORNER && (most || shared > AS_IT_WAS);
+            (on && way > PARALLEL && piece).then_some(-shared)
         }
-        Same::Start => (near(o.0, w.0) && way > ONE_WAY).then_some(0.0),
-        Same::End => (near(o.1, w.1) && way > ONE_WAY).then_some(0.0),
-        Same::Moved => (way > PARALLEL).then_some(((off_s + off_e) / 2.0).abs()),
+        Same::Start => corner(o.0, w.0).filter(|_| way > ONE_WAY),
+        Same::End => corner(o.1, w.1).filter(|_| way > ONE_WAY),
     }
 }
 

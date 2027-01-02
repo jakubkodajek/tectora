@@ -5,7 +5,7 @@
 // `edit::corners`, through `api.mergeDroppedCorner` / `api.withoutRepeats`.
 
 import type { EdgeDef, Point2 } from "./types";
-import { isMarker } from "./types";
+import { continuesRoof, isMarker } from "./types";
 
 /** Wall `i` is a direction change the calculation takes as a point: up to 1 cm long it is on the corner after it (the core's `is_point`). */
 const isPoint = (es: EdgeDef[], i: number) => {
@@ -45,7 +45,7 @@ export function moveCorner(es: EdgeDef[], v: number, x: number, y: number) {
 /** Deletes corner `v` with the markers on it, so none of them gets a length; a marker alone. The wall that is left continues only where both did (PROD-013; the core's `delete_corner`). */
 export function deleteCorner(es: EdgeDef[], v: number) {
   const gone = isMarker(es[v]) ? [v] : cornerGroup(es, v);
-  if (!isMarker(es[v]) && !es[v].roof_continues) {
+  if (!isMarker(es[v]) && !continuesRoof(es[v])) {
     const n = es.length;
     for (let k = 1; k < n; k++) {
       const j = (v + n - k) % n;

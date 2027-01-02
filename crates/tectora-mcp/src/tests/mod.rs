@@ -2,6 +2,7 @@
 
 mod bounds;
 mod buildable;
+mod busy;
 mod check;
 mod check_mode;
 mod check_panel;
@@ -41,6 +42,7 @@ mod object_edits;
 mod object_pairs;
 mod object_shapes;
 mod object_values;
+mod outline_matching;
 mod outline_moved;
 mod own_consumers;
 mod parity;
@@ -58,6 +60,7 @@ mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
 mod trash;
+mod two_outlines;
 mod unread_log;
 mod write_answers;
 

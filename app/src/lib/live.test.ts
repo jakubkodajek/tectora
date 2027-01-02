@@ -52,6 +52,19 @@ describe("a review state that could not be written (DATA-004)", () => {
   });
 });
 
+describe("a job back from the trash that cannot be opened (DATA-003)", () => {
+  it("is told with its name in the app's language", () => {
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      const text = liveText(status("restored_unreadable", "English of the server", "Novák"));
+      expect(text, l).toContain("Novák");
+      expect(text, l).not.toContain("English of the server");
+      expect(text, l).not.toBe(liveText(status("restored", "x", "Novák")));
+    }
+    i18n.locale = "cs";
+  });
+});
+
 describe("liveText (UX-002)", () => {
   it("has every status sentence in all four languages", () => {
     for (const locale of Object.keys(DICTS) as (keyof typeof DICTS)[]) {

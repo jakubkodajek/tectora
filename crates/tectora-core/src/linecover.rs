@@ -143,10 +143,11 @@ fn same_edge(l: &RoofLine, face: &RoofFace, pts: &[[f64; 3]; 2]) -> bool {
 
 /// Whether a line other than `l` runs along the stretch through `pts`: then
 /// the core gives the other building's edge there too, in either
-/// building's lines (an abutment is often the higher one's).
+/// building's lines (an abutment is often the higher one's). An edge past
+/// which the roof goes on is given too, though it is not counted (`PROD-013`).
 fn has_line(geos: &[RoofGeometry], l: &RoofLine, pts: &[[f64; 3]]) -> bool {
     geos.iter()
-        .flat_map(|g| &g.lines)
+        .flat_map(|g| g.all_lines())
         .any(|x| !std::ptr::eq(x, l) && pts.iter().all(|p| on_segment(x.a, x.b, *p)))
 }
 

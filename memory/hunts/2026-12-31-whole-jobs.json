@@ -641,12 +641,17 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-jobs/writers.md",
     "repro": "target/work/2026-12-31-whole-jobs/writers/lockhold.py 40",
-    "decision": "owner",
-    "decision_text": "Spec gap: saves wait for a held job lock without an end (DATA-011 covers only the settings). A bound changes what a save answers: owner question.",
-    "package": "",
-    "oracle": [],
-    "status": "owner",
-    "round": 1
+    "decision": "fix",
+    "decision_text": "Decided by the main thread (never let the app hang): every job and library lock wait is bounded, 10 s for writes and 3 s for reverts, then busy; nothing is done.",
+    "package": "F",
+    "oracle": [
+      "every_write_tool_answers_busy_while_another_program_holds_the_lock",
+      "the_apps_writes_answer_busy_while_another_program_holds_the_lock",
+      "an_import_ends_with_busy_while_another_program_holds_the_librarys_lock"
+    ],
+    "status": "verified",
+    "round": 1,
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WR-09",
@@ -1133,5 +1138,40 @@
     "package": "",
     "oracle": [],
     "status": "owner"
+  },
+  {
+    "id": "JOBS-R4-01",
+    "title": "A job whose file in the trash is damaged comes back as restored and nothing says it cannot be opened",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/mcp-for-jobs/lock/README.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/mcp-for-jobs/lock/store2.py",
+    "decision": "warn",
+    "decision_text": "The job is restored and the answer says it cannot be opened (code unreadable, restored_unreadable, note); it shows in the broken list.",
+    "package": "F",
+    "oracle": [
+      "a_job_that_comes_back_unreadable_is_restored_and_said",
+      "a_restored_job_that_cannot_be_opened_is_told_with_its_file",
+      "the_apps_restore_says_that_the_job_cannot_be_opened"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OUTB-02",
+    "title": "Two writers moving one point at once store a point neither gave (a 12x2 and a 2x8 outline become 2x2)",
+    "severity": "A",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/main-outline/outline-b-findings.md",
+    "repro": "target/work/2026-12-31-whole-jobs/verify-outb02/py/outb02.py",
+    "decision": "refuse",
+    "decision_text": "A point is one value in a merge: both sides changing it differently is a conflict (edit_conflict / revert_conflict), nothing written. An outline whose sides moved different corners is still merged and judged again; refusing that too needs four existing tests changed and is the owner's question (branch hunt/2026-12-31-whole-jobs-outline2, b8aa28a5). The editor's own merge.ts still mixes (section ui). Cost: a revert is refused where the AI moved a point along x and the user then the same point along y (64 of 416).",
+    "package": "G",
+    "oracle": [
+      "a_point_both_sides_moved_is_a_conflict_and_never_one_neither_gave",
+      "a_point_one_side_moved_or_both_alike_is_taken",
+      "a_revert_of_a_corner_the_user_moved_on_is_refused_and_changes_nothing",
+      "different_corners_of_one_building_are_merged_and_judged_again"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   }
 ]

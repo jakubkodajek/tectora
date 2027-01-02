@@ -4,6 +4,7 @@ use super::*;
 use crate::examples;
 
 mod activity;
+mod busy;
 mod check;
 mod check_notice;
 mod extra_keys;

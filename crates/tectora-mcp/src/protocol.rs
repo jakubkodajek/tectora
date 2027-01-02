@@ -119,6 +119,7 @@ const CODES: &[&str] = &[
     "encode",
     "no_job",
     "no_roof_to_draw",
+    "edit_conflict",
 ];
 
 /// Whether `c` is a code word the log may name ([`CODES`], and the codes of

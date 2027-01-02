@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use tectora_roof::{Cells, Piece, V2, plan_box};
 
+use crate::check::clip;
 use crate::geom::{Point2, signed_area};
 
 use super::BORDER_EPS;
@@ -46,7 +47,8 @@ impl Outlines {
 }
 
 /// The plan of what of the face piece `poly` lies under one of the pieces
-/// `over` (below its plane by more than `SURFACE_EPS`, within its plan).
+/// `over` (below its plane by more than `SURFACE_EPS`, within its plan): one
+/// polygon or more for each, which may lie over each other.
 pub(super) fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::MultiPolygon<f64> {
     let m = plan_box(poly);
     let mut out = geo::MultiPolygon::new(Vec::new());
@@ -61,11 +63,11 @@ pub(super) fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::Mult
         if under.len() < 3 {
             continue;
         }
-        let part = geo::BooleanOps::intersection(
+        let part = clip::intersection(
             &plan_overlay(std::iter::once(under.as_slice()), std::iter::empty()),
             &plan_overlay(std::iter::once(*g), std::iter::empty()),
         );
-        out = geo::BooleanOps::union(&out, &part);
+        out.0.extend(part.0);
     }
     out
 }
@@ -104,7 +106,7 @@ pub(super) fn plan_union<'a>(
             continue;
         }
         let one = geo::MultiPolygon::new(vec![crate::check::to_geo(&pts)]);
-        all = geo::BooleanOps::union(&all, &one);
+        all = clip::union(&all, &one);
     }
     all
 }
@@ -382,19 +384,15 @@ pub(super) fn plan_overlay<'a>(
         )
     };
     let (mut of, mut less) = (of, less);
-    geo::BooleanOps::boolean_op_with_fill_rule(
-        &polygons(&mut of),
-        &polygons(&mut less),
-        geo::OpType::Difference,
-        geo::algorithm::bool_ops::FillRule::NonZero,
-    )
+    clip::overlay(&polygons(&mut of), &polygons(&mut less))
 }
 
 /// The polygons of `groups` in plan with their corners made common: a
 /// corner within `CORNER_EPS` of an earlier corner becomes that corner,
 /// and a corner within `CORNER_EPS` of a side of another polygon is put
 /// into that side, so that pieces that share a side up to rounding share
-/// it exactly and their union has no slit along it.
+/// it exactly and their union has no slit along it. Every corner keeps the height
+/// its polygon has there.
 pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Vec<[f64; 3]>>; N] {
     // Every corner once, found by the square of side `CELL` it lies in.
     const CELL: f64 = 1e-6;
@@ -419,14 +417,14 @@ pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Ve
         grid.push((cx, cy), corners.len() - 1);
         corners.len() - 1
     };
-    let rings: [Vec<Vec<usize>>; N] = groups.map(|group| {
+    let rings: [Vec<Vec<(usize, f64)>>; N] = groups.map(|group| {
         group
             .iter()
             .map(|poly| {
-                let mut ring: Vec<usize> =
-                    poly.iter().map(|q| common(V2::new(q[0], q[1]))).collect();
-                ring.dedup();
-                while ring.len() > 1 && ring.first() == ring.last() {
+                let mut ring: Vec<(usize, f64)> =
+                    (poly.iter().map(|q| (common(V2::new(q[0], q[1])), q[2]))).collect();
+                ring.dedup_by_key(|c| c.0);
+                while ring.len() > 1 && ring.first().map(|c| c.0) == ring.last().map(|c| c.0) {
                     ring.pop();
                 }
                 ring
@@ -443,9 +441,9 @@ pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Ve
             .map(|ring| {
                 let mut out: Vec<[f64; 3]> = Vec::with_capacity(ring.len());
                 for i in 0..ring.len() {
-                    let (ka, kb) = (ring[i], ring[(i + 1) % ring.len()]);
+                    let ((ka, za), (kb, zb)) = (ring[i], ring[(i + 1) % ring.len()]);
                     let (a, b) = (corners[ka], corners[kb]);
-                    out.push([a.x, a.y, 0.0]);
+                    out.push([a.x, a.y, za]);
                     let side = b - a;
                     let len2 = side.dot(side);
                     if len2 <= CORNER_EPS * CORNER_EPS {
@@ -466,11 +464,45 @@ pub(super) fn seamless<const N: usize>(groups: [Vec<&[[f64; 3]]>; N]) -> [Vec<Ve
                         })
                         .collect();
                     on.sort_by(|x, y| x.0.total_cmp(&y.0));
-                    out.extend(on.iter().map(|&(_, k)| [corners[k].x, corners[k].y, 0.0]));
+                    out.extend(
+                        (on.iter()).map(|&(t, k)| [corners[k].x, corners[k].y, za + (zb - za) * t]),
+                    );
                 }
                 out
             })
             .collect()
+    })
+}
+
+/// The plans `groups` with their corners made common as [`seamless`] does: the
+/// clipper rounds to a grid, and what it gives no longer shares its sides with
+/// what it was given. Sides a hair apart it cuts again and again, for seconds.
+pub(super) fn seamless_plans<const N: usize>(
+    groups: [geo::MultiPolygon<f64>; N],
+) -> [geo::MultiPolygon<f64>; N] {
+    let rings = groups.each_ref().map(|m| -> Vec<Vec<[f64; 3]>> {
+        (m.iter()
+            .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors())))
+        .map(|r| r.0.iter().map(|c| [c.x, c.y, 0.0]).collect())
+        .collect()
+    });
+    let slices = (rings.each_ref()).map(|g| g.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    let made = seamless(slices);
+    std::array::from_fn(|k| {
+        let mut rings = made[k].iter().map(|ring| {
+            geo::LineString::from(ring.iter().map(|c| (c[0], c[1])).collect::<Vec<_>>())
+        });
+        let mut out = Vec::with_capacity(groups[k].0.len());
+        for p in &groups[k] {
+            let outer = rings.next();
+            let holes: Vec<_> = rings.by_ref().take(p.interiors().len()).collect();
+            // A sliver may close to a line.
+            if let Some(outer) = outer.filter(|r| r.0.len() >= 3) {
+                let holes = holes.into_iter().filter(|r| r.0.len() >= 3).collect();
+                out.push(geo::Polygon::new(outer, holes));
+            }
+        }
+        geo::MultiPolygon::new(out)
     })
 }
 
@@ -485,7 +517,7 @@ fn lost_outlines(
     after: &geo::MultiPolygon<f64>,
     corners: &[Point2],
 ) -> Vec<Vec<Point2>> {
-    outlines_of(&geo::BooleanOps::difference(before, after), corners)
+    outlines_of(&clip::difference(before, after), corners)
 }
 
 /// The outlines of `lost` with their corners put back on `corners`.
@@ -535,7 +567,7 @@ pub(super) fn outlines_of(lost: &geo::MultiPolygon<f64>, corners: &[Point2]) -> 
             )
         };
         for half in [side(lo.x - 1.0, cut), side(cut, hi.x + 1.0)] {
-            for q in geo::BooleanOps::intersection(&p, &half).0 {
+            for q in clip::intersection(&p.clone().into(), &half.into()).0 {
                 let q = solid(q);
                 if q.interiors().len() >= holes {
                     // The cut did not open its hole: no half of a hole

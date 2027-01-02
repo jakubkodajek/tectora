@@ -72,4 +72,9 @@ describe("PROD-013: the corner between two walls deleted", () => {
     expect(turned[3].start).toEqual({ x: 10, y: 0 });
     expect(!!turned[3].roof_continues, "wrapped").toBe(first && second);
   });
+  it("a stored flag on a clad gable means nothing: the wall that is left does not continue", () => {
+    const es = [w(0, 0), gable(10, 0, true), { ...gable(10, 4, true), clad: true }, w(10, 8), w(0, 8)];
+    deleteCorner(es, 2);
+    expect(!!es[1].roof_continues).toBe(false);
+  });
 });
