@@ -182,8 +182,16 @@
   "decision": "fix",
   "decision_text": "A chimney or tower shaft flush with an eave, ridge or verge (within DRAWN_EPS) leaves no strip: MODEL-018's 5 mm rule is applied after the blocks are cut out; closes the Open sentences of MODEL-018 and MODEL-019; no figure depends on the pose.",
   "package": "abut",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_chimney_flush_with_a_line_of_the_roof_takes_it_in_every_pose",
+   "a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it",
+   "a_tower_flush_with_the_eave_or_the_ridge_takes_it_in_every_pose",
+   "a_chimney_or_an_opening_flush_with_a_hip_takes_it_in_every_pose",
+   "a_chimney_flush_with_a_valley_takes_it_in_every_pose",
+   "an_opening_flush_with_the_eave_or_the_ridge_has_no_strip_in_every_pose",
+   "a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between"
+  ],
+  "status": "fixed"
  },
  {
   "id": "MATH-03",
@@ -447,11 +455,11 @@
   "severity": "A",
   "source": "target/work/2026-12-31-whole-core/joined.md",
   "repro": "target/work/2026-12-31-whole-core/joined/repro/02_leanto_at_wall.tectora",
-  "decision": "fix",
-  "decision_text": "The top edge of a roof that lies on a higher building's wall (within DRAWN_EPS, as the rule has it for eaves) is a wall abutment WV, not a shed top P.",
+  "decision": "owner",
+  "decision_text": "Built and taken back (99375711): the existing test covering_lines.rs::apart_the_tiles_rows_are_the_roof_without_the_other_buildings asserts P 6.0 on exactly this scene, DACAD itself books P on such walls (TRAING03 2.30, TRAING05 7.40, 3314_A 3.76), and the fix moves eight captured samples and six mr3 roofs to 'differs'. Whether a roof's top edge on a higher wall is WV (and that test and those captures change) is the owner's decision; until then the name depends on the pose when the edge is drawn up to 1 mm into the wall. Patch kept in target/work/2026-12-31-whole-core/abut-entry1/.",
   "package": "abut",
   "oracle": [],
-  "status": "decided"
+  "status": "owner"
  },
  {
   "id": "JOIN-R1-03",
@@ -462,8 +470,12 @@
   "decision": "fix",
   "decision_text": "A ridge on which a higher building's wall stands (within DRAWN_EPS) is an abutment WV along the wall and a ridge beside it; MODEL-010's 'named first stays' does not turn an abutment into a ridge.",
   "package": "abut",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_wall_on_the_ridge_of_a_lower_house_is_an_abutment_in_every_pose",
+   "a_wall_stands_on_the_ridge_up_to_drawn_eps_beside_it",
+   "a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left"
+  ],
+  "status": "fixed"
  },
  {
   "id": "JOIN-R1-04",
@@ -474,8 +486,13 @@
   "decision": "fix",
   "decision_text": "Two roofs meeting above a common wall have one gutter and no break line c, in either order of the buildings (MODEL-018: any order).",
   "package": "abut",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "roofs_that_meet_just_above_a_common_wall_have_one_gutter_in_every_pose",
+   "a_shed_across_a_gable_has_one_gutter_in_every_pose",
+   "a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose",
+   "a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn"
+  ],
+  "status": "fixed"
  },
  {
   "id": "JOIN-R1-05",
@@ -732,5 +749,17 @@
   "package": "",
   "oracle": [],
   "status": "open"
+ },
+ {
+  "id": "JOIN-R1-06",
+  "title": "A wall 6 to 10 mm past the ridge of a lower house gives right figures with a false doubled_line notice (NEAR in check/joins.rs::doubled_lines pairs the ridge with the WH beside it); also seen by the abutment fixer, not judged: a chimney side exactly on a seam between two faces in one plane gets no WS from the far face; under 10 micrometres between a pitch break and a wall the line may be WV instead of WH",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/verify-joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/",
+  "decision": "other_thread",
+  "decision_text": "check/joins.rs is results code (section export), as MATH-R1-05.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread"
  }
 ]
