@@ -434,7 +434,9 @@ tests hold them (the refusal is dropped, not the test):
   bound needs the owner's decision. The defaults in the settings keep their
   range too.
 - two buildings on one place. A copy lands beside or on its original before it
-  is moved away.
+  is moved away. `transform_part` over MCP alone refuses `copies` of which one
+  would lie on the original (not moved, or turned all the way round): nobody is
+  there to move it away.
 - `walls_overlap`. Such a building is saved without a
   roof and named by the write's answer and the calculation; only the tools
   that make one building or place one object refuse it
@@ -809,6 +811,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_core.rs::a_chimney_of_5_cm_is_saved_on_a_half_millimetre`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_pitch_break_or_half_hip_over_1000_m_is_refused_by_every_write`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_core.rs::a_height_that_lifts_a_break_or_half_hip_over_1000_m_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_standard_half_hip_over_1000_m_names_the_pitch_and_the_width`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_copy_that_is_not_moved_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_copy_turned_onto_the_original_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
@@ -1383,17 +1388,26 @@ One that is missing or `null` is refused with "missing argument `<name>`" and
 nothing is saved: the `width` of a standard roof (every shape but the pyramid,
 which does not read it), the `value` of a round roof, the `resolved` of a
 recheck (no fix round is used), the lengths of a measured dimension, the
-`readings` of `set_evidence`, the `length` of a `set_length`.
+`readings` of `set_evidence`, the `length` of a `set_length`, the numbers of a
+transform, a wall operation and a shape. Nor is one of two contradicting answers
+chosen: an item, a reading or a finding answered twice in `finish_check` is
+refused with `checklist_mismatch`, and so is a reading with both a `value` and
+`cannot_read: true`; nothing of the answers is saved and the check stays open.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-01, ERR-02, WALLS-05, WALLS-10, OBJ-12)
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-01, ERR-02, WALLS-05, WALLS-10, OBJ-12, RES-03, RES-23; round 2: R2-W2, R2-C1)
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_round_roof_without_its_value_names_the_missing_argument`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_recheck_without_resolved_is_refused_and_uses_no_fix_round`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_dimension_without_its_sheet_length_is_refused_by_name`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::set_evidence_names_a_bad_whole_number_and_a_missing_value`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::set_length_without_its_length_names_the_missing_argument`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_missing_number_is_named_as_a_missing_argument`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p9.rs::finish_check_refuses_an_item_answered_twice_and_stays_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_check.rs::finish_check_refuses_a_reading_answered_twice_and_stays_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::finish_check_refuses_a_finding_answered_twice_and_stays_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::finish_check_refuses_a_value_beside_cannot_read`
 
 ### PAR-010 An MCP argument the chosen shape, kind or operation does not use is named
 
@@ -1405,7 +1419,7 @@ window); none drops it without a word.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: WALLS-04, ERR-06, OBJ-02, DORM-03, CUT-05, ERR-02)
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: WALLS-04, ERR-06, OBJ-02, DORM-03, CUT-05, ERR-02; round 2)
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_shape_is_read_or_named_as_not_used`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_transform_is_read_or_named_as_not_used`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_wall_operation_is_read_or_named_as_not_used`
@@ -1415,6 +1429,11 @@ window); none drops it without a word.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_tower_argument_is_read_or_named`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_argument_of_a_placed_object_is_read_or_named`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_transform_argument_is_read_or_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::a_turn_of_windows_alone_names_the_angle_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::follow_roof_is_named_where_no_listed_item_has_a_height`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_pitch_sent_for_a_gable_is_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_pitch_for_a_gable_of_a_new_building_is_named_by_its_place`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::defaults_of_an_outline_without_a_new_wall_are_named`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::update_opening_resizes_a_rotated_chimney_an_opening_and_a_window`
 
 ### PAR-011 A jobs folder that is gone is told over MCP, never shown as an empty library
@@ -1423,9 +1442,9 @@ Every tool that needs the folder is refused with the code
 `jobs_folder_missing`, the folder's path and what to ask the user. The folder
 is not made again, and the tools work once it is back. The settings, the guide
 and the bug reports answer meanwhile. A server that opens the folder of the
-settings, at its start or after a change, and has to make it says so in
-`notice` of its first answer that can carry it, the default folder of a first
-start included: the user's jobs may be on a share that is not connected.
+settings, at its start or after a change, or the one of `--dir`, and has to make
+it says so in `notice` of its first answer that can carry it, the default folder
+of a first start included: the user's jobs may be on a share that is not connected.
 
 - Status: enforced
 - Kind: decision
@@ -1433,12 +1452,18 @@ start included: the user's jobs may be on a share that is not connected.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::a_jobs_folder_that_is_gone_is_told_and_never_made_again`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::the_log_knows_the_missing_folder`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_jobs_folder_made_at_the_start_is_told_in_the_first_answer`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_folder_of_the_command_line_that_had_to_be_made_is_told_once`
 
 ### PAR-012 An MCP answer says what it left out or cut
 
 `list_drawings` lists the newest 500 files and says that there are more
-(`truncated`, `total`), which folders it did not look into (`skipped_deeper`)
-and that the inbox is missing, unreadable or empty. A PDF cut off before its
+(`truncated`, `total`), which folders it did not look into (`skipped_deeper`),
+how many links it did not follow (`skipped_links`) and that the inbox is missing,
+unreadable or empty, or that nothing is listed though something was skipped
+(`inbox: nothing_listed`). `drawing_dimensions` says in `note` how many
+dimension-like lines it left out, also beside chains it found, and marks a chain
+that may be the side of a box (`possible_box_side`); `drawing_lines` names the
+points where a line joined over a corner may really end (`joined_over`). A PDF cut off before its
 end is told by every drawing tool (`file_truncated`). Files of a job that
 cannot be listed are `files: null` with the reason in `files_error`, not an
 empty list, and `attached: null` with `files_note` in `start_check`. A text of a
@@ -1449,7 +1474,7 @@ on, which no total counts, are listed apart in `uncounted` of
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-11, ERR-12, RES-06, RES-15, RES-22, TEST-09)
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-11, ERR-12, RES-06, RES-15, RES-22, TEST-09; round 2: CODE-002, R2-D3, R2-D4, R2-D8)
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_cut_list_of_drawings_keeps_the_newest_and_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::folders_too_deep_in_the_inbox_are_told`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_missing_unreadable_or_empty_inbox_is_told`
@@ -1461,6 +1486,12 @@ on, which no total counts, are listed apart in `uncounted` of
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::set_evidence_names_the_texts_it_cut`
 - Oracle: `crates/tectora-core/tests/hunt_whole_p9.rs::a_cut_text_of_a_check_is_named`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::line_details_lists_the_uncounted_edges_apart`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::links_in_the_inbox_are_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::an_inbox_with_pdfs_only_too_deep_says_that_nothing_is_listed`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::dimensions_left_out_beside_a_found_one_are_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::the_note_counts_the_box_sides_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::a_dimension_that_can_be_a_box_side_is_listed_and_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::a_line_that_runs_on_over_a_corner_names_it`
 
 ## PROD: product rules
 

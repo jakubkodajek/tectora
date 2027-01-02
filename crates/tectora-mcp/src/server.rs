@@ -47,7 +47,8 @@ pub struct Server {
     /// A change of the jobs folder (from, to) the AI has not been told of
     /// yet: said in the next library call (ARCH-101).
     pub(crate) folder_switch: Option<(std::path::PathBuf, std::path::PathBuf)>,
-    /// The jobs folder was not there when this server opened it and was made: not told to the AI yet (PAR-011).
+    /// The jobs folder was not there when this server opened it and was
+    /// made: not told to the AI yet (PAR-011).
     pub(crate) folder_made: Option<std::path::PathBuf>,
 }
 
