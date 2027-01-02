@@ -698,6 +698,10 @@ fn name_far_overruns(chains: &mut [Found], lines: &[Segment]) {
     }
 }
 
+/// Where a number lies: the chain, how far along its line, and whether it is
+/// written along that line.
+type Place = (usize, f64, bool);
+
 /// Gives the chains the numbers written beside them. A number is of the chain
 /// nearest to it, and where it is as long as two marks are apart that it lies
 /// between, no mark lies between these: it was another line.
@@ -718,7 +722,7 @@ fn with_numbers(chains: &mut [Found], lines: &[Segment], numbers: &[Number]) {
     let ratio = |n: &Number, span: f64| n.value / span;
     // Each number with the chains it lies beside, the nearest first, and how
     // far along their lines.
-    let mut beside: Vec<(&Number, Vec<(usize, f64, bool)>)> = Vec::new();
+    let mut beside: Vec<(&Number, Vec<Place>)> = Vec::new();
     for n in numbers {
         let (s, c) = n.angle_deg.to_radians().sin_cos();
         let arm = |[dx, dy]: [f64; 2], k: f64| Segment {
@@ -790,7 +794,7 @@ fn with_numbers(chains: &mut [Found], lines: &[Segment], numbers: &[Number]) {
     let mut told: std::collections::HashMap<usize, Vec<(f64, &Number)>> = Default::default();
     for (n, close) in &beside {
         // Text across a line is beside another one more often than not.
-        let fits = |&&(k, t, along): &&(usize, f64, bool)| {
+        let fits = |&&(k, t, along): &&Place| {
             let own =
                 |w: &[f64]| ((w[0] + w[1]) / 2.0 - t).abs() <= CENTRED_MM && agrees(n, w[1] - w[0]);
             along || chains[k].at.windows(2).any(own)
