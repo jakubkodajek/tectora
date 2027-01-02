@@ -811,14 +811,15 @@
     "severity": "C",
     "source": "section mcp round 3, via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/mcp-r3-tools-06/ (README.md, 06-window-over-ridge.json, mcp.py)",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "MODEL-019: the placement of a window (edit/position.rs: wall, pitch, from_eave) is read on the face that holds its lower corner, the face calc deducts it from; place_item then moves it on that face",
     "package": "POS",
     "oracle": [
       "a_window_is_measured_on_the_face_it_is_deducted_from",
       "a_window_over_the_ridge_is_placed_on_the_face_of_its_foot"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2C-01",
@@ -826,14 +827,15 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (N-1)",
     "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w04b.py",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "INP-007: where a write makes the list shorter, an object that is not excused by the stored object matched to it is still excused by a stored faulty object of the same kind that is alike and is matched to no other object of the write (edit/values.rs excuses); one stored fault still excuses one object only",
     "package": "R3",
     "oracle": [
       "a_faulty_object_goes_past_a_deleted_one",
       "a_faulty_chimney_goes_past_a_deleted_one_in_one_call"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2C-02",
@@ -841,14 +843,15 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (Refused now, accepted before 1 and 2)",
     "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w02.py",
-    "status": "fixed",
+    "status": "reopened",
     "decision": "fix",
     "decision_text": "INP-006: a stored fault may stay and be healed, never made worse: a stored dormer whose front stands before the eave may be edited and moved when no more of its front lies outside the roof and it stands no farther before the eave than before (1 mm of rounding); placing a new one there stays refused",
     "package": "R3",
     "oracle": [
       "a_stored_dormer_before_the_eave_moves_along_it_and_nearer",
       "a_stored_dormer_before_the_eave_is_moved_along_and_not_out"
-    ]
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/last.md): D-1 on a turned house a front ending on the verge line can be moved up to 4 m further out (before_roof in edit/onroof.rs); D-2 the kind that names its wall still cannot be moved by the tools (accepted limit)"
   },
   {
     "id": "EXP-TOW-01",
@@ -868,13 +871,14 @@
     "severity": "C",
     "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
-    "status": "fixed",
+    "status": "reopened",
     "decision": "fix",
     "decision_text": "A flat top with area has its line row by its own material whatever the tier under it holds",
     "package": "TOW",
     "oracle": [
       "a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering"
-    ]
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/last.md) T-1: with two empty tiers the price list loses the row Zlom 8,000m that the parent listed (export/list.rs:699 reads l.tier - 1, now an empty tier)"
   },
   {
     "id": "EXP-TOW-03",
@@ -882,13 +886,14 @@
     "severity": "C",
     "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "A tier without area gives no row in the areas by pitch",
     "package": "TOW",
     "oracle": [
       "a_tier_of_no_size_gives_no_row_by_pitch"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "EXP-WIN-01",
