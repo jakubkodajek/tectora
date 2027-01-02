@@ -134,6 +134,10 @@ pub struct HelperOut {
     /// measures disagree).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<String>,
+    /// Why no wall takes the arc, which the dialog draws all the same
+    /// ([`run`] refuses it).
+    #[serde(skip)]
+    pub too_flat: Option<String>,
 }
 
 /// The message for an eave below a neighbouring gable's.
@@ -272,9 +276,11 @@ fn gable_has_no_plane(k: usize) -> String {
 /// may be for this span.
 fn arc_refusal(a: &ArcInput) -> String {
     if a.segments > MAX_ROUND_SEGMENTS {
+        let half = arc_for(&ArcInput { segments: 0, ..*a }).map_or(90.0, |arc| half_deg(&arc));
         return format!(
-            "`segments` must be 0 to {MAX_ROUND_SEGMENTS} on each side of the ridge (0 chooses them), not {}",
-            a.segments
+            "`segments` must be 0 to {MAX_ROUND_SEGMENTS} on each side of the ridge (0 chooses them), not {}; this arc takes at most {}",
+            a.segments,
+            most_segments(half)
         );
     }
     let c = min_radius(a.span, a.overhang);
@@ -297,24 +303,78 @@ fn arc_refusal(a: &ArcInput) -> String {
     } else {
         format!("not {}", a.value)
     };
+    // The flattest arc whose top piece a wall still takes ([`least_arc`]).
+    let flat = least_arc(a.segments);
+    if flat > 90.0 {
+        return too_many_segments(a.segments, 90.0);
+    }
+    let half = flat.to_radians();
+    let why = format!(
+        "a flatter arc has a roof plane under {} degrees",
+        crate::model::MIN_PITCH_DEG
+    );
     let range = match a.mode {
         ArcMode::Default => return "no arc fits these two walls".into(),
         ArcMode::Radius => format!(
-            "the radius of the arc, at least {} m (half the distance of the two walls plus the overhang)",
-            least(c)
+            "the radius of the arc, at least {} m (half the distance of the two walls plus the overhang) and at most {} m ({why})",
+            least(c),
+            most((c / half.sin()).min(max))
         ),
         ArcMode::Ridge => format!(
-            "the height of the ridge above ground, above {} m (the eave) and at most {} m",
+            "the height of the ridge above ground, above {} m (the eave): at least {} m ({why}) and at most {} m",
             a.eave_height,
+            least(a.eave_height + c * (half / 2.0).tan()),
             most(a.eave_height + c)
         ),
         ArcMode::Length => format!(
-            "the length of the whole arc from eave to eave, more than {} m and at most {} m",
+            "the length of the whole arc from eave to eave, more than {} m: at least {} m ({why}) and at most {} m",
             super::round_to(2.0 * c, 3),
+            least(2.0 * c * half / half.sin()),
             most(std::f64::consts::PI * c)
         ),
     };
     format!("`value` must be {range} for this span; {given}")
+}
+
+/// Degrees on each side of the ridge that an arc of `segments` pieces a side
+/// (0: chosen by the arc, one piece where it is this flat) needs, so that its
+/// top piece, which leans by half of what it turns, has a pitch a wall takes.
+fn least_arc(segments: u32) -> f64 {
+    2.0 * crate::model::MIN_PITCH_DEG * f64::from(segments.max(1))
+}
+
+/// Degrees `arc` turns on each side of the ridge.
+fn half_deg(arc: &Arc) -> f64 {
+    (arc.length / (2.0 * arc.radius)).to_degrees()
+}
+
+/// The most pieces a side that [`least_arc`] allows an arc of `half` degrees.
+fn most_segments(half: f64) -> f64 {
+    (half / least_arc(1) + 1e-9).floor().max(1.0)
+}
+
+fn too_many_segments(segments: u32, half: f64) -> String {
+    let most = most_segments(half);
+    format!(
+        "`segments` must be at most {most} on each side of the ridge for this arc (0 chooses them), not {segments}: with more, its top roof plane has a pitch under {} degrees",
+        crate::model::MIN_PITCH_DEG
+    )
+}
+
+/// Why `arc` is no roof though it can be drawn: its top piece is flatter than a
+/// wall may be. An arc that takes one piece a side is refused for its `value`,
+/// one that is only cut too fine for its `segments`.
+fn arc_too_flat(a: &ArcInput, arc: &Arc) -> Option<String> {
+    let top = arc.breaks.last().map_or(arc.pitch_deg, |b| b.pitch_deg);
+    if top >= crate::model::MIN_PITCH_DEG {
+        return None;
+    }
+    let half = half_deg(arc);
+    Some(if half < least_arc(1) {
+        arc_refusal(a)
+    } else {
+        too_many_segments(arc.segments, half)
+    })
 }
 
 fn wall_list(project: &Project, part: usize, edge: usize) -> Result<&[EdgeDef], String> {
@@ -504,6 +564,7 @@ pub fn preview(
                 value: *value,
             };
             let arc = arc_for(&input).ok_or_else(|| arc_refusal(&input))?;
+            out.too_flat = arc_too_flat(&input, &arc);
             let patch = round_patch(&arc, eave, over);
             out.opposite_edge = Some(opp);
             let patches = Patches::from([(edge, patch.clone()), (opp, patch)]);
@@ -516,7 +577,8 @@ pub fn preview(
 }
 
 /// [`preview`] for callers that take nothing short of a result (MCP): a
-/// refused parallel result is an error.
+/// refused parallel result is an error, and so is an arc with a roof plane no
+/// wall takes, which the dialog still draws.
 pub fn run(
     project: &Project,
     part: usize,
@@ -524,7 +586,7 @@ pub fn run(
     req: &HelperRequest,
 ) -> Result<HelperOut, String> {
     let out = preview(project, part, edge, req)?;
-    match out.refused {
+    match out.refused.clone().or_else(|| out.too_flat.clone()) {
         Some(why) => Err(why),
         None => Ok(out),
     }
