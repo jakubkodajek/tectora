@@ -9,11 +9,12 @@ use tectora_core::roof::RoofGeometry;
 use tectora_core::settings::Settings;
 use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
-use crate::args::{arg_str, schema_mismatch, unknown_keys};
+use crate::args::{arg_str, given, schema_mismatch, unknown_keys};
 use crate::present::{
-    describe_part, lines_off_roof, quantities_of, review_not_written_into, roof_notes_into,
-    stored_differs_into,
+    describe_part, lines_off_roof, review_not_written_into, roof_notes_into, stored_differs_into,
 };
+use crate::tools::drawings::CONTENT_KEY;
+use crate::tools::library::job_quantities;
 use crate::tools::tools;
 use crate::worker;
 
@@ -46,6 +47,9 @@ pub struct Server {
     /// A change of the jobs folder (from, to) the AI has not been told of
     /// yet: said in the next library call (ARCH-101).
     pub(crate) folder_switch: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// The jobs folder was not there when this server opened it and was
+    /// made: not told to the AI yet (PAR-011).
+    pub(crate) folder_made: Option<std::path::PathBuf>,
 }
 
 /// Tools that never read or write the job library: they answer while the
@@ -89,6 +93,15 @@ fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
 }
 
+/// Opens the jobs folder `dir`, and whether it was not there and was made.
+fn open_folder(dir: &std::path::Path) -> std::io::Result<(Store, bool)> {
+    let missing = !dir.exists();
+    // `Store::open` names the folder and what is in its way.
+    Store::open(dir.to_path_buf())
+        .map(|s| (s, missing))
+        .map_err(std::io::Error::other)
+}
+
 impl Server {
     pub fn new(store: Store) -> Self {
         Self {
@@ -103,7 +116,19 @@ impl Server {
             follow_settings: false,
             store_open: true,
             folder_switch: None,
+            folder_made: None,
         }
+    }
+
+    /// A server in the folder `dir` (`--dir`), whatever the settings say. A
+    /// folder that is not there is made, and the first answer says so
+    /// (PAR-011).
+    pub fn in_folder(dir: &std::path::Path) -> std::io::Result<Self> {
+        let dir = std::path::absolute(dir)?;
+        let (store, made) = open_folder(&dir)?;
+        let mut s = Self::new(store);
+        s.folder_made = made.then_some(dir);
+        Ok(s)
     }
 
     /// A server in the jobs folder of the settings that follows the folder
@@ -118,12 +143,16 @@ impl Server {
         // A settings file that cannot be read names no folder: none is
         // opened (never the built-in one) until it reads again (ERR-102).
         let opened = if error.is_none() {
-            Store::new(want.clone()).ok()
+            open_folder(&want).ok()
         } else {
             None
         };
         let mut s = match opened {
-            Some(store) => Self::new(store),
+            Some((store, made)) => {
+                let mut s = Self::new(store);
+                s.folder_made = made.then_some(want);
+                s
+            }
             None => {
                 let mut s = Self::new(Store::at(want));
                 s.store_open = false;
@@ -168,7 +197,7 @@ impl Server {
         if want == self.store.dir && self.store_open {
             return Ok(());
         }
-        let store = Store::new(want.clone()).map_err(|e| {
+        let (store, made) = open_folder(&want).map_err(|e| {
             format!(
                 "the jobs folder of the Tectora settings ({}) cannot be opened: {e}; nothing was done. Tell the user to choose a jobs folder that exists and can be written in Settings (get_settings shows it)",
                 want.display()
@@ -189,7 +218,29 @@ impl Server {
         }
         self.store = store;
         self.store_open = true;
+        self.folder_made = made.then_some(want);
         Ok(())
+    }
+
+    /// The refusal of a library tool while the jobs folder, which was there
+    /// when it was opened, is gone (a share no longer mounted, a folder moved
+    /// or deleted). It is never made again: the new, empty one would hide the
+    /// jobs and take the next one (ERR-03). Each call looks again, so the
+    /// tools work once the folder is back.
+    fn jobs_folder_there(&self) -> Result<(), String> {
+        if self.store.dir.is_dir() {
+            return Ok(());
+        }
+        // A server started with `--dir` never leaves its folder.
+        let other = if self.follow_settings {
+            " or to choose the right one in the app's Settings"
+        } else {
+            ""
+        };
+        Err(format!(
+            "jobs_folder_missing: the jobs folder {} is gone (moved, renamed, deleted or its drive is not connected); nothing was done and no new folder was made. Ask the user to bring the folder back{other}, then try again",
+            self.store.dir.display()
+        ))
     }
 
     /// Runs a library tool after a change of the jobs folder the AI has not
@@ -203,13 +254,15 @@ impl Server {
             from.display(),
             to.display()
         );
-        if args.get("id").is_some() {
+        if given(args, "id").is_some() {
             return Some(Err(format!(
                 "{said}; nothing was done. Ids from before may name another job here or none: call list_projects and get_project again, then repeat the call"
             )));
         }
-        Some(match self.call_tool_bounded(name, args) {
-            Ok(Value::Object(mut o)) => {
+        Some(match self.call_after_made(name, args) {
+            // An image answer gives the client its content only: a key beside
+            // it is never seen, so the notice waits.
+            Ok(Value::Object(mut o)) if !o.contains_key(CONTENT_KEY) => {
                 o.insert(
                     "folder_changed".into(),
                     json!({
@@ -229,6 +282,31 @@ impl Server {
                 "{e} (note: {said}; ids from before may name another job here or none)"
             )),
         })
+    }
+
+    /// Runs a library tool, and says in its answer (`notice`), or in its
+    /// refusal, that the jobs folder was not there and was made, once
+    /// (PAR-011): a share that is not connected looks like a first start. An
+    /// answer that cannot carry it (a list, an image) leaves it for the next.
+    fn call_after_made(&mut self, name: &str, args: &Value) -> ToolResult {
+        let Some(dir) = self.folder_made.take() else {
+            return self.call_tool_bounded(name, args);
+        };
+        let said = format!(
+            "the jobs folder {} did not exist and was made now: if the user's jobs are somewhere else (a share that is not connected), stop and ask",
+            dir.display()
+        );
+        match self.call_tool_bounded(name, args) {
+            Ok(Value::Object(mut o)) if !o.contains_key(CONTENT_KEY) => {
+                o.insert("notice".into(), json!(said));
+                Ok(Value::Object(o))
+            }
+            Ok(v) => {
+                self.folder_made = Some(dir);
+                Ok(v)
+            }
+            Err(e) => Err(format!("{e} (note: {said})")),
+        }
     }
 
     /// The note of a saved write: visible in the app only when this server
@@ -521,16 +599,17 @@ impl Server {
 
     /// [`Server::live_follow`] of a logged write. Where the review state
     /// beside the job could not be written the store's own line says so
-    /// (`baseline_not_written`), and this one would hide it (`DATA-004`).
+    /// (`baseline_not_written`), and this one would hide it (`DATA-004`); so
+    /// for the other files beside a job.
     pub(crate) fn live_written(
         &self,
-        review_not_written: bool,
+        not_written: bool,
         kind: &str,
         name: Option<&str>,
         message: String,
         project_id: &str,
     ) {
-        if !review_not_written {
+        if !not_written {
             self.live_follow(kind, name, message, project_id);
         }
     }
@@ -673,7 +752,7 @@ impl Server {
         }
         match geos {
             Some(geos) => {
-                out["quantities"] = quantities_of(&geos, project);
+                out["quantities"] = job_quantities(&geos, project);
                 // A job past the draft keeps the figures its offer was made
                 // with: say at once when this write makes them differ
                 // (ERR-006), not only in a later calc.
@@ -821,6 +900,9 @@ impl Server {
     ) -> Result<(String, Option<Project>, Project, bool), String> {
         let mut base = before.clone();
         let mut next = project.clone();
+        // This change stores the figures of its roof as the offer's.
+        let stores_result =
+            project.result_snapshot.is_some() && project.result_snapshot != before.result_snapshot;
         for _ in 0..5 {
             let saved = self
                 .store
@@ -865,8 +947,12 @@ impl Server {
                     next.check_limits()?;
                     // The job rules: the status set here, the roof
                     // cleared or broken by the other writer meanwhile.
-                    check_job(Some(&*current), &next)
-                        .and_then(|()| self.status_step(&current, &next).map(|_| ()))
+                    let fresh = check_job(Some(&*current), &next)
+                        .and_then(|()| self.status_step(&current, &next))
+                        .and_then(|fresh| match fresh {
+                            None if stores_result => self.figures_of(&next).map(Some),
+                            fresh => Ok(fresh),
+                        })
                         .map_err(|refusal| {
                             format!(
                                 "design `{id}` was changed in the app while this change was made, \
@@ -874,6 +960,11 @@ impl Server {
                              (get_project) and repeat the change."
                             )
                         })?;
+                    // The figures are those of the roof that is saved, never
+                    // of the one before the other writer's edit (DATA-006).
+                    if stores_result {
+                        next.result_snapshot = fresh;
+                    }
                     // The merged job meets every rule of a write (audits r24
                     // HUNT-2308, r25 HUNT-2401; INP-007), judged against
                     // that writer's version: a tower set here over a chimney
@@ -893,6 +984,18 @@ impl Server {
         Err(format!(
             "design `{id}` keeps changing in the app; nothing was saved. Try again in a moment."
         ))
+    }
+
+    /// The figures of `project` to store as an offer's, within the bound of a
+    /// heavy job (HUNT-1903).
+    fn figures_of(
+        &self,
+        project: &Project,
+    ) -> Result<tectora_core::snapshot::ResultSnapshot, String> {
+        let q = project.clone();
+        self.bounded(project, move || tectora_core::snapshot::take_checked(&q))
+            .ok_or(ROOF_TOO_LONG)?
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn load(&self, args: &Value) -> Result<(String, Project), String> {
@@ -917,6 +1020,9 @@ impl Server {
     /// Runs a tool; a panic in the geometry kernel becomes a tool error
     /// instead of ending the server for the rest of the session.
     pub fn call_tool(&mut self, name: &str, args: &Value) -> ToolResult {
+        // `arguments: null` is a call without arguments (PAR-007).
+        let none = json!({});
+        let args = if args.is_null() { &none } else { args };
         // The jobs folder the app shows, before the call reads or writes.
         // One that cannot be opened stops only the tools that use the job
         // library (review r1): the settings, the guide and the bug reports
@@ -926,10 +1032,12 @@ impl Server {
         {
             return Err(e);
         }
-        if !LIBRARY_FREE_TOOLS.contains(&name)
-            && let Some(r) = self.call_after_switch(name, args)
-        {
-            return r;
+        if !LIBRARY_FREE_TOOLS.contains(&name) {
+            self.jobs_folder_there()?;
+            if let Some(r) = self.call_after_switch(name, args) {
+                return r;
+            }
+            return self.call_after_made(name, args);
         }
         self.call_tool_bounded(name, args)
     }
@@ -1051,7 +1159,9 @@ impl Server {
             "create_from_example" => self.create_from_example(args),
             "duplicate_project" => self.duplicate_project(args),
             "delete_project" => self.delete_project(args),
-            "list_deleted" => Ok(json!(self.store.trash())),
+            "list_deleted" => Ok(json!(
+                self.store.try_trash().map_err(crate::present::coded)?
+            )),
             "restore_project" => self.restore_project(args),
             "list_files" => self.list_files(args),
             "attach_file" => self.attach_file(args),

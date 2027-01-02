@@ -64,16 +64,109 @@ fn marks(p: &Project, kind: ItemKind) -> Vec<Mark> {
     }
 }
 
+/// The plan box of each object of `kind`: its lower left and upper right
+/// corner (a window's as if its eave ran along x).
+fn boxes(p: &Project, kind: ItemKind) -> Vec<[Point2; 2]> {
+    let of = |pts: &[Point2]| {
+        let first = pts.first().copied().unwrap_or(Point2::new(0.0, 0.0));
+        (pts.iter()).fold([first; 2], |[lo, hi], q| {
+            [
+                Point2::new(lo.x.min(q.x), lo.y.min(q.y)),
+                Point2::new(hi.x.max(q.x), hi.y.max(q.y)),
+            ]
+        })
+    };
+    match kind {
+        ItemKind::Chimney => p.chimneys.iter().map(|c| of(&c.corners)).collect(),
+        ItemKind::RoofOpening => p.roof_openings.iter().map(|c| of(&c.corners)).collect(),
+        ItemKind::Window => (p.windows.iter())
+            .map(|w| {
+                of(&[
+                    Point2::new(w.x, w.y),
+                    Point2::new(w.x + w.width, w.y + w.height),
+                ])
+            })
+            .collect(),
+        ItemKind::Tower => p.towers.iter().map(|t| of(&t.footprint())).collect(),
+        ItemKind::Dormer => (p.dormers.iter())
+            .map(|d| {
+                let walls = d.edges.iter().map(|e| e.start);
+                of(&walls.chain([d.end]).collect::<Vec<_>>())
+            })
+            .collect(),
+        ItemKind::ManualLine | ItemKind::ManualFace => Vec::new(),
+    }
+}
+
+/// Which of the objects `had` each of the fewer objects `has` was, in the
+/// order of the list, one for one: a deletion leaves the others in their
+/// order. Of all such readings the one that moves and reshapes them least,
+/// where all of them moved by one shift that shift counted half.
+fn left_of(had: &[[Point2; 2]], has: &[[Point2; 2]]) -> Vec<usize> {
+    let (n, gone) = (has.len(), had.len().saturating_sub(has.len()));
+    let Some(first) = has.first() else {
+        return Vec::new();
+    };
+    let apart = |a: Point2, b: Point2| Point2::new(b.x - a.x, b.y - a.y);
+    let shifts = (had.iter().take(gone + 1)).map(|h| apart(h[0], first[0]));
+    let mut best: Option<(f64, Vec<usize>)> = None;
+    for shift in std::iter::once(Point2::new(0.0, 0.0)).chain(shifts) {
+        crate::work::tick(n * (gone + 1));
+        let moved = |i: usize, skipped: usize| -> f64 {
+            let (h, now) = (&had[i + skipped], &has[i]);
+            (0..2)
+                .map(|c| apart(h[c], now[c]).distance(shift))
+                .sum::<f64>()
+        };
+        // The least cost up to object `i` with so many skipped before it, and
+        // how many of them were skipped before the one ahead of it.
+        let mut cost: Vec<f64> = (0..=gone).map(|s| moved(0, s)).collect();
+        let mut from: Vec<Vec<usize>> = Vec::with_capacity(n);
+        for i in 1..n {
+            let mut least = 0;
+            let mut row = Vec::with_capacity(gone + 1);
+            let next = (0..=gone)
+                .map(|s| {
+                    if cost[s] < cost[least] {
+                        least = s;
+                    }
+                    row.push(least);
+                    cost[least] + moved(i, s)
+                })
+                .collect();
+            cost = next;
+            from.push(row);
+        }
+        let Some(mut s) = (0..=gone).min_by(|&a, &b| cost[a].total_cmp(&cost[b])) else {
+            continue;
+        };
+        let total = cost[s] + shift.x.hypot(shift.y);
+        if best.as_ref().is_some_and(|b| b.0 <= total) {
+            continue;
+        }
+        let mut was = vec![0; n];
+        for i in (0..n).rev() {
+            was[i] = i + s;
+            if i > 0 {
+                s = from[i - 1][s];
+            }
+        }
+        best = Some((total, was));
+    }
+    best.map(|b| b.1).unwrap_or_default()
+}
+
 /// The object of the job before each object of the job after was, and
 /// whether it stands as it stood.
 #[derive(Default)]
-struct Was(HashMap<ItemRef, (ItemRef, bool)>);
+pub(super) struct Was(HashMap<ItemRef, (ItemRef, bool)>);
 
 impl Was {
     /// First the objects that stand unchanged, one for one, then the rest by
-    /// their number in the list: a deletion shifts the list, an edit in place
-    /// does not. A copy finds nobody: it is new.
-    fn new(before: &Project, after: &Project) -> Was {
+    /// their number in the list, which an edit in place keeps, or where the
+    /// list got shorter by where they stood ([`left_of`]), for a deletion
+    /// shifts it. A copy finds nobody: it is new.
+    pub(super) fn new(before: &Project, after: &Project) -> Was {
         let mut was = Was::default();
         for kind in [
             ItemKind::Chimney,
@@ -99,6 +192,22 @@ impl Was {
                     None => moved.push(index),
                 }
             }
+            if had.len() > has.len() {
+                let free: Vec<usize> = (0..had.len()).filter(|&i| !taken[i]).collect();
+                let (old, new) = (boxes(before, kind), boxes(after, kind));
+                let of = |all: &[[Point2; 2]], which: &[usize]| -> Vec<_> {
+                    which.iter().map(|&i| all[i]).collect()
+                };
+                let was_at = left_of(&of(&old, &free), &of(&new, &moved));
+                for (&index, k) in moved.iter().zip(was_at) {
+                    let from = ItemRef {
+                        kind,
+                        index: free[k],
+                    };
+                    was.0.insert(ItemRef { kind, index }, (from, false));
+                }
+                continue;
+            }
             for index in moved {
                 if taken.get(index) == Some(&false) {
                     let it = ItemRef { kind, index };
@@ -111,6 +220,11 @@ impl Was {
 
     fn unchanged(&self, it: ItemRef) -> bool {
         self.0.get(&it).is_some_and(|w| w.1)
+    }
+
+    /// The object of the job before that `it` was.
+    pub(super) fn of(&self, it: ItemRef) -> Option<ItemRef> {
+        self.0.get(&it).map(|w| w.0)
     }
 }
 
@@ -140,7 +254,7 @@ impl<'a> Known<'a> {
     /// Whether `a` and `b` were here and stood to each other as they stand in
     /// `places`: nothing about the two is new.
     fn alike(&self, a: ItemRef, b: ItemRef, places: &Places) -> bool {
-        let was = |it| self.was.0.get(&it).map(|w| w.0);
+        let was = |it| self.was.of(it);
         match (was(a), was(b)) {
             (Some(a0), Some(b0)) => stand_alike((&self.places, [a0, b0]), (places, [a, b])),
             _ => false,

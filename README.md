@@ -111,6 +111,11 @@ cargo run -p tectora-cli -- calc path/to/job.tectora --summary
 cargo run -p tectora-cli -- mcp --dir path/to/library
 ```
 
+`tectora <command> --help` explains the answers and exit codes. `info` gives
+the figures of the walls as drawn, `calc` those of the roof: `eave_length` is
+the length of the eave walls in one and of the roof edge with overhangs in
+the other.
+
 ### Repository layout
 
 | Path | Contents |

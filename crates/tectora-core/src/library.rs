@@ -243,7 +243,13 @@ fn parse_day(s: &str) -> Result<u64, String> {
             .ok_or_else(bad)
     };
     let (y, m, d) = (num()?, num()?, num()?);
-    if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match m {
+        2 => 28 + i64::from(leap),
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=last).contains(&d) {
         return Err(bad());
     }
     // Days from civil (H. Hinnant, "chrono-Compatible Low-Level Date
@@ -318,6 +324,7 @@ mod tests {
             refused: false,
             faces: 0,
             towers_failed: 0,
+            left_out: false,
         }
     }
 
@@ -332,6 +339,28 @@ mod tests {
         assert_eq!(parse_day("2026-11-03"), Ok(1_793_664_000_000));
         assert!(parse_day("2026-13-01").is_err());
         assert!(parse_day("yesterday").is_err());
+    }
+
+    /// Hunt 2026-12-31 SES-14: `2026-02-30` searched from 2 March.
+    #[test]
+    fn a_day_past_the_end_of_its_month_is_refused_and_leap_years_are_right() {
+        for (month, last) in (1..=12).zip([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]) {
+            assert!(parse_day(&format!("2026-{month:02}-{last}")).is_ok());
+            let past = format!("2026-{month:02}-{}", last + 1);
+            assert_eq!(
+                parse_day(&past),
+                Err(format!("invalid date `{past}`, expected YYYY-MM-DD"))
+            );
+        }
+        assert!(parse_day("2026-01-00").is_err());
+        for (day, there) in [
+            ("2028-02-29", true),
+            ("2028-02-30", false),
+            ("2000-02-29", true),
+            ("2100-02-29", false),
+        ] {
+            assert_eq!(parse_day(day).is_ok(), there, "{day}");
+        }
     }
 
     #[test]

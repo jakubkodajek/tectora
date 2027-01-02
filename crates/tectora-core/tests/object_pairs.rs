@@ -1,0 +1,458 @@
+//! `INP-005` and `INP-006` for a dormer where two buildings meet, for a
+//! stored fault that is healed or repeated, and for a tower at a dormer.
+//!
+//! The house is 14 x 9 m with a gable roof of 42 degrees over the long
+//! walls, eaves at 3 m, no overhang. Its south slope rises from `y = 0` to the
+//! ridge at `y = 4.5`.
+
+use tectora_core::calc::generate_project;
+use tectora_core::check::WarningKind;
+use tectora_core::commands;
+use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+use tectora_core::edit::plain_edge;
+use tectora_core::edit::transform::{ItemKind, ItemRef, PlanMap, transform_items};
+use tectora_core::geom::Point2;
+use tectora_core::model::{Chimney, Dormer, Project, RoofPart, RoofWindow};
+use tectora_core::tower::Tower;
+
+fn building(name: &str, [x, y]: [f64; 2], [w, d]: [f64; 2], pitches: [f64; 2]) -> RoofPart {
+    let eave = if name == "Wing" { 2.6 } else { 3.0 };
+    let e = |x, y, pitch| plain_edge(Point2::new(x, y), pitch, eave, 0.0);
+    let [along_x, along_y] = pitches;
+    RoofPart::new(
+        name,
+        vec![
+            e(x, y, along_x),
+            e(x + w, y, along_y),
+            e(x + w, y + d, along_x),
+            e(x, y + d, along_y),
+        ],
+    )
+}
+
+fn house() -> Project {
+    let mut p = Project::new("House");
+    p.parts
+        .push(building("House", [0.0, 0.0], [14.0, 9.0], [42.0, 90.0]));
+    p
+}
+
+/// The house with a wing of 4 m whose right side is at `right`, drawn 1 m
+/// into the house from the south, its ridge across the house's.
+fn house_and_wing(right: f64) -> Project {
+    let mut p = house();
+    p.parts.push(building(
+        "Wing",
+        [right - 4.0, -5.0],
+        [4.0, 6.0],
+        [90.0, 35.0],
+    ));
+    p
+}
+
+/// A gable dormer 2 m wide whose front runs from `(x, 1.6)` to the right, its
+/// eave a metre above the slope.
+fn dormer(x: f64) -> Dormer {
+    let eave = 3.0 + 1.6 * 42f64.to_radians().tan() + 1.0;
+    let mut d = default_params(DormerKind::Gable, Point2::new(x, 1.6), 0.0, eave);
+    d.width = 2.0;
+    d.overhang = 0.0;
+    d.side_overhang = 0.0;
+    build_dormer(&d)
+}
+
+fn block(x: f64, y: f64, w: f64, d: f64) -> Chimney {
+    Chimney {
+        corners: vec![
+            Point2::new(x, y),
+            Point2::new(x + w, y),
+            Point2::new(x + w, y + d),
+            Point2::new(x, y + d),
+        ],
+        height: 9.0,
+    }
+}
+
+fn window(x: f64, y: f64) -> RoofWindow {
+    RoofWindow {
+        x,
+        y,
+        width: 0.5,
+        height: 0.6,
+    }
+}
+
+fn tower(x: f64, y: f64) -> Tower {
+    Tower::pyramid(Point2::new(x, y), 0.8, 14.0, 2.0)
+}
+
+/// The refusal of the write, the same whether the app saves it or it goes
+/// through the check of every route.
+fn refusal(before: &Project, after: &Project) -> Option<String> {
+    let every = tectora_core::edit::check_written(Some(before), after)
+        .err()
+        .map(|e| e.detail);
+    let save = commands::check_write(Some(before), after)
+        .err()
+        .map(|e| e.detail);
+    assert_eq!(every, save);
+    every
+}
+
+fn refused_as(before: &Project, after: &Project, start: &str) {
+    let why = refusal(before, after);
+    assert!(
+        why.as_ref().is_some_and(|w| w.starts_with(start)),
+        "{why:?} is not {start}"
+    );
+}
+
+/// PAIR-01: the start of the dormer lies 1.6 m from its own house's outline
+/// and 1.34 m from the wing's when the wing ends at 6.8.
+#[test]
+fn an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too() {
+    for right in [None, Some(6.3), Some(6.8), Some(7.5)] {
+        let mut before = right.map_or_else(house, house_and_wing);
+        before.dormers.push(dormer(8.0));
+        let into = |after: Project, what: &str| {
+            refused_as(
+                &before,
+                &after,
+                &format!("objects_overlap: {what} 0 would lie on dormer 0"),
+            );
+            // The dormer put over the object, in the other order.
+            let mut first = after.clone();
+            first.dormers.clear();
+            refused_as(
+                &first,
+                &after,
+                &format!("objects_overlap: dormer 0 would lie on {what} 0"),
+            );
+        };
+        let mut p = before.clone();
+        p.chimneys.push(block(7.75, 1.9, 0.5, 0.5));
+        into(p, "chimney");
+        let mut p = before.clone();
+        p.windows.push(window(7.75, 1.9));
+        into(p, "roof window");
+        let mut p = before.clone();
+        p.roof_openings.push(block(7.75, 1.9, 0.5, 0.5));
+        into(p, "roof opening");
+        // Beside the dormer it is taken.
+        let mut p = before.clone();
+        p.chimneys.push(block(10.5, 1.9, 0.5, 0.5));
+        assert_eq!(refusal(&before, &p), None, "{right:?}");
+    }
+}
+
+/// PAIR-01, the tower's own rule: over the back of a deep dormer, more than
+/// 2 m behind its front.
+#[test]
+fn a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too() {
+    for wing in [false, true] {
+        let mut before = if wing { house_and_wing(7.5) } else { house() };
+        for part in &mut before.parts[..1] {
+            for e in part.edges.iter_mut().filter(|e| e.pitch_deg < 90.0) {
+                e.pitch_deg = 20.0;
+            }
+        }
+        let eave = 3.0 + 1.6 * 20f64.to_radians().tan() + 0.8;
+        let mut d = default_params(DormerKind::Gable, Point2::new(8.0, 1.6), 0.0, eave);
+        d.width = 2.4;
+        before.dormers.push(build_dormer(&d));
+        let mut p = before.clone();
+        p.towers.push(tower(9.2, 4.3));
+        refused_as(
+            &before,
+            &p,
+            "tower_over_object: tower 0 would stand over dormer 0",
+        );
+    }
+}
+
+/// A dormer that names a wall of its house (`MODEL-020`) stands on that house
+/// though its front is drawn 0.3 m before the eave, nearer to the wing.
+#[test]
+fn a_dormer_that_names_its_wall_is_looked_for_on_that_building() {
+    let mut before = house_and_wing(7.5);
+    let mut d = default_params(DormerKind::Gable, Point2::new(7.6, -0.3), 0.0, 4.2);
+    d.width = 2.0;
+    let mut d = build_dormer(&d);
+    d.host_wall = Some([Point2::new(0.0, 0.0), Point2::new(14.0, 0.0)]);
+    before.dormers.push(d);
+    let mut p = before.clone();
+    p.chimneys.push(block(8.4, 1.2, 0.5, 2.5));
+    refused_as(&before, &p, "objects_overlap: chimney 0");
+}
+
+fn with_chimneys(c: &[Chimney]) -> Project {
+    let mut p = house();
+    p.chimneys = c.to_vec();
+    p
+}
+
+fn sq(x: f64) -> Chimney {
+    block(x, 1.0, 0.8, 0.8)
+}
+
+/// PAIR-03: chimneys Y and Z stand 0.5 m deep in each other, X alone.
+#[test]
+fn a_stored_pair_comes_apart_while_another_object_is_deleted() {
+    let (x, y, z) = (sq(11.0), sq(3.0), sq(3.3));
+    let out = sq(3.5);
+    for before in [
+        [x.clone(), y.clone(), z.clone()],
+        [y.clone(), x.clone(), z.clone()],
+        [y.clone(), z.clone(), x.clone()],
+    ] {
+        let before = with_chimneys(&before);
+        for after in [
+            // Z drawn out by 0.2 m, both unchanged, both moved as one.
+            [y.clone(), out.clone()],
+            [y.clone(), z.clone()],
+            [sq(4.0), sq(4.3)],
+            [sq(8.0), sq(8.3)],
+        ] {
+            assert_eq!(refusal(&before, &with_chimneys(&after)), None, "{after:?}");
+        }
+    }
+}
+
+/// The reverse stays refused: a deeper pair, one more pair, and a pair made
+/// with an object that stood alone.
+#[test]
+fn a_deletion_excuses_no_deeper_and_no_other_pair() {
+    let (x, y, z) = (sq(11.0), sq(3.0), sq(3.3));
+    let w = sq(6.0);
+    let before = with_chimneys(&[x.clone(), y.clone(), z.clone(), w.clone()]);
+    for after in [
+        vec![y.clone(), sq(3.2), w.clone()],
+        vec![y.clone(), z.clone(), sq(3.6)],
+        vec![x.clone(), y.clone(), sq(11.1)],
+        vec![y.clone(), sq(3.5), sq(3.9)],
+    ] {
+        refused_as(&before, &with_chimneys(&after), "objects_overlap: chimney");
+    }
+}
+
+fn move_dormer(p: &Project, dx: f64) -> Project {
+    let mut q = p.clone();
+    let d = &mut q.dormers[0];
+    d.edges.iter_mut().for_each(|e| e.start.x += dx);
+    d.end.x += dx;
+    q
+}
+
+/// PAIR-02: the 2 cm are measured from the building, not from the last write.
+#[test]
+fn a_dormer_does_not_creep_off_its_building() {
+    for step in [0.005, 0.015, 0.019] {
+        let mut p = house();
+        p.dormers.push(dormer(11.95));
+        let mut taken = 0;
+        for _ in 0..40 {
+            let next = move_dormer(&p, step);
+            match refusal(&p, &next) {
+                None => p = next,
+                Some(why) => {
+                    assert!(why.starts_with("object_off_roof: dormer 0"), "{why}");
+                    break;
+                }
+            }
+            taken += 1;
+        }
+        let end = p.dormers[0].end.x;
+        assert!((14.0..=14.0201).contains(&end), "{step}: {taken}, {end}");
+    }
+}
+
+/// `INP-006`: a dormer stored further out stays, moves along the verge and
+/// back, never out.
+#[test]
+fn a_stored_dormer_beside_its_building_may_come_back_and_not_go_out() {
+    let mut stored = house();
+    stored.dormers.push(dormer(12.5));
+    for (dx, ok) in [(-0.3, true), (-0.001, true), (0.001, false), (0.019, false)] {
+        let why = refusal(&stored, &move_dormer(&stored, dx));
+        assert_eq!(why.is_none(), ok, "{dx}: {why:?}");
+    }
+    let mut along = stored.clone();
+    let d = &mut along.dormers[0];
+    d.edges.iter_mut().for_each(|e| e.start.y += 0.1);
+    d.end.y += 0.1;
+    assert_eq!(refusal(&stored, &along), None);
+    // Another object deleted in the same write changes nothing.
+    let mut two = stored.clone();
+    two.dormers.insert(0, dormer(3.0));
+    for (dx, ok) in [(-0.3, true), (0.019, false)] {
+        let after = move_dormer(&stored, dx);
+        assert_eq!(refusal(&two, &after).is_none(), ok, "{dx}");
+    }
+}
+
+/// PAIR-05: an object 0.4 m past the verge at 14.
+#[test]
+fn an_object_partly_off_the_roof_comes_nearer_and_goes_no_further() {
+    let mut stored = house();
+    stored.chimneys = vec![sq(13.6)];
+    stored.roof_openings = vec![block(13.6, 2.5, 0.8, 0.8)];
+    stored.windows = vec![RoofWindow {
+        x: 13.6,
+        y: 3.5,
+        width: 0.8,
+        height: 0.8,
+    }];
+    for kind in [ItemKind::Chimney, ItemKind::RoofOpening, ItemKind::Window] {
+        for (dx, dy, ok) in [
+            (-0.1, 0.0, true),
+            (-0.3, 0.0, true),
+            (-0.4, 0.0, true),
+            (0.0, 0.1, true),
+            (0.001, 0.0, false),
+            (0.1, 0.0, false),
+        ] {
+            let mut p = stored.clone();
+            let it = ItemRef { kind, index: 0 };
+            transform_items(&mut p, &[it], PlanMap::Move { dx, dy }, 0).unwrap();
+            let why = refusal(&stored, &p);
+            assert_eq!(why.is_none(), ok, "{kind:?} {dx} {dy}: {why:?}");
+            assert!(why.is_none_or(|w| w.starts_with("object_off_roof")));
+        }
+    }
+    // Narrower it hangs over by less, wider by more.
+    let mut p = stored.clone();
+    p.chimneys[0] = block(13.6, 1.0, 0.6, 0.8);
+    assert_eq!(refusal(&stored, &p), None);
+    p.chimneys[0] = block(13.6, 1.0, 0.9, 0.8);
+    refused_as(&stored, &p, "object_off_roof: chimney 0");
+}
+
+/// The house got shorter under its chimney, which then comes back in two
+/// steps, also while the object before it in the list is deleted.
+#[test]
+fn a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step() {
+    let long = with_chimneys(&[sq(3.0), sq(13.0)]);
+    let mut short = long.clone();
+    for i in [1, 2] {
+        short.parts[0].edges[i].start.x = 13.4;
+    }
+    assert_eq!(refusal(&long, &short), None);
+    let mut nearer = short.clone();
+    nearer.chimneys = vec![sq(12.8)];
+    assert_eq!(refusal(&short, &nearer), None);
+    let mut on = nearer.clone();
+    on.chimneys = vec![sq(12.5)];
+    assert_eq!(refusal(&nearer, &on), None);
+    refused_as(&on, &nearer, "object_off_roof: chimney 0");
+}
+
+/// One wholly beside the roof stays there or is put on it, not half way.
+#[test]
+fn an_object_wholly_beside_the_roof_is_put_on_it_whole() {
+    let stored = with_chimneys(&[sq(15.0)]);
+    for (x, ok) in [(15.0, true), (20.0, false), (13.6, false), (13.2, true)] {
+        let why = refusal(&stored, &with_chimneys(&[sq(x)]));
+        assert_eq!(why.is_none(), ok, "{x}: {why:?}");
+    }
+}
+
+/// PAIR-04: a stored object off the roof excuses itself, one for one.
+#[test]
+fn a_stored_object_off_the_roof_excuses_no_copy() {
+    let mut one = house();
+    one.windows.push(window(16.0, 2.0));
+    let mut more = one.clone();
+    more.windows.push(window(3.0, 2.0));
+    assert_eq!(refusal(&one, &more), None);
+    for n in [2, 5] {
+        let mut p = one.clone();
+        p.windows = vec![window(16.0, 2.0); n];
+        refused_as(&one, &p, "object_off_roof: roof window 1");
+        // They were stored: they stay, and one of them can go.
+        let mut fewer = p.clone();
+        fewer.windows.pop();
+        assert_eq!(refusal(&p, &fewer), None);
+    }
+    let mut one = house();
+    one.dormers.push(dormer(12.6));
+    let mut two = one.clone();
+    two.dormers.push(dormer(12.6));
+    refused_as(&one, &two, "object_off_roof: dormer 1");
+    for off in [16.0, 13.6] {
+        let one = with_chimneys(&[sq(off)]);
+        let two = with_chimneys(&[sq(off), sq(off)]);
+        refused_as(&one, &two, "object_off_roof: chimney 1");
+        let mut one = house();
+        one.roof_openings = vec![sq(off)];
+        let mut two = house();
+        two.roof_openings = vec![sq(off), sq(off)];
+        refused_as(&one, &two, "object_off_roof: roof opening 1");
+    }
+}
+
+/// Two equal windows stored beside the roof, both deleted and put back with
+/// Undo, which names each thing once and the state as it was.
+#[test]
+fn undo_brings_back_two_equal_objects_beside_the_roof() {
+    let mut stored = house();
+    stored.windows = vec![window(16.0, 2.0); 2];
+    let mut file = stored.clone();
+    file.windows.clear();
+    let back = commands::RestoredObjects {
+        parts: stored.parts.clone(),
+        windows: stored.windows[..1].to_vec(),
+        states: vec![commands::RestoredState {
+            parts: stored.parts.clone(),
+            windows: stored.windows.clone(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let saved = commands::check_write_restoring(Some(&file), &stored, &back);
+    assert_eq!(saved, Ok(()));
+    let mut three = stored.clone();
+    three.windows.push(window(16.0, 2.0));
+    commands::check_write_restoring(Some(&file), &three, &back).expect_err("one more");
+}
+
+fn warned(p: &Project) -> bool {
+    (generate_project(p).iter().flat_map(|g| &g.warnings))
+        .any(|w| w.kind == WarningKind::ObjectsOverlap)
+}
+
+/// PAIR-06: a shaft reaching `k` into the dormer from its right, or with its
+/// corner from the front: the calculation tells what the edit refuses. The
+/// cheek stands out of the roof for more than the metre behind the front.
+#[test]
+fn a_tower_in_a_dormer_is_told_exactly_when_it_is_refused() {
+    let mut before = house();
+    before.dormers.push(dormer(5.0));
+    let mut seen = [0, 0];
+    for k in [0.004, 0.006, 0.011, 0.013, 0.05, 0.099, 0.101, 0.2] {
+        for (x, y) in [(7.4 - k, 2.1), (7.4 - k, 1.2 + k)] {
+            let mut p = before.clone();
+            p.towers.push(tower(x, y));
+            let refused = refusal(&before, &p);
+            assert_eq!(refused.is_some(), k > 0.005, "{k} at {y}: {refused:?}");
+            assert_eq!(warned(&p), refused.is_some(), "{k} at {y}");
+            seen[usize::from(refused.is_some())] += 1;
+        }
+    }
+    assert_eq!(seen, [2, 14]);
+}
+
+/// The comparison is for an edit of the object: in a write that moves its
+/// building too, an object that does not go along is judged as a new one.
+#[test]
+fn an_object_off_the_roof_is_no_nearer_on_other_walls() {
+    let stored = with_chimneys(&[sq(13.6)]);
+    let mut after = stored.clone();
+    for e in &mut after.parts[0].edges {
+        e.start.x += 1.0;
+    }
+    for (x, ok) in [(14.6, true), (14.55, false), (14.0, true)] {
+        after.chimneys = vec![sq(x)];
+        let why = refusal(&stored, &after);
+        assert_eq!(why.is_none(), ok, "{x}: {why:?}");
+    }
+}

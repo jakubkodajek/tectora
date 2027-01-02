@@ -2,9 +2,9 @@
 
 use std::io;
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 use serde_json::{Value, json};
-use tectora_core::store::Store;
 
 use crate::tools::{drawings, tools};
 use crate::{Server, worker};
@@ -40,6 +40,10 @@ const CODES: &[&str] = &[
     "check_open",
     "fix_rounds_used",
     "check_file_limit",
+    "jobs_folder_missing",
+    "file_job_in_trash",
+    "file_not_linked",
+    "not_buildable",
     // FileError codes (store, bundles, outbox, bug reports)
     "file_not_found",
     "not_a_file",
@@ -261,7 +265,11 @@ impl Server {
                     }
                 })
             }
-            m if m.starts_with("notifications/") => return None,
+            // With an id it is a request like any other (JSON-RPC 2.0,
+            // section 4) and gets its answer below.
+            m if m.starts_with("notifications/") && id.as_ref().is_none_or(Value::is_null) => {
+                return None;
+            }
             _ => Err((-32601, format!("method not found: {method}"))),
         };
         let id = id?;
@@ -344,12 +352,12 @@ pub(crate) fn client_actor(name: &str) -> String {
     }
 }
 
-/// Serves MCP in the folder `store` (`--dir`), whatever the settings say.
-pub fn run_stdio(store: Store) -> io::Result<()> {
+/// Serves MCP in the folder `dir` (`--dir`), whatever the settings say.
+pub fn run_stdio(dir: &Path) -> io::Result<()> {
     if worker::run_if_worker() {
         return Ok(());
     }
-    serve(Server::new(store))
+    serve(Server::in_folder(dir)?)
 }
 
 /// Serves MCP in the jobs folder of the settings and follows it when the
@@ -385,6 +393,19 @@ fn serve(mut server: Server) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::error_code;
+
+    /// Every code a `StoreError` has is logged by its name, a new one too.
+    #[test]
+    fn the_log_knows_every_code_of_the_store() {
+        let source = include_str!("../../tectora-core/src/store/error.rs");
+        let (_, code) = source.split_once("pub fn code(&self)").unwrap();
+        let code = code.split_once("pub fn id(&self)").unwrap().0;
+        let codes: Vec<&str> = code.split('"').skip(1).step_by(2).collect();
+        assert!(codes.contains(&"file_job_in_trash") && codes.len() > 20);
+        for c in codes {
+            assert_eq!(error_code(&format!("{c}: a job")), c);
+        }
+    }
 
     /// Bug report #2 (2026-12-05): errors that begin with a path were all
     /// logged as `error`; the log now names the reason, never the path.

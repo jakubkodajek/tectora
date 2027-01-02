@@ -652,3 +652,27 @@ describe("a job name the core refuses (review ERR-001)", () => {
     expect(rule).toContain(details.empty);
   });
 });
+
+describe("the store's refusals of hunt 2026-12-31", () => {
+  it("have a text of their own in every language", () => {
+    const before = i18n.locale;
+    const said = new Set<string>();
+    for (const l of ["cs", "sk", "en", "de"] as const) {
+      i18n.locale = l;
+      const texts = [
+        describeError({ code: "file_job_in_trash", id: "a", detail: "plan.pdf" }, "restore").message,
+        describeError({ code: "file_not_linked", id: "a", detail: ".trash/1-a/files/plan.pdf" }, "restore").message,
+        // The job's own size, not an attached file's.
+        describeError({ code: "too_large", id: "a", detail: "the job file would be larger than 64 MB, which Tectora does not open; the job was not saved" }, "save").message,
+      ];
+      expect(texts[2], l).not.toBe(describeError({ code: "too_large", detail: "plan.pdf" }).message);
+      expect(texts[2], l).toContain("64 MB");
+      for (const text of texts) {
+        expect(text, l).not.toMatch(/err\.|unknown/);
+        said.add(text);
+      }
+    }
+    i18n.locale = before;
+    expect(said.size).toBe(12);
+  });
+});

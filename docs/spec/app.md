@@ -8,14 +8,23 @@ Precedence and the rule format are in [`README.md`](README.md).
 
 Job files, bundles, Tauri commands and MCP calls are untrusted. Ids, counts,
 sizes and coordinate ranges (`model::MAX_COORD`, `model/limits.rs`) are
-checked first; everything after runs inside `model::guarded`.
+checked first; everything after runs inside `model::guarded`. A job has at most
+255 material names, one for each material number: a write that sends more is
+refused. An earlier Tectora wrote more, so reading a job (its file, a bundle, a
+version in the change log or the review's baseline) leaves out the names past
+the 255th, which no wall can use, and the next save writes the rest.
 
 - Status: enforced
 - Kind: invariant
-- Source: `AGENTS.md` rules; lessons 2026-11-02
+- Source: `AGENTS.md` rules; lessons 2026-11-02; hunt 2026-12-31-whole-jobs
+  (FILES-05, E-R1)
 - Oracle: `crates/tectora-core/tests/invariants.rs::huge_coordinates_are_rejected`
 - Oracle: `crates/tectora-core/tests/schema.rs::unknown_keys_are_bounded_and_never_reach_the_calculation`
 - Oracle: `crates/tectora-core/tests/input_checks.rs`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::more_material_names_than_there_are_material_numbers_are_refused`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_stored_job_with_names_past_the_last_material_number_opens_and_heals`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_revert_goes_past_names_no_material_number_has`
+- Oracle: `crates/tectora-mcp/src/tests/material_names.rs::a_stored_job_with_300_material_names_opens_and_is_saved_with_255`
 
 ### INP-002 The wall rules run on every write
 
@@ -61,7 +70,10 @@ moved heights are stored to the millimetre.
 Fields that are not roof input (evidence, stored results, timestamps) have
 limits on their counts only (of a stored result: its line codes, their text
 together, its materials, and its further figures, at most 1024, `DATA-009`).
-Their values never stop a job from opening or calculating. A stored result
+Their values never stop a job from opening or calculating. A number an integer
+field of the evidence cannot hold (-1, 1.5, 4294967296) is read as one that is
+wrong there: a reading gets a new id, a page is out of range, a sheet, part or
+wall is one the job does not have, and the roof check says so. A stored result
 with a value no result has (a figure that is no number or over 10⁹, a code that
 is no line code, a key that names no further figure, a time no calendar shows) is
 left out when the job is read, and the reader says so (`result_dropped`), an
@@ -82,6 +94,7 @@ damaged file, which does not open.
 - Kind: decision
 - Source: lessons 2026-11-03 and 2026-12-05
 - Oracle: `crates/tectora-core/tests/evidence_cases.rs`
+- Oracle: `crates/tectora-core/tests/metadata_numbers.rs::a_number_no_evidence_field_holds_does_not_stop_the_job`
 - Oracle: `crates/tectora-core/tests/stored_result_values.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_leaves_an_impossible_stored_result_of_the_log_out`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::revert_all_leaves_an_impossible_stored_result_of_the_baseline_out`
@@ -224,7 +237,8 @@ turns end where one does. The edit is judged with what
 it takes along, in the dormer's bar and window as at the save. A dormer made
 another size takes nothing along. A
 tower's shaft may not stand in a dormer at all. Two dormers are not judged
-(`OPEN-009`).
+(`OPEN-009`). That holds whichever building the dormer stands on, also where
+another one runs into that house and its outline is nearer to the dormer.
 
 An edit that makes such an overlap, or a deeper one, is refused with
 `objects_overlap`, in either order, and names both objects (`edit::overlap`);
@@ -235,7 +249,10 @@ the Undo it was; objects of two states that never stood together do not
 (each state Undo or Redo went back to counts by itself). A job that has
 an overlap already opens as it is and stays editable: an object can be
 deleted, moved away or moved with its building, and Undo back to it is not
-refused. A copy of the building would make a second overlap and is refused.
+refused. Which object is which is told by the objects, not by their number
+where the list got shorter (`edit::overlap`): one of them deleted, a pair comes
+apart in the same write wherever the deleted one stood in the list. Such a
+write excuses no deeper pair and no other one. A copy of the building would make a second overlap and is refused.
 Deeper is measured by the largest circle that fits into both plans, so many
 small edits do not add up. Only where both objects made one and the same
 motion (a building moved, turned or mirrored, `edit::motion`) may it grow by
@@ -261,7 +278,8 @@ others, chimneys and openings that overlap once), with the warning `objects_over
 pair (`check::overlapping_objects`; on a flat roof as well). It counts
 the pairs and names the first two objects as the refusal does. Warning and
 refusal use one definition (`check::same_place`), which asks every dormer by
-itself, also one that runs into another dormer or is hidden in it; beyond it the warning keeps
+itself, also one that runs into another dormer or is hidden in it, and a shaft
+in a dormer from the same 5 mm on; beyond it the warning keeps
 two dormers whose front walls lie on each other (`OPEN-009`; no edit is refused
 for two dormers), a dormer whose
 roof with its overhang meets a shaft (owner decision 2026-11-30), and windows
@@ -279,8 +297,16 @@ roof after the turn; the turn is then refused, and only then.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself)
+- Source: owner decision 2026-12-24; Fable decision 2026-12-29 (issue #129: each state of Undo by itself); orchestrator decision 2026-12-31, hunt whole-objects PAIR-01, PAIR-03, PAIR-06
 - Oracle: `crates/tectora-core/tests/same_place.rs`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_pair_comes_apart_while_another_object_is_deleted`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_deletion_excuses_no_deeper_and_no_other_pair`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_tower_in_a_dormer_is_told_exactly_when_it_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_deletion_lets_a_stored_pair_come_apart_and_go_no_deeper`
+- Oracle: `crates/tectora-core/src/edit/onroof.rs::the_box_a_dormer_is_looked_for_in_holds_its_roof`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-core/src/commands.rs::stored_overlaps_moved_together_are_saved`
 - Oracle: `crates/tectora-core/src/commands.rs::a_building_with_stored_overlaps_is_moved_in_the_editor`
 - Oracle: `crates/tectora-core/src/commands.rs::a_changed_pair_too_complex_to_compare_is_refused_as_that`
@@ -313,7 +339,7 @@ Walls, outline and bounds (`edit::buildable`; the app answers
 | `wall_past_opposite` | a building turned over: a wall moved beyond the opposite one or the opposite corner (`edit::turned`), named by the wall that was moved. The end counts, whatever corners were put in or deleted in the same write: an outline that ran counter-clockwise, as every tool stores it, and now runs clockwise, or a triangle whose sides run back along their own lines. A building turned, mirrored or drawn anew is none, nor a triangle whose corner is dragged over the opposite wall. One stored clockwise is not judged: it may be the one that is put right; nor is one whose outline crossed itself, which runs round neither way |
 | `direction_change` | a building wall that says a direction (a wall without length, `MODEL-021`) where the building has more of them than before the write, or a new building has one. A stored one stays, goes with its corner and its building, and can be deleted. Its direction alone cannot be cleared: that leaves a `zero_length_wall`. Not a dormer's cheeks |
 | `zero_length_wall` | a building wall shorter than 1 cm that says no direction, two corners almost on one point, where the building has more of them than before the write, or a new building or a copy has one. The measure is the calculation's own (`MIN_WALL_LENGTH`; a wall of 1 cm is a wall), which has no roof for such a building. A stored one opens, is told as a problem, stays editable and goes with either of its corners. Not a dormer's cheeks |
-| `eave_range`, `height_range` | an eave, a building's height or a tower's base above 1000 m |
+| `eave_range`, `break_range`, `half_hip_range`, `height_range` | an eave, a pitch break, a half-hip, a building's height or a tower's base above 1000 m, typed or lifted there with the building |
 | `overhang_range` | an overhang above 20 m |
 | `material_unknown` | a material that is neither one of the five nor named in the job; also a name taken off the job's list while a wall, dormer, tower or hand-drawn line or face has its number |
 | `priority_range` | a wall priority other than 0 and 1 |
@@ -442,7 +468,9 @@ tests hold them (the refusal is dropped, not the test):
   bound needs the owner's decision. The defaults in the settings keep their
   range too.
 - two buildings on one place. A copy lands beside or on its original before it
-  is moved away.
+  is moved away. `transform_part` over MCP alone refuses `copies` of which one
+  would lie on the original (not moved, or turned all the way round): nobody is
+  there to move it away.
 - `walls_overlap`. Such a building is saved without a
   roof and named by the write's answer and the calculation; only the tools
   that make one building or place one object refuse it
@@ -477,14 +505,14 @@ merged onto and a revert.
 
 | Code | Refused |
 | --- | --- |
-| `dormer_below_roof` | the eave lies below the roof under the middle of the front: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
+| `dormer_below_roof` | the eave lies below the roof under the middle of the front, or under one of its two corners where the roof there is higher than the plane the middle stands on (the front crosses a valley, where no dormer is built), by one tolerance: where a dormer is made or edited, and by a move or a copy. Past a hip or beside the roof a corner has no roof over it, and the uphill corner of a front turned on one face is not judged. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 degrees or, from 89.999 (`GABLE_PITCH_DEG`), upright as a gable (`MODEL-005`), the bound of a wall's pitch too: the calculation leaves such a dormer out. One stored with it stays and may be put right |
-| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. What the rounding of its two ends to millimetres turns a front is no fault; no more than that is let through. Not on a level roof. A dormer added without a direction looks straight down the face under its start; where the middle of its front then lies on another face, it takes a direction that suits that one (`edit::dormers::default_angle`, the editor and MCP alike) |
+| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. What the rounding of its two ends to millimetres turns a front is no fault; no more than that is let through. Not on a level roof. A dormer added without a direction looks straight down the face under its start; where the middle of its front then lies on another face, it takes a direction that suits that one. One whose start lies off the roof looks straight out of the nearest eave wall and is never turned to bring its front onto the roof: in front of the eave it is refused as with that direction given (`object_off_roof`, `INP-006`) (`edit::dormers::default_angle`, the editor and MCP alike) |
 | `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave. A shed dormer added, or made one, without a front pitch gets one it is not refused for: 15 degrees where it is then flatter than the roof under its front and not too high; else half that roof's pitch (at most 7.5), halved again down to 2 degrees until it is (`edit::dormers::default_front_pitch`, the editor and MCP alike; a trapezoid dormer only where 15 makes it too high; one of these two kinds made the other keeps the pitch it had where it is not refused with it, `edit::dormers::front_pitch_of_kind`). A pitch that is typed is never changed. Where the building lies does not matter: a dormer the calculation leaves out far from the origin is judged by the height it is calculated with near it, and one left out there too by its own values |
 | `dormer_width` | a front under 0.1 m |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
-| `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
+| `object_too_small` | a side under 0.05 m: a typed width or depth as it is typed, at every turn (the corners of a turned object are rounded to millimetres, so a 0.049 cannot be told from them). 0.05 is enough wherever the object stands: a typed rectangle gets its first corner in whole millimetres and the others measured from that one, so its sides do not depend on its place. An outline given by its corners is measured on these, one that is turned with the millimetre its corners are rounded by. A negative size is refused, not turned over. One as small the job holds may be sent back |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it (one measure, below). One under the roof (0: no height given) is stored and told |
 
 A dormer added without a height gets a front wall of 1 m; where its top would
@@ -493,7 +521,8 @@ allows (`edit::dormers::fit_default_eave`): it is not refused for a height
 nobody gave. A shed or trapezoid dormer comes down by the rounding of its
 defaults only, up to 3 cm: beyond that its front pitch is the reason.
 
-A dormer given another kind or pitch keeps its front wall, and its eave, at the
+A dormer given another kind or pitch, or a round one another number of
+segments, keeps its front wall, and its eave, at the
 edge of the overhang, follows; a pointed one has no front wall and its eave
 stays on the roof. One core function says so for MCP `update_dormer`, the
 editor's dormer bar and its dormer window (`edit::dormers::reshaped`). An eave
@@ -533,7 +562,8 @@ the building comes under a higher roof, which is told. So does a chimney,
 opening or window a wall edit left partly off the roof: as far off as it was, it
 is no new `object_off_roof`. A window stores no direction, and on a flat roof
 its sides stay along the axes, so that one at the edge may stand over it once
-the building is turned. Only an edit of the object itself is refused. A chimney that lies under the roof keeps
+the building is turned. An edit of the object itself is refused only when it
+lies further off the roof after it (`INP-006`). A chimney that lies under the roof keeps
 its depth when it follows the slope, so its height may become less than 0. What
 the rounding of corners to millimetres does, times the slope of the roof in
 height, is no fault.
@@ -581,7 +611,7 @@ the item it is on, when it introduces one of these (`edit::special`):
 |---|---|
 | `tower_tier_size` | a tier that reaches more than 20 m out from the shaft, its curve included. On every write (`edit::check_written`) |
 | `flat_roof_dormer` | a dormer added to a job whose roof is flat and stays so, on every write, a copy of a dormer too. A building is copied with its own; one the job has may be moved, changed and deleted |
-| `below_ground` | a building height that would put a dormer, chimney, tower or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A chimney at height 0 (none given) or below goes down with its roof. A hand-drawn line moves whole, so that its length stays; an end at height 0 lies on no roof (`GEO-012`) and refuses nothing: `line_below_ground` says where it went |
+| `below_ground` | a building height that would put a dormer, chimney or hand-drawn line of the building below the ground (`edit::height`). Nothing is clamped. A tower that goes below the ground with its building is refused too, with the tower's own code: `tower_overhang` when the eave of its overhang does, else `tower_base`. A chimney at height 0 (none given) or below goes down with its roof. A hand-drawn line moves whole, so that its length stays; an end at height 0 lies on no roof (`GEO-012`) and refuses nothing: `line_below_ground` says where it went |
 
 A hip helper with a hip of 0 or less gives no pitch.
 
@@ -644,7 +674,15 @@ of each.
 A hand-drawn line with a negative typed length (`line_length`) and a face with a
 pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 (`Project::problems`): no write adds one, a stored one opens, stays editable, is
-left out of the figures and makes the job partial.
+left out of the figures and makes the job partial. The library card's
+`roof_state` is the one `calc` gives, for these and every other input left out.
+
+A new hand-drawn face is refused where its area would count wrong: its outline
+crosses itself, folds back along an edge or lies on one line (`face_crosses`),
+or it covers part of its area twice, walked round twice or with a loop inside
+that turns the same way (`face_overlaps_itself`, `model::covers_twice`). One
+whose parts only touch and turn the same way is taken. A stored one opens and
+stays as it is.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
 and whichever way round it goes (`edit::outline`), by the first of these that
@@ -698,7 +736,9 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
+- Oracle: `crates/tectora-core/src/store/tests/summary.rs::a_card_has_the_roof_state_calc_gives`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::the_list_has_the_roof_state_of_calc_and_no_hidden_files`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -721,6 +761,10 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/save_steps.rs`
 - Oracle: `crates/tectora-core/tests/buildable.rs::a_face_becomes_a_building_only_with_walls_a_new_building_takes`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_becomes_no_building_with_a_pitch_no_new_wall_takes`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::a_face_that_covers_its_area_twice_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::only_a_face_with_area_covered_twice_is_told_apart_from_one_that_touches_itself`
+- Oracle: `crates/tectora-core/tests/check_cases.rs`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::other_segments_keep_the_front_wall_of_a_round_dormer`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/stored_direction_change.rs`
 - Oracle: `crates/tectora-core/tests/point_walls.rs`
@@ -771,6 +815,14 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_dormer_of_no_standard_kind_is_too_high_too`
 - Oracle: `crates/tectora-core/tests/object_measures.rs`
 - Oracle: `crates/tectora-core/src/edit/dormers.rs::suits_every_place_of_a_roof`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_with_a_front_corner_under_the_roof_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_on_a_plain_face_or_across_a_hip_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_turned_on_one_face_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_stored_dormer_with_a_corner_under_the_roof_stays_editable`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_across_a_valley_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_edits.rs`
 - Oracle: `crates/tectora-mcp/src/tests/object_shapes.rs`
 - Oracle: `crates/tectora-core/tests/object_values.rs::a_window_larger_than_its_face_excuses_no_other`
@@ -790,6 +842,16 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_shed_dormer_without_a_pitch_suits_a_shallow_roof`
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_shed_dormer_has_a_front_pitch_its_roof_carries`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::a_typed_side_of_49_mm_is_refused_at_every_turn`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_rectangle_of_5_cm_is_taken_wherever_it_stands`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_typed_side_under_5_cm_is_refused_at_every_turn`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_core.rs::a_chimney_of_5_cm_is_saved_on_a_half_millimetre`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r2_core.rs::a_pitch_break_or_half_hip_over_1000_m_is_refused_by_every_write`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_core.rs::a_height_that_lifts_a_break_or_half_hip_over_1000_m_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_standard_half_hip_over_1000_m_names_the_pitch_and_the_width`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_copy_that_is_not_moved_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_copy_turned_onto_the_original_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_mixes_two_states_is_judged_too`
@@ -827,10 +889,24 @@ included, up to 1 cm² for rounding and up to slivers narrower than 2 cm (the
 gaps between the facets of a curved roof). A tower's shaft is no roof. A
 dormer stands on its building's roof: no part of its front wider than 2 cm
 lies beside the building, where the dormer has no roof (`DormerBesideBuilding`),
-and it does not stand wholly off the roof (`DormerOffRoof`).
+and it does not stand wholly off the roof (`DormerOffRoof`). The 2 cm are
+measured from the building, not from where the dormer stood: a stored one that
+stands further out may stay, move along its building or come back, and no write
+gives it another 2 cm.
 
-An edit that puts an object off the roof, or a dormer further beside its
-building than the job had it, is refused with `object_off_roof`
+A stored fault may stay and be healed, never made worse: a
+window, chimney or opening that lay partly off the roof is refused only when
+the area of it off the roof grows (by more than 1e-6 m², the noise of the
+arithmetic), a dormer only when more of its front lies beside the building. So
+it can be brought nearer in steps, made narrower or moved along the edge.
+An object wholly beside the roof has no nearer place there: it stays as it is
+or is put on the roof. A window, chimney or opening is compared so on the same
+walls only: in a write that changes a building too, it goes along with it or is
+judged as a new one. What Undo puts back excuses only itself, as it was: one
+edited since is judged against the job.
+
+An edit that puts an object off the roof, or further off it than the job had
+it, is refused with `object_off_roof`
 (`edit::onroof`): in the editor (the place under the pointer is drawn in the
 danger colour, the drop goes back, the dialog's field says why), at its save
 and in every MCP write. Off the roof or over another object (`INP-005`), the
@@ -843,7 +919,8 @@ drag is under way the Results list the warnings from before it, so the drawn
 place adds none. A drop or click
 the plan had not yet shown red, and every other way in (a field, a dialog,
 the arrow keys, MCP), still says why. Only what a write introduces is
-judged: a job stored with an object off the roof opens as it is, the
+judged, one for one (a stored object off the roof excuses itself and no copy
+of it): a job stored with an object off the roof opens as it is, the
 calculation keeps its warnings, and the object stays editable. An object or
 dormer moved, turned, mirrored or copied as one with its building is not judged
 anew: it lies as far off the roof as it did (`edit::motion`). A job none of
@@ -858,12 +935,23 @@ the edge is the sliver above, and nothing is deducted for it.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words)
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_farther_past_an_eave_is_refused_on_both_sides`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_off_the_roof_is_no_nearer_on_other_walls`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_chimney_past_the_verge_comes_nearer_and_goes_no_further`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_object_off_the_roof_excuses_no_copy`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::undo_brings_back_two_equal_objects_beside_the_roof`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_copy_of_a_chimney_stored_off_the_roof_is_refused_and_not_saved`
 - Oracle: `app/e2e/no-overlap.e2e.ts`
 
 ### DATA-001 Every model change raises the format version and migrates
@@ -874,9 +962,17 @@ current format. A job file stamped above the format a Tectora reads is
 neither read nor overwritten by it (`newer_format`); it is listed as saved by
 a newer Tectora. There is no read-only opening.
 
+The versions kept beside the job, in its change log and in the review's
+baseline file, are read through the same migration before they are compared
+with the job or written back into it: a raised format is no difference, so a
+review that waited when Tectora was updated ends once the job is as before.
+
 - Status: enforced
 - Kind: invariant
-- Source: ADR-0004, ADR-0016
+- Source: ADR-0004, ADR-0016; ADR-0007 (a review is open only while the job
+  differs from its baseline; hunt 2026-12-31, WR-03)
+- Oracle: `crates/tectora-core/src/store/tests/review_formats.rs::a_review_an_older_tectora_began_closes_when_the_job_is_as_before_again`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_of_an_older_format_closes_with_the_revert_over_mcp`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_0_15_1_opens_and_is_saved_in_the_current_format`
 - Oracle: `crates/tectora-core/tests/schema.rs::a_job_saved_by_1_0_0_opens_and_is_saved_as_format_7`
 - Oracle: `crates/tectora-core/tests/schema.rs::every_model_change_has_a_format_version`
@@ -886,9 +982,25 @@ a newer Tectora. There is no read-only opening.
 
 ### DATA-002 No edit is dropped silently
 
-Saves are compare-and-swap under the job's lock. A revert merges onto the
+Saves are compare-and-swap under the job's lock. A lock file that may only be
+read (another user of the computer made it) locks as well; only where it can be
+neither made nor opened does a save go on without a lock. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
+
+A merge (of a revert, of the user's edit onto the review's baseline, of two
+writers) tells a wall, a building or a roof object by where it stands, not by
+its number in the list. The walls of a building the user mirrored or turned are
+followed to where they are now; a building that was only moved (one
+vector for every corner) is never in doubt, and where a resize would explain the
+corners as well as a mirror or a turn, and the two give different walls the value,
+the list cannot be told apart. Where the items of a list cannot be told apart
+without a guess (a building copied and another deleted, another one drawn in its
+place, a corner deleted and another put in, a mirrored outline whose walls say
+nothing of which is which), the whole
+list is a conflict: the review stays open and the revert is refused
+(`revert_conflict`) and writes nothing. A revert that says it undid a change
+changed that and nothing else.
 
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
@@ -902,18 +1014,36 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
-  the file that cannot be read
+  the file that cannot be read; decision 2026-12-31 for the items of a list
+  (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
+  cannot be written (hunt 2026-12-31, ERRJ-01)
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
+- Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
+- Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
 - Oracle: `crates/tectora-core/src/store/tests/unread.rs`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs`
 - Oracle: `crates/tectora-core/src/store/tests/review_baseline.rs`
 
 ### DATA-003 A delete goes to the trash for 30 days
 
+Of two deletes of one job, or two restores of one entry, at the same moment the
+second is refused `not_found`, leaves no entry and takes no id. A removed file
+goes back only into the job it was removed from. While that job is in the trash
+too the refusal says to restore it first (`file_job_in_trash`), also when another
+job has the id by now; when it is no longer known which job it was, because the
+file's note could not be updated (`DATA-004`), the file stays in the trash and
+the refusal says where (`file_not_linked`). A trash folder that cannot be read,
+or a link or a file in its place, is an error, never an empty trash; a missing
+one is empty.
+
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-08
+- Source: owner decision 2026-11-08; hunt 2026-12-31 LIB-04, ERRJ-05, ERRJ-06,
+  SES-06
 - Oracle: `crates/tectora-core/src/store/tests/trash.rs`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs`
 
 ### DATA-004 A sidecar file never blocks the user's own act
 
@@ -930,6 +1060,19 @@ baseline is caught up at the next read (ADR-0007, R1, R4, R10). One act is
 refused instead: a revert that puts back an AI change whose removal was accepted
 (R8) opens a review that only the baseline file knows, so while that file cannot
 be written the change is not put back and nothing is written.
+
+The record of an offer's own figures (`.activity/<id>.result.json`) that could
+not be written after a recalculation, or after the figures were put back, is told
+the same way: by the live line `offer_record_not_written`, and in the answer
+(`record_not_written`) of the recalculation and of MCP `restore_offer_result`. So
+is the trash note of a file removed from a job that is then deleted or restored:
+the live line `trash_note_not_written`, and `trash_note_not_written` in the answer
+of MCP `delete_project` and `restore_project`.
+
+The reader's limits hold for the job file as well: a job whose file would be
+larger than the 64 MB a reader takes is refused (`too_large`) by every save,
+import, copy and revert, and the file keeps the version before.
+
 Where the baseline that was caught up cannot be told from the user's own later
 edits, because he edited a value the AI had set, Revert all answers
 `revert_conflict` with those places and keeps the job; Accept still settles the
@@ -940,7 +1083,13 @@ the library card, is kept in memory and has no file.
 - Status: enforced
 - Kind: decision
 - Source: lessons 2026-12-05; Fable decision 2026-12-29 (audit 2026-12-29,
-  GAP-TEST-001: the baseline write is reported)
+  GAP-TEST-001: the baseline write is reported); hunt 2026-12-31 ERRJ-05,
+  ERRJ-08, FILES-01
+- Oracle: `crates/tectora-core/src/store/tests/recalc.rs::a_recalculation_whose_record_cannot_be_written_says_so`
+- Oracle: `crates/tectora-core/src/store/tests/recalc.rs::a_put_back_whose_record_cannot_be_written_says_so`
+- Oracle: `crates/tectora-core/src/store/tests/trash.rs::a_removed_file_whose_note_was_not_updated_never_goes_into_another_job`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::a_delete_says_that_the_note_of_a_removed_file_was_not_updated`
+- Oracle: `crates/tectora-core/src/store/tests/save.rs::a_job_file_no_reader_would_open_is_never_written`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_the_save`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_cannot_be_written_is_told_beside_accept_and_revert`
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::a_baseline_that_is_written_tells_nothing`
@@ -1132,11 +1281,30 @@ of the job end with it; the user's save and Accept go on and leave the file alon
 baseline that is damaged or of another format is still taken as missing and
 blocks nothing (`DATA-004`).
 
+Nor is the user's Accept mark (`.activity/<id>.review.json`) that is there and
+cannot be read, a torn or damaged one included, "nothing was accepted". Where
+the review hangs on it, because the baseline file is missing or damaged and the
+log holds an AI's change, the review is not offered as open: it answers with
+the error, which names the file, and an MCP write, a revert and Revert all end with it
+and change nothing. The user's save goes on, and Accept writes a damaged mark
+anew. A baseline file that can be read needs no mark.
+
+And for the job's attached files: only a job without a files folder has none.
+A folder that is there and cannot be listed is an error of the listing (the
+app's file list, MCP `list_files`), of an export of the job and of a copy with
+its files; none of them goes without the drawings, and nothing is left of a
+refused one. A copy without the files is made. MCP `get_project` still answers
+the job, with `files_unreadable` and a note.
+
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-29 (review 2026-12-27 ERR-002, GAP-ERR-001);
   ADR-0007; lesson 2026-12-05 (an unreadable file never leaves an AI freer
-  than the user)
+  than the user); decision 2026-12-31 for the Accept mark (hunt 2026-12-31,
+  ERRJ-07) and for the attached files (hunt 2026-12-31, ERRJ-02)
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_never_reopens_an_accepted_review`
+- Oracle: `crates/tectora-core/src/store/tests/review_mark.rs::an_accept_mark_that_cannot_be_read_stops_nothing_that_does_not_need_it`
+- Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_review_over_mcp_says_that_the_accept_cannot_be_read`
 - Oracle: `crates/tectora-cli/tests/export_job.rs::an_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-core/src/store/tests/unread_log.rs`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::history_and_review_say_that_the_log_cannot_be_read`
@@ -1148,6 +1316,9 @@ blocks nothing (`DATA-004`).
 - Oracle: `crates/tectora-core/src/store/tests/sidecars.rs::the_apps_export_fails_while_the_record_of_the_offer_cannot_be_read`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::a_job_is_read_while_the_record_of_its_offer_cannot_be`
 - Oracle: `crates/tectora-mcp/src/tests/unread_log.rs::the_history_and_an_export_need_the_record_of_the_offer`
+- Oracle: `crates/tectora-core/src/store/tests/files.rs::a_files_folder_that_cannot_be_read_is_an_error_and_not_an_empty_one`
+- Oracle: `crates/tectora-cli/tests/job_files.rs::an_unreadable_files_folder_stops_an_export_a_copy_and_the_listing`
+- Oracle: `crates/tectora-mcp/src/tests/job_files.rs::a_job_is_read_while_its_files_cannot_be_listed`
 
 ### DATA-011 A change of the settings waits a bounded time and checks folders first
 
@@ -1298,6 +1469,154 @@ did not calculate still shows its walls.
 - Oracle: `crates/tectora-mcp/src/tests/real_model.rs::an_overlay_on_a_job_without_a_calculated_roof_is_refused_with_a_code`
 - Oracle: `crates/tectora-mcp/src/tests/real_model.rs::a_building_without_a_roof_still_shows_its_walls_in_the_overlay`
 - Oracle: `crates/tectora-mcp/src/tests/real_model.rs::the_overlay_of_a_building_without_walls_is_refused_for_what_it_lacks`
+
+### PAR-007 `null` for an optional MCP argument means left out
+
+Also inside a nested object and a list of changes. `null` clears a value only
+where the tool's schema says so: `half_hip` and `breaks` of a wall, the two
+folders and `locale` of `update_settings`.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-09, WALLS-08, DORM-08)
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::null_for_an_optional_argument_is_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_null_eave_height_leaves_the_building_height_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_null_replace_part_places_the_shape_beside_the_others`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::settings_that_do_not_change_are_told_and_not_published`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::null_for_a_dormer_argument_is_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::null_for_an_object_argument_is_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::null_clears_a_half_hip_pitch_breaks_and_the_language`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_folder_request_that_is_replaced_or_has_no_effect_is_told`
+
+### PAR-008 A whole number over MCP may be written with a point, and a bad number is refused in words
+
+`1.0` is 1 wherever a tool takes a whole number (an index, a count, a limit, a
+material, a time). A fraction is refused with "`<name>` must be a whole number,
+not 1.5", a number out of its range with the argument, the bound and the value.
+A refusal never names a type of the program's own (`usize`, `u32`).
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-08, WALLS-11, WALLS-12, OBJ-13, RES-18, RES-19, SES-05)
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::a_whole_number_written_with_a_point_is_taken`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::limits_and_steps_take_a_whole_number_with_a_point_and_refuse_others_in_words`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::whole_numbers_of_the_object_tools_are_read_and_refused_in_words`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::check_tools_read_whole_numbers_alike`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::drawing_tools_take_a_whole_number_written_with_a_point`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_revert_takes_a_time_written_with_a_point`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::result_tools_name_a_bad_part_index`
+
+### PAR-009 A required MCP argument is never made up
+
+One that is missing or `null` is refused with "missing argument `<name>`" and
+nothing is saved: the `width` of a standard roof (every shape but the pyramid,
+which does not read it), the `value` of a round roof, the `resolved` of a
+recheck (no fix round is used), the lengths of a measured dimension, the
+`readings` of `set_evidence`, the `length` of a `set_length`, the numbers of a
+transform, a wall operation and a shape. Nor is one of two contradicting answers
+chosen: an item, a reading or a finding answered twice in `finish_check` is
+refused with `checklist_mismatch`, and so is a reading with both a `value` and
+`cannot_read: true`; nothing of the answers is saved and the check stays open.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-01, ERR-02, WALLS-05, WALLS-10, OBJ-12, RES-03, RES-23; round 2: R2-W2, R2-C1)
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::a_round_roof_without_its_value_names_the_missing_argument`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_recheck_without_resolved_is_refused_and_uses_no_fix_round`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_dimension_without_its_sheet_length_is_refused_by_name`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::set_evidence_names_a_bad_whole_number_and_a_missing_value`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::set_length_without_its_length_names_the_missing_argument`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_missing_number_is_named_as_a_missing_argument`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p9.rs::finish_check_refuses_an_item_answered_twice_and_stays_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_check.rs::finish_check_refuses_a_reading_answered_twice_and_stays_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::finish_check_refuses_a_finding_answered_twice_and_stays_open`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::finish_check_refuses_a_value_beside_cannot_read`
+
+### PAR-010 An MCP argument the chosen shape, kind or operation does not use is named
+
+The write is made, and the answer names the argument in `not_used`, with a
+sentence in its `note`; its value is not judged. Where the write changed
+nothing the note says so and names it, not that the job has the value already.
+A tool may refuse such an argument instead (`update_opening` the `depth` of a
+window); none drops it without a word.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: WALLS-04, ERR-06, OBJ-02, DORM-03, CUT-05, ERR-02; round 2)
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_shape_is_read_or_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_transform_is_read_or_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_wall_operation_is_read_or_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::every_argument_of_a_helper_is_read_or_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_dormer_argument_is_read_or_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::a_dormer_argument_of_another_kind_is_not_told_as_already_set`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_tower_argument_is_read_or_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_argument_of_a_placed_object_is_read_or_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p3.rs::every_transform_argument_is_read_or_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::a_turn_of_windows_alone_names_the_angle_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::follow_roof_is_named_where_no_listed_item_has_a_height`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_pitch_sent_for_a_gable_is_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_pitch_for_a_gable_of_a_new_building_is_named_by_its_place`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::defaults_of_an_outline_without_a_new_wall_are_named`
+- Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::update_opening_resizes_a_rotated_chimney_an_opening_and_a_window`
+
+### PAR-011 A jobs folder that is gone is told over MCP, never shown as an empty library
+
+Every tool that needs the folder is refused with the code
+`jobs_folder_missing`, the folder's path and what to ask the user. The folder
+is not made again, and the tools work once it is back. The settings, the guide
+and the bug reports answer meanwhile. A server that opens the folder of the
+settings, at its start or after a change, or the one of `--dir`, and has to make
+it says so in `notice` of its first answer that can carry it, the default folder
+of a first start included: the user's jobs may be on a share that is not connected.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-03, SES-02; round 2: R2-W10)
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::a_jobs_folder_that_is_gone_is_told_and_never_made_again`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::the_log_knows_the_missing_folder`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_jobs_folder_made_at_the_start_is_told_in_the_first_answer`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_folder_of_the_command_line_that_had_to_be_made_is_told_once`
+
+### PAR-012 An MCP answer says what it left out or cut
+
+`list_drawings` lists the newest 500 files and says that there are more
+(`truncated`, `total`), which folders it did not look into (`skipped_deeper`),
+how many links it did not follow (`skipped_links`) and that the inbox is missing,
+unreadable or empty, or that nothing is listed though something was skipped
+(`inbox: nothing_listed`). `drawing_dimensions` says in `note` how many
+dimension-like lines it left out, also beside chains it found, and marks a chain
+that may be the side of a box (`possible_box_side`); `drawing_lines` names the
+points where a line joined over a corner may really end (`joined_over`). A PDF cut off before its
+end is told by every drawing tool (`file_truncated`). Files of a job that
+cannot be listed are `files: null` with the reason in `files_error`, not an
+empty list, and `attached: null` with `files_note` in `start_check`. A text of a
+finding, a finished check or the evidence that is cut on saving is named in
+`cut` with the characters kept and given. The edges past which the roof goes
+on, which no total counts, are listed apart in `uncounted` of
+`line_details`.
+
+- Status: enforced
+- Kind: decision
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-11, ERR-12, RES-06, RES-15, RES-22, TEST-09; round 2: CODE-002, R2-D3, R2-D4, R2-D8)
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_cut_list_of_drawings_keeps_the_newest_and_says_so`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::folders_too_deep_in_the_inbox_are_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_missing_unreadable_or_empty_inbox_is_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::every_drawing_tool_tells_a_file_cut_off_before_its_end`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p2.rs::files_that_cannot_be_listed_are_told_by_get_project_and_list_projects`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::start_check_says_that_the_files_cannot_be_listed`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::report_finding_names_the_texts_it_cut`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::finish_check_names_the_notes_it_cut`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::set_evidence_names_the_texts_it_cut`
+- Oracle: `crates/tectora-core/tests/hunt_whole_p9.rs::a_cut_text_of_a_check_is_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::line_details_lists_the_uncounted_edges_apart`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::links_in_the_inbox_are_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::an_inbox_with_pdfs_only_too_deep_says_that_nothing_is_listed`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::dimensions_left_out_beside_a_found_one_are_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::the_note_counts_the_box_sides_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::a_dimension_that_can_be_a_box_side_is_listed_and_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::a_line_that_runs_on_over_a_corner_names_it`
 
 ## PROD: product rules
 
