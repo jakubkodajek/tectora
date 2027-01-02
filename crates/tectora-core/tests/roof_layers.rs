@@ -442,5 +442,11 @@ fn a_gable_set_back_by_no_more_than_its_overhang_has_one_roof() {
         let p = set_back(back, over, 50.0);
         wrong.extend(by_hand(&format!("{name}, 50"), &p, area, &lines));
     }
+    // The wall between cuts the corner from `(0.5, 8)` to `(0, 7.5)`: the gable's
+    // eave line covers it all the same, and the west eave ends half a metre
+    // earlier. Its triangle of plan is under the verge.
+    let mut p = set_back(0.5, 0.5, 30.0);
+    p.parts[0].edges[5].start = Point2::new(0.0, 7.5);
+    wrong.extend(by_hand("oblique", &p, 168.0 * slope, &[("T", 45.5)]));
     none(&wrong);
 }
