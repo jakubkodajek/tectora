@@ -5710,7 +5710,11 @@ straight line (within `PIECE_EPS`) between the same two faces and count once,
 with the length that is left; and a hand-drawn line of length 0 is no line and
 counts nowhere (hunt 2026-12-31, MATH-02: a chimney on a hip made five hips of
 four). Where the
-faces beside its pieces differ the line is still one; the faces it names
+faces beside its pieces differ the line is still one: the pieces of a hip or a
+valley that runs from one covering into another (walls in line of two coverings,
+`material_split`) count once, also with a chimney where the coverings meet, as
+the faces there are parts of one wall plane (hunt 2026-12-31, R3-FIG-01: five hips
+of four). The faces it names
 (line details) are those at its middle (`lineinfo`, `quantities::bounds`),
 while the lengths per covering follow it stretch by stretch (`PROD-007`).
 Before (an end-to-end check of the own core's figures, 2026-12-19) a valley
@@ -5747,6 +5751,9 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hip_or_valley_parted_by_an_object_counts_once`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_valley_between_two_buildings_parted_by_a_chimney_counts_once`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_parted_hip_counts_once_at_any_size_pitch_and_turn`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hip_across_coverings_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_valley_across_coverings_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_building_of_many_coverings_by_turns_calculates_inside_the_bound`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::hips_of_other_faces_are_counted_apart`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hand_drawn_line_of_no_length_is_not_counted`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`

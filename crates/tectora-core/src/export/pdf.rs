@@ -7,26 +7,54 @@ use super::*;
 /// they lack is written without its marks (`ș` as `s`, `ŵ` as `w`), so
 /// only what has no such form (CJK, emoji) becomes "?" (audit 2026-11-21
 /// HUNTIO-007). Decomposed accents are composed first, a mark that makes no
-/// letter with its base is left out, and so is what the SVG sheet leaves out
-/// ([`xml_char`]); a line break is a space, as an SVG shows it (`PROD-014`).
+/// letter with its base is left out like a variation selector, and so is what
+/// the SVG sheet leaves out ([`sheet_text`]); a line break is a space, as an
+/// SVG shows it (`PROD-014`).
 pub(super) fn ansi(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
-    for c in crate::nfc::nfc(text).chars() {
-        if !xml_char(c) || ('\u{300}'..='\u{36f}').contains(&c) {
-            continue;
-        }
-        let b = win_ansi(c);
-        if b != b'?' || c == '?' {
-            out.push(b);
-        } else if let Some(s) = spelt(c) {
-            out.extend(s.chars().map(win_ansi));
-        } else if let Some(base) = crate::nfc::base_letter(c) {
-            out.push(win_ansi(base));
-        } else {
+    for c in crate::nfc::nfc(&sheet_text(text)).chars() {
+        if !push_ansi(c, &mut out) {
             out.push(b'?');
         }
     }
     out
+}
+
+/// Writes a composed character in the PDF's encoding, nothing for a mark
+/// without a letter; false where the fonts have no form of it.
+fn push_ansi(c: char, out: &mut Vec<u8>) -> bool {
+    if matches!(c, '\u{300}'..='\u{36f}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}') {
+        return true;
+    }
+    let b = win_ansi(c);
+    if b != b'?' || c == '?' {
+        out.push(b);
+    } else if let Some(s) = spelt(c) {
+        out.extend(s.chars().map(win_ansi));
+    } else if let Some(base) = crate::nfc::base_letter(c) {
+        out.push(win_ansi(base));
+    } else {
+        return false;
+    }
+    true
+}
+
+/// The width a text needs on the sheet, in the PDF and in the SVG: what the
+/// PDF prints as `?` stands in the SVG with its own sign, as wide as the
+/// letters are high (CJK) or wider (emoji, up to 1.37 em on Windows).
+pub(super) fn sheet_width(text: &str, size: f64, bold: bool) -> f64 {
+    let mut printed = Vec::with_capacity(text.len());
+    let mut wider = 0.0;
+    for c in crate::nfc::nfc(&sheet_text(text)).chars() {
+        let known = push_ansi(c, &mut printed);
+        wider += match c {
+            '—' | '…' | '‰' | '™' | 'Æ' | 'Œ' => 1000.0 - 556.0,
+            _ if known => 0.0,
+            '\u{2190}'..='\u{2bff}' | '\u{1f000}'..='\u{1ffff}' => 1400.0,
+            _ => 1000.0,
+        };
+    }
+    text_width(&printed, size, bold) + wider * size / 1000.0
 }
 
 /// The spelling of a symbol users type that the sheet fonts lack, in

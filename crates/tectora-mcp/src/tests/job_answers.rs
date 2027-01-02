@@ -325,3 +325,53 @@ fn a_chimney_on_a_dormer_has_the_dormers_pitch_and_slope_area() {
     }
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
+
+/// `calc` counts an object as on the roof only where it stands on a calculated
+/// face (`DEP-006`): with no building, or over one without a roof, it names it
+/// as off the roof, as it names one beside a house.
+#[test]
+fn calc_counts_no_object_on_a_roof_that_is_not_there() {
+    let mut s = server();
+    let id = house(&mut s);
+    for (tool, args) in [
+        (
+            "add_dormer",
+            json!({ "kind": "gable", "start": [1.5, 1], "width": 2 }),
+        ),
+        (
+            "add_object",
+            json!({ "kind": "chimney", "x": 5, "y": 2, "width": 0.5, "depth": 0.5, "height": 9 }),
+        ),
+        (
+            "add_object",
+            json!({ "kind": "window", "x": 6.5, "y": 1.5, "width": 0.8, "height": 1.2 }),
+        ),
+    ] {
+        call(&mut s, tool, &id, args).unwrap_or_else(|e| panic!("{tool}: {e}"));
+    }
+    let objects = |s: &mut Server| {
+        let r = call(s, "calc", &id, json!({})).unwrap();
+        let state = r["roof_state"].as_str().unwrap().to_string();
+        let of = |k: &str| r["objects"][k].clone();
+        (state, [of("dormers"), of("chimneys"), of("windows")])
+    };
+    let on = json!({ "total": 1, "on_roof": 1, "off_roof": [], "left_out": [] });
+    let off = json!({ "total": 1, "on_roof": 0, "off_roof": [0], "left_out": [] });
+    let whole = s.store.load(&id).unwrap();
+    assert_eq!(
+        objects(&mut s),
+        ("complete".into(), [on.clone(), on.clone(), on])
+    );
+    let crossed = |p: &mut tectora_core::Project| p.parts[0].edges.swap(1, 2);
+    let cleared = |p: &mut tectora_core::Project| p.parts.clear();
+    type Break = fn(&mut tectora_core::Project);
+    for (broken, state) in [(cleared as Break, "no_building"), (crossed, "none")] {
+        let mut p = whole.clone();
+        broken(&mut p);
+        s.store.save(Some(id.clone()), &p).unwrap();
+        assert_eq!(
+            objects(&mut s),
+            (state.into(), [off.clone(), off.clone(), off.clone()])
+        );
+    }
+}

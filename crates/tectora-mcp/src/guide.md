@@ -1141,7 +1141,10 @@ result; move it onto the roof or delete it. `window_off_roof`,
 `chimney_off_roof`, `opening_off_roof`: that window, chimney or opening
 (`item`, index from 0) lies on no roof face, so the result leaves it out
 (only in a job saved that way before, or whose walls moved from under it);
-move it onto the roof or delete it. A part the calculation gave no roof
+move it onto the roof or delete it. calc's `objects` counts as `on_roof` only
+what stands on a calculated face: without a building, or over one without a
+roof, an object is listed in `off_roof` and has no warning of its own; build
+or repair the building first. A part the calculation gave no roof
 for carries `error` (`kind`, `message`): say so instead of reporting 0 m². When some buildings
 fail on their own, `failing_parts` lists them: only those have no roof, the
 others are calculated without them. A footprint's first corner repeated at

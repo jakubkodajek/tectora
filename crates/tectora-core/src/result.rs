@@ -2,6 +2,8 @@
 //! and everything that reads it: the roof's faces and lines ([`RoofGeometry`]), the line kinds, why a
 //! calculation gives no roof ([`CalcError`]) and the quantities.
 
+use std::cell::OnceCell;
+
 use serde::Serialize;
 
 use crate::geom::Point2;
@@ -506,12 +508,13 @@ fn in_one_line(x: &RoofLine, y: &RoofLine) -> bool {
 /// chimney or an opening took from between them (`MODEL-025`). Where only one
 /// of the faces is in `geos` (a valley to another building, asked of its own
 /// roof alone) that one is asked. Each piece is compared with the earlier ones
-/// `near` names; `face` says which face the one of a number in its roof is.
+/// `near` names; `face` says which face the one of a number in the roof of a
+/// number is.
 pub(crate) fn lines_of_pieces<I: Iterator<Item = usize>>(
     pieces: &[&RoofLine],
     near: impl Fn(usize) -> I,
     geos: &[RoofGeometry],
-    face: impl Fn(&RoofGeometry, usize) -> usize,
+    face: impl Fn(usize, usize) -> usize,
 ) -> Vec<usize> {
     let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
     // The faces beside each piece, once asked.
@@ -522,7 +525,7 @@ pub(crate) fn lines_of_pieces<I: Iterator<Item = usize>>(
         let mut of: Vec<(usize, usize)> = (geos.iter().enumerate())
             .flat_map(|(gi, g)| g.faces.iter().enumerate().map(move |(fi, f)| (gi, fi, f)))
             .filter(|(_, _, f)| crate::quantities::bounds(f, mid))
-            .map(|(gi, fi, _)| (gi, face(&geos[gi], fi)))
+            .map(|(gi, fi, _)| (gi, face(gi, fi)))
             .collect();
         of.sort_unstable();
         of.dedup();
@@ -560,11 +563,132 @@ pub(crate) fn lines_of_pieces<I: Iterator<Item = usize>>(
     line
 }
 
+/// How far a corner of a face may lie off the plane or a side of the one a
+/// change of covering parted it from ([`parted_by_covering`]), m.
+const PARTED_OFF: f64 = 1e-4;
+
+/// Whether two faces of a roof are neighbouring pieces of one plane that a
+/// change of covering parted (`material_split`): of two coverings, in one
+/// plane and with a stretch of their outlines in common.
+fn parted_by_covering(x: &RoofFace, y: &RoofFace) -> bool {
+    const OFF: f64 = PARTED_OFF;
+    if counted_material(x.material) == counted_material(y.material)
+        || (x.pitch_deg - y.pitch_deg).abs() > 1e-6
+    {
+        return false;
+    }
+    crate::work::tick(x.polygon.len() * y.polygon.len());
+    let sides = |f: &RoofFace| -> Vec<[[f64; 3]; 2]> {
+        let next = f.polygon.iter().cycle().skip(1);
+        f.polygon.iter().zip(next).map(|(a, b)| [*a, *b]).collect()
+    };
+    let (of_x, of_y) = (sides(x), sides(y));
+    let minus = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| a[k] - b[k]) };
+    let dot = |a: [f64; 3], b: [f64; 3]| -> f64 { (0..3).map(|k| a[k] * b[k]).sum() };
+    let shared = of_x.iter().any(|[a, b]| {
+        let (d, n) = (minus(*b, *a), dist3(*a, *b));
+        // Along the side, and off it.
+        let at = |p: [f64; 3]| {
+            let (w, t) = (minus(p, *a), dot(minus(p, *a), d) / n);
+            (t, (dot(w, w) - t * t).max(0.0).sqrt())
+        };
+        n > OFF
+            && of_y.iter().any(|[p, q]| {
+                let ((t, off), (u, far)) = (at(*p), at(*q));
+                off <= OFF && far <= OFF && t.max(u).min(n) - t.min(u).max(0.0) > OFF
+            })
+    });
+    if !shared {
+        return false;
+    }
+    // In the plane of the larger one, by its normal (Newell).
+    let normal = |sides: &[[[f64; 3]; 2]]| {
+        let mut nrm = [0.0f64; 3];
+        for [a, b] in sides {
+            for (k, v) in nrm.iter_mut().enumerate() {
+                let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                *v += (a[i] - b[i]) * (a[j] + b[j]);
+            }
+        }
+        (dist3(nrm, [0.0; 3]), nrm)
+    };
+    let (nx, ny) = (normal(&of_x), normal(&of_y));
+    let ((len, nrm), on, other) = if nx.0 >= ny.0 { (nx, x, y) } else { (ny, y, x) };
+    len > 0.0
+        && (other.polygon.iter()).all(|p| (dot(minus(*p, on.polygon[0]), nrm) / len).abs() <= OFF)
+}
+
+/// For each face of `geo` the first of those that were one with it before a
+/// change of covering parted them ([`parted_by_covering`], one after the
+/// other). Found once for the roof: only faces whose boxes in plan touch are
+/// compared. Each box looked at is a step of the calculation (`INP-004`), and
+/// so is each side compared with another.
+fn before_coverings(geo: &RoofGeometry) -> Vec<usize> {
+    fn first(of: &mut [usize], mut i: usize) -> usize {
+        while of[i] != i {
+            of[i] = of[of[i]];
+            i = of[i];
+        }
+        i
+    }
+    let faces = &geo.faces;
+    crate::work::tick(faces.len());
+    let mut of: Vec<usize> = (0..faces.len()).collect();
+    let covering = |f: &RoofFace| counted_material(f.material);
+    if faces.windows(2).all(|w| covering(&w[0]) == covering(&w[1])) {
+        return of;
+    }
+    // Wider than two faces that share a side can lie apart.
+    let wide = 2.0 * PARTED_OFF;
+    let mut boxes: Vec<(usize, [f64; 4])> = (faces.iter().enumerate())
+        .map(|(i, f)| {
+            let none = [f64::INFINITY, f64::INFINITY, -f64::INFINITY, -f64::INFINITY];
+            let around = (f.polygon.iter()).fold(none, |b, p| {
+                [
+                    b[0].min(p[0]),
+                    b[1].min(p[1]),
+                    b[2].max(p[0]),
+                    b[3].max(p[1]),
+                ]
+            });
+            (i, around)
+        })
+        .collect();
+    boxes.sort_by(|(_, a), (_, b)| a[0].total_cmp(&b[0]));
+    for (k, (i, a)) in boxes.iter().enumerate() {
+        let beside = boxes[k + 1..]
+            .iter()
+            .take_while(|(_, b)| b[0] <= a[2] + wide);
+        for (j, b) in beside {
+            crate::work::tick(1);
+            if b[1] > a[3] + wide || a[1] > b[3] + wide {
+                continue;
+            }
+            let (x, y) = (first(&mut of, *i), first(&mut of, *j));
+            if x != y && parted_by_covering(&faces[*i], &faces[*j]) {
+                of[x.max(y)] = x.min(y);
+            }
+        }
+    }
+    (0..of.len()).map(|i| first(&mut of, i)).collect()
+}
+
 /// How many straight lines of `kind` the `lines` are ([`lines_of_pieces`]),
-/// `geos` the roofs whose faces they lie between.
-fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> usize {
+/// `geos` the roofs whose faces they lie between; a face parted by a change of
+/// covering is one: `whole` keeps [`before_coverings`] of each roof asked.
+fn straight_lines(
+    lines: &[RoofLine],
+    kind: LineKind,
+    geos: &[RoofGeometry],
+    whole: &[OnceCell<Vec<usize>>],
+) -> usize {
     let pieces: Vec<&RoofLine> = lines.iter().filter(|l| l.kind == kind).collect();
-    let line = lines_of_pieces(&pieces, |i| 0..i, geos, |_, f| f);
+    let line = lines_of_pieces(
+        &pieces,
+        |i| 0..i,
+        geos,
+        |g, f| whole[g].get_or_init(|| before_coverings(&geos[g]))[f],
+    );
     line.iter().enumerate().filter(|(i, l)| i == *l).count()
 }
 
@@ -623,8 +747,9 @@ impl RoofGeometry {
                 LineKind::Valley => q.valley_length += len,
             }
         }
-        q.hip_count = straight_lines(&self.lines, LineKind::Hip, geos);
-        q.valley_count = straight_lines(&self.lines, LineKind::Valley, geos);
+        let whole = vec![OnceCell::new(); geos.len()];
+        q.hip_count = straight_lines(&self.lines, LineKind::Hip, geos, &whole);
+        q.valley_count = straight_lines(&self.lines, LineKind::Valley, geos, &whole);
         // The roof is as high as it is, whatever of it is counted.
         for l in self.all_lines() {
             q.ridge_height = q.ridge_height.max(l.a[2]).max(l.b[2]);

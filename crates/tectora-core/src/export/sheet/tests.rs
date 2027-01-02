@@ -289,10 +289,10 @@ fn the_most_coverings_a_job_can_name_fit_the_foot() {
     // 255 materials of the longest names, each with an area and four codes.
     let row = |m: usize| format!("{}: 1234,567 m²", format!("{m:03}").repeat(14));
     let codes = ["F 123,456 m", "G 123,456 m", "T 123,456 m", "OL 123,456 m"];
-    let wrap = |width: f64, size: f64| -> Vec<String> {
-        let mut rows: Vec<String> = Vec::new();
+    let wrap = |width: f64, size: f64| -> Vec<Vec<String>> {
+        let mut all: Vec<Vec<String>> = Vec::new();
         for m in 1..=255 {
-            rows.push(row(m));
+            let mut rows = vec![row(m)];
             for code in codes {
                 let longer = format!("{} · {code}", rows.last().unwrap());
                 if text_width(&ansi(&longer), size, false) <= width {
@@ -301,8 +301,9 @@ fn the_most_coverings_a_job_can_name_fit_the_foot() {
                     rows.push(code.to_string());
                 }
             }
+            all.push(rows);
         }
-        rows
+        all
     };
     let room = 140.0;
     let foot = CoveringFoot::fitting(room, wrap);
@@ -357,11 +358,198 @@ fn a_text_with_characters_xml_forbids_gives_a_well_formed_sheet() {
             assert!(svg.contains(shown), "{c:?}: {shown}");
         }
     }
-    // What XML allows stays, and a line break is a space in the PDF, as an
-    // SVG shows it.
-    let odd = "a\tb\nc\rd\u{7f}\u{85}\u{fdd0}\u{1fffe}\u{10ffff}";
+    // What else XML allows stays, and a line break is a space in the PDF, as
+    // an SVG shows it.
+    let odd = "a\tb\nc\rd\u{fdd0}\u{1fffe}\u{10ffff}";
     assert_eq!(esc_xml(odd), odd);
     assert_eq!(ansi("a\tb\nc\rd"), b"a b c d");
+}
+
+/// [`coverings`] drawn by hand: `n` faces of 10 x 8 m, each with its ridge,
+/// eave and verges of a covering of its own, `name` and its number.
+fn hand_coverings(n: usize, name: &str) -> Project {
+    let at = |i: usize| ((i % 8 * 12) as f64, (i / 8 * 10) as f64);
+    let corners = |i: usize| {
+        let (x, y) = at(i);
+        [[x, y], [x + 10.0, y], [x + 10.0, y + 8.0], [x, y + 8.0]]
+    };
+    let faces: Vec<_> = (0..n)
+        .map(|i| {
+            let points = corners(i).map(|[x, y]| serde_json::json!({"x": x, "y": y}));
+            serde_json::json!({"pitch_deg": 35, "material": i + 1, "points": points})
+        })
+        .collect();
+    let lines: Vec<_> = (0..n)
+        .flat_map(|i| {
+            let c = corners(i);
+            ["T", "OR", "F", "OL"].into_iter().enumerate().map(move |(k, code)| {
+                let ([ax, ay], [bx, by]) = (c[k], c[(k + 1) % 4]);
+                serde_json::json!({"a": [ax, ay, 3], "b": [bx, by, 3], "code": code, "material": i + 1})
+            })
+        })
+        .collect();
+    let mut p = Project::new("Krytiny");
+    p.manual_faces = serde_json::from_value(faces.into()).unwrap();
+    p.manual_lines = serde_json::from_value(lines.into()).unwrap();
+    p.material_names = (1..=n).map(|i| format!("{name} {i}")).collect();
+    p
+}
+
+/// The page's text of a PDF as its string literals have it.
+fn pdf_text(pdf: &[u8]) -> String {
+    let s: String = pdf.iter().map(|&b| char::from(b)).collect();
+    (s.lines().filter_map(|l| l.strip_suffix(") Tj ET")))
+        .filter_map(|l| l.split_once(" Tm (").map(|t| t.1))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn characters_nobody_sees_are_in_neither_the_svg_nor_the_pdf() {
+    // R3-OUT-06: each printed as "?" in the PDF.
+    let dropped = [
+        '\u{ad}', '\u{7f}', '\u{80}', '\u{9f}', '\u{200b}', '\u{200d}', '\u{200e}', '\u{202e}',
+        '\u{2060}', '\u{2066}', '\u{feff}',
+    ];
+    let spaces = ['\u{85}', '\u{2028}', '\u{2029}'];
+    let cases = (dropped.iter().map(|c| (c, "")))
+        .chain(spaces.iter().map(|c| (c, " ")))
+        .chain([(&'\u{fe0f}', "")]);
+    for (c, shown) in cases {
+        let mut p = hips(&format!("Dum{c}A"), &[[0.0, 0.0, 10.0, 8.0, 35.0]]);
+        p.job.customer = format!("Nov{c}ak");
+        p.parts[0].edges[0].material = 2;
+        p.material_names = vec!["Taska".into(), format!("Ple{c}ch")];
+        let names = [("T".to_string(), format!("Oka{c}py"))].into();
+        let shapes = plan_sheet_named(&p, &info(), &names);
+        let (svg, pdf) = (sheet_svg(&shapes), pdf_text(&sheet_pdf(&shapes, "x")));
+        for (a, b) in [("Dum", "A"), ("Nov", "ak"), ("Ple", "ch:"), ("Oka", "py")] {
+            assert!(pdf.contains(&format!("{a}{shown}{b}")), "{c:?}: {pdf}");
+            // A variation selector chooses the look of the sign before it.
+            if *c != '\u{fe0f}' {
+                assert!(svg.contains(&format!("{a}{shown}{b}")), "{c:?}: {svg}");
+            }
+        }
+        assert!(!pdf.contains('?'), "{c:?}: {pdf}");
+    }
+    // Left out before the accents are composed.
+    assert_eq!(ansi("Nova\u{200b}\u{301}k"), ansi("Novák"));
+}
+
+#[test]
+fn a_covering_named_with_nothing_to_see_has_its_default_name() {
+    // R3-OUT-07: the row read ": 55,643 m² · F ...".
+    let sheet = |own: &str, given: Option<&str>| -> Vec<String> {
+        let mut p = hips("h", &[[0.0, 0.0, 10.0, 8.0, 35.0]]);
+        p.parts[0].edges[0].material = 6;
+        p.material_names = vec![String::new(); 5];
+        p.material_names.push(own.to_string());
+        let mut names = names();
+        names.insert("K".into(), "x".into());
+        names.insert("G".into(), own.to_string());
+        names.extend(given.map(|n| ("material.6".to_string(), n.to_string())));
+        (plan_sheet_named(&p, &info(), &names).into_iter())
+            .filter_map(|s| match s {
+                Shape::Text { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    for blank in [
+        "\u{1}\u{2}",
+        "\u{200b}",
+        "\u{feff} \u{2028}",
+        "\u{7f}",
+        "\u{3164}",
+    ] {
+        for (given, shown) in [(Some("Krytina 6"), "Krytina 6"), (None, "material 6")] {
+            let texts = sheet(blank, given);
+            assert_eq!(texts, sheet("", given));
+            let rows = texts
+                .iter()
+                .filter(|t| t.starts_with(&format!("{shown}: ")));
+            assert_eq!(rows.count(), 1, "{blank:?}: {texts:?}");
+            // A code named so is one without a name in the legend.
+            assert!(
+                texts.contains(&"F Hřebeny · T Okapy".to_string()),
+                "{texts:?}"
+            );
+        }
+        let texts = sheet(blank, Some(blank));
+        assert!(
+            texts.iter().any(|t| t.starts_with("material 6: ")),
+            "{texts:?}"
+        );
+    }
+}
+
+#[test]
+fn a_coverings_lengths_stand_under_its_name_in_one_column() {
+    // R3-OUT-04: with 28 coverings the lengths of one began a column.
+    let mut split = 0;
+    for n in [12, 20, 23, 28, 32, 36, 40] {
+        let p = hand_coverings(n, "Krytina příliš žluťoučký kůň číslo");
+        let shapes = plan_sheet_named(&p, &info(), &names());
+        let d = assert_between_head_and_foot(&format!("{n}"), &shapes);
+        let rows: Vec<_> = (d.foot_texts.iter())
+            .skip_while(|(t, _)| !t.contains("číslo 1: "))
+            .take_while(|(t, _)| !t.starts_with("1 : "))
+            .collect();
+        assert!(rows.len() >= n, "{n}");
+        for w in rows.windows(2) {
+            let (above, (text, at)) = (&w[0].1, w[1]);
+            if !text.starts_with("Krytina") {
+                split += 1;
+                assert!((at[0][0] - above[0][0]).abs() < 0.01, "{n}: {text}");
+                assert!(at[0][1] > above[0][1], "{n}: {text}");
+            }
+        }
+    }
+    assert!(split > 50, "{split} rows of lengths");
+}
+
+#[test]
+fn covering_names_in_wide_letters_keep_to_their_column() {
+    // R3-OUT-05: each was measured as the "?" the PDF prints for it. A CJK
+    // letter is 1 em wide, an emoji 1.37 em at the widest (Segoe UI Emoji).
+    let wide = |c: char| match c {
+        '屋' | '根' | '瓦' => 1.0,
+        '🏠' | '☂' => 1.37,
+        '—' | '…' => 1.0,
+        _ => 0.0,
+    };
+    for name in [
+        "屋根瓦屋根瓦屋根瓦屋根瓦屋根瓦屋根瓦",
+        "🏠🏠🏠☂🏠🏠🏠🏠🏠🏠",
+        "——————————…",
+    ] {
+        for n in [6, 28, 60] {
+            let p = hand_coverings(n, name);
+            let shapes = plan_sheet_named(&p, &info(), &names());
+            let boxes: Vec<(&str, [f64; 4])> = (shapes.iter())
+                .filter_map(|s| match s {
+                    Shape::Text { at, size, text, .. } => Some((text, at, size)),
+                    _ => None,
+                })
+                .skip_while(|(t, ..)| !t.starts_with(name))
+                .take_while(|(t, ..)| !t.starts_with("1 : "))
+                .map(|(t, at, size)| {
+                    let signs: f64 = t.chars().map(wide).sum();
+                    let rest: String = t.chars().filter(|c| wide(*c) == 0.0).collect();
+                    let end = at[0] + signs * size + text_width(&ansi(&rest), *size, false);
+                    (t.as_str(), [at[0], at[1] - 0.7 * size, end, at[1]])
+                })
+                .collect();
+            assert!(boxes.len() >= n, "{n}");
+            for (i, (t, b)) in boxes.iter().enumerate() {
+                assert!(b[2] <= PAGE_W - MARGIN + 0.01, "{n}: {t} ends at {}", b[2]);
+                for (u, c) in &boxes[i + 1..] {
+                    let apart = b[2] <= c[0] || c[2] <= b[0] || b[3] <= c[1] || c[3] <= b[1];
+                    assert!(apart, "{n}: {t} over {u}");
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -478,4 +666,154 @@ fn a_hundred_houses_stay_below_the_bound_on_placing() {
     let d = assert_between_head_and_foot("100 houses", &shapes);
     let pitches = d.texts.iter().filter(|(t, _)| t.ends_with('°')).count();
     assert_eq!(pitches, 400);
+}
+
+/// A gable house 10 x 8 m of 40 degrees without overhang, two slopes of
+/// `40 / cos 40` = 52.216 m².
+fn plain_gable(name: &str) -> Project {
+    let mut p = Project::new(name);
+    p.parts.push(standard_roof(
+        StandardRoof::Gable,
+        10.0,
+        8.0,
+        40.0,
+        3.0,
+        0.0,
+    ));
+    p
+}
+
+/// R3-TEST-09, `GEO-009`: the sheet's total is the job's, hand-drawn faces
+/// and towers in it. House `80 / cos 40` = 104.433, face 3 x 2 = 6, octagon
+/// `8 tan 22.5 · ((2² - 1.5²) √5 + 1.5²)` = 20.423: 130.855 m².
+#[test]
+fn the_sheets_total_has_hand_drawn_faces_and_towers() {
+    let mut p = plain_gable("total");
+    p.manual_faces = serde_json::from_value(serde_json::json!([{ "points": [
+        {"x": 0, "y": -9}, {"x": 3, "y": -9}, {"x": 3, "y": -7}, {"x": 0, "y": -7}],
+        "pitch_deg": 0, "material": 1 }]))
+    .unwrap();
+    p.towers = serde_json::from_value(serde_json::json!([{
+        "center": {"x": 20, "y": 4}, "shape": "polygon", "width": 4, "sides": 8,
+        "base_height": 3, "tiers": [{"rise": 1, "top_width": 3, "material": 1}] }]))
+    .unwrap();
+    let d = assert_between_head_and_foot("total", &plan_sheet(&p, &info()));
+    let totals: Vec<&str> = (d.foot_texts.iter().map(|t| t.0.as_str()))
+        .filter(|t| t.starts_with("A = "))
+        .collect();
+    assert_eq!(totals, ["A = 130,855 m²"]);
+}
+
+/// R3-TEST-17 and 19, `PROD-014`: a window off the roof is drawn between head
+/// and foot too; it takes nothing off, so only the one on the roof, of
+/// 0.78 x 1.18 m, has an area.
+#[test]
+fn a_window_off_the_roof_is_on_the_page_without_an_area() {
+    let mut p = plain_gable("window");
+    p.windows = serde_json::from_value(serde_json::json!([
+        {"x": 20, "y": 20, "width": 0.78, "height": 1.18},
+        {"x": 3, "y": 1, "width": 0.78, "height": 1.18}]))
+    .unwrap();
+    let d = assert_between_head_and_foot("window", &plan_sheet(&p, &info()));
+    let taken: Vec<&str> = (d.texts.iter().map(|t| t.0.as_str()))
+        .filter(|t| t.starts_with('-'))
+        .collect();
+    assert_eq!(taken, ["-0,920m²"]);
+}
+
+/// R3-TEST-17, `PROD-014`: hand-drawn lines outside the roof, a counted one
+/// and a dimension line, lie between head and foot with their lengths.
+#[test]
+fn hand_drawn_lines_outside_the_roof_are_on_the_page() {
+    for (code, y) in [("T", -30.0), ("M", -30.0), ("T", 40.0)] {
+        let mut p = plain_gable("line");
+        p.manual_lines = serde_json::from_value(serde_json::json!([
+            {"a": [0, y, 0], "b": [3, y, 0], "code": code, "material": 1}]))
+        .unwrap();
+        let d = assert_between_head_and_foot(code, &plan_sheet(&p, &info()));
+        assert!(d.texts.iter().any(|t| t.0 == "3,000m"), "{code} at {y}");
+    }
+}
+
+/// R3-TEST-18, `PROD-014`: a label lies inside the margins, and off the
+/// others, whole: its box holds the letters as high as Helvetica's capitals
+/// (0.718 em) and as deep as its descenders (0.207 em, Adobe's AFM), however
+/// it is turned.
+#[test]
+fn a_labels_box_holds_its_letters() {
+    for angle in [0.0, 37.0, 90.0, -60.0] {
+        let (size, at): (f64, [f64; 2]) = (10.0, [300.0, 200.0]);
+        let quad = text_quad(&Shape::Text {
+            at,
+            angle,
+            size,
+            color: INK,
+            bold: false,
+            anchor: 0.5,
+            text: "10,000m".into(),
+        })
+        .unwrap();
+        // Five digits, a comma and an m.
+        let half = (5.0 * 556.0 + 278.0 + 833.0) / 2000.0 * size - 1e-6;
+        let (s, c) = f64::to_radians(angle).sin_cos();
+        for (x, up) in [
+            (-half, 0.718),
+            (half, 0.718),
+            (-half, -0.207),
+            (half, -0.207),
+        ] {
+            let up = up * size;
+            // The page's y points down, the text turns counter-clockwise.
+            let p = [at[0] + x * c - up * s, at[1] - x * s - up * c];
+            let side = |i: usize| {
+                let (a, b) = (quad[i], quad[(i + 1) % 4]);
+                (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+            };
+            let sides: Vec<f64> = (0..4).map(side).collect();
+            assert!(
+                sides.iter().all(|v| *v > 0.0) || sides.iter().all(|v| *v < 0.0),
+                "{angle}: {p:?} outside {quad:?}"
+            );
+        }
+    }
+}
+
+/// R3-TEST-20, `PROD-014`: the scale printed is the one the roof is drawn at:
+/// a front wall of `l` m that is `w` pt long is drawn at 1 : `l` / `w`, a
+/// point being 25.4 / 72 mm, given to the nearest 5.
+#[test]
+fn the_scale_on_the_sheet_is_the_one_it_is_drawn_at() {
+    let (mut up, mut down) = (0, 0);
+    for l in [3.0, 5.0, 8.0, 10.0, 14.0, 23.0, 31.0, 47.0, 80.0] {
+        let p = hips("scale", &[[0.0, 0.0, l, 7.0, 30.0]]);
+        let d = assert_between_head_and_foot("scale", &plan_sheet(&p, &info()));
+        // The walls are drawn first, the front one first of them.
+        let [[x1, y1], [x2, y2]] = d.lines[0];
+        assert_eq!(y1, y2, "the front wall");
+        let n = l * 1000.0 / ((x2 - x1).abs() * 25.4 / 72.0);
+        let nearest = (n / 5.0).round() * 5.0;
+        *(if nearest > n { &mut up } else { &mut down }) += 1;
+        let want = format!("1 : {nearest}");
+        let shown: Vec<&str> = (d.foot_texts.iter().map(|t| t.0.as_str()))
+            .filter(|t| t.starts_with("1 : "))
+            .collect();
+        assert_eq!(shown, [want.as_str()], "{l} m at 1 : {n}");
+    }
+    assert!(up > 1 && down > 1, "rounded up {up}, down {down}");
+}
+
+/// R3-TEST-21: the head names the job's number before its name, and no
+/// number leaves no mark. (Today's output, no rule names the head's text.)
+#[test]
+fn the_sheets_head_has_the_job_number() {
+    let head = |number: &str| {
+        let mut p = plain_gable("head");
+        p.job.number = number.into();
+        match &plan_sheet(&p, &info())[0] {
+            Shape::Text { text, .. } => text.clone(),
+            s => panic!("{s:?}"),
+        }
+    };
+    assert_eq!(head("2027/014"), "2027/014 · head");
+    assert_eq!(head(" "), "head");
 }

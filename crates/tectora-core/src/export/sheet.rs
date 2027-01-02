@@ -127,9 +127,11 @@ fn draw(
     let mut shapes = Vec::new();
 
     // Head: job name, customer and address, date on the right.
-    let mut head = project.name.trim().to_string();
-    if !project.job.number.trim().is_empty() {
-        head = format!("{} · {head}", project.job.number.trim());
+    let line = |text: &str| sheet_text(text).trim().to_string();
+    let mut head = line(&project.name);
+    let number = line(&project.job.number);
+    if !number.is_empty() {
+        head = format!("{number} · {head}");
     }
     shapes.push(Shape::Text {
         at: [MARGIN, MARGIN + 12.0],
@@ -140,7 +142,7 @@ fn draw(
         anchor: 0.0,
         text: head,
     });
-    let sub: Vec<&str> = [project.job.customer.trim(), project.job.address.trim()]
+    let sub: Vec<String> = [line(&project.job.customer), line(&project.job.address)]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect();
@@ -745,10 +747,14 @@ const COLUMN_GAP: f64 = 12.0;
 
 /// The foot's rows by covering ([`covering_rows`]) as they are laid out: in
 /// one column at 9 pt while there is room for them, else in more columns
-/// and, where these do not do either, smaller. No row is ever left out.
+/// and, where these do not do either, smaller. No row is ever left out, and
+/// the rows of one covering stand in one column, its name over its lengths.
 struct CoveringFoot {
-    rows: Vec<String>,
+    /// The rows of each covering.
+    rows: Vec<Vec<String>>,
     columns: usize,
+    /// Rows in the fullest column.
+    per_column: usize,
     size: f64,
 }
 
@@ -756,28 +762,20 @@ impl CoveringFoot {
     /// The layout of the largest letters, then of the fewest columns, that is
     /// at most `room` high. `rows` gives the rows wrapped to a width at a
     /// size.
-    fn fitting(room: f64, rows: impl Fn(f64, f64) -> Vec<String>) -> Self {
-        let mut foot = CoveringFoot {
-            rows: rows(FOOT_W, 9.0),
-            columns: 1,
-            size: 9.0,
-        };
+    fn fitting(room: f64, rows: impl Fn(f64, f64) -> Vec<Vec<String>>) -> Self {
+        let mut foot = Self::laid_out(rows(FOOT_W, 9.0), 1, 9.0);
         // Wrapping to a narrower column never gives fewer rows; it gives at
         // least one for each covering.
-        let coverings = foot.rows.iter().filter(|r| r.contains(": ")).count();
+        let coverings = foot.rows.len();
         while foot.height() > room && foot.size > 0.1 {
             for columns in 1..=12usize {
                 let width = (FOOT_W + COLUMN_GAP) / columns as f64 - COLUMN_GAP;
                 if coverings.div_ceil(columns) as f64 * row_height(foot.size) > room {
                     continue;
                 }
-                let next = CoveringFoot {
-                    rows: rows(width, foot.size),
-                    columns,
-                    size: foot.size,
-                };
-                let wide = |r: &String| text_width(&ansi(r), next.size, false) > width;
-                if next.height() <= room && !(columns > 1 && next.rows.iter().any(wide)) {
+                let next = Self::laid_out(rows(width, foot.size), columns, foot.size);
+                let wide = |r: &String| sheet_width(r, next.size, false) > width;
+                if next.height() <= room && !(columns > 1 && next.rows.iter().flatten().any(wide)) {
                     return next;
                 }
             }
@@ -786,22 +784,52 @@ impl CoveringFoot {
         foot
     }
 
-    fn per_column(&self) -> usize {
-        self.rows.len().div_ceil(self.columns).max(1)
+    /// The rows in `columns` columns, as low as whole coverings in their order
+    /// make them.
+    fn laid_out(rows: Vec<Vec<String>>, columns: usize, size: f64) -> Self {
+        let all: usize = rows.iter().map(Vec::len).sum();
+        let most = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut foot = CoveringFoot {
+            per_column: all.div_ceil(columns).max(most),
+            rows,
+            columns,
+            size,
+        };
+        // Ends at `all` rows at the latest, which one column takes.
+        while foot.tops().last().is_some_and(|at| at.0 >= columns) {
+            foot.per_column += 1;
+        }
+        foot
+    }
+
+    /// The column of each covering and the row its name stands in there.
+    fn tops(&self) -> Vec<(usize, usize)> {
+        let (mut column, mut row) = (0, 0);
+        (self.rows.iter())
+            .map(|of| {
+                if row + of.len() > self.per_column {
+                    (column, row) = (column + 1, 0);
+                }
+                row += of.len();
+                (column, row - of.len())
+            })
+            .collect()
     }
 
     /// What the rows add to the height of the foot, pt.
     fn height(&self) -> f64 {
-        self.rows.len().div_ceil(self.columns) as f64 * row_height(self.size)
+        self.per_column as f64 * row_height(self.size)
     }
 
     /// Every row with its place, right of and under the last row of totals;
     /// down one column after the other.
     fn placed(self) -> impl Iterator<Item = ([f64; 2], String)> {
-        let (per, h) = (self.per_column(), row_height(self.size));
+        let h = row_height(self.size);
         let step = (FOOT_W + COLUMN_GAP) / self.columns as f64;
-        (self.rows.into_iter().enumerate())
-            .map(move |(i, row)| ([(i / per) as f64 * step, (i % per + 1) as f64 * h], row))
+        (self.tops().into_iter().zip(self.rows)).flat_map(move |((column, top), rows)| {
+            (rows.into_iter().enumerate())
+                .map(move |(i, row)| ([column as f64 * step, (top + i + 1) as f64 * h], row))
+        })
     }
 }
 
@@ -987,7 +1015,8 @@ impl Placer {
 /// rows add up to the sheet's "A =". The job's own name of the material
 /// wins, then the caller's (`names`, key `material.<number>`), then the
 /// English default MCP answers with (`PROD-007`). No row on a roof of one
-/// covering. The rows are wrapped to `width` in letters of `size`.
+/// covering. The rows, by covering, are wrapped to `width` in letters of
+/// `size`.
 fn covering_rows(
     project: &Project,
     covering: Option<&CoveringLines>,
@@ -996,20 +1025,16 @@ fn covering_rows(
     d: usize,
     width: f64,
     size: f64,
-) -> Vec<String> {
+) -> Vec<Vec<String>> {
     let Some(covering) = covering else {
         return Vec::new();
     };
     let name = |m: u8| -> String {
-        let own = (project.material_names)
-            .get(usize::from(m.saturating_sub(1)))
-            .filter(|s| !s.trim().is_empty());
-        let name = own
-            .or_else(|| names.get(&format!("material.{m}")))
-            .cloned()
-            .unwrap_or_else(|| project.material_label(m));
-        let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
-        name.trim().to_string()
+        let own = (project.material_names).get(usize::from(m.saturating_sub(1)));
+        let given = names.get(&format!("material.{m}"));
+        (own.into_iter().chain(given))
+            .find_map(|name| foot_name(name, 40))
+            .unwrap_or_else(|| Project::default_material_label(m))
     };
     let area = |m: u8| {
         areas
@@ -1019,9 +1044,9 @@ fn covering_rows(
             .filter(|a| a.abs() > 1e-9)
     };
     let tiles = crate::model::DEFAULT_MATERIAL;
-    let mut rows: Vec<String> = Vec::new();
+    let mut all: Vec<Vec<String>> = Vec::new();
     if let Some(a) = area(tiles) {
-        rows.push(format!("{}: {} m²", name(tiles), num(a, d)));
+        all.push(vec![format!("{}: {} m²", name(tiles), num(a, d))]);
     }
     // Every other covering with an area or a line, by material number.
     let mut others: Vec<u8> = areas
@@ -1045,11 +1070,12 @@ fn covering_rows(
                     .filter(|(_, v)| v.abs() > 1e-9)
                     .map(|(code, v)| format!("{code} {} m", num(*v, d))),
             );
+        let mut rows: Vec<String> = Vec::new();
         let mut row = format!("{}:", name(m));
         let mut first = true;
         for item in items {
             let longer = format!("{row}{}{item}", if first { " " } else { " · " });
-            if first || text_width(&ansi(&longer), size, false) <= width {
+            if first || sheet_width(&longer, size, false) <= width {
                 row = longer;
             } else {
                 rows.push(std::mem::replace(&mut row, item));
@@ -1058,9 +1084,18 @@ fn covering_rows(
         }
         if !first {
             rows.push(row);
+            all.push(rows);
         }
     }
-    rows
+    all
+}
+
+/// A name from the job or the caller as the foot has it: on one line, cut at
+/// `most` characters; `None` where nothing of it can be seen.
+fn foot_name(name: &str, most: usize) -> Option<String> {
+    let in_line = |c: char| if c.is_control() { ' ' } else { c };
+    let name: String = (sheet_text(name).chars().map(in_line).take(most)).collect();
+    crate::edit::has_visible(&name).then(|| name.trim().to_string())
 }
 
 /// Size and row height of the legend at the foot, pt.
@@ -1069,26 +1104,21 @@ pub(super) const LEGEND_ROW_H: f64 = 9.0;
 
 /// The legend "T Okapy · F Hřebeny · …" of the codes on the sheet, wrapped
 /// to the width of the foot beside the area. Names from the caller are
-/// untrusted: control characters are dropped and a name is cut at 60
-/// characters; at most 64 codes are named.
+/// untrusted ([`foot_name`]): one is cut at 60 characters, and a code whose
+/// name cannot be seen has none; at most 64 codes are named.
 pub(super) fn legend_rows(
     codes: &[(String, f64)],
     names: &BTreeMap<String, String>,
 ) -> Vec<String> {
     let mut rows: Vec<String> = Vec::new();
     for (code, _) in codes.iter().take(64) {
-        let Some(name) = names.get(code) else {
+        let Some(name) = names.get(code).and_then(|n| foot_name(n, 60)) else {
             continue;
         };
-        let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
-        }
         let item = format!("{code} {name}");
         match rows.last_mut() {
             Some(last)
-                if text_width(&ansi(&format!("{last} · {item}")), LEGEND_SIZE, false) <= FOOT_W =>
+                if sheet_width(&format!("{last} · {item}"), LEGEND_SIZE, false) <= FOOT_W =>
             {
                 // SVG collapses runs of spaces: a middle dot keeps the items apart.
                 last.push_str(" · ");

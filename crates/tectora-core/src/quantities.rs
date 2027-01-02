@@ -54,7 +54,8 @@ pub fn plan_quantities(project: &Project) -> PlanQuantities {
 pub struct KindCount {
     pub total: usize,
     pub on_roof: usize,
-    /// On no roof face (the core's `*_off_roof` warnings).
+    /// On no roof face: the core's `*_off_roof` warnings, and what stands
+    /// where a building has no roof or the job no building (`DEP-006`).
     pub off_roof: Vec<usize>,
     /// Not calculated: a problem of its own ([`Project::problems`],
     /// `MODEL-019`), or a dormer that stops the calculation
@@ -77,11 +78,15 @@ pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) ->
     use crate::check::WarningKind as K;
     use crate::model::ProblemItem as P;
     use std::collections::BTreeSet;
+    let unroofed = on_no_roof(project, geos);
     let warned = || geos.iter().flat_map(|g| &g.warnings);
     let problems = project.problems();
     let count = |total: usize, item: P, off: BTreeSet<usize>, out: BTreeSet<usize>| {
         let mut left_out = out;
         left_out.extend(problems.iter().filter(|p| p.item == item).map(|p| p.index));
+        // What has a problem of its own, or is left out, is named by that.
+        let unroofed = (unroofed.iter()).filter(|(k, i)| *k == item && !left_out.contains(i));
+        let off: BTreeSet<usize> = off.into_iter().chain(unroofed.map(|(_, i)| *i)).collect();
         let off_roof: Vec<usize> = off.into_iter().filter(|&i| i < total).collect();
         let left_out: Vec<usize> = (left_out.into_iter())
             .filter(|i| *i < total && !off_roof.contains(i))
@@ -125,6 +130,51 @@ pub fn object_counts(project: &Project, geos: &[crate::result::RoofGeometry]) ->
             BTreeSet::new(),
         ),
     }
+}
+
+/// The objects with no calculated face to stand on that no warning names:
+/// every one where no building has a roof, else those of the buildings that
+/// have none (`DEP-006`).
+fn on_no_roof(
+    project: &Project,
+    geos: &[crate::result::RoofGeometry],
+) -> Vec<(crate::model::ProblemItem, usize)> {
+    use crate::check::WarningKind as K;
+    use crate::model::ProblemItem as P;
+    let roofless = roofless_parts(geos, project);
+    if roofless.len() == project.parts.len() || geos.is_empty() {
+        let all = |item: P, n: usize| (0..n).map(move |i| (item, i));
+        return all(P::Dormer, project.dormers.len())
+            .chain(all(P::Chimney, project.chimneys.len()))
+            .chain(all(P::Window, project.windows.len()))
+            .chain(all(P::Opening, project.roof_openings.len()))
+            .collect();
+    }
+    if roofless.is_empty() {
+        return Vec::new();
+    }
+    let sound = |k: usize| !roofless.contains(&k);
+    let mut out: Vec<(P, usize)> = crate::check::objects_on_no_face(project, geos, &sound)
+        .into_iter()
+        // One nearest to a calculated roof is told by its warning.
+        .filter(|(_, _, part)| part.is_none())
+        .map(|(kind, i, _)| match kind {
+            K::WindowOffRoof => (P::Window, i),
+            K::ChimneyOffRoof => (P::Chimney, i),
+            _ => (P::Opening, i),
+        })
+        .collect();
+    // A building left out for its input is no part of the calculation, which
+    // gives its dormers to the others (and warns of those on no face).
+    let refused = |k: usize| geos.get(k).is_some_and(|g| g.error.is_some());
+    let taken: Vec<usize> = (0..project.parts.len())
+        .filter(|&k| sound(k) || refused(k))
+        .collect();
+    let mut calculated = project.clone();
+    calculated.parts = (taken.iter().map(|&k| project.parts[k].clone())).collect();
+    let dormers = crate::own::dormers_of(&calculated, &|k| refused(taken[k]));
+    out.extend(dormers.into_iter().map(|i| (P::Dormer, i)));
+    out
 }
 
 /// The quantities of one part's roof as the totals count them: line
@@ -302,6 +352,14 @@ impl RoofCoverage {
 /// none for and those whose input left them out of the calculation
 /// (`Project::problems` of the part).
 pub fn parts_without_roof(geos: &[crate::result::RoofGeometry], project: &Project) -> usize {
+    roofless_parts(geos, project).len()
+}
+
+/// The indices of [`parts_without_roof`].
+fn roofless_parts(
+    geos: &[crate::result::RoofGeometry],
+    project: &Project,
+) -> std::collections::BTreeSet<usize> {
     let left_out: std::collections::BTreeSet<usize> = project
         .problems()
         .iter()
@@ -310,7 +368,7 @@ pub fn parts_without_roof(geos: &[crate::result::RoofGeometry], project: &Projec
         .collect();
     (0..project.parts.len())
         .filter(|i| left_out.contains(i) || geos.get(*i).is_some_and(|g| g.error.is_some()))
-        .count()
+        .collect()
 }
 
 /// Takes the line pieces DACAD subtracts (`minus_lines`, e.g. a ridge

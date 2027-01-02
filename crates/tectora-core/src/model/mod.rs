@@ -246,10 +246,15 @@ impl Project {
         let i = usize::from(m.max(1) - 1);
         match self.material_names.get(i).map(|s| s.trim()) {
             Some(n) if !n.is_empty() => n.to_string(),
-            _ => MATERIAL_LABELS
-                .get(i)
-                .map_or_else(|| format!("material {m}"), |s| (*s).to_string()),
+            _ => Self::default_material_label(m),
         }
+    }
+
+    /// [`Project::material_label`] of a material the project does not name.
+    pub(crate) fn default_material_label(m: u8) -> String {
+        MATERIAL_LABELS
+            .get(usize::from(m.max(1) - 1))
+            .map_or_else(|| format!("material {m}"), |s| (*s).to_string())
     }
 
     pub fn new(name: impl Into<String>) -> Self {
