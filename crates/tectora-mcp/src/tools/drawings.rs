@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 use tectora_core::roof::LineKind;
 use tectora_core::settings::Settings;
 use tectora_drawing::{
-    Drawing, MAX_SHEET_MM, Overlay, OverlayFill, OverlayLine, RectMm, Trace, Turn, round,
+    DimensionChain, DimensionSearch, Drawing, MAX_SHEET_MM, Overlay, OverlayFill, OverlayLine,
+    RectMm, Trace, Turn, round,
 };
 
 use crate::Server;
@@ -37,6 +38,8 @@ const INBOX_DEPTH: usize = 3;
 /// Files and folders looked at in the inbox at most: a whole drive chosen by
 /// mistake must not hold the server.
 const MAX_INBOX_ENTRIES: usize = 100_000;
+/// Points in the `joined_over` of a line at most.
+const MAX_JOINED_OVER: usize = 20;
 /// What a drawing tool says about a file that ends too early.
 const CUT_OFF: &str = "The PDF file is cut off before its end, so lines, texts or pages can be missing and texts can be garbage; ask the user for the whole file.";
 
@@ -70,7 +73,7 @@ pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "list_drawings",
-            "description": format!("PDF drawings in the user's drawings inbox (settings `drawings_dir`) and up to {INBOX_DEPTH} folders below it, newest first, with their paths; at most the {MAX_INBOX_FILES} newest. `truncated: true` (with `limit` and `total`): there are more than are listed. `skipped_deeper`: how many folders lie deeper and were not looked into. `inbox` is `missing`, `unreadable` or `empty` when there is nothing to list; `note` says why and what to ask the user."),
+            "description": format!("PDF drawings in the user's drawings inbox (settings `drawings_dir`) and up to {INBOX_DEPTH} folders below it, newest first, with their paths; at most the {MAX_INBOX_FILES} newest. `truncated: true` (with `limit` and `total`): there are more than are listed. `skipped_deeper`: how many folders lie deeper and were not looked into. `skipped_links`: how many links to PDFs or folders were not followed. `inbox` is there when `files` is empty: `missing`, `unreadable`, `empty` (no PDF in it) or `nothing_listed` (something was skipped that may hold one); `note` says why and what to ask the user."),
             "inputSchema": schema(json!({}), &[]),
         }),
         json!({
@@ -83,8 +86,8 @@ pub(crate) fn tools() -> Vec<Value> {
             "description": "Render a page or a region of it as an image. First look at the whole page, then request crops of the parts you need: a crop is sharp enough to read dimension text when it is about 300 dpi (whole sheets are not). An orange grid labelled with sheet mm is drawn over the image (turn it off with `grid: false` to read small text under it); read sheet coordinates for region, measure_drawing and trace_outline off that grid. Use `rotate` to straighten sheets plotted sideways (the grid labels stay sheet coordinates).",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
-                "dpi": { "type": "number", "description": "Resolution in dots per inch, at most 1200 (a higher one counts as 1200; 0 or less counts as left out). Default: as sharp as fits `max_px`. It is lowered where the image would be longer than `max_px`, and raised where its shorter edge would be under 200 px; the answer's `dpi` is the one used." },
-                "max_px": { "type": "integer", "description": "Longest image edge, px (default 1568); below 200 it counts as 200, above 4096 as 4096. The shorter edge is kept at 200 px or more, so a small `max_px` or a long narrow crop gives a longer image than `max_px` (never over 4096); `image_px` in the answer is the size." },
+                "dpi": { "type": "number", "description": "Resolution in dots per inch, at most 1200 (a higher one counts as 1200; 0 or less counts as left out). Default: as sharp as fits `max_px`. It is lowered where the image would be longer than `max_px`, and raised where its shorter edge would be under 200 px, unless the longer edge would pass 4096 px; then the shorter edge may be smaller. The answer's `dpi` is the one used." },
+                "max_px": { "type": "integer", "description": "Longest image edge, px (default 1568); below 200 it counts as 200, above 4096 as 4096. The shorter edge is kept at 200 px or more, unless the longer edge would pass 4096 px; then the shorter edge may be smaller. So a small `max_px` or a long narrow crop gives a longer image than `max_px` (never over 4096); `image_px` in the answer is the size." },
                 "rotate": { "type": "integer", "enum": [0, 90, 180, 270], "description": "Turn the image clockwise, degrees." },
                 "grid": { "description": "true (default): sheet-mm grid with a step that fits the crop; a number: grid step in mm; false: no grid.", "type": ["boolean", "number"] },
                 "overlay": {
@@ -101,7 +104,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_dimensions",
-            "description": "Every dimension chain in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
+            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
@@ -120,7 +123,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_lines",
-            "description": "The straight lines drawn in a region of a vector PDF, in sheet mm, longest first (collinear pieces merged), and the text of the PDF's text layer in that region. Use it to find wall lines, dimension lines and their exact ends. For the labels only, pass `limit: 0` and `text_contains`, e.g. [\"+\", \"°\"] for every height and pitch label of a sheet.",
+            "description": "The straight lines drawn in a region of a vector PDF, in sheet mm, longest first (collinear pieces merged), and the text of the PDF's text layer in that region. Use it to find wall lines and dimension lines. A line may run on over a crossing line of the same pen (a wall and the extension line at its corner become one line): `joined_over` names the points where it may really end, [x, y] in sheet mm (the first 20; `joined_over_total` when there are more). For the labels only, pass `limit: 0` and `text_contains`, e.g. [\"+\", \"°\"] for every height and pitch label of a sheet.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "min_length_mm": { "type": "number", "description": "Shortest line returned, 0 or more (default 2 mm)." },
@@ -272,7 +275,8 @@ impl Server {
             }
             (None, None) => None,
         };
-        let max_px = whole_arg(args, "max_px", 0, u32::MAX.into())?.unwrap_or(DEFAULT_MAX_PX);
+        let max_px = at_most(args, "max_px", tectora_drawing::MAX_RENDER_PX)?;
+        let max_px = max_px.unwrap_or(DEFAULT_MAX_PX);
         let turn = match whole_arg(args, "rotate", 0, 270)? {
             None => Turn::None,
             Some(v) => Turn::from_degrees(v).ok_or("`rotate` must be 0, 90, 180 or 270")?,
@@ -461,6 +465,14 @@ impl Server {
             (hi[0] - lo[0]).max(1.0),
             (hi[1] - lo[1]).max(1.0),
         );
+        let widest = extent.width.max(extent.height);
+        if widest > MAX_SHEET_MM {
+            return Err(format!(
+                "`overlay.scale` {} is too small: the roof would be {:.0} m wide on the sheet; give the denominator, e.g. 50 for 1:50",
+                shown(&o["scale"]),
+                widest / 1000.0
+            ));
+        }
         let mut summary = json!({
             "id": id,
             "faces": ov.fills.len(),
@@ -477,13 +489,8 @@ impl Server {
         let (d, page) = self.open_page(args)?;
         let region = region_on_page(&d, page, args)?.ok_or("missing argument `region`")?;
         let min_len = min_length_arg(args)?;
-        let most = |key: &str, default: usize, max: usize| {
-            whole_arg(args, key, 0, u64::MAX).map(|n: Option<u64>| {
-                n.map_or(default, |n| usize::try_from(n).unwrap_or(max).min(max))
-            })
-        };
-        let limit = most("limit", 200, 2000)?;
-        let text_limit = most("text_limit", 1000, 5000)?;
+        let limit = at_most(args, "limit", 2000)?.unwrap_or(200) as usize;
+        let text_limit = at_most(args, "text_limit", 5000)?.unwrap_or(1000) as usize;
         let contains: Vec<String> = match args.get("text_contains") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(a)) if a.len() <= 8 => a
@@ -510,18 +517,29 @@ impl Server {
         let lines: Vec<Value> = if limit == 0 {
             Vec::new()
         } else {
-            content.lines_along(Some(region), min_len, limit, &directions)
+            content.joined_lines(Some(region), min_len, limit, &directions)
         }
         .iter()
-        .map(|s| {
-            json!({
+        .map(|l| {
+            let s = &l.line;
+            let mut v = json!({
                 "a": [round(s.a[0], 2), round(s.a[1], 2)],
                 "b": [round(s.b[0], 2), round(s.b[1], 2)],
                 "length_mm": round(s.length(), 2),
                 "angle_deg": round(s.angle_deg(), 2),
                 "width_mm": round(s.width, 2),
                 "dashed": s.dashed,
-            })
+            });
+            let over = &l.joined_over;
+            if !over.is_empty() {
+                let at = over.iter().take(MAX_JOINED_OVER);
+                let at: Vec<_> = at.map(|p| p.map(|x| round(x, 2))).collect();
+                v["joined_over"] = json!(at);
+            }
+            if over.len() > MAX_JOINED_OVER {
+                v["joined_over_total"] = json!(over.len());
+            }
+            v
         })
         .collect();
         let found = select_texts(content.texts_in(Some(region)), &contains);
@@ -588,9 +606,9 @@ impl Server {
         let scale = scale_arg(args)?;
         let min_len = min_length_arg(args)?;
         let content = d.content(page).map_err(|e| e.to_string())?;
-        let search = content.find_dimensions(region);
+        let mut search = content.find_dimensions(region);
         let found = search.chains.len();
-        let mut chains = search.chains;
+        let mut chains = std::mem::take(&mut search.chains);
         for c in &mut chains {
             c.dimensions.retain(|x| x.sheet_mm >= min_len);
         }
@@ -621,6 +639,9 @@ impl Server {
                 if let Some(s) = scale {
                     v["real_mm"] = json!(round(c.sheet_mm * s, 0));
                 }
+                if c.possible_box_side {
+                    v["possible_box_side"] = json!(true);
+                }
                 v
             })
             .collect();
@@ -628,7 +649,10 @@ impl Server {
             "page": page,
             "chains": out,
             "truncated": search.truncated,
-            "note": "real_mm = sheet_mm x scale; it equals the written value only on a sheet plotted to scale. Compare with the text you read at `mid`; written / sheet_mm is the plot scale.",
+            "note": format!(
+                "real_mm = sheet_mm x scale; it equals the written value only on a sheet plotted to scale. Compare with the text you read at `mid`; written / sheet_mm is the plot scale.{}",
+                left_out(&search, &chains)
+            ),
         });
         if chains.is_empty() {
             answer["searched"] = json!({
@@ -643,8 +667,10 @@ impl Server {
                 )
             } else {
                 format!(
-                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it). Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
-                    search.candidate_lines, search.lines_without_marks
+                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it); an extension line drawn with the wall's pen and without a gap is part of the wall here.{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
+                    search.candidate_lines,
+                    search.lines_without_marks,
+                    boxes_left_out(&search)
                 )
             });
         }
@@ -791,6 +817,31 @@ impl Server {
         }
         cut_off_into(&mut out, &d);
         Ok(out)
+    }
+}
+
+/// What the note of a list of dimensions says about the chains that may be
+/// none and the lines that are not in it; empty when there is nothing to say.
+fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> String {
+    let mut out = String::new();
+    if chains.iter().any(|c| c.possible_box_side) {
+        out += " A chain with `possible_box_side` is the dimension of an edge drawn with the same pen, or the side of a box such as a chimney: look at the sheet before you use it.";
+    }
+    if search.unlisted_lines > 0 {
+        out += &format!(
+            " {} more dimension-like lines have fewer than two marks and are not listed: most are walls and other lines, but some can be dimensions whose extension lines stop short of the line; measure a dimension you see on the sheet and miss here with measure_drawing.",
+            search.unlisted_lines
+        );
+    }
+    out + &boxes_left_out(search)
+}
+
+fn boxes_left_out(search: &DimensionSearch) -> String {
+    match search.box_sides {
+        0 => String::new(),
+        n => format!(
+            " {n} lines are sides of closed boxes drawn with a wide pen (a wall in section) and are not listed."
+        ),
     }
 }
 
@@ -964,6 +1015,15 @@ fn real_enough(args: &Value, sheet_mm: f64, scale: f64) -> Result<(), String> {
     ))
 }
 
+/// A limit, from 0; one above `max` counts as `max`, however large it is.
+fn at_most(args: &Value, key: &str, max: u32) -> Result<Option<u32>, String> {
+    let above = |v: &Value| (v.as_f64()).is_some_and(|f| f > f64::from(max) && f.fract() == 0.0);
+    if given(args, key).is_some_and(above) {
+        return Ok(Some(max));
+    }
+    whole_arg(args, key, 0, max.into())
+}
+
 /// The shortest length `min_length_mm` asked for, mm on the sheet.
 fn min_length_arg(args: &Value) -> Result<f64, String> {
     let min = arg_f64(args, "min_length_mm")?.unwrap_or(2.0);
@@ -1070,6 +1130,7 @@ pub(crate) fn list_drawings() -> ToolResult {
     let Inbox {
         mut files,
         deeper,
+        links,
         unreadable,
         full,
         ..
@@ -1111,7 +1172,15 @@ pub(crate) fn list_drawings() -> ToolResult {
             "Folders in the inbox that could not be read: {unreadable}; their PDFs are not listed. Tell the user."
         ));
     }
-    if total == 0 && notes.is_empty() {
+    if links > 0 {
+        out["skipped_links"] = json!(links);
+        notes.push(format!(
+            "Links in the inbox are not followed ({links} here), so the PDFs they lead to are not listed; ask the user to put the files themselves there, or for the path of the drawing."
+        ));
+    }
+    if total == 0 && !notes.is_empty() {
+        out["inbox"] = json!("nothing_listed");
+    } else if total == 0 {
         out["inbox"] = json!("empty");
         notes.push(format!(
             "No PDF is in the drawings inbox: ask the user to put the PDF drawings into {} and call list_drawings again.",
@@ -1130,6 +1199,8 @@ pub(crate) struct Inbox {
     pub(crate) files: Vec<(PathBuf, u128, u64)>,
     /// Folders too deep to look into.
     pub(crate) deeper: usize,
+    /// Links to PDFs or folders, which are not followed.
+    links: usize,
     /// Folders below the inbox that could not be read.
     unreadable: usize,
     /// Files and folders that may still be looked at.
@@ -1143,6 +1214,7 @@ impl Inbox {
         Self {
             files: Vec::new(),
             deeper: 0,
+            links: 0,
             unreadable: 0,
             left: entries,
             full: false,
@@ -1163,13 +1235,16 @@ impl Inbox {
             if e.file_name().to_string_lossy().starts_with('.') {
                 continue;
             }
-            if t.is_dir() {
+            let pdf = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("pdf"));
+            if t.is_symlink() {
+                self.links += usize::from(pdf || p.is_dir());
+            } else if t.is_dir() {
                 if depth == INBOX_DEPTH {
                     self.deeper += 1;
                 } else if self.collect(&p, depth + 1).is_err() {
                     self.unreadable += 1;
                 }
-            } else if t.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("pdf")) {
+            } else if t.is_file() && pdf {
                 let meta = e.metadata().ok();
                 let modified = meta
                     .as_ref()
