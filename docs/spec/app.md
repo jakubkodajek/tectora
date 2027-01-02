@@ -135,8 +135,9 @@ how often their sides cross before it starts (where a plan is narrowed, by the
 sides moved in and the arcs laid round its inward corners, and by how often
 all of these cross, whatever the shape of the plan), and the faces of a roof are joined two by two, not one by one.
 The join of the roof calls it counted the same way, and takes what a dormer covers
-in one call: put together piece by piece the clipper cut sides a hair apart again
-and again, a second of work for one dormer beside a pointed corner.
+in few calls, with the corners of what it gives and of what it is given made one
+before each: sides a hair apart it cuts again and again, seconds of work for one
+dormer that no count sees.
 The object rules of a write measure the job before it too, on a bound of its
 own: a job that calculates inside the bound by itself has its objects judged
 whatever it was before. Where that job before alone runs out of its steps, the
@@ -180,6 +181,7 @@ area, or one that is no box, is displayed as A4 and is read as that.
 - Oracle: `crates/tectora-mcp/src/tests/export_bound.rs`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_dormer_beside_a_pointed_corner_is_calculated_at_once`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::dormers_over_lower_roofs_of_turned_houses_are_calculated_at_once`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::objects_by_the_hundred_on_one_spot_are_held_to_the_bound`

@@ -1086,3 +1086,19 @@ fn a_dormer_beside_a_pointed_corner_is_calculated_at_once() {
     }
     assert!(took.as_secs() < 15, "{took:?}");
 }
+
+/// INP-004: three houses turned into each other, with two dormers over lower
+/// roofs. What the clipper gives lies on a grid of its own; put to the next call
+/// with what it was cut from, sides lie a hair apart and it took 10 s in a
+/// release build. Every step has its corners made common now (`seamless_plans`).
+#[test]
+fn dormers_over_lower_roofs_of_turned_houses_are_calculated_at_once() {
+    let job = include_str!("support/three_turned_houses.json");
+    let p: Project = serde_json::from_str(job).unwrap();
+    let start = std::time::Instant::now();
+    let geos = generate_project(&p);
+    let took = start.elapsed();
+    assert!(geos.iter().all(|g| g.error.is_none()));
+    assert!(geos.iter().any(|g| !g.footprints.is_empty()));
+    assert!(took.as_secs() < 15, "{took:?}");
+}

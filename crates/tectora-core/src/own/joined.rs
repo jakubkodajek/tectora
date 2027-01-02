@@ -27,7 +27,7 @@ use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::near_level::{self, TOLD_BELOW};
 use super::outlines::{
     LOST_NEAR, OUTLINE_EPS, Outlines, hidden_under, merged, outlines_of, plan_lost, plan_overlay,
-    plan_union, seamless, upright_under,
+    plan_union, seamless, seamless_plans, upright_under,
 };
 use super::part::clad_gables;
 use super::walls::{
@@ -750,36 +750,37 @@ fn dormer_footprint(
     // host plane, a piece of a lower building hidden under
     // the roof there and in the open beyond counted whole,
     // or not at all, as the join had cut it).
-    let hidden: Vec<geo::MultiPolygon<f64>> = (new.iter().chain(&over))
-        .map(|p| hidden_under(p, &gone))
-        .collect();
-    // The pieces before and after the cut share their sides
-    // only up to rounding: made seamless first, or the
-    // differences keep slits along those sides that run
-    // round a piece the dormer left.
+    //
+    // The pieces before and after the cut share their sides only up to rounding:
+    // made seamless first, and again after each step of the clipper, which
+    // rounds to a grid; or slits stay along those sides that run round a piece
+    // the dormer left, and the clipper takes seconds (INP-004).
     let [gone, new, over] = seamless([gone, new, over]);
     let (gone, new, over) = (as_slices(&gone), as_slices(&new), as_slices(&over));
-    let left = || new.iter().chain(&over);
-    // In one overlay, so that every corner is rounded
-    // to one grid: a union built up one piece at a time
-    // rounds each step to a grid of its own and leaves
-    // slits between pieces that share a side, and the clipper cuts
-    // sides a hair apart again and again, for seconds.
-    let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
-        let seen = left().zip(&hidden).flat_map(|(p, h)| {
+    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
+    let hidden: Vec<(usize, geo::MultiPolygon<f64>)> = (left.iter().enumerate())
+        .map(|(i, p)| (i, hidden_under(p, &gone)))
+        .filter(|(_, h)| !h.0.is_empty())
+        .collect();
+    // Each in one overlay, so that every corner is rounded to one grid: a union
+    // built up one piece at a time rounds each step to a grid of its own.
+    let mut lost = plan_overlay(gone.iter().copied(), left.iter().copied());
+    if !hidden.is_empty() {
+        let mut seen = Vec::new();
+        for (i, p) in left.iter().enumerate() {
             let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
-            if h.0.is_empty() {
-                return plan.0;
+            match hidden.iter().find(|(k, _)| *k == i) {
+                Some((_, h)) => {
+                    let [plan, h] = seamless_plans([plan, h.clone()]);
+                    seen.extend(clip::overlay(&plan, &h).0);
+                }
+                None => seen.extend(plan.0),
             }
-            clip::overlay(&plan, h).0
-        });
-        let seen = geo::MultiPolygon::new(seen.collect());
-        let all = geo::MultiPolygon::new(hidden.iter().flat_map(|h| h.0.clone()).collect());
-        clip::overlay(&all, &seen)
-    });
-    let mut lost = plan_overlay(gone.iter().copied(), new.iter().chain(&over).copied());
-    if let Some(hidden) = hidden {
-        lost = clip::union(&lost, &hidden);
+        }
+        let all = hidden.into_iter().flat_map(|(_, h)| h.0).collect();
+        let [all, seen] = seamless_plans([all, seen].map(geo::MultiPolygon::new));
+        let [was, hidden] = seamless_plans([lost, clip::overlay(&all, &seen)]);
+        lost = clip::union(&was, &hidden);
     }
     let corners: Vec<Point2> = gone
         .iter()
