@@ -346,9 +346,13 @@
    "a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it",
    "a_write_refuses_a_break_a_hair_below_the_eave",
    "a_break_a_hair_below_the_eave_is_refused_on_every_route",
-   "a_stored_break_a_hair_below_the_eave_stops_no_other_edit"
+   "a_stored_break_a_hair_below_the_eave_stops_no_other_edit",
+   "a_break_at_the_eave_stays_there_when_the_eave_height_is_moved",
+   "a_break_at_an_eave_finer_than_a_millimetre_stays_there_when_moved_again",
+   "an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along",
+   "an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along"
   ],
-  "status": "reopened",
+  "status": "fixed",
   "reopened_because": "With a break at the eave, set_part_height with an eave not on a whole millimetre (3.0004, 3.1234) is refused with break_below_eave: edit/height.rs shift rounds the moved break to the millimetre (target/work/2026-12-31-whole-core/verify-fixed-1.md). Package rev1."
  },
  {
@@ -611,8 +615,10 @@
   "decision": "fix",
   "decision_text": "INP-002 and MODEL-006 as written: the stored-break check compares with LEVEL_SLACK as the calculation does.",
   "package": "rev1",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_stored_break_five_millimetres_below_has_its_roof_at_every_eave_height"
+  ],
+  "status": "fixed"
  },
  {
   "id": "REV1-03",
@@ -623,8 +629,11 @@
   "decision": "fix",
   "decision_text": "MODEL-026: a joint goes onto its line whenever the walls beside it are not parallel by the kernel's own test; only a move of nothing is skipped.",
   "package": "rev1",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_joint_a_nanometre_off_a_short_wall_keeps_the_step_between_two_overhangs",
+   "the_walls_beside_a_joint_are_parallel_however_finely_it_is_stored"
+  ],
+  "status": "fixed"
  },
  {
   "id": "REV1-04",
