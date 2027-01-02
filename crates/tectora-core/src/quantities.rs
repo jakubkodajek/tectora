@@ -595,38 +595,13 @@ pub(crate) fn lines_by_covering_with(
     lines_by_material_with(geos, stretches, extra)
 }
 
-/// The nearest tier below tier `tier` of the tower `t` that has a size, by the
-/// measure `Tower::calculate` passes a tier over with; `None` when only the
-/// shaft is below. A stored job may have a tier of no rise and the width of the
-/// one below it.
-fn tier_below(t: &crate::tower::Tower, tier: usize) -> Option<usize> {
-    const EPS: f64 = 1e-9;
-    let has_size = |i: usize| {
-        let from = i.checked_sub(1).map_or(t.width, |k| t.tiers[k].top_width);
-        t.tiers[i].rise > EPS || (t.tiers[i].top_width - from).abs() / 2.0 > EPS
-    };
-    (0..tier.min(t.tiers.len())).rev().find(|&i| has_size(i))
-}
-
-/// The coverings (material 0 counted as the tiles) the line `l` of the tower
-/// `t` counts for, each once: its tier's and, for a pitch break at the bottom
-/// of the tier, that of the nearest tier below that has a size (`PROD-007`,
-/// [`tier_below`]): one of no size has no roof the break lies along.
+/// The coverings the line `l` of the tower `t` counts for
+/// ([`crate::tower::line_coverings`], `PROD-007`).
 pub(crate) fn tower_line_coverings(
     t: &crate::tower::Tower,
     l: &crate::tower::TowerLine,
 ) -> Vec<u8> {
-    let material = |i: usize| {
-        let tier = t.tiers.get(i);
-        crate::result::counted_material(
-            tier.map_or(crate::tower::DEFAULT_TOWER_MATERIAL, |x| x.material),
-        )
-    };
-    let mut out = vec![material(l.tier)];
-    if l.code == "c" && l.at_bottom {
-        out.extend(tier_below(t, l.tier).map(material).filter(|m| *m != out[0]));
-    }
-    out
+    crate::tower::line_coverings(t, l)
 }
 
 /// Roof of a tower's tier or covering with no more area than this, m² (a
