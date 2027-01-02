@@ -478,7 +478,7 @@ impl LineKind {
     }
 }
 
-/// Whether two pieces of a hip or valley lie on one straight line in space:
+/// Whether two pieces of a roof line lie on one straight line in space:
 /// both ends of the shorter within `PIECE_EPS` of the longer's line, the one
 /// nearness of the pieces of one line (`MODEL-025`).
 fn in_one_line(x: &RoofLine, y: &RoofLine) -> bool {
@@ -501,42 +501,70 @@ fn in_one_line(x: &RoofLine, y: &RoofLine) -> bool {
     n > 0.0 && off(y.a) <= PIECE_EPS && off(y.b) <= PIECE_EPS
 }
 
-/// How many straight lines of `kind` the `lines` are, `geos` the roofs whose
-/// faces they lie between (`MODEL-025`): pieces on one line of the same two
-/// faces are one, whatever a chimney or an opening took from between them.
-/// Where only one of the faces is in `geos` (a valley to another building,
-/// asked of its own roof alone) that one is asked.
-fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> usize {
-    let pieces: Vec<&RoofLine> = lines.iter().filter(|l| l.kind == kind).collect();
-    let beside = |l: &RoofLine| -> Vec<(usize, usize)> {
+/// The line each of the `pieces` is of, by the number of its first piece:
+/// pieces on one line of the same two faces of `geos` are one, whatever a
+/// chimney or an opening took from between them (`MODEL-025`). Where only one
+/// of the faces is in `geos` (a valley to another building, asked of its own
+/// roof alone) that one is asked. Each piece is compared with the earlier ones
+/// `near` names; `face` says which face the one of a number in its roof is.
+pub(crate) fn lines_of_pieces<I: Iterator<Item = usize>>(
+    pieces: &[&RoofLine],
+    near: impl Fn(usize) -> I,
+    geos: &[RoofGeometry],
+    face: impl Fn(&RoofGeometry, usize) -> usize,
+) -> Vec<usize> {
+    let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
+    // The faces beside each piece, once asked.
+    let mut beside: Vec<Option<Vec<(usize, usize)>>> = vec![None; pieces.len()];
+    let faces_of = |l: &RoofLine| -> Vec<(usize, usize)> {
+        crate::work::tick(faces);
         let mid = std::array::from_fn(|k| (l.a[k] + l.b[k]) / 2.0);
-        (geos.iter().enumerate())
+        let mut of: Vec<(usize, usize)> = (geos.iter().enumerate())
             .flat_map(|(gi, g)| g.faces.iter().enumerate().map(move |(fi, f)| (gi, fi, f)))
             .filter(|(_, _, f)| crate::quantities::bounds(f, mid))
-            .map(|(gi, fi, _)| (gi, fi))
-            .collect()
+            .map(|(gi, fi, _)| (gi, face(&geos[gi], fi)))
+            .collect();
+        of.sort_unstable();
+        of.dedup();
+        of
     };
-    // The line each piece is of, by the number of its first piece.
     let mut line: Vec<usize> = (0..pieces.len()).collect();
-    let faces: usize = geos.iter().map(|g| g.faces.len()).sum();
     for i in 0..pieces.len() {
-        // Counted like every step that grows with the job (`INP-004`).
-        crate::work::tick(i);
-        for j in 0..i {
-            if line[i] == line[j] || !in_one_line(pieces[i], pieces[j]) {
+        let mut asked = 0;
+        for j in near(i) {
+            asked += 1;
+            let (x, y) = (pieces[i], pieces[j]);
+            if line[i] == line[j] || x.dacad_code() != y.dacad_code() || !in_one_line(x, y) {
                 continue;
             }
-            crate::work::tick(2 * faces);
-            let (a, b) = (beside(pieces[i]), beside(pieces[j]));
+            for k in [i, j] {
+                if beside[k].is_none() {
+                    beside[k] = Some(faces_of(pieces[k]));
+                }
+            }
+            let (Some(a), Some(b)) = (&beside[i], &beside[j]) else {
+                continue;
+            };
             let shared = a.iter().filter(|f| b.contains(f)).count();
             if shared >= 2 || (shared == 1 && a.len() == 1 && b.len() == 1) {
+                crate::work::tick(line.len());
                 let (keep, gone) = (line[i].min(line[j]), line[i].max(line[j]));
-                line.iter_mut()
+                (line.iter_mut())
                     .filter(|l| **l == gone)
                     .for_each(|l| *l = keep);
             }
         }
+        // Counted like every step that grows with the job (`INP-004`).
+        crate::work::tick(asked);
     }
+    line
+}
+
+/// How many straight lines of `kind` the `lines` are ([`lines_of_pieces`]),
+/// `geos` the roofs whose faces they lie between.
+fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> usize {
+    let pieces: Vec<&RoofLine> = lines.iter().filter(|l| l.kind == kind).collect();
+    let line = lines_of_pieces(&pieces, |i| 0..i, geos, |_, f| f);
     line.iter().enumerate().filter(|(i, l)| i == *l).count()
 }
 
