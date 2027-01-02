@@ -5411,7 +5411,14 @@ narrower strip is no roof as drawn), and not at the back of a recess that the
 overhangs of its sides close, which has no eave (`MODEL-002`), nor beyond the
 eave line of a neighbour round an outside corner wider than a right angle whose
 eave is level with the wall's own: the eave outline ends there, and the
-overhang is whole. The commonest
+overhang is whole. The eave of a gable is that of the planes that pass over it
+(`MODEL-017`), and the plane round such a corner is the wall's own: it ends in its
+verge on the gable's eave line, and nothing is missing beyond that line, with a
+half-hip in the gable too and whatever the eave at the gable's other end. Nor is it
+in front of a gable beyond the eave line of the wall round such a corner. (Decided
+2026-12-31, ROOF-R1-04: the house `(0,0) (12,0) (10,8) (0,8)` at 40 degrees, eaves
+with 0.5 m of overhang between flush gables, has all of its
+`99 / cos 40° = 129.235` m² and was told that a part of it was missing.) The commonest
 such piece lies beside a bay shallower than the overhangs beside it: the
 walls move out together, and the bay's side ends where the overhang beside
 it passes the bay's front. Walls in one line with one overhang and one
@@ -5484,6 +5491,7 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_missing_under_another_roof_is_named_by_that_reason`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_wall_missing_under_another_roof_is_told_as_area_that_is_missing`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_is_named_where_it_is_bare_and_not_where_the_wall_across_roofs_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 

@@ -20,12 +20,14 @@ fn front(g: &Group) -> Poly {
 /// The strip of the wall `i` as far as the eave outline goes round its outside
 /// corners (`MODEL-002`): where a neighbour with its eave at the same height
 /// has the smaller overhang and the corner is wider than a right angle, the
-/// neighbour's eave line cuts the end off the strip.
+/// neighbour's eave line cuts the end off the strip. The eave of a gable is that
+/// of the planes over it (`MODEL-017`), round such a corner the other wall's: the
+/// plane ends there in its verge.
 fn mitred_front(groups: &[Group], i: usize) -> Poly {
     let (g, m) = (&groups[i], groups.len());
     let level = |o: &Group| {
-        o.eave_wall
-            && match (o.profile.first_knot(), g.profile.first_knot()) {
+        !(o.eave_wall && g.eave_wall)
+            || match (o.profile.first_knot(), g.profile.first_knot()) {
                 (Some(a), Some(b)) => crate::predicates::level(a, b),
                 _ => false,
             }
