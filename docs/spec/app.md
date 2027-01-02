@@ -1406,13 +1406,17 @@ window); none drops it without a word.
 Every tool that needs the folder is refused with the code
 `jobs_folder_missing`, the folder's path and what to ask the user. The folder
 is not made again, and the tools work once it is back. The settings, the guide
-and the bug reports answer meanwhile.
+and the bug reports answer meanwhile. A server that opens the folder of the
+settings, at its start or after a change, and has to make it says so in
+`notice` of its first answer that can carry it, the default folder of a first
+start included: the user's jobs may be on a share that is not connected.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-03, SES-02)
+- Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-03, SES-02; round 2: R2-W10)
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::a_jobs_folder_that_is_gone_is_told_and_never_made_again`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::the_log_knows_the_missing_folder`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_jobs_folder_made_at_the_start_is_told_in_the_first_answer`
 
 ### PAR-012 An MCP answer says what it left out or cut
 
