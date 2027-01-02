@@ -400,7 +400,10 @@ fn an_object_on_a_dormer_has_the_dormers_pitch_and_slope_area() {
             assert_eq!((f.part, f.face, f.plan_area), (b.part, b.face, b.plan_area));
             // The editor's answer for one object and those of `calc`.
             let one = placement(&p, ItemRef { kind, index }).unwrap();
-            assert!((one.pitch_deg - pitch).abs() < 1e-6, "{one:?}");
+            // As entered, without the noise of the calculation, and marked
+            // where it is not the pitch of the wall named beside it.
+            assert_eq!(one.pitch_deg, pitch, "{one:?}");
+            assert_eq!(one.on_dormer, on, "{one:?}");
             let all = placements(&p);
             let list = match kind {
                 ItemKind::Chimney => all.chimneys,

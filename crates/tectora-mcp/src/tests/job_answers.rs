@@ -309,5 +309,19 @@ fn a_chimney_on_a_dormer_has_the_dormers_pitch_and_slope_area() {
     }
     assert!(placed[0].get("on_dormer").is_none(), "{placed}");
     assert_eq!(placed[1]["on_dormer"], true, "{placed}");
+    assert_eq!(placed[0]["pitch_deg"], json!(40.0), "{placed}");
+    assert_eq!(placed[1]["pitch_deg"], json!(45.0), "{placed}");
+    // The answer of the call that moves it says the same (REV-03).
+    for (i, pitch) in [(0, 40.0), (1, 45.0)] {
+        let side = placed[i]["from_left"].as_f64().unwrap() + 0.05;
+        let args = json!({ "kind": "chimney", "index": i, "from_left": side });
+        let at = call(&mut s, "place_item", &id, args).unwrap()["placement"].clone();
+        assert_eq!(at["pitch_deg"], json!(pitch), "{at}");
+        assert_eq!(
+            at.get("on_dormer"),
+            (i == 1).then_some(&json!(true)),
+            "{at}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }

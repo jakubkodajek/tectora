@@ -313,7 +313,8 @@ The tools cover every operation of the Tectora editor:
   included; `top_below_roof` when the top is under the highest), for chimneys and
   openings `box` (as `update_opening` takes it), for windows `outline` in
   plan. A dormer's `section.above_roof` says how far it rises above the
-  roof it stands on. `place_item` moves one object to such distances:
+  roof it stands on. `place_item` moves one object to such distances
+  (its reply's `placement` has `on_dormer` too):
   `from_eave` and one of `from_left` / `from_right`, each optional, in one
   save.
 - `add_object` adds one chimney, roof window or opening at a plan point
