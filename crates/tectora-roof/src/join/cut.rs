@@ -4,7 +4,9 @@
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::lines::stretch;
-use crate::geom::poly::{Poly, Tag, Where, area, clean, clip, common, locate, triangles, without};
+use crate::geom::poly::{
+    Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles, without,
+};
 use crate::geom::poly::{against, all_without, clip_meeting};
 use crate::predicates::POINT_EPS_X16;
 use crate::predicates::{
@@ -15,7 +17,7 @@ use crate::roof::{Line, LineKind, RoofError};
 use super::hidden::{Filed, Hiders, Kept, Surface, ends_on_a_wall, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{
-    Part, above_host, corner_to_corner, one_askew_surface, one_plane_measured_square,
+    Part, above_host, corner_to_corner, ends_under, one_askew_surface, one_plane_measured_square,
     overhangs_meet, within,
 };
 use super::strips::{
@@ -813,7 +815,10 @@ pub(super) fn cut_by(
         return None;
     }
     let mut took: Option<[f64; 4]> = None;
-    for (gi, (gplan, _)) in pb.faces.iter().enumerate() {
+    // Where the face ends below the edge of the other building's overhang, and
+    // how high that is above it there.
+    let mut below: Vec<(V2, V2, f64)> = Vec::new();
+    for (gi, (gplan, gplane)) in pb.faces.iter().enumerate() {
         crate::work::tick(1);
         if gplan.len() < 3 || apart(&mine, &pb.boxes[gi], POINT_EPS_X16) {
             continue;
@@ -864,6 +869,14 @@ pub(super) fn cut_by(
                                     marks.push((a, b, cutter[i].1));
                                 }
                             }
+                        } else {
+                            // The side of another building's overhang: where
+                            // it is the last of that roof over this face, this
+                            // one ends below it (`below_as_drawn`).
+                            let above = |v: V2| gplane.at(v) - plane.at(v);
+                            let high = above(p).max(above(q));
+                            let ends = outside_of(pb, plane, p, q).into_iter();
+                            below.extend(ends.map(|(p, q)| (p, q, high)));
                         }
                     }
                     _ => {}
@@ -882,7 +895,35 @@ pub(super) fn cut_by(
             }
         }
     }
+    marks.extend((below_as_drawn(below).into_iter()).map(|(p, q)| (p, q, Tag::End(b))));
     took
+}
+
+/// The sides of `below` under an edge that stands above them by more than
+/// `DRAWN_EPS` somewhere, asked of all that touch on one line together, however
+/// the faces were cut: there the face ends as on a wall (MODEL-018). Lower, the
+/// two are one surface as drawn and no line runs between them.
+fn below_as_drawn(mut below: Vec<(V2, V2, f64)>) -> Vec<(V2, V2)> {
+    let drawn = |h: f64| h > DRAWN_EPS + SURFACE_EPS;
+    let one_line = |a: &(V2, V2, f64), b: &(V2, V2, f64)| {
+        let near = |p: V2, q: V2| (p - q).len() <= POINT_EPS_X16;
+        let (u, v) = ((a.1 - a.0).unit(), (b.1 - b.0).unit());
+        (near(a.0, b.1) || near(a.1, b.0))
+            && matches!((u, v), (Some(u), Some(v)) if u.dot(v) > 0.0 && u.cross(v).abs() <= PARALLEL_EPS)
+    };
+    let mut next: Vec<usize> = (0..below.len()).filter(|&i| drawn(below[i].2)).collect();
+    while let Some(i) = next.pop() {
+        crate::work::tick(below.len());
+        for j in 0..below.len() {
+            if !drawn(below[j].2) && one_line(&below[i], &below[j]) {
+                below[j].2 = below[i].2;
+                next.push(j);
+            }
+        }
+    }
+    (below.into_iter().filter(|s| drawn(s.2)))
+        .map(|(p, q, _)| (p, q))
+        .collect()
 }
 
 /// What of face `gi` of part `b` can cut face `fi` of part `a`, before
@@ -906,20 +947,30 @@ fn cutters_of(
     // buildings corner to corner also as far as it comes
     // over this one's walls. Of two buildings from eaves at two heights each
     // runs on under the other to that building's wall.
+    let buildings = pa.above.is_none() && pb.above.is_none();
     let over = |pb: &Part| -> Vec<Poly> {
         let mut all = pb.solid(gi).to_vec();
-        if overhangs_meet(pa, fi, pb, gi) {
+        let mut ends: Vec<Poly> = if overhangs_meet(pa, fi, pb, gi) {
             let mine = if corner_to_corner(pa, pb) {
                 &pa.whole[fi]
             } else {
                 pa.strip(fi)
             };
-            all.extend(
-                mine.iter()
-                    .flat_map(|t| pb.strip(gi).iter().map(move |c| common(t, c)))
-                    .filter(|r| !r.is_empty()),
-            );
+            mine.iter()
+                .flat_map(|t| pb.strip(gi).iter().map(move |c| common(t, c)))
+                .filter(|r| !r.is_empty())
+                .collect()
+        } else {
+            ends_under(pa, fi, pb, gi).to_vec()
+        };
+        // Of two buildings there is a gap below the sides of the other one's
+        // overhang, not a cut that is no line (see `outside_of`).
+        if buildings {
+            for side in ends.iter_mut().flatten() {
+                side.1 = Tag::End(b);
+            }
         }
+        all.append(&mut ends);
         all
     };
     if one_plane_measured_square(plane, gplane, gplan[0]) || one_askew_surface(pa, fi, pb, gi) {
@@ -955,9 +1006,10 @@ fn cutters_of(
         let l = d.len();
         let n = d * (-1.0 / l);
         let c = (gplane.c - plane.c) / l;
-        // Only where the two planes meet on a wall line of the other
-        // building does a side on that line become the line they meet
-        // in (elsewhere a cut that is no line stays one).
+        // Of two buildings a side on the line the two planes meet in is that
+        // line, also one along which the walls were cut into triangles. Of
+        // dormers only where they meet on a wall line of the other one
+        // (elsewhere a cut that is no line stays one).
         let w = pb.walls.len();
         let on_its_wall = (0..w).any(|i| {
             let (p, q) = (pb.walls[i], pb.walls[(i + 1) % w]);
@@ -968,7 +1020,6 @@ fn cutters_of(
         // two planes meet in that wall. (Where the other roof has its
         // eave on the wall, that eave is the line.)
         let drawn = DRAWN_EPS + SURFACE_EPS;
-        let buildings = pa.above.is_none() && pb.above.is_none();
         let level = |q: V2| (gplane.at(q) - plane.at(q)).abs() <= drawn;
         let over_the_wall = |q: V2| gplane.at(q) > pb.eave[gi] + drawn;
         // And no line at all where the other roof comes down below this one
@@ -999,7 +1050,7 @@ fn cutters_of(
         over(pb)
             .iter()
             .map(|s| {
-                if on_its_wall {
+                if on_its_wall || buildings {
                     clip_meeting(s, n, c, Tag::Plane(b, gi))
                 } else {
                     clip(s, n, c, Tag::Plane(b, gi))
@@ -1009,6 +1060,43 @@ fn cutters_of(
             .map(no_wall)
             .collect()
     }
+}
+
+/// The stretches of the side `p`-`q` of something cut from a face of the plane
+/// `plane` under the roof of `pb` beside which, outside what is cut, no roof of
+/// `pb` lies above that plane: there the face is seen from above.
+fn outside_of(pb: &Part, plane: &Plane, p: V2, q: V2) -> Vec<(V2, V2)> {
+    let Some(u) = (q - p).unit() else {
+        return Vec::new();
+    };
+    let (d, out) = (q - p, u.left() * -BESIDE_EPS);
+    let (a, b) = (p + out, q + out);
+    let reach = boxed(&[a, b]);
+    let mut shown = vec![(0.0f64, 1.0f64)];
+    crate::work::tick(pb.faces.len());
+    for (gi, (_, gplane)) in pb.faces.iter().enumerate() {
+        if apart(&pb.boxes[gi], &reach, POINT_EPS) {
+            continue;
+        }
+        for t in &pb.whole[gi] {
+            crate::work::tick(t.len() + shown.len());
+            let Some((v, w)) = segment_within_convex(a, b, t) else {
+                continue;
+            };
+            let m = (v + w) * 0.5;
+            if gplane.at(m) <= plane.at(m) + SURFACE_EPS {
+                continue;
+            }
+            let at = |x: V2| (x - a).dot(d) / d.dot(d);
+            let (lo, hi) = (at(v), at(w));
+            shown = shown
+                .iter()
+                .flat_map(|&(s, e)| [(s, e.min(lo)), (s.max(hi), e)])
+                .filter(|(s, e)| (e - s) * d.len() > POINT_EPS)
+                .collect();
+        }
+    }
+    shown.iter().map(|&(s, e)| (p + d * s, p + d * e)).collect()
 }
 
 /// The cutters of a dormer without what lies under the roof it stands on
@@ -1090,7 +1178,7 @@ fn end_height(parts: &[Part], a: usize, fi: usize, b: usize, cutters: &[Poly]) -
 }
 
 /// What of the segment `p`-`q` lies within the convex polygon `t`, if any.
-fn segment_within_convex(p: V2, q: V2, t: &Poly) -> Option<(V2, V2)> {
+pub(super) fn segment_within_convex(p: V2, q: V2, t: &Poly) -> Option<(V2, V2)> {
     let m = t.len();
     if m < 3 {
         return None;

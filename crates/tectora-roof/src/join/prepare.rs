@@ -1,22 +1,26 @@
 //! One building prepared for the join: its pieces, its solid, and the
 //! tests of two buildings against each other.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
 use crate::geom::poly::{Plane, Poly, Tag, Where, area, clean, clip, common, locate, triangles};
 use crate::predicates::POINT_EPS_SQ;
 use crate::predicates::{
-    AREA_EPS, DRAWN_EPS, LEVEL_SLACK, PARALLEL_EPS, POINT_EPS, RIDGE_TURN, SURFACE_EPS, V2, level,
-    on_the_lowest, segment_distance,
+    AREA_EPS, DRAWN_EPS, LEVEL_SLACK, PARALLEL_EPS, POINT_EPS, POINT_EPS_X16, RIDGE_TURN,
+    SURFACE_EPS, V2, level, on_the_lowest, segment_distance,
 };
 use crate::roof::RoofError;
 
 use super::Building;
-use super::cut::start;
+use super::cut::{segment_within_convex, start};
 use super::strips::without_narrow_strips;
+
+/// What [`ends_under`] found, by face, other part and its face.
+type EndsUnder = RefCell<BTreeMap<(usize, usize, usize), Rc<Vec<Poly>>>>;
 
 /// One building prepared for the join.
 pub(super) struct Part {
@@ -57,6 +61,10 @@ pub(super) struct Part {
     /// For every face its wall, and the ends of that wall.
     of: Vec<usize>,
     ends: Vec<[V2; 2]>,
+    /// How far its eave outline lies out from its walls, at most.
+    reach: f64,
+    /// What [`ends_under`] found for its faces.
+    ends_under: EndsUnder,
     /// A dormer's host plane: there is only what lies above it.
     pub(super) above: Option<Plane>,
 }
@@ -240,6 +248,13 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
                 m[3].max(o[3]),
             ]
         });
+    crate::work::tick(walls.len() * eaves.len());
+    let to_walls = |p: &V2| {
+        (0..walls.len())
+            .map(|i| segment_distance(*p, walls[i], walls[(i + 1) % walls.len()]))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let reach = eaves.iter().map(to_walls).fold(0.0, f64::max);
     let n = faces.len();
     let unasked = || vec![OnceCell::new(); n];
     let end = |i: usize| b.walls.get(i % b.walls.len()).map_or(walls[0], |w| w.a);
@@ -270,6 +285,8 @@ pub(super) fn prepare(k: usize, b: &Building<'_>, above: Option<Plane>) -> Resul
         eave,
         of: b.roof.faces.iter().map(|f| f.wall).collect(),
         ends,
+        reach,
+        ends_under: EndsUnder::default(),
         k,
     };
     // A dormer whose roof above its host, taken alone, is nowhere wider
@@ -303,6 +320,33 @@ fn has_roof_as_drawn(part: &Part) -> Result<bool, RoofError> {
     Ok(false)
 }
 
+/// What the overhangs of two faces have in common, and which is the higher one
+/// of them there.
+struct Shared {
+    /// The plan they have in common.
+    plan: Vec<Poly>,
+    /// The second one is higher somewhere, and the first one, each by more than
+    /// what is drawn.
+    over: bool,
+    under: bool,
+    /// How much higher the second plane is than the first, and by how much it is
+    /// so as drawn.
+    higher: Plane,
+    drawn: f64,
+    /// They are the planes of one front drawn askew, and cross.
+    askew: bool,
+}
+
+impl Shared {
+    fn crosses(&self) -> bool {
+        self.over == self.under || self.askew
+    }
+
+    fn above(&self, p: V2) -> f64 {
+        self.higher.at(p)
+    }
+}
+
 /// The overhangs of face `fi` of `pa` and face `gi` of `pb` cross each
 /// other: over the plan they have in common each is the higher one
 /// somewhere, by more than `DRAWN_EPS` measured square to the steeper one.
@@ -314,19 +358,30 @@ fn has_roof_as_drawn(part: &Part) -> Result<bool, RoofError> {
 /// gap between the walls each rises above the other by the gap times its
 /// slope, and they cross where that gap is more than `DRAWN_EPS`.
 fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
+    shared(pa, fi, pb, gi).is_some_and(|s| s.crosses())
+}
+
+/// The plan the overhangs of face `fi` of `pa` and face `gi` of `pb` have in
+/// common (`None` where they have none), and which is the higher one there.
+fn shared(pa: &Part, fi: usize, pb: &Part, gi: usize) -> Option<Shared> {
     let (plane, gplane) = (&pa.faces[fi].1, &pb.faces[gi].1);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    let mut plan = Vec::new();
     for t in pa.strip(fi) {
         for c in pb.strip(gi) {
-            for (q, _) in common(t, c) {
-                let d = gplane.at(q) - plane.at(q);
+            let both = common(t, c);
+            for (q, _) in &both {
+                let d = gplane.at(*q) - plane.at(*q);
                 lo = lo.min(d);
                 hi = hi.max(d);
+            }
+            if !both.is_empty() {
+                plan.push(both);
             }
         }
     }
     if lo > hi {
-        return false;
+        return None;
     }
     let steep = plane.g.dot(plane.g).max(gplane.g.dot(gplane.g));
     // An end of either wall lies out before the other wall.
@@ -340,8 +395,221 @@ fn crosses(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     } else {
         DRAWN_EPS * (1.0 + steep).sqrt()
     };
-    let (over, under) = (hi > drawn, lo < -drawn);
-    over == under || (askew(plane, gplane) && lo < -SURFACE_EPS && hi > SURFACE_EPS)
+    Some(Shared {
+        plan,
+        over: hi > drawn,
+        under: lo < -drawn,
+        higher: Plane {
+            g: gplane.g - plane.g,
+            c: gplane.c - plane.c,
+        },
+        drawn,
+        askew: askew(plane, gplane) && lo < -SURFACE_EPS && hi > SURFACE_EPS,
+    })
+}
+
+/// The plan over which the overhang of face `fi` of the building `pa` ends under
+/// that of face `gi` of the building `pb`, which is the higher one wherever both
+/// are: the overhang of a wall is one overhang, whatever planes pass over it
+/// (MODEL-018). So where the overhang of a wall of `pa` crosses that of a wall of
+/// `pb` in any of the planes of its pitch whose eaves are within `near` of its own
+/// in height, it ends under all of them, as far as the plan the two have in common
+/// is one piece. That is asked of the stretches of its wall that stand in the other
+/// building or on its wall ([`standing_in`]): the roof behind them is in that
+/// building, and what lies before them would hang alone under the other overhang.
+/// Of two buildings corner to corner each pair of planes is asked alone.
+fn under_as_a_whole(pa: &Part, fi: usize, pb: &Part, gi: usize, near: f64) -> Vec<Poly> {
+    let pitch = pa.faces[fi].1.g.len();
+    let of_one = |g: usize| {
+        (pa.eave[fi] - pb.eave[g]).abs() <= near
+            && (pb.faces[g].1.g.len() - pitch).abs() <= SURFACE_EPS
+    };
+    if pa.above.is_some() || pb.above.is_some() || !of_one(gi) {
+        return Vec::new();
+    }
+    let first = shared(pa, fi, pb, gi);
+    let Some(first) = first.filter(|s| s.over && !s.under && !s.askew) else {
+        return Vec::new();
+    };
+    crate::work::tick(pb.faces.len());
+    let others: Vec<Shared> = (0..pb.faces.len())
+        .filter(|&g| g != gi && of_one(g) && !apart(&pa.boxes[fi], &pb.boxes[g], 0.0))
+        .filter_map(|g| shared(pa, fi, pb, g))
+        .collect();
+    // Without a plane this one rises above nothing is crossed.
+    if !others.iter().any(|s| s.under) || corner_to_corner(pa, pb) {
+        return Vec::new();
+    }
+    let all: Vec<&Shared> = std::iter::once(&first).chain(&others).collect();
+    let mut ends = Vec::new();
+    // The walls whose overhang can be the one in question.
+    let over = first.plan.iter().map(span).fold(boxed(&[]), |m, o| {
+        [
+            m[0].min(o[0]),
+            m[1].min(o[1]),
+            m[2].max(o[2]),
+            m[3].max(o[3]),
+        ]
+    });
+    let near_by = |p: &Part| -> Vec<usize> {
+        crate::work::tick(p.walls.len());
+        let wall = |i: usize| boxed(&[p.walls[i], p.walls[(i + 1) % p.walls.len()]]);
+        (0..p.walls.len())
+            .filter(|&i| !apart(&wall(i), &over, p.reach + DRAWN_EPS))
+            .collect()
+    };
+    let of_b = near_by(pb);
+    for v in near_by(pa) {
+        let inside = standing_in(pa, v, pb);
+        if inside.is_empty() {
+            continue;
+        }
+        let along = pa.walls[(v + 1) % pa.walls.len()] - pa.walls[v];
+        let u = along * (1.0 / along.len());
+        for &w in &of_b {
+            for piece in under_one_wall(&all, [(pa, v), (pb, w)]) {
+                for &(lo, hi) in &inside {
+                    let mut p = piece.clone();
+                    if lo.is_finite() {
+                        p = clip(&p, -u, -u.dot(pa.walls[v]) - lo, Tag::Inner);
+                    }
+                    if hi.is_finite() {
+                        p = clip(&p, u, u.dot(pa.walls[v]) + hi, Tag::Inner);
+                    }
+                    if area(&p) > POINT_EPS_SQ {
+                        ends.push(p);
+                    }
+                }
+            }
+        }
+    }
+    ends
+}
+
+/// Of the plan that the first of `all` has in common: what of it lies out over
+/// both of the walls `of`, in one piece with the plan there over which one of
+/// the others is the lower plane by more than what is drawn.
+fn under_one_wall(all: &[&Shared], of: [(&Part, usize); 2]) -> Vec<Poly> {
+    // The overhang of a wall: out from it and past its ends as far as its
+    // building's eave outline lies out at most.
+    let out_of = |p: &Poly| {
+        of.iter().fold(p.clone(), |p, (part, i)| {
+            let (a, b) = (part.walls[*i], part.walls[(*i + 1) % part.walls.len()]);
+            let (Some(u), far) = ((b - a).unit(), part.reach + DRAWN_EPS) else {
+                return Vec::new();
+            };
+            let n = u.left();
+            [
+                (n, n.dot(a)),
+                (-n, far - n.dot(a)),
+                (-u, far - u.dot(a)),
+                (u, far + u.dot(b)),
+            ]
+            .iter()
+            .fold(p, |p, &(n, c)| clip(&p, n, c, Tag::Inner))
+        })
+    };
+    // Every piece out there, with whose it is and whether the other building's
+    // plane is the lower one in it.
+    let mut pieces: Vec<(Poly, bool, bool)> = Vec::new();
+    for (k, s) in all.iter().enumerate() {
+        crate::work::tick(s.plan.len());
+        for p in &s.plan {
+            let p = out_of(p);
+            if area(&p) > POINT_EPS_SQ {
+                let low = s.under && p.iter().any(|(q, _)| s.above(*q) < -s.drawn);
+                pieces.push((p, k == 0, low));
+            }
+        }
+        if k == 0 && pieces.is_empty() {
+            return Vec::new();
+        }
+    }
+    let mut reached: Vec<bool> = pieces.iter().map(|p| p.2).collect();
+    let mut next: Vec<usize> = (0..pieces.len()).filter(|&i| reached[i]).collect();
+    while let Some(i) = next.pop() {
+        crate::work::tick(pieces.len());
+        for j in 0..pieces.len() {
+            if !reached[j] && touch(&pieces[i].0, &pieces[j].0) {
+                reached[j] = true;
+                next.push(j);
+            }
+        }
+    }
+    (pieces.into_iter().zip(reached))
+        .filter(|((_, mine, _), reached)| *mine && *reached)
+        .map(|((p, ..), _)| p)
+        .collect()
+}
+
+/// The stretches of wall `v` of `pa` that stand in `pb` or within `DRAWN_EPS` of
+/// its wall, each with the plan beyond an end of the wall where it reaches that
+/// end: from where to where along the wall.
+fn standing_in(pa: &Part, v: usize, pb: &Part) -> Vec<(f64, f64)> {
+    let (a, b) = (pa.walls[v], pa.walls[(v + 1) % pa.walls.len()]);
+    let Some(u) = (b - a).unit() else {
+        return Vec::new();
+    };
+    let len = (b - a).len();
+    let inside = u.left() * (DRAWN_EPS + SURFACE_EPS);
+    crate::work::tick(pb.wall_tris.len());
+    let mut found: Vec<(f64, f64)> = (pb.wall_tris.iter())
+        .filter_map(|(t, _)| segment_within_convex(a + inside, b + inside, t))
+        .map(|(p, q)| (u.dot(p - a), u.dot(q - a)))
+        .collect();
+    found.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (lo, hi) in found {
+        match out.last_mut() {
+            Some(last) if lo <= last.1 + POINT_EPS_X16 => last.1 = last.1.max(hi),
+            _ => out.push((lo, hi)),
+        }
+    }
+    // A wall that only ends at the other building's does not stand there.
+    out.retain(|(lo, hi)| hi - lo > DRAWN_EPS);
+    for (lo, hi) in &mut out {
+        if *lo <= DRAWN_EPS {
+            *lo = f64::NEG_INFINITY;
+        }
+        if *hi >= len - DRAWN_EPS {
+            *hi = f64::INFINITY;
+        }
+    }
+    out
+}
+
+/// The overhangs of two faces cross each other, or one of them ends under the
+/// other as a wall's whole overhang does, of eaves within `near` of each other in
+/// height.
+fn cross_somewhere(pa: &Part, fi: usize, pb: &Part, gi: usize, near: f64) -> bool {
+    crosses(pa, fi, pb, gi)
+        || !under_as_a_whole(pa, fi, pb, gi, near).is_empty()
+        || !under_as_a_whole(pb, gi, pa, fi, near).is_empty()
+}
+
+/// Two convex outlines have a side in common, or a part of one.
+fn touch(a: &Poly, b: &Poly) -> bool {
+    if apart(&span(a), &span(b), POINT_EPS_X16) {
+        return false;
+    }
+    let sides = |p: &Poly| -> Vec<(V2, V2)> {
+        (0..p.len())
+            .map(|i| (p[i].0, p[(i + 1) % p.len()].0))
+            .collect()
+    };
+    crate::work::tick(a.len() * b.len());
+    let of_b = sides(b);
+    sides(a).iter().any(|&(p, q)| {
+        let Some(u) = (q - p).unit() else {
+            return false;
+        };
+        of_b.iter().any(|&(r, s)| {
+            let (x, y) = (u.dot(r - p), u.dot(s - p));
+            u.cross(r - p).abs() <= POINT_EPS_X16
+                && u.cross(s - p).abs() <= POINT_EPS_X16
+                && x.max(y).min((q - p).len()) - x.min(y).max(0.0) > POINT_EPS
+        })
+    })
 }
 
 /// Two planes of one pitch whose eaves run the same way but for a small
@@ -412,7 +680,7 @@ pub(super) fn near_level(pa: &Part, pb: &Part, below: f64) -> Vec<([usize; 2], f
                 && gap < below
                 && !apart(&pa.boxes[fi], &pb.boxes[gi], 0.0)
                 && !out.iter().any(|(w, _)| *w == walls)
-                && crosses(pa, fi, pb, gi)
+                && cross_somewhere(pa, fi, pb, gi, below)
             {
                 out.push((walls, gap));
             }
@@ -453,7 +721,7 @@ pub(super) fn on_one_level(parts: &mut [Part]) {
             if a == b
                 || known
                 || apart(&parts[a].boxes[f], &parts[b].boxes[g], 0.0)
-                || !crosses(&parts[a], f, &parts[b], g)
+                || !cross_somewhere(&parts[a], f, &parts[b], g, DRAWN_EPS + LEVEL_SLACK)
             {
                 continue;
             }
@@ -490,11 +758,32 @@ pub(super) fn on_one_level(parts: &mut [Part]) {
 /// overhangs started to cross).
 pub(super) fn overhangs_meet(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
     let dormers = pa.above.is_some() && pb.above.is_some();
-    let level = match (pa.above, pb.above) {
+    dormers || (on_a_level(pa, fi, pb, gi) && crosses(pa, fi, pb, gi))
+}
+
+fn on_a_level(pa: &Part, fi: usize, pb: &Part, gi: usize) -> bool {
+    match (pa.above, pb.above) {
         (None, None) => pa.level[fi] == pb.level[gi],
         _ => level(pa.eave[fi], pb.eave[gi]),
-    };
-    dormers || (level && crosses(pa, fi, pb, gi))
+    }
+}
+
+/// Where the overhangs of the two faces do not meet ([`overhangs_meet`]): the
+/// plan over which that of face `fi` of `pa` ends under that of face `gi` of `pb`
+/// all the same, because the overhangs of their walls cross in another plane
+/// ([`under_as_a_whole`]). Found once for every two faces.
+pub(super) fn ends_under(pa: &Part, fi: usize, pb: &Part, gi: usize) -> Rc<Vec<Poly>> {
+    let key = (fi, pb.k, gi);
+    if let Some(known) = pa.ends_under.borrow().get(&key) {
+        return known.clone();
+    }
+    let found = Rc::new(if on_a_level(pa, fi, pb, gi) {
+        under_as_a_whole(pa, fi, pb, gi, DRAWN_EPS + LEVEL_SLACK)
+    } else {
+        Vec::new()
+    });
+    pa.ends_under.borrow_mut().insert(key, found.clone());
+    found
 }
 
 /// The two buildings stand corner to corner, as two rooms do (MODEL-002): a
