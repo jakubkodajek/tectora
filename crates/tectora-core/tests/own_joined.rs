@@ -7617,3 +7617,100 @@ fn a_gutter_of_two_dormer_ends_has_no_eave_on_it_whatever_their_order_in_every_p
         }
     }
 }
+
+/// MODEL-018, MODEL-012: a hipped house of 12 by 8 m (35 degrees, eaves at
+/// 3 m, overhang 0.5 m) and a hipped wing with a Z for its outline (25
+/// degrees, eaves at 3.5 m, overhang 0.5 m), two of whose walls lie on one
+/// line, set at an angle through it. The roof has the same lines and the same
+/// area from whichever corner the wing's outline starts, both ways round. By
+/// hand, of the wing in centimetres: its roof at its wall is `3.5 + 0.5 tan 25`
+/// = 3.7332 m high, 0.7332 above the house's eave, so the abutment there runs
+/// `0.7332 / tan 35` = 1.0471 m in y and `1.0471 * 5.63 / 7.03` = 0.8386 in x,
+/// `sqrt(1.0471^2 + 0.8386^2 + 0.7332^2)` = 1.529 m. It was missing where the
+/// outline started at one of the corners: `WS` 5.18 for 6.71, 4.58 for 8.49 and,
+/// in millimetres, 8.83 for 12.16.
+#[test]
+fn a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner() {
+    let house = [(0.0, 0.0), (12.0, 0.0), (12.0, 8.0), (0.0, 8.0)];
+    type Wing = (&'static str, f64, [(f64, f64); 8]);
+    let wings: [Wing; 3] = [
+        (
+            "in centimetres",
+            6.71,
+            [
+                (9.0, -1.0),
+                (16.51, 8.36),
+                (11.82, 12.12),
+                (14.33, 15.24),
+                (9.64, 18.99),
+                (5.27, 13.53),
+                (9.95, 9.78),
+                (4.32, 2.75),
+            ],
+        ),
+        (
+            "as turned by 20 degrees",
+            8.49,
+            [
+                (2.0, 1.0),
+                (13.276311449430901, 5.104241719908025),
+                (11.224190589476889, 10.742397444623474),
+                (14.982961072620522, 12.11047801792615),
+                (12.93084021266651, 17.7486337426416),
+                (6.3529918671651515, 15.35449273936192),
+                (8.405112727119164, 9.71633701464647),
+                (-0.05212085995401239, 6.638155724715451),
+            ],
+        ),
+        (
+            "in millimetres",
+            12.16,
+            [
+                (3.0, -1.0),
+                (12.193, 6.713),
+                (8.336, 11.31),
+                (11.4, 13.881),
+                (7.543, 18.477),
+                (2.181, 13.978),
+                (6.038, 9.381),
+                (-0.857, 3.596),
+            ],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, ws, wing) in wings {
+        let mut first: Option<(BTreeMap<String, f64>, f64)> = None;
+        for back in [false, true] {
+            for start in 0..wing.len() {
+                let mut pts = wing;
+                if back {
+                    pts.reverse();
+                }
+                pts.rotate_left(start);
+                let mut p = uniform(&house, 35.0, 3.0, 0.5);
+                p.parts.extend(uniform(&pts, 25.0, 3.5, 0.5).parts);
+                let area: f64 = generate_project(&p)
+                    .expect("the own core calculates the roof")
+                    .iter()
+                    .flat_map(|g| &g.faces)
+                    .map(|f| f.area)
+                    .sum();
+                let got = codes(&p);
+                let abutment = got.get("WS").copied().unwrap_or(0.0);
+                let (lines, whole) = first.get_or_insert_with(|| (got.clone(), area));
+                let same = got.len() == lines.len()
+                    && (lines.iter()).all(|(c, l)| {
+                        got.get(c)
+                            .is_some_and(|g| (g - l).abs() <= 1e-6 * l.max(1.0))
+                    })
+                    && (area - *whole).abs() <= 1e-6 * *whole;
+                if !same || (abutment - ws).abs() > 0.005 {
+                    wrong.push(format!(
+                        "{name}, from corner {start}, back {back}: WS {abutment:.4}, want {ws}; area {area:.4}, {got:.4?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

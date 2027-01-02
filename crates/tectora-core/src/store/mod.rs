@@ -143,9 +143,30 @@ pub fn now_ms() -> u64 {
 }
 
 /// The library folder: `TECTORA_PROJECTS_DIR`, then the folder chosen in
-/// the app settings, then `Documents/Tectora`.
+/// the app settings, then `Documents/Tectora`, also when the settings file
+/// cannot be read. For the app's start only, which tells the user; all else
+/// opens the library with [`Store::open_default`].
 pub fn default_dir() -> PathBuf {
     crate::settings::Settings::load().projects_dir()
+}
+
+/// [`default_dir`], or `settings_unreadable` while the settings file cannot
+/// be read and `TECTORA_PROJECTS_DIR` names no folder: the built-in folder
+/// is then not the user's, and a job of the same id there is another job
+/// (ERR-005, hunt 2026-12-31 ERRJ-03).
+fn default_dir_checked() -> Result<PathBuf, FileError> {
+    if let Some(dir) = crate::settings::env_projects_dir() {
+        return Ok(dir);
+    }
+    match crate::settings::Settings::load_checked() {
+        (settings, None) => Ok(settings.projects_dir()),
+        (_, Some(e)) => Err(FileError::new(
+            "settings_unreadable",
+            format!(
+                "the Tectora settings file cannot be read ({e}), so the jobs folder the app shows is not known; nothing was done"
+            ),
+        )),
+    }
 }
 
 pub struct Store {
@@ -223,8 +244,49 @@ impl Store {
         self
     }
 
-    pub fn open_default() -> std::io::Result<Self> {
-        Self::new(default_dir())
+    /// [`Store::new`] whose error names the folder and says what it is.
+    pub fn open(dir: PathBuf) -> Result<Self, FileError> {
+        fs::create_dir_all(&dir).map_err(|e| Self::cannot_open(&dir, e))?;
+        Ok(Self::at(dir))
+    }
+
+    /// [`Store::open`] for a command that only reads: a folder that is not
+    /// there is told, never made (hunt 2026-12-31 ERRJ-13).
+    pub fn open_existing(dir: PathBuf) -> Result<Self, FileError> {
+        match fs::metadata(&dir) {
+            Ok(m) if m.is_dir() => Ok(Self::at(dir)),
+            Ok(_) => Err(Self::cannot_open(
+                &dir,
+                std::io::ErrorKind::NotADirectory.into(),
+            )),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(FileError::new(
+                "file_not_found",
+                format!("the jobs folder {} does not exist", dir.display()),
+            )),
+            Err(e) => Err(Self::cannot_open(&dir, e)),
+        }
+    }
+
+    fn cannot_open(dir: &Path, e: std::io::Error) -> FileError {
+        let shown = dir.display();
+        let detail = if dir.exists() && !dir.is_dir() {
+            format!("the jobs folder {shown} is not a folder")
+        } else {
+            format!("the jobs folder {shown} cannot be opened: {e}")
+        };
+        FileError::new(FileError::io(dir, e).code, detail)
+    }
+
+    /// The library of the settings ([`default_dir`]), made when missing;
+    /// refused while the settings file cannot be read (`settings_unreadable`).
+    pub fn open_default() -> Result<Self, FileError> {
+        Self::open(default_dir_checked()?)
+    }
+
+    /// [`Store::open_default`] for a command that only reads
+    /// ([`Store::open_existing`]).
+    pub fn open_default_existing() -> Result<Self, FileError> {
+        Self::open_existing(default_dir_checked()?)
     }
 
     pub fn path(&self, id: &str) -> Result<PathBuf, StoreError> {

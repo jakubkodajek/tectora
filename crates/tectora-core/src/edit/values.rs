@@ -476,23 +476,63 @@ fn short_side(c: &Chimney) -> Option<f64> {
     Some(b.width.min(b.depth))
 }
 
+/// Whether `held` has a chimney or opening under [`MIN_OBJECT_SIDE`] as
+/// narrow as `side`, to the millimetre its corners are rounded to: an older
+/// job's, which may be sent back (`INP-007`).
+pub(super) fn holds_as_small(held: &[Chimney], side: f64) -> bool {
+    held.iter()
+        .any(|c| short_side(c).is_some_and(|s| too_small(c, s) && (s - side).abs() <= 1e-3 + 1e-9))
+}
+
+/// Whether the first side of `c` runs along an axis.
+fn straight(c: &Chimney) -> bool {
+    opening_box(&c.corners).is_some_and(|b| {
+        let off = b.rotation_deg.rem_euclid(90.0);
+        off.min(90.0 - off) < 1e-9
+    })
+}
+
+/// Whether the shorter side `side` of `c` is under [`MIN_OBJECT_SIDE`]. The
+/// corners of a turned box are rounded to millimetres, which takes up to 1 mm
+/// off a side as [`opening_box`] rounds it. One along the axes keeps its size
+/// wherever it stands (`super::probe::chimney_from_rect`), so 0.049 m is refused
+/// as `update_opening` refuses it (CUT-06).
+fn too_small(c: &Chimney, side: f64) -> bool {
+    let rounding = if straight(c) { 0.0 } else { 1e-3 };
+    side < MIN_OBJECT_SIDE - rounding - 1e-9
+}
+
 /// A chimney or opening with a side under [`MIN_OBJECT_SIDE`] (a window:
 /// `super::check_window_sizes`).
 fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> {
     for (index, c) in boxes(after.p, kind).iter().enumerate() {
-        let Some(side) = short_side(c).filter(|s| *s < MIN_OBJECT_SIDE - SAME_SIZE) else {
+        let Some(side) = short_side(c).filter(|s| too_small(c, *s)) else {
             continue;
         };
         crate::work::tick(states.iter().map(|s| boxes(s.p, kind).len()).sum());
         let item = ItemRef { kind, index };
+        // No smaller than `old` was. Moved or turned it may measure less: along
+        // the axes by the millimetre its corners round to, turned as
+        // [`same_outline`] allows.
+        let no_smaller = |old: &Chimney| {
+            let was = short_side(old).unwrap_or(0.0);
+            let rounded = || !(straight(old) && straight(c)) || was - side <= 1e-3 + 1e-9;
+            was <= side || (same_outline(old, c) && rounded())
+        };
+        // A new one is a copy of one as small or turned: beside a stored one of
+        // 5 cm it is judged by its own size.
+        let copy = |old: &Chimney| {
+            same_outline(old, c)
+                && (!straight(old) || short_side(old).is_some_and(|was| too_small(old, was)))
+        };
         let had = states.iter().any(|s| {
-            (boxes(s.p, kind).iter().enumerate()).any(|(k, old)| {
-                let same = same_outline(old, c);
-                s.excuses(k, after, item, || same)
-                    && (same || short_side(old).is_some_and(|was| was <= side))
-            })
+            (boxes(s.p, kind).iter().enumerate())
+                .any(|(k, old)| s.excuses(k, after, item, || copy(old)) && no_smaller(old))
         });
-        let by_another = |i: usize, k: usize| same_outline(&boxes(states[i].p, kind)[k], c);
+        let by_another = |i: usize, k: usize| {
+            let old = &boxes(states[i].p, kind)[k];
+            same_outline(old, c) && no_smaller(old)
+        };
         if !had && !by_gone(states, after, item, by_another) {
             return Some(BadValue {
                 item,

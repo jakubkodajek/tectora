@@ -991,3 +991,31 @@ fn a_dormer_on_an_overhang_taken_away_moves_along_and_nearer() {
         assert_eq!(why.is_none(), ok, "{x}, {y}: {why:?}");
     }
 }
+
+/// R2A-04 with CUT-06: a stored side of 4 cm may be moved, turned and made
+/// larger, smaller only by the millimetre its corners round to; a sound object
+/// beside it is judged by its own size.
+#[test]
+fn a_stored_thin_object_gets_no_thinner_and_lets_no_other_be() {
+    use tectora_core::edit::probe::chimney_from_rect;
+    let rect = |x: f64, w: f64, deg: f64| chimney_from_rect(x, 1.0, w, 0.5, deg, 9.0);
+    let stored = with_chimneys(&[rect(3.0, 0.04, 0.0), rect(6.0, 0.05, 0.0)]);
+    for (first, ok) in [
+        (rect(4.0, 0.04, 0.0), true),
+        (rect(4.0, 0.04, 33.0), true),
+        (rect(3.0, 0.045, 0.0), true),
+        (rect(3.0, 0.039, 0.0), true),
+        (rect(3.0, 0.037, 0.0), false),
+    ] {
+        let after = with_chimneys(&[first, rect(6.0, 0.05, 0.0)]);
+        if ok {
+            good_everywhere(&stored, &after);
+        } else {
+            bad_everywhere(&stored, &after, "object_too_small", "chimney 0");
+        }
+    }
+    for w in [0.045, 0.04] {
+        let after = with_chimneys(&[rect(3.0, 0.04, 0.0), rect(6.0, w, 0.0)]);
+        bad_everywhere(&stored, &after, "object_too_small", "chimney 1");
+    }
+}

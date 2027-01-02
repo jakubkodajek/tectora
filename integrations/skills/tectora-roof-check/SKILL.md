@@ -67,7 +67,9 @@ for this app, restart the AI app, and try again.
 5. Finish with `finish_check`: every checklist item answered (`ok`,
    `finding` or `cannot_check`) with a note naming the sheet and values,
    the two measured scale dimensions, the counted dormers, windows and
-   chimneys, every reading re-read, and every earlier finding answered. An
+   chimneys, every reading re-read (each once; its own note is not kept, so
+   say in the note of the `readings` item which ones you could not read and
+   why), and every earlier finding answered. An
    earlier finding is `resolved` only with a note, and only when its target
    or the job (its drawings too) changed since it was found
    (`finding_unchanged`): if it was wrong, answer `resolved: false` and
