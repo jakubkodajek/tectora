@@ -2,9 +2,9 @@
 
 use std::io;
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 use serde_json::{Value, json};
-use tectora_core::store::Store;
 
 use crate::tools::{drawings, tools};
 use crate::{Server, worker};
@@ -349,12 +349,12 @@ pub(crate) fn client_actor(name: &str) -> String {
     }
 }
 
-/// Serves MCP in the folder `store` (`--dir`), whatever the settings say.
-pub fn run_stdio(store: Store) -> io::Result<()> {
+/// Serves MCP in the folder `dir` (`--dir`), whatever the settings say.
+pub fn run_stdio(dir: &Path) -> io::Result<()> {
     if worker::run_if_worker() {
         return Ok(());
     }
-    serve(Server::new(store))
+    serve(Server::in_folder(dir)?)
 }
 
 /// Serves MCP in the jobs folder of the settings and follows it when the

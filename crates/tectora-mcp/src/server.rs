@@ -47,8 +47,7 @@ pub struct Server {
     /// A change of the jobs folder (from, to) the AI has not been told of
     /// yet: said in the next library call (ARCH-101).
     pub(crate) folder_switch: Option<(std::path::PathBuf, std::path::PathBuf)>,
-    /// The jobs folder of the settings was not there when this server opened
-    /// it and was made: not told to the AI yet (PAR-011).
+    /// The jobs folder was not there when this server opened it and was made: not told to the AI yet (PAR-011).
     pub(crate) folder_made: Option<std::path::PathBuf>,
 }
 
@@ -115,6 +114,17 @@ impl Server {
             folder_switch: None,
             folder_made: None,
         }
+    }
+
+    /// A server in the folder `dir` (`--dir`), whatever the settings say. A
+    /// folder that is not there is made, and the first answer says so
+    /// (PAR-011).
+    pub fn in_folder(dir: &std::path::Path) -> std::io::Result<Self> {
+        let dir = std::path::absolute(dir)?;
+        let (store, made) = open_folder(&dir)?;
+        let mut s = Self::new(store);
+        s.folder_made = made.then_some(dir);
+        Ok(s)
     }
 
     /// A server in the jobs folder of the settings that follows the folder
