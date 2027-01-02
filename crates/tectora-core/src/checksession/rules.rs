@@ -548,6 +548,7 @@ impl CheckFile {
             return Err(refusal("out_of_range", why));
         }
         self.next_finding += 1;
+        self.keep_target(&f, project);
         self.findings.push(f.clone());
         self.touch(now);
         self.trim();
@@ -802,7 +803,7 @@ impl CheckFile {
                         // A finding without a target (`none`) is about the
                         // job as a whole (BUG-102).
                         matches!(
-                            f.target.state(Some(project)),
+                            self.target_state(f, Some(project)),
                             TargetState::Same | TargetState::None
                         ) && self.unchanged_since(f, &design, project, files)
                     })
@@ -868,12 +869,13 @@ impl CheckFile {
                 ChecklistItem::Readings,
                 "reading_mismatch",
                 format!(
-                    "reading_mismatch: reading {} ({}) is {} in the job, the checker read {} at its sheet position (tolerance {}).",
+                    "reading_mismatch: reading {} ({}) is {} in the job, the checker read {} at its sheet position (tolerance {}).{}",
                     j.id,
                     kind_code(j.kind),
                     j.value,
                     value,
-                    tol
+                    tol,
+                    off_by_the_overhangs(project, j, value)
                 ),
             );
             f.target.reading = Some(j.id);
@@ -1001,6 +1003,7 @@ impl CheckFile {
             f.check = open.seq;
             f.ts_ms = now;
             self.next_finding += 1;
+            self.keep_target(f, project);
         }
         // An incomplete check resolves nothing: the earlier findings stay
         // as they were.
@@ -1223,6 +1226,29 @@ impl CheckFile {
                     && evidence_matches(&c.check.evidence_digest, project)
                     && c.check.files_digest == files
             })
+    }
+
+    /// Keeps the digest of what the new finding `f` points at.
+    fn keep_target(&mut self, f: &Finding, project: &Project) {
+        if let Some(d) = f.target.digest(project) {
+            self.target_digests.insert(f.id, d);
+        }
+    }
+
+    /// How the target of finding `f` stands in `project` now: `changed` when
+    /// any stored value of it is another one than when it was found
+    /// (R3-TOOLS-05); for a finding without a digest (an older file) by its
+    /// snapshot alone ([`FindingTarget::state`]).
+    pub fn target_state(&self, f: &Finding, project: Option<&Project>) -> TargetState {
+        let state = f.target.state(project);
+        let was = self.target_digests.get(&f.id);
+        if state == TargetState::Same
+            && let (Some(was), Some(project)) = (was, project)
+            && f.target.digest(project).is_some_and(|now| now != *was)
+        {
+            return TargetState::Changed;
+        }
+        state
     }
 
     /// An AI's `cancel_check` by client `by` in the chat (MCP server
@@ -1636,6 +1662,8 @@ impl CheckFile {
                 self.findings.remove(i);
             }
         }
+        let ids: std::collections::BTreeSet<u32> = self.findings.iter().map(|f| f.id).collect();
+        self.target_digests.retain(|id, _| ids.contains(id));
         if self.unsure_confirmed.len() > MAX_READINGS {
             let cut = self.unsure_confirmed.len() - MAX_READINGS;
             self.unsure_confirmed.drain(..cut);
@@ -1803,6 +1831,29 @@ fn scale_mismatch(a: &ChecklistAnswer, sheets: &[crate::model::EvidenceSheet]) -
         }
     }
     Some(f)
+}
+
+/// What a `reading_mismatch` adds for an extent that differs from the job's
+/// by exactly the overhangs: one of the two is the roof edge. Without it a
+/// builder moved right walls out to the roof edge (N-02).
+fn off_by_the_overhangs(project: &Project, j: &crate::model::Reading, read: f64) -> &'static str {
+    use crate::roofcheck::evidence::LENGTH_TOL_M;
+    let axis = match j.kind {
+        crate::model::ReadingKind::ExtentX => 0,
+        crate::model::ReadingKind::ExtentY => 1,
+        _ => return "",
+    };
+    let Some(past) = crate::roofcheck::drawing::overhang_past_walls(project, j.part) else {
+        return "";
+    };
+    let (past, off) = (past[axis], read - j.value);
+    if past <= LENGTH_TOL_M || (off.abs() - past).abs() > LENGTH_TOL_M {
+        ""
+    } else if off > 0.0 {
+        " The difference is exactly the overhangs: the sheet measures the roof edge, the job holds the wall line, as it must. Do not move the walls; in the next check pass the value without the overhangs and say so in `text`."
+    } else {
+        " The difference is exactly the overhangs: the walls of the job may have been entered at the roof edge, and its roof is then bigger by the overhangs."
+    }
 }
 
 /// The ids that stand more than once in `ids`, in order.
