@@ -175,8 +175,14 @@ fn front_of(d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
     starts.skip(1).collect()
 }
 
-/// How far before `roof` the line `front` stands ([`Before`]): behind it, to
-/// the left of its way, is the roof. `None` where none lies behind its middle.
+/// How far before `roof` the line `front` stands ([`Before`]): behind its
+/// middle, to the left of its way, is the eave it stands before. `None` where
+/// none is there.
+///
+/// Both its ends are measured from the line of that eave. Neither a line cast
+/// back from an end would do, which from the line of a verge may meet the verge
+/// metres up the roof, nor the way to the nearest point of the roof, which gets
+/// shorter when an end past the verge comes back though the front goes out.
 fn before_roof(front: &[crate::geom::Point2], roof: &MultiPolygon<f64>) -> Option<Before> {
     use crate::geom::Point2;
     let (a, b) = (*front.first()?, *front.last()?);
@@ -184,38 +190,40 @@ fn before_roof(front: &[crate::geom::Point2], roof: &MultiPolygon<f64>) -> Optio
     if !(len > 0.0 && len.is_finite()) {
         return None;
     }
+    let (mx, my) = (f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y));
     let (bx, by) = (-(b.y - a.y) / len, (b.x - a.x) / len);
-    // How far behind `p` the roof begins.
-    let behind = |p: Point2| -> Option<f64> {
-        if roof.contains(&geo::Point::new(p.x, p.y)) {
-            return Some(0.0);
-        }
-        let sides = (roof.0.iter())
-            .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors().iter()))
-            .flat_map(|r| r.0.windows(2));
-        sides
-            .filter_map(|s| {
-                crate::work::tick(1);
-                let (ex, ey) = (s[1].x - s[0].x, s[1].y - s[0].y);
-                let (ax, ay) = (s[0].x - p.x, s[0].y - p.y);
-                let den = bx * ey - by * ex;
-                let (t, u) = ((ax * ey - ay * ex) / den, (ax * by - ay * bx) / den);
-                // Without a number where they are parallel.
-                (t >= 0.0 && (-NOISE..=1.0 + NOISE).contains(&u)).then_some(t)
-            })
-            .reduce(f64::min)
-    };
-    let middle = behind(Point2::new(
-        f64::midpoint(a.x, b.x),
-        f64::midpoint(a.y, b.y),
-    ))?;
-    let by_m = [a, b].into_iter().filter_map(behind).fold(middle, f64::max);
-    let back: Vec<Point2> = (front.iter())
-        .map(|p| Point2::new(p.x + bx * by_m, p.y + by * by_m))
+    // The first side of the roof behind the middle.
+    let (_, s, e) = (roof.0.iter())
+        .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors().iter()))
+        .flat_map(|r| r.0.windows(2))
+        .filter_map(|side| {
+            crate::work::tick(1);
+            let (s, e) = (side[0], side[1]);
+            let (ex, ey) = (e.x - s.x, e.y - s.y);
+            let (ax, ay) = (s.x - mx, s.y - my);
+            let den = bx * ey - by * ex;
+            let (t, u) = ((ax * ey - ay * ex) / den, (ax * by - ay * bx) / den);
+            // Without a number where they are parallel.
+            (t >= 0.0 && (-NOISE..=1.0 + NOISE).contains(&u)).then_some((t, s, e))
+        })
+        .min_by(|x, y| x.0.total_cmp(&y.0))?;
+    // Square to it, into the roof. A verge the middle grazes is no eave: that
+    // lies across the way back, turned by 60 degrees at most.
+    let side = (e.x - s.x).hypot(e.y - s.y);
+    let (nx, ny) = (-(e.y - s.y) / side, (e.x - s.x) / side);
+    let along = nx * bx + ny * by;
+    if along.is_nan() || along.abs() < 0.5 {
+        return None;
+    }
+    let (nx, ny) = (nx * along.signum(), ny * along.signum());
+    let to_line = |p: &Point2| (s.x - p.x) * nx + (s.y - p.y) * ny;
+    let before = front.iter().map(to_line).fold(0.0, f64::max);
+    let carried: Vec<Point2> = (front.iter())
+        .map(|p| Point2::new(p.x + nx * before, p.y + ny * before))
         .collect();
     Some(Before {
-        by: by_m,
-        aside: length_outside(&back, roof),
+        by: before,
+        aside: length_outside(&carried, roof),
     })
 }
 
@@ -503,9 +511,6 @@ impl<'a> Side<'a> {
                 };
                 beside.width = length_outside(&line, ground);
                 beside.wholly = beside.width > 0.0 && beside.width >= front - MIN_WIDTH;
-                if beside.wholly {
-                    beside.before = before_roof(&line, ground);
-                }
             });
         }
         for w in full.iter().flat_map(|g| &g.warnings) {
@@ -523,6 +528,10 @@ impl<'a> Side<'a> {
                 }
                 _ => {}
             }
+        }
+        if beside.wholly && !self.p.flat_roof {
+            let ground = self.ground.get().and_then(Option::as_ref);
+            beside.before = self.measured(|| before_roof(&line, ground?));
         }
         beside
     }
