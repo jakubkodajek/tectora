@@ -422,6 +422,38 @@ fn a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall() {
     }
 }
 
+/// R2A-01: the start lies on the roof, the middle of the straight front beside
+/// it, past the verge, the corner of a hip roof or of an L. The direction stays
+/// the straight one, and the dormer is refused as with that direction given.
+#[test]
+fn a_front_whose_middle_lies_beside_the_roof_is_not_turned() {
+    for turn in [0.0_f64, 33.0] {
+        let gable = [(0., 0., 40.), (12., 0., 90.), (12., 8., 40.), (0., 8., 90.)];
+        let hip = gable.map(|(x, y, _)| (x, y, 40.0));
+        let (sin, cos) = turn.to_radians().sin_cos();
+        for (at, (x, y), deg) in [
+            (gable, (11.0, 2.0), 0.0),
+            (gable, (0.3, 6.2), 180.0),
+            (hip, (0.5, 0.6), -90.0),
+            (hip, (11.4, 0.5), 0.0),
+        ] {
+            let p = job(vec![building(&at, turn)]);
+            let start = Point2::new(x * cos - y * sin, x * sin + y * cos);
+            let mut d = default_params(DormerKind::Gable, start, 0.0, 6.0);
+            d.width = 2.2;
+            let got = default_angle((&p.parts, &host_roof(&p)), &d);
+            let off = got - f64::to_radians(turn + deg);
+            assert!(
+                off.sin().abs() < 1e-3 && off.cos() > 0.0,
+                "{turn} {x} {y}: {}",
+                got.to_degrees()
+            );
+            d.angle = got;
+            check_dormer(&with(&p, &d), 0).unwrap_err();
+        }
+    }
+}
+
 /// DORM-06: another number of segments sets another cheek pitch; the front
 /// wall stays and the eave follows, as with a kind or a pitch.
 #[test]

@@ -248,9 +248,11 @@ pub fn parse_dormer(d: &Dormer) -> DormerParams {
 /// ([`host_roof`]). Where the middle of the front then lies on another face
 /// (its start stands by a hip or a valley), the direction of the first face that
 /// suits the middle of its own front, else the one between them that suits best.
+/// Where that middle lies on no face, past a verge or an eave, the front stays
+/// straight and the dormer is judged so.
 /// Along the nearest eave wall ([`nearest_wall_angle`]) on a level roof, and for
-/// a start off the roof whatever lies under the front then: it is never turned
-/// to bring the front onto the roof.
+/// a start off the roof whatever lies under the front then. It is never turned to
+/// bring the front onto the roof.
 pub fn default_angle(
     (parts, geos): (&[RoofPart], &[crate::result::RoofGeometry]),
     p: &DormerParams,
@@ -266,8 +268,12 @@ pub fn default_angle(
         let stored = parse_dormer(&build_dormer(&with(angle)));
         turn_in(geos, &stored).map(|(turn, _)| turn)
     };
+    let straight = down_the_slope(parts, geos, p.start);
+    if turn(straight.unwrap_or(nearest)).is_none() {
+        return straight.unwrap_or(nearest);
+    }
     let mut tried: Vec<f64> = Vec::new();
-    for first in [down_the_slope(parts, geos, p.start), Some(nearest)] {
+    for first in [straight, Some(nearest)] {
         let Some(first) = first else { continue };
         let middle = down_the_slope(parts, geos, front_middle(&with(first)));
         tried.extend([Some(first), middle].into_iter().flatten());
