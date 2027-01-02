@@ -1017,10 +1017,10 @@ list is a conflict: the review stays open and the revert is refused
 changed that and nothing else.
 
 A merge never makes a place nobody gave. A point is one value: its `x`, `y` and
-`z` (a corner, the end of a dormer's walls, a roof window, a corner of a chimney or
-an opening, the centre of a tower, an end of a hand-drawn line) are taken together
-from the side that changed it, and both sides changing it, not to the same point,
-is a conflict there, also when one changed `x` only and the other `y` only. Of two
+`z` (a corner, the end of a dormer's walls, a roof window, a corner of a chimney, an
+opening or a hand-drawn face, the centre of a tower, an end of a hand-drawn line, a
+place on a drawing's sheet) are taken together from the side that changed it, and
+both sides changing it, not to the same point, is a conflict there, also when one changed `x` only and the other `y` only. Of two
 AIs that do so at once the second is refused (`edit_conflict`) and nothing of it is
 written. An outline whose two sides moved different corners is merged corner by
 corner and the job is judged again as a write (`INP-007`); whether it should be a

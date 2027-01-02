@@ -780,7 +780,8 @@ mod tests {
         );
     }
 
-    /// A design that holds a building, a dormer and every kind of roof object.
+    /// A design that holds a building, a dormer, every kind of roof object and
+    /// what was read from a drawing.
     fn full() -> Value {
         json!({
             "parts": [rect(12., 8.)],
@@ -793,6 +794,11 @@ mod tests {
             "roof_openings": [{ "corners": square(9., 5.) }],
             "towers": [{ "center": { "x": 30.0, "y": 30.0 }, "width": 3.0 }],
             "manual_lines": [{ "a": [0.0, 0.0, 0.0], "b": [5.0, 1.0, 0.0], "code": "F" }],
+            "manual_faces": [{ "points": square(20., 5.), "pitch_deg": 30.0 }],
+            "evidence": {
+                "sheets": [{ "file": "a.pdf", "origin_sheet_mm": [100.0, 200.0] }],
+                "readings": [{ "id": 1, "value": 8.0, "at_sheet_mm": [50.0, 60.0] }],
+            },
         })
     }
 
@@ -823,6 +829,7 @@ mod tests {
     /// conflict of it names.
     fn points() -> Vec<([String; 2], Vec<&'static str>)> {
         let xy = |at: &str| [format!("{at}/x"), format!("{at}/y")];
+        let pair = |at: &str| [format!("{at}/0"), format!("{at}/1")];
         vec![
             (
                 xy("/parts/0/edges/2/start"),
@@ -840,9 +847,18 @@ mod tests {
                 vec!["roof_openings[0].corners[3]"],
             ),
             (xy("/towers/0/center"), vec!["towers[0].center"]),
+            (pair("/manual_lines/0/b"), vec!["manual_lines[0].b"]),
             (
-                ["/manual_lines/0/b/0".into(), "/manual_lines/0/b/1".into()],
-                vec!["manual_lines[0].b"],
+                xy("/manual_faces/0/points/2"),
+                vec!["manual_faces[0].points[2]"],
+            ),
+            (
+                pair("/evidence/sheets/0/origin_sheet_mm"),
+                vec!["evidence.sheets[0].origin_sheet_mm"],
+            ),
+            (
+                pair("/evidence/readings/0/at_sheet_mm"),
+                vec!["evidence.readings[0].at_sheet_mm"],
             ),
         ]
     }
