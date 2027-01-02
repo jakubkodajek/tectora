@@ -1661,24 +1661,46 @@ registers as `roof_plan`:
   across a line (5 cm, at least 0.5 mm on the sheet: a smaller one cannot be told
   from its wall) and a piece of both the wall and its eave line outside the other
   buildings.
-- A wall is *at the edge* when at least half of it lies on drawn lines and less
-  than half of its eave line does. The walls at the edge are longer together than
-  the walls with both lines drawn: a plan that draws the walls under the roof
-  too, as a right job has it, is not meant, also where a recess the overhangs
-  close has no eave line; and one dimension line along an eave does not hide the
-  mistake.
+- A wall is *at the edge* when at least half of it lies on drawn lines and no roof
+  edge is drawn along its eave line. A roof edge is drawn there when at least half
+  of the eave line lies on drawn lines and these also cover its pieces past the
+  wall (at least half of each; the eave line is longer than the wall by the
+  overhangs beside it): at both ends, or at one end where the eave line of the next
+  wall is drawn up to the same corner. A dimension line at the distance of the
+  overhang ends at the wall's ends and closes no corner. An end without such a
+  piece (a recess, a neighbour without an overhang, another building) is not
+  judged; with no end to judge the line alone counts. The walls at the edge are
+  together at least as long as the walls with both lines drawn: a plan that draws
+  the walls under the roof too, as a right job has it, is not meant, also where a
+  recess the overhangs close has no eave line.
 - At least half of the length of the building's ridges, hips and valleys lies on
   drawn lines, or it has none: a sheet that does not draw them is a floor plan,
-  whatever it is registered as, and its outer line is the wall.
+  whatever it is registered as, and its outer line is the wall. Walls entered at
+  the roof edge push these lines off their places where pitches or overhangs differ:
+  for two eaves of the overhangs o, p and the pitches a, b by at most
+  |o tan a − p tan b| / max(tan a, tan b). Here they count as drawn when a drawn
+  line lies within the largest such distance of the building beside the tolerance;
+  `roof_lines_on_drawing` still tells them as off.
+
+Where most of the length of the walls at the edge has a roof edge drawn farther
+out at another distance than their overhang (0.25 to 2 m outside the wall, along at
+least half of it and past both its ends as above), the walls are right and the
+overhang is not: the building gets `overhang_off_drawing` instead, with the walls,
+the distance measured to the tolerance and the overhang of the job. A nearer line
+is a gutter's; farther out lie other buildings and the frame. Only the 30 longest
+walls of a sheet are searched.
 
 A wall without an overhang is never meant (the roof edge modelled as the outline).
 What stays: a roof plan that draws only the wall lines and the ridges, never the
 roof edge, gets the warning for a right job; its text says to leave the walls when
-the sheet calls the line the wall. The items `outline_on_drawing` stay as they are.
+the sheet calls the line the wall. A floor plan registered as `roof_plan` with a
+wall drawn under the ridge can get it too where the pitches or overhangs of the
+eaves differ. An overhang really under 0.25 m and misread, with the walls drawn, is
+told as walls at the roof edge. The items `outline_on_drawing` stay as they are.
 
 - Status: enforced
 - Kind: decision
-- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-01)
+- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-01, R3-NAIVE-01, REV-2)
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::walls_entered_at_the_roof_edge_are_told`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::walls_at_their_place_are_not_called_walls_on_the_roof_edge`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_floor_plan_is_not_taken_for_a_roof_plan`
@@ -1686,6 +1708,10 @@ the sheet calls the line the wall. The items `outline_on_drawing` stay as they a
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_right_job_on_the_plan_of_its_own_roof_is_never_warned_of`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_hall_entered_at_its_roof_edge_is_warned_of`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::the_right_hall_and_the_hip_get_no_warning_of_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::dimension_lines_at_the_overhang_do_not_hide_walls_at_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::hips_pushed_off_by_the_mistake_do_not_hide_it`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_misread_overhang_is_not_told_as_walls_at_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_gutter_line_does_not_hide_walls_at_the_roof_edge`
 
 ### PAR-014 A reading is the job's value in the job's terms, and a finding follows all of its target
 
@@ -1695,8 +1721,13 @@ roof plane's at the roof edge (`MODEL-002`), and `roof_area` and `plan_area` wit
 what each reading measures and the builder's `note`, never its value; a dimension
 of the roof edge is passed without the overhangs. An extent re-read with a
 difference of exactly the overhangs (within 2 cm) stays a `reading_mismatch`, and
-its text says which of the two is the roof edge and, where the job holds the wall
-line, not to move the walls.
+its text says what follows if the dimension measures the roof edge (the job is
+right, the walls stay) and if it measures the walls (they are short by the
+overhangs); where the job's value is the larger one, that the walls may have been
+entered at the roof edge. Such a finding is about the value the checker read: it
+can be resolved on an unchanged job when its reading is now read again with the
+job's value, to the tolerance. Every other finding needs a changed target or job
+(`finding_unchanged`).
 
 `target_state` of a finding is `changed` when any stored value of its wall,
 building, object, reading or sheet is another one than when it was found, a
@@ -1705,9 +1736,12 @@ digest of its target (an older Tectora's) is compared by its snapshot.
 
 - Status: enforced
 - Kind: decision
-- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-02, N-04, R3-TOOLS-04, R3-TOOLS-05)
+- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-02, N-04, R3-TOOLS-04, R3-TOOLS-05, R3-NAIVE-02)
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::an_area_read_for_one_building_is_compared_with_it`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::an_area_of_one_building_needs_only_that_building`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_reading_read_again_closes_its_mismatch_on_an_unchanged_job`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_miscount_is_still_not_resolved_on_an_unchanged_job`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_mismatch_of_the_overhangs_names_both_cases`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_mismatch_of_exactly_the_overhangs_says_which_value_is_the_roof_edge`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_finding_sees_every_change_of_what_it_is_about`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_finding_of_an_older_check_file_is_compared_by_its_snapshot`

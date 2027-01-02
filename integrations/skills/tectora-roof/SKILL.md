@@ -220,7 +220,9 @@ app, restart the AI app, and try again.
    `walls_on_roof_edge` means that the walls lie on the plan's outer line,
    which is the roof edge, and have an overhang besides: you probably
    entered the walls at the roof edge, and the roof is bigger by the
-   overhang. Move them in by it. `file_truncated` means the PDF is cut off:
+   overhang. Move them in by it. `overhang_off_drawing` means the roof edge
+   is drawn at another distance from the walls than your overhang: correct
+   the overhang, leave the walls. `file_truncated` means the PDF is cut off:
    ask the user for the whole file.
    When the pitch and the eave height are read from the drawing and agree
    with the outline, a ridge label up to about 0.25 m above the calculated

@@ -1191,14 +1191,17 @@ eave outlines (a roof plan does not draw a wing's wall under the main
 roof); a wall wholly inside another building has no item.
 `walls_on_roof_edge` warns of walls entered at the roof edge: on a roof
 plan the outer drawn line is the roof edge, so when `target.walls` have an
-overhang, lie on drawn lines and nothing is drawn along their eave lines,
+overhang, lie on drawn lines and no roof edge is drawn along their eave lines
+(a dimension line there is none),
 the roof is probably bigger by the overhang (a hall 15 x 9 m at the roof
 edge gave 176.53 m² for 155.88 m²). Every reading can agree all the same.
 Move each wall in by its overhang (walls = roof edge minus the overhangs)
 and correct `extent_x`, `extent_y` and `wall_length`; leave the walls only
 when the sheet itself says that the line is the wall, and say so in the
 notes. A plan that draws both lines, or a sheet registered as `plan`, does
-not get it. `roof_area` and `plan_area` compare with their `part` when the
+not get it. `overhang_off_drawing` comes instead when the roof edge is drawn
+outside these walls at another distance than their overhang: leave the
+walls, read the overhang again (`detail` gives both). `roof_area` and `plan_area` compare with their `part` when the
 reading has one, else with the whole job; `area_by_pitch` is always the
 whole job's. A `part`, `wall` or `pitch_deg` the kind does not read is not
 stored and is named in the answer's `not_used`. Tolerances: areas 1 % (at least 0.05 m²), heights 0.02 m, lengths
@@ -1562,7 +1565,8 @@ Call `tectora_guide` with `step` before each step for its full text.
    Every `warning` is yours to resolve: fix the roof, or correct a reading
    you entered wrong, and call it again. `walls_on_roof_edge`: you probably
    entered the walls at the roof edge, so the roof is bigger by the
-   overhang: move them in by it. A floor plan draws no ridges, hips
+   overhang: move them in by it. `overhang_off_drawing`: leave the walls,
+   correct the overhang. A floor plan draws no ridges, hips
    or valleys, so a `roof_line_on_drawing` or `roof_lines_on_drawing`
    warning against one is no fault.
    When the pitch and the eave height are read from the drawing and agree
@@ -1858,7 +1862,8 @@ re-check, answer every earlier finding of the brief in `rechecked`
 what you looked at, and only a finding whose target or job changed since
 it was found can be resolved (`finding_unchanged`; a finding without a
 target needs a changed job; a drawing attached, removed or replaced since
-counts as a change; if a finding was wrong, answer `resolved: false` and
+counts as a change; a `reading_mismatch` also when you now read the job's
+value; if another finding was wrong, answer `resolved: false` and
 say so in the note, the user dismisses it).
 Then call `finish_check`; Tectora compares your scale, counts and re-read
 values with the job itself and adds findings where they differ. A check

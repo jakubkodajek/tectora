@@ -693,6 +693,22 @@ impl CheckFile {
         }
         let evidence = project.evidence.as_ref();
         let sheets = evidence.map_or(&[][..], |e| e.sheets.as_slice());
+        let beyond = |a: &&ChecklistAnswer| a.sheet.is_some_and(|s| s >= sheets.len());
+        if let Some(a) = input.checklist.iter().find(beyond) {
+            return Err(refusal(
+                "out_of_range",
+                format!(
+                    "`checklist.{}.sheet` {} is not a sheet of the evidence: {}",
+                    a.item.code(),
+                    a.sheet.unwrap_or_default(),
+                    match sheets.len() {
+                        0 => "it has none, so leave `sheet` out".to_string(),
+                        1 => "it has 1 sheet, counted from 0".to_string(),
+                        n => format!("it has {n} sheets, counted from 0"),
+                    }
+                ),
+            ));
+        }
         let has_roof_plan = sheets.iter().any(|s| s.role == SheetRole::RoofPlan);
         let scale = answer(ChecklistItem::Scale);
         if let Some(a) = scale
@@ -800,6 +816,11 @@ impl CheckFile {
                     .iter()
                     .find(|f| f.id == r.finding)
                     .is_some_and(|f| {
+                        // What the checker read wrong is put right by
+                        // reading again (PAR-014).
+                        if read_again_right(f, &input.readings, readings) {
+                            return false;
+                        }
                         // A finding without a target (`none`) is about the
                         // job as a whole (BUG-102).
                         matches!(
@@ -1850,10 +1871,27 @@ fn off_by_the_overhangs(project: &Project, j: &crate::model::Reading, read: f64)
     if past <= LENGTH_TOL_M || (off.abs() - past).abs() > LENGTH_TOL_M {
         ""
     } else if off > 0.0 {
-        " The difference is exactly the overhangs: the sheet measures the roof edge, the job holds the wall line, as it must. Do not move the walls; in the next check pass the value without the overhangs and say so in `text`."
+        " The difference is exactly the overhangs: if that dimension measures the walls, the job's walls are short by the overhangs; if it measures the roof edge, the job is right. Do not move the walls then; in the next check pass the value without the overhangs and say so in `text`."
     } else {
         " The difference is exactly the overhangs: the walls of the job may have been entered at the roof edge, and its roof is then bigger by the overhangs."
     }
+}
+
+/// Whether `f` is a `reading_mismatch` whose reading was now read again
+/// with the job's value, to its tolerance: the finding was about the
+/// checker's value, so it can be resolved on an unchanged job (PAR-014).
+fn read_again_right(f: &Finding, reread: &[Reread], readings: &[crate::model::Reading]) -> bool {
+    let Some(id) = f.target.reading else {
+        return false;
+    };
+    let value = reread.iter().find(|r| r.id == id).and_then(|r| r.value);
+    let job = readings.iter().find(|j| j.id == id);
+    f.source == FindingSource::Server
+        && f.code.as_deref() == Some("reading_mismatch")
+        && value.zip(job).is_some_and(|(v, j)| {
+            let (_, tol) = crate::roofcheck::evidence::unit_and_tolerance(j);
+            (v - j.value).abs() <= tol + 1e-9
+        })
 }
 
 /// The ids that stand more than once in `ids`, in order.
