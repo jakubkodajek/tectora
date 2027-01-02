@@ -2029,8 +2029,9 @@ keeps what was read for the building as a whole. The answer over MCP lists the
 readings by `id` under `readings_moved` (`from`, `to`) and `readings_dropped`
 (`reason`), at most 20 each with `readings_moved_total` or `readings_dropped_total`
 where there are more, and neither where none moved. A refused edit moves none. Open:
-the app saves a corner its plan adds, deletes or drags onto its neighbour as a whole
-job, without an edit that knows the walls, and the readings keep their old numbers.
+the app saves a corner its plan adds, deletes or drags onto its neighbour, and its
+Clear, as a whole job, without an edit that knows the walls, and the readings keep
+their old numbers.
 
 - Status: enforced
 - Kind: decision
@@ -2054,6 +2055,7 @@ job, without an edit that knows the walls, and the readings keep their old numbe
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::a_reading_follows_through_every_arc_edit`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::the_apps_edits_take_the_readings_along`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_outb.rs::a_reading_of_no_wall_is_left_alone`
+- Oracle: `app/src/lib/adopt.test.ts`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::the_same_corners_from_another_start_leave_the_readings`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_corner_put_into_a_wall_by_a_new_outline_takes_the_readings_along`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::an_edit_of_the_walls_takes_the_readings_along`

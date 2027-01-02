@@ -35,4 +35,15 @@ describe("adoptLists", () => {
     expect(project.chimneys).toEqual([square(0)]);
     expect(project.roof_openings).toEqual([square(2)]);
   });
+
+  // PAR-014: the core moved the readings with their walls; an answer without
+  // evidence has nothing to say about it.
+  it("takes the readings as the core moved them", () => {
+    const evidence = (wall: number) => ({ sheets: [], readings: [{ id: 1, kind: "pitch", value: 40, text: "", part: 0, wall, unsure: false, note: "" }], next_reading_id: 2 });
+    const project = { parts: [], evidence: evidence(0) } as unknown as Project;
+    adoptLists(project, { parts: [], evidence: evidence(3) } as unknown as Project);
+    expect(project.evidence).toEqual(evidence(3));
+    adoptLists(project, { parts: [] } as unknown as Project);
+    expect(project.evidence).toEqual(evidence(3));
+  });
 });

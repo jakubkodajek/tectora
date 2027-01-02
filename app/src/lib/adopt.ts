@@ -5,7 +5,7 @@
 // (review ERR-001: the job's only roof opening stayed after Delete building).
 import type { Project } from "./types";
 
-/** Puts the buildings and every list of objects of `next` into `project`; a missing list is empty. */
+/** Puts the buildings and every list of objects of `next` into `project`; a missing list is empty. With them the readings from the drawing, which the core moves with their walls (`PAR-014`). */
 export function adoptLists(project: Project, next: Project): void {
   project.parts = next.parts ?? [];
   project.dormers = next.dormers ?? [];
@@ -15,4 +15,5 @@ export function adoptLists(project: Project, next: Project): void {
   project.manual_lines = next.manual_lines ?? [];
   project.manual_faces = next.manual_faces ?? [];
   project.towers = next.towers ?? [];
+  if (next.evidence !== undefined) project.evidence = next.evidence;
 }
