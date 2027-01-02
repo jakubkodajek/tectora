@@ -1086,7 +1086,9 @@ list is a conflict: the review stays open and the revert is refused
 changed that and nothing else. An entry of Tectora 0.5 or older does not hold the
 job it saved, so it is undone only while the job differs from the one before it by
 the entry's own list of changes; after any other edit the revert is refused
-(`revert_conflict`).
+(`revert_conflict`). Where that list does not say all of what the entry made (a new
+building or corner, the evidence, a stored result), an edit made since cannot be
+told and the revert is refused too.
 
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
@@ -1105,6 +1107,7 @@ in their answer (`repaired`); a save that answers with the job's id only
   cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for entries
   of Tectora 0.5 (issue #150)
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_entry_without_its_result_is_not_undone_over_a_later_edit`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_edit_in_what_an_entry_without_its_result_added_is_not_lost`
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
 - Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
@@ -2152,10 +2155,10 @@ a building that looks the same turned may be the one that continues.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_tiles_line_rows_hold_no_uncounted_verge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_uncounted_edge_beside_another_covering_is_in_no_covering`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_whose_end_wall_is_covered_whole_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_without_the_flag_has_no_trace_of_it`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_join_decides_first_and_the_flag_speaks_for_its_own_building`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_against_a_higher_wall_keeps_its_abutment`
-- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_whose_end_wall_is_covered_whole_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_flag_on_a_wall_it_does_not_belong_to_means_nothing`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_stored_flag_on_an_eave_is_carried_and_a_new_one_refused`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_comb_of_continuing_gables_calculates_under_the_bound`

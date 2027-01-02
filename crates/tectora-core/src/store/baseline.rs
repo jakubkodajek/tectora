@@ -1387,6 +1387,17 @@ fn as_read(version: Option<&Project>) -> Option<Project> {
     Some(p)
 }
 
+/// Whether `c` says all there is of what it changed: of a new building it has
+/// only the name, of a new corner the place, of the evidence how much there is and
+/// of the stored result nothing, so an edit of one of these since would not show.
+fn says_all(c: &Change) -> bool {
+    let named = matches!(
+        c.field.as_str(),
+        "part" | "edge" | "evidence" | "result_snapshot"
+    );
+    c.kind == crate::diff::ChangeKind::Removed || !named
+}
+
 /// Whether two lists of changes say the same, in whatever order.
 fn same_changes(a: &[Change], b: &[Change]) -> bool {
     a.len() == b.len() && a.iter().all(|c| b.contains(c))
@@ -1415,8 +1426,9 @@ fn differing(a: &serde_json::Value, b: &serde_json::Value) -> Vec<String> {
 /// and an entry with the same one looked like an edit made since.
 ///
 /// An entry of Tectora 0.5 or older (no `after`) is undone only while the job
-/// still is what it made of it, told by its list of changes; else the edit
-/// made since cannot be kept and the revert is a conflict (`DATA-002`).
+/// still is what it made of it, told by its list of changes where that says all;
+/// else an edit made since could be lost and the revert is a conflict
+/// (`DATA-002`).
 pub(super) fn undo_onto(
     id: &str,
     log: &[ActivityEntry],
@@ -1450,7 +1462,9 @@ pub(super) fn undo_onto(
             // known, but what it changed is. A job that differs from the
             // version before it in anything else was edited since.
             (None, Some(cur))
-                if *cur != earlier && !same_changes(&diff(&earlier, cur), &entry.changes) =>
+                if *cur != earlier
+                    && !(entry.changes.iter().all(says_all)
+                        && same_changes(&diff(&earlier, cur), &entry.changes)) =>
             {
                 return Err(StoreError::RevertConflict {
                     id: id.to_string(),
