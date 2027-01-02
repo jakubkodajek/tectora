@@ -479,22 +479,30 @@ merged onto and a revert.
 | `object_too_small` | a side under 0.05 m; a negative size is refused, not turned over |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it (one measure, below). One under the roof (0: no height given) is stored and told |
 
-A front corner of a dormer is judged only where it does not lie on the dormer's
-own face: the calculated face under the middle of the front, or another stretch
-of the same wall's profile (a pitch break). On that face nothing is judged: not
-the uphill corner of a front turned there, nor one with the overhang of a higher
-house in the air over it. One case on that face is judged: the roof of another
-building over the corner that comes down onto the face between the corner and the
-middle of the front. That is a valley too: of a wing drawn as a building of its own
-the calculation keeps the strip of the house's face under the wing's overhang. Off
-the face, as past a valley, the roof the calculation has
-at the corner counts, whichever building it belongs to and whether or not the
-walls of that building hold the corner, where it is higher than the plane the
-middle stands on (past a hip it mostly falls). It is read at the corner itself,
-never a face beside it drawn on to it; at a step, the wall of a higher building
-the front ends at, it is the roof on the front's side. A corner beside the roof
-has no roof over it. The reason is that no dormer is built across a valley; what
-is judged is the roof of another wall at the corner. A curved wall is drawn in
+Over a front corner of a dormer every roof counts that lies over it, of any wall
+of any building, other than the plane the dormer stands on as seen from its own
+wall: the calculated face under the middle of the front, or another stretch of the
+same wall's profile (a pitch break), is the dormer's own, so the uphill corner of a
+front turned there is not judged.
+
+- A roof that hangs in the air over the corner is left out: an overhang that,
+  followed along the front to its middle, ends in the air and does not come down
+  onto a roof below it. No valley is formed there. This holds on the dormer's own
+  face and off it (past a hip or a verge), and for another wall of the same
+  building as for another building: a taller house's overhang beside the dormer, a
+  wing's whose eave is higher than the roof there. An overhang is a roof with
+  another one under it or outside the walls of its building; a front that runs into
+  the walls of a taller building is under no such.
+- Every other roof is judged: the corner is refused where it lies under it, and the
+  roof is higher there than the plane the middle stands on (past a hip it mostly
+  falls). So a wing whose roof comes down onto the dormer's face is a valley,
+  drawn in one outline with the house or as a building of its own; the calculation
+  keeps the strip of the house's face under the wing's overhang in both.
+
+The roof is read at the corner itself, never a face beside it drawn on to it; at the
+wall of a higher building the front ends at, it is the roof on the front's side. The
+reason is that no dormer is built across a valley; what is judged is the roof of
+another wall at the corner. A curved wall is drawn in
 straight pieces, each a wall: a corner at most 5 cm (`MAX_UNDER_FACET`) under the
 next facet of the same arc (`edit::arcs::arc_run`) is not refused, one that lies
 deeper is.
@@ -728,7 +736,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), N-1 and N-2 (one rule for an overhang in the air, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object)
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -820,6 +828,11 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_across_the_seam_of_a_curved_wall_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_deep_under_a_curved_wall_is_refused`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_across_a_blunt_inner_corner_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_wing_of_the_same_outline_with_a_higher_eave_is_judged`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::an_l_with_an_arm_of_a_higher_eave_is_judged`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_a_hip_under_a_neighbours_overhang_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_its_verge_under_a_neighbours_overhang_is_taken`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_across_a_valley_is_refused_and_saves_nothing`

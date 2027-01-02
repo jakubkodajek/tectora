@@ -70,6 +70,33 @@ fn a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction() {
     }
 }
 
+/// N-1: a wing in the same outline whose eave is 30 cm higher.
+#[test]
+fn a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let (main, wing, gable) = (
+        json!({ "pitch_deg": 40 }),
+        json!({ "pitch_deg": 60, "eave_height": 3.3 }),
+        json!({ "gable": true }),
+    );
+    let part = json!({
+        "name": "House",
+        "points": [[0, 0], [3, 0], [3, -5], [8, -5], [8, 0], [12, 0], [12, 8], [0, 8]],
+        "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0.5 },
+        "edges": [main, wing, gable, wing, main, gable, main, gable],
+    });
+    let made = s
+        .call_tool(
+            "create_project",
+            &json!({ "name": "T", "parts": [part], "summary": "start" }),
+        )
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_string();
+    let at = |x: f64| json!({ "kind": "gable", "start": [x, 0.5], "width": 2, "angle_deg": 0, "wall_height": 0 });
+    refused(&mut s, &id, "dormer_below_roof", "add_dormer", at(0.99));
+    call(&mut s, &id, "add_dormer", at(0.4)).unwrap();
+}
+
 /// DORM-02: added, and moved there.
 #[test]
 fn a_dormer_across_a_valley_is_refused_and_saves_nothing() {
