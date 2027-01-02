@@ -129,7 +129,15 @@ pub(super) fn with_numbers(
         return HashSet::new();
     }
     let mut sheet = Sheet::new(chains, bare, lines, numbers);
+    // Numbers stand on one side of their lines all over a sheet: the one on
+    // which more of them find a span, and closer by.
     sheet.give();
+    let above = (sheet.fit(), std::mem::take(&mut sheet.given));
+    sheet.above = false;
+    sheet.give();
+    if sheet.fit() <= above.0 {
+        sheet.given = above.1;
+    }
     let more = sheet.beside_only();
     let (spans, places) = (sheet.given_spans(), sheet.places);
     for c in chains.iter_mut() {
@@ -182,10 +190,9 @@ impl<'a> Sheet<'a> {
             places,
             scales: Scales(Vec::new()),
             above: true,
-            given: vec![None; numbers.len()],
+            given: Vec::new(),
         };
         sheet.scales = sheet.find_scales();
-        sheet.above = sheet.are_above();
         sheet
     }
 
@@ -267,20 +274,6 @@ impl<'a> Sheet<'a> {
         out
     }
 
-    /// Whether most numbers stand above their lines, as they are read.
-    fn are_above(&self) -> bool {
-        let mut sides = [0usize; 2];
-        for (i, beside) in self.beside.iter().enumerate() {
-            let fits: Vec<&Beside> = (beside.iter())
-                .filter(|b| b.along && self.read_span(i, b).is_some())
-                .collect();
-            if let [only] = fits[..] {
-                sides[usize::from(only.above)] += 1;
-            }
-        }
-        sides[1] >= sides[0]
-    }
-
     /// The span read at `b` that is as long as number `i` says.
     fn read_span(&self, i: usize, b: &Beside) -> Option<(f64, f64)> {
         let fits = |w: &&[f64]| {
@@ -334,6 +327,7 @@ impl<'a> Sheet<'a> {
     /// spans that overlap. A number goes to another of its spans where one
     /// that has only this one needs it.
     fn give(&mut self) {
+        self.given = vec![None; self.numbers.len()];
         let fits: Vec<Vec<Fit>> = (0..self.numbers.len()).map(|i| self.fits(i)).collect();
         let mut order: Vec<&Fit> = fits.iter().flatten().collect();
         order.sort_by(|a, b| {
@@ -385,6 +379,14 @@ impl<'a> Sheet<'a> {
                 self.given[n] = Some(f);
             }
         }
+    }
+
+    /// How well the numbers fit the spans given them: how many have one, and
+    /// then how likely these are.
+    fn fit(&self) -> (usize, i64) {
+        let given = || self.given.iter().flatten();
+        let cost: f64 = given().map(|f| f.cost).sum();
+        (given().count(), -(cost * 1000.0) as i64)
     }
 
     /// The spans that have a number, by their line and in order.
