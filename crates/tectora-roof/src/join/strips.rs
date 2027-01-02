@@ -3,13 +3,14 @@
 
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
-use crate::geom::poly::{Poly, Tag, area};
+use crate::geom::poly::{Plane, Poly, Tag, area};
 use crate::geom::sets;
-use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat};
+use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat, square_as_drawn};
 use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::roof::{Line, LineKind};
 
 use super::cut::Named;
+use super::hidden::{NamedStretch, face_beside};
 use super::pairs::hull;
 use super::prepare::Part;
 use super::{Block, BlockKind, Building, JoinedLine, PIECE_EPS, Piece};
@@ -44,18 +45,69 @@ pub(super) fn without_narrow_strips(pieces: &mut Vec<Poly>, marks: &[(V2, V2, Ta
     if out.iter().all(|s| s.own) {
         return Vec::new();
     }
-    let n = out.len();
-    let (group, pairs) = side_pairs(&out);
-    let mut strips: Vec<Poly> = Vec::new();
-    let mut carries: Vec<Carry> = Vec::new();
-    for (i, j) in pairs {
-        crate::work::tick(n);
-        strip_between(&out, &group, i, j, &mut strips, &mut carries);
-    }
+    // A side where the face ends on an upright face: a wall, or the
+    // upright face under a raised dormer end.
+    let upright = |s: &Side| matches!(s.ends, Some(Tag::Wall(..) | Tag::End(..)));
+    let (strips, carries) = strips_of(&out, |si, sj| {
+        !(si.own && sj.own)
+            && (!(si.ends.is_some() && sj.ends.is_some()) || upright(si) && upright(sj))
+    });
     for strip in &strips {
         all_without(pieces, strip);
     }
     long_carries(&carries)
+}
+
+/// The strips between the pairs of sides of `out` that `asked` names, and the
+/// lines they carry over.
+fn strips_of(out: &[Side], asked: impl Fn(&Side, &Side) -> bool) -> (Vec<Poly>, Vec<Carry>) {
+    let (group, pairs) = side_pairs(out, asked);
+    let (mut strips, mut carries) = (Vec::new(), Vec::new());
+    for (i, j) in pairs {
+        crate::work::tick(out.len());
+        strip_between(out, &group, i, j, &mut strips, &mut carries);
+    }
+    (strips, carries)
+}
+
+/// The pieces of one face, the chimneys and openings cut out, without the strips
+/// narrower than drawn beside those (MODEL-018, MODEL-019): a strip as above
+/// between the side of a block (`Tag::Block` of `marks`) and the face's own outline,
+/// a line where it ends on another roof, a wall or its host, or another block. It
+/// carries no line: the one on its other side is taken along the block. Where the
+/// roof goes on in one plane past the face's own side, asked by `goes_on` of the
+/// middle of that side beside the block and the way out of the face, the two are
+/// one roof and no strip. The strips, each with the plan it took of the face.
+pub(super) fn without_strips_beside_blocks(
+    pieces: &mut Vec<Poly>,
+    marks: &[(V2, V2, Tag)],
+    goes_on: impl Fn(V2, V2) -> bool,
+) -> Vec<(Poly, f64)> {
+    let out = outline_sides(pieces, marks);
+    let block = |s: &Side| matches!(s.ends, Some(Tag::Block(_)));
+    let seam = |own: &Side, by: &Side| {
+        let (s, t) = (place_on(own, by.a).0, place_on(own, by.b).0);
+        let k = 0.5 * (s.min(t).max(0.0) + s.max(t).min(1.0));
+        let d = own.b - own.a;
+        d.unit().is_some_and(|u| goes_on(own.a + d * k, -u.left()))
+    };
+    let (strips, _) = strips_of(&out, |si, sj| {
+        let ends = |s: &Side| s.own || s.ends.is_some();
+        (block(si) || block(sj))
+            && ends(si)
+            && ends(sj)
+            && !(si.own && seam(si, sj) || sj.own && seam(sj, si))
+    });
+    let plan = |of: &[Poly]| of.iter().map(area).sum::<f64>();
+    strips
+        .into_iter()
+        .filter_map(|strip| {
+            let before = plan(pieces);
+            all_without(pieces, &strip);
+            let took = before - plan(pieces);
+            (took > 0.0).then_some((strip, took))
+        })
+        .collect()
 }
 
 // The sides of the outline: the stretches of the pieces' sides that no
@@ -74,14 +126,27 @@ struct Side {
 /// The sides of the outline of `pieces`.
 fn outline_sides(pieces: &[Poly], marks: &[(V2, V2, Tag)]) -> Vec<Side> {
     // The mark of where the face ends on something that a side lies on.
+    let mut filed = Grid::new();
+    for (ma, mb, _) in marks
+        .iter()
+        .filter(|_| marks.len() > crate::geom::grid::FEW)
+    {
+        filed.push(&boxed(&[*ma, *mb]));
+    }
     let ends_on = |q: V2, r: V2| {
-        marks.iter().find_map(|&(ma, mb, tag)| {
+        let near = if marks.len() > crate::geom::grid::FEW {
+            filed.near(&grown(boxed(&[q, r]), POINT_EPS_X4))
+        } else {
+            (0..marks.len()).collect()
+        };
+        near.into_iter().find_map(|i| {
+            let (ma, mb, tag) = marks[i];
             let u = (mb - ma).unit()?;
             let len = (mb - ma).len();
             let (s, t) = (u.dot(q - ma), u.dot(r - ma));
             (matches!(
                 tag,
-                Tag::Plane(..) | Tag::Wall(..) | Tag::End(..) | Tag::Host
+                Tag::Plane(..) | Tag::Wall(..) | Tag::End(..) | Tag::Host | Tag::Block(..)
             ) && u.cross(q - ma).abs() <= POINT_EPS_X4
                 && u.cross(r - ma).abs() <= POINT_EPS_X4
                 && s.max(t).min(len) - s.min(t).max(0.0) > POINT_EPS)
@@ -171,9 +236,12 @@ fn lies_on(k: &Side, m: &Side) -> bool {
 }
 
 /// The sides of `out` grouped into whole sides (by the first of each
-/// group), and the pairs of sides that face each other and may bound a
-/// strip.
-fn side_pairs(out: &[Side]) -> (Vec<usize>, Vec<(usize, usize)>) {
+/// group), and the pairs of sides that face each other, `asked` names and may
+/// bound a strip.
+fn side_pairs(
+    out: &[Side],
+    asked: impl Fn(&Side, &Side) -> bool,
+) -> (Vec<usize>, Vec<(usize, usize)>) {
     let n = out.len();
     let mut root: Vec<usize> = (0..n).collect();
     let sides: Vec<[f64; 4]> = out.iter().map(|s| boxed(&[s.a, s.b])).collect();
@@ -182,9 +250,6 @@ fn side_pairs(out: &[Side]) -> (Vec<usize>, Vec<(usize, usize)>) {
         by_side.push(m);
     }
     let mut pairs: Vec<(usize, usize)> = Vec::new();
-    // A side where the face ends on an upright face: a wall, or the
-    // upright face under a raised dormer end.
-    let upright = |s: &Side| matches!(s.ends, Some(Tag::Wall(..) | Tag::End(..)));
     for i in 0..n {
         for j in by_side.near(&grown(sides[i], DRAWN_EPS + SURFACE_EPS)) {
             if j <= i || j >= n {
@@ -199,10 +264,7 @@ fn side_pairs(out: &[Side]) -> (Vec<usize>, Vec<(usize, usize)>) {
             if along > 0.0 && lies_on(si, sj) && lies_on(sj, si) {
                 let (x, y) = (sets::root(&mut root, i), sets::root(&mut root, j));
                 root[x.max(y)] = x.min(y);
-            } else if along < 0.0
-                && !(si.own && sj.own)
-                && (!(si.ends.is_some() && sj.ends.is_some()) || upright(si) && upright(sj))
-            {
+            } else if along < 0.0 && asked(si, sj) {
                 pairs.push((i, j));
             }
         }
@@ -653,20 +715,46 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
     }
 }
 
-/// The stretch `s` to `t` of the line `l` between two planes, in pieces,
-/// each with the kind it has where it lies on the side of a chimney or an
-/// opening: one of its planes is gone there, so the other ends on the
-/// chimney's wall (`WV` level, `WS` on a slope) or, level, in the top edge
-/// of an opening (MODEL-019).
+/// The name of the line where `plane`, which lies on the side `into` of it
+/// (square to the line), ends on an `upright` face, a wall or a chimney's side,
+/// or at the side of an opening (MODEL-010, MODEL-019): a hole's side is an
+/// edge of the roof, the lower edge of the plane above it, the top of the plane
+/// below it, a verge beside it.
+pub(super) fn ended(plane: &Plane, into: V2, level: bool, upright: bool) -> LineKind {
+    let rises_from_it = plane.g.dot(into) > 0.0;
+    match (upright, level) {
+        (true, false) => LineKind::WallValley,
+        (true, true) if rises_from_it => LineKind::WallRear,
+        (true, true) => LineKind::WallFront,
+        (false, true) if rises_from_it => LineKind::Eave,
+        (false, true) => LineKind::ShedTop,
+        (false, false) => match plane.g.unit() {
+            Some(up) if !square_as_drawn(into, up) => LineKind::VergeOblique,
+            Some(up) if into.dot(up.left()) < 0.0 => LineKind::VergeLeft,
+            _ => LineKind::VergeRight,
+        },
+    }
+}
+
+/// The stretch `s` to `t` of the line `l` between two planes, the faces `mine` of
+/// `pa`, in pieces, each with the name it has where the side of a chimney or an
+/// opening lies on it, or no more than `DRAWN_EPS` beside it, and the face that is
+/// left there: the one on that side is gone (its strip between them is no roof,
+/// `without_strips_beside_blocks`), so the other ends on the chimney's wall or in
+/// the edge of the opening (MODEL-019).
 pub(super) fn against_a_block(
+    (pa, mine): (&Part, &[usize]),
     holes: &[Vec<V2>],
     blocks: &[Block<'_>],
     l: &Line,
     s: f64,
     t: f64,
-) -> Vec<(f64, f64, Option<LineKind>)> {
+) -> Vec<NamedStretch> {
     let whole = vec![(s, t, None)];
-    if !matches!(l.kind, LineKind::Ridge | LineKind::Hip | LineKind::Valley) {
+    if !matches!(
+        l.kind,
+        LineKind::Ridge | LineKind::Hip | LineKind::Valley | LineKind::Break | LineKind::Gutter
+    ) {
         return whole;
     }
     let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
@@ -674,24 +762,52 @@ pub(super) fn against_a_block(
     let (Some(u), len) = (d.unit(), d.len()) else {
         return whole;
     };
-    let level = (l.a[2] - l.b[2]).abs() <= SURFACE_EPS;
-    // The stretches of the line that lie on a side, with the side's block.
-    let mut on: Vec<(f64, f64, usize)> = Vec::new();
-    for (k, hole) in holes.iter().enumerate() {
+    let (box_of, drawn) = (boxed(&[p0, p1]), DRAWN_EPS + SURFACE_EPS);
+    // The stretches of the line that lie on a side, with their name.
+    let mut on: Vec<(f64, f64, (LineKind, usize))> = Vec::new();
+    for (hole, block) in holes.iter().zip(blocks) {
         let n = hole.len();
         crate::work::tick(n);
         for i in 0..n {
             let (q, r) = (hole[i], hole[(i + 1) % n]);
-            // On the side: no farther from it than a strip of roof that
-            // counts as none beside a line (`seen`).
-            if u.cross(q - p0).abs() > BESIDE_EPS || u.cross(r - p0).abs() > BESIDE_EPS {
+            if apart(&box_of, &boxed(&[q, r]), drawn) {
                 continue;
             }
             let (a, b) = (u.dot(q - p0) / len, u.dot(r - p0) / len);
-            let (lo, hi) = (a.min(b).max(s), a.max(b).min(t));
-            if (hi - lo) * len > POINT_EPS {
-                on.push((lo, hi, k));
+            let (lo, hi) = (a.min(b).max(0.0), a.max(b).min(1.0));
+            let (from, to) = (lo.max(s), hi.min(t));
+            if (to - from) * len <= POINT_EPS {
+                continue;
             }
+            // How far the side is from the line where it runs beside it: on it,
+            // no farther than a strip of roof that counts as none beside a line
+            // (`seen`), or as the strips are measured.
+            let off = |k: f64| {
+                let (cq, cr) = (u.cross(q - p0), u.cross(r - p0));
+                (cq + (cr - cq) * ((k - a) / (b - a))).abs()
+            };
+            let side = r - q;
+            let far = off(lo).max(off(hi));
+            let beside = far <= drawn
+                && (hi - lo) * len > DRAWN_EPS
+                && u.cross(side).abs() <= CORNER_SIN * side.len();
+            if far > BESIDE_EPS && !beside {
+                continue;
+            }
+            // The face on the other side of the line than the block.
+            let into = if u.dot(side) > 0.0 {
+                -u.left()
+            } else {
+                u.left()
+            };
+            let mid = p0 + d * (0.5 * (from + to));
+            let Some(fi) = face_beside(pa, mine, mid, into) else {
+                continue;
+            };
+            // Level or not as the whole side is in that plane.
+            let level = flat((l.b[2] - l.a[2]) / len * side.len(), side.len());
+            let upright = block.kind == BlockKind::Chimney;
+            on.push((from, to, (ended(&pa.faces[fi].1, into, level, upright), fi)));
         }
     }
     if on.is_empty() {
@@ -700,23 +816,17 @@ pub(super) fn against_a_block(
     on.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut out = Vec::new();
     let mut from = s;
-    for (lo, hi, k) in on {
+    for (lo, hi, kind) in on {
         // Two sides on one stretch (chimneys that overlap): the first one
         // named it, the next names what lies past it.
         let lo = lo.max(from);
         if (hi - lo) * len <= POINT_EPS {
             continue;
         }
-        let kind = match (blocks.get(k).map(|b| b.kind), level) {
-            (Some(BlockKind::Chimney), true) => Some(LineKind::WallFront),
-            (Some(BlockKind::Chimney), false) => Some(LineKind::WallValley),
-            (Some(_), true) if l.kind == LineKind::Ridge => Some(LineKind::ShedTop),
-            _ => None,
-        };
         if (lo - from) * len > POINT_EPS {
             out.push((from, lo, None));
         }
-        out.push((lo, hi, kind));
+        out.push((lo, hi, Some(kind)));
         from = hi;
     }
     if (t - from) * len > POINT_EPS {

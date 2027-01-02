@@ -4,23 +4,23 @@
 use crate::Refusal;
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::lines::stretch;
-use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
+use crate::geom::poly::{Poly, Tag, Where, area, clean, clip, common, locate, triangles, without};
 use crate::geom::poly::{against, all_without, clip_meeting};
 use crate::predicates::POINT_EPS_X16;
 use crate::predicates::{
-    DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area, square_as_drawn,
+    BESIDE_EPS, DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area,
 };
 use crate::roof::{Line, LineKind, RoofError};
 
-use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
+use super::hidden::{Filed, Hiders, Kept, Surface, ends_on_a_wall, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{
     Part, above_host, corner_to_corner, one_askew_surface, one_plane_measured_square,
     overhangs_meet, within,
 };
 use super::strips::{
-    Carry, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond, own_on,
-    without_narrow_strips,
+    Carry, against_a_block, carried_stretch, ended, level_as_a_whole, onto_the_face_beyond, own_on,
+    without_narrow_strips, without_strips_beside_blocks,
 };
 use super::{Block, BlockKind, Building, Joined, JoinedLine, Piece, Strip, Taken};
 
@@ -122,7 +122,7 @@ pub(super) fn joined(
         sheets: &sheets,
         filed: &filed,
     };
-    let (met, met_of, met_faces) = met_lines(&by, &found);
+    let (met, met_of, met_faces) = met_lines(&by, blocks, &found);
     let (own, own_face) = own_lines(&by, &j, &carried_own, &out.pieces);
     // Of each such face, what of it is built and how high it lies: its
     // area and the height of its middle (MODEL-018, a left and a right
@@ -266,6 +266,7 @@ fn cut_faces(
                 .map(|p| p.iter().map(|(q, _)| (*q, Tag::Inner)).collect())
                 .collect();
             let rise = (1.0 + plane.g.dot(plane.g)).sqrt();
+            let taken = out.taken.len();
             take_blocks(
                 &mut pieces,
                 &mut marks,
@@ -275,6 +276,19 @@ fn cut_faces(
                 rise,
                 &mut out.taken,
             );
+            if out.taken.len() > taken {
+                let goes_on = |p: V2, n: V2| goes_on_beside(parts, a, fi, p, n);
+                for (strip, plan_area) in without_strips_beside_blocks(&mut pieces, &marks, goes_on)
+                {
+                    out.strips.push(Strip {
+                        part: a,
+                        face: fi,
+                        outline: strip.iter().map(|(q, _)| *q).collect(),
+                        area: plan_area * rise,
+                        plan_area,
+                    });
+                }
+            }
             let at = |q: V2| [q.x, q.y, plane.at(q)];
             for p in &pieces {
                 out.pieces.push(Piece {
@@ -289,6 +303,28 @@ fn cut_faces(
         }
     }
     Ok(())
+}
+
+/// Whether the roof goes on in one plane with face `fi` of part `a` just beside
+/// its point `p` towards `n`: another face of it, or of another building, lies
+/// there in that plane as drawn.
+fn goes_on_beside(parts: &[Part], a: usize, fi: usize, p: V2, n: V2) -> bool {
+    let (pa, q) = (&parts[a], p + n * BESIDE_EPS);
+    let m = [q.x, q.y, q.x, q.y];
+    crate::work::tick(parts.len());
+    (parts.iter().enumerate())
+        .filter(|(_, pb)| !apart(&m, &pb.around, POINT_EPS))
+        .any(|(b, pb)| {
+            crate::work::tick(pb.faces.len());
+            (pb.faces.iter().enumerate()).any(|(gi, (plan, plane))| {
+                (b, gi) != (a, fi)
+                    && plan.len() >= 3
+                    && !apart(&m, &pb.boxes[gi], POINT_EPS)
+                    && locate(plan, q) != Where::Outside
+                    && (one_plane_measured_square(&pa.faces[fi].1, plane, q)
+                        || b != a && one_askew_surface(pa, fi, pb, gi))
+            })
+        })
 }
 
 /// The faces as the other buildings cut them: found by an earlier join
@@ -413,33 +449,9 @@ fn mark_lines(
                     named_whole = Some((lk, LineKind::WallValley));
                     (if level { lk } else { LineKind::WallValley }, b)
                 }
-                Tag::Block(k) if blocks[k].kind == BlockKind::Chimney => {
-                    let kind = if !level {
-                        LineKind::WallValley
-                    } else if plane.g.dot(into) > 0.0 {
-                        LineKind::WallRear
-                    } else {
-                        LineKind::WallFront
-                    };
-                    (kind, a)
-                }
-                Tag::Block(_) => {
-                    // The side of a hole is an edge of the roof:
-                    // the lower edge of the plane above it, the top
-                    // of the plane below it, a verge beside it.
-                    let up = plane.g.unit();
-                    let kind = if level && plane.g.dot(into) > 0.0 {
-                        LineKind::Eave
-                    } else if level {
-                        LineKind::ShedTop
-                    } else if up.is_some_and(|up| !square_as_drawn(u, up.left())) {
-                        LineKind::VergeOblique
-                    } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
-                        LineKind::VergeLeft
-                    } else {
-                        LineKind::VergeRight
-                    };
-                    (kind, a)
+                Tag::Block(k) => {
+                    let upright = blocks[k].kind == BlockKind::Chimney;
+                    (ended(plane, into, level, upright), a)
                 }
                 _ => continue,
             };
@@ -481,6 +493,7 @@ fn surface_of(parts: &[Part], pieces: &[Piece]) -> Vec<Surface> {
 #[allow(clippy::type_complexity)]
 fn met_lines(
     by: &Hiders<'_>,
+    blocks: &[Block<'_>],
     found: &[Found],
 ) -> (
     Vec<JoinedLine>,
@@ -517,7 +530,31 @@ fn met_lines(
         }
     }
     level_as_a_whole(&mut met, &met_whole);
-    (met, met_of, met_faces)
+    if blocks.is_empty() {
+        return (met, met_of, met_faces);
+    }
+    // Where the side of a block lies on such a line the face on that side is
+    // gone: the one it was found for ends on the block (MODEL-019).
+    let (mut lines, mut of, mut faces) = (Vec::new(), Vec::new(), Vec::new());
+    for ((l, o), f) in met.into_iter().zip(met_of).zip(met_faces) {
+        let (a, fi) = (o.0, o.1.unwrap_or(usize::MAX));
+        for (s, t, kind) in
+            against_a_block((&by.parts[a], &[fi]), by.holes, blocks, &l.line, 0.0, 1.0)
+        {
+            let (mut part, mut line, mut met_by) = (l.part, l.line.clone(), f.clone());
+            if (s, t) != (0.0, 1.0) {
+                line = stretch(&line, s, t);
+            }
+            if let Some((kind, fi)) = kind {
+                line.kind = kind;
+                (part, met_by) = (a, vec![(a, fi)]);
+            }
+            lines.push(JoinedLine { part, line });
+            of.push(o);
+            faces.push(met_by);
+        }
+    }
+    (lines, of, faces)
 }
 
 /// The lines each roof has alone, where no other building hides them, and
@@ -586,19 +623,26 @@ fn own_lines(
             for (l, shown) in &each {
                 for &(s, t) in shown {
                     for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
-                        for (s, t, kind) in against_a_block(holes, blocks, l, s, t) {
-                            let mut line = stretch(l, s, t);
-                            if let Some(met) = met {
-                                line.kind = met;
+                        for (s, t, wall) in ends_on_a_wall(parts, a, &mine, l, s, t) {
+                            for (s, t, kind) in
+                                against_a_block((&parts[a], &mine), holes, blocks, l, s, t)
+                            {
+                                let mut line = stretch(l, s, t);
+                                // On a wall or a block it is the line of the one
+                                // face that ends there.
+                                let end = kind.or(wall);
+                                if let Some(kind) = end.map(|e| e.0).or(met) {
+                                    line.kind = kind;
+                                }
+                                if let Some((_, f)) = end {
+                                    line.walls = [Some(b.roof.faces[f].wall), None];
+                                }
+                                own.push(JoinedLine { part: a, line });
+                                own_face.push(match mine.as_slice() {
+                                    [f] => Some(*f),
+                                    _ => None,
+                                });
                             }
-                            if let Some(kind) = kind {
-                                line.kind = kind;
-                            }
-                            own.push(JoinedLine { part: a, line });
-                            own_face.push(match mine.as_slice() {
-                                [f] => Some(*f),
-                                _ => None,
-                            });
                         }
                     }
                 }
@@ -925,14 +969,28 @@ fn cutters_of(
         // eave on the wall, that eave is the line.)
         let drawn = DRAWN_EPS + SURFACE_EPS;
         let buildings = pa.above.is_none() && pb.above.is_none();
-        let meets = |q: V2| {
-            let z = gplane.at(q);
-            (z - plane.at(q)).abs() <= drawn && z > pb.eave[gi] + drawn
+        let level = |q: V2| (gplane.at(q) - plane.at(q)).abs() <= drawn;
+        let over_the_wall = |q: V2| gplane.at(q) > pb.eave[gi] + drawn;
+        // And no line at all where the other roof comes down below this one
+        // again no more than `DRAWN_EPS` behind that wall: this face goes on
+        // there, and the line is where the two meet (MODEL-018).
+        let goes_on = |p: V2, q: V2| {
+            (q - p).unit().is_some_and(|u| {
+                let behind = u.left() * drawn;
+                [p, q]
+                    .iter()
+                    .all(|v| gplane.at(*v + behind) <= plane.at(*v + behind))
+            })
         };
         let no_wall = |mut s: Poly| -> Poly {
             for i in 0..if buildings { s.len() } else { 0 } {
                 let (p, q) = (s[i], s[(i + 1) % s.len()]);
-                if matches!(p.1, Tag::Wall(..)) && meets(p.0) && meets(q.0) {
+                if !matches!(p.1, Tag::Wall(..)) || !level(p.0) || !level(q.0) {
+                    continue;
+                }
+                if goes_on(p.0, q.0) {
+                    s[i].1 = Tag::Inner;
+                } else if over_the_wall(p.0) && over_the_wall(q.0) {
                     s[i].1 = Tag::Plane(b, gi);
                 }
             }

@@ -14,9 +14,12 @@ use geo::{Area, MultiPolygon};
 use crate::check::{boxes_apart, clip, plan_box};
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofPart, RoofWindow};
-use crate::own::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, WindowPlan};
+use crate::own::{DRAWN_EPS, OwnError, PARALLEL_EPS, POINT_EPS, WindowPlan};
 use crate::planar::{near_boundary, to_geo, window_outline};
-use crate::result::{LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, WindowCut};
+use crate::result::{
+    CalcError, CalcErrorKind, LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine,
+    WindowCut,
+};
 
 /// The flat roof of every part (same order as `project.parts`).
 pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
@@ -29,19 +32,55 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
         .collect();
     // The walls on common lines, as those of a pitched roof (`MODEL-026`).
     let walls = crate::own::straighten(project).job;
-    let outlines: Vec<Vec<Point2>> = walls.parts.iter().map(eave_outline).collect();
+    let mut refused: Vec<(usize, OwnError)> = Vec::new();
+    let outlines: Vec<Vec<Point2>> = (walls.parts.iter().enumerate())
+        .map(|(k, p)| {
+            eave_outline(p).unwrap_or_else(|e| {
+                // Walls that are no valid job are told as that, as of a
+                // pitched roof.
+                if sound(p) {
+                    refused.push((k, e));
+                }
+                Vec::new()
+            })
+        })
+        .collect();
     let mut windows: Vec<Vec<usize>> = vec![Vec::new(); outlines.len()];
     for (i, w) in project.windows.iter().enumerate() {
         roofs_of(w, &outlines)
             .into_iter()
             .for_each(|k| windows[k].push(i));
     }
-    (walls.parts.iter().zip(&outlines).zip(&windows))
+    let mut geos: Vec<RoofGeometry> = (walls.parts.iter().zip(&outlines).zip(&windows))
         .map(|((p, poly), its)| {
             let its = its.iter().map(|&i| (i, &project.windows[i]));
             part(p, poly, &holes, its)
         })
-        .collect()
+        .collect();
+    for (k, e) in &refused {
+        // With one building there is no other to tell it from.
+        let same =
+            |(j, o): &(usize, OwnError)| (geos.len() > 1 && o.reason() == e.reason()).then_some(*j);
+        let parts = refused.iter().filter_map(same).collect();
+        geos[*k].error = Some(CalcError {
+            kind: CalcErrorKind::NotCovered,
+            code: None,
+            message_id: None,
+            message: e.to_string(),
+            parts,
+            edges: Vec::new(),
+            towers: Vec::new(),
+            reason: Some(e.reason()),
+        });
+    }
+    geos
+}
+
+/// Whether the building `part` is a valid job by itself.
+fn sound(part: &RoofPart) -> bool {
+    let mut alone = Project::new("");
+    alone.parts.push(part.clone());
+    alone.validate().is_ok()
 }
 
 /// The roofs among `outlines` the window `w` is taken off: each that its corner
@@ -127,11 +166,11 @@ fn area_of(m: &MultiPolygon<f64>, whole: f64) -> f64 {
 /// its walls on common lines (`MODEL-026`). Zero-length walls (direction
 /// markers) are left out. A courtyard the overhangs close is joined to the
 /// outline by a cut without width, there and back ([`is_cut`]).
-fn eave_outline(part: &RoofPart) -> Vec<Point2> {
-    let Some(loops) = crate::own::eave_outline(part) else {
-        return corner_by_corner(part);
+fn eave_outline(part: &RoofPart) -> Result<Vec<Point2>, OwnError> {
+    let Some(loops) = crate::own::eave_outline(part)? else {
+        return Ok(whole_sides(corner_by_corner(part)));
     };
-    let mut loops = loops.into_iter();
+    let mut loops = loops.into_iter().map(whole_sides);
     let mut ring = loops.next().unwrap_or_default();
     // It starts where the drawing does.
     if let Some(first) = part.edges.first().map(|e| e.start) {
@@ -151,7 +190,41 @@ fn eave_outline(part: &RoofPart) -> Vec<Point2> {
         yard.extend([yard[0], ring[at]]);
         ring.splice(at + 1..at + 1, yard);
     }
-    ring
+    Ok(ring)
+}
+
+/// The closed `ring` with every straight side of it one side (`MODEL-013`):
+/// without the corners within `POINT_EPS` of the one before, and without those
+/// that near to the line from the one before to the one after, between the two.
+fn whole_sides(mut ring: Vec<Point2>) -> Vec<Point2> {
+    loop {
+        let n = ring.len();
+        crate::work::tick(n);
+        let mut kept: Vec<Point2> = Vec::with_capacity(n);
+        for (i, &q) in ring.iter().enumerate() {
+            let before = kept.last().copied().unwrap_or(ring[n - 1]);
+            let after = ring[(i + 1) % n];
+            if !passed_by(before, q, after) {
+                kept.push(q);
+            }
+        }
+        if kept.len() == n || kept.len() < 3 {
+            return ring;
+        }
+        ring = kept;
+    }
+}
+
+/// Whether the side from `a` to `b` goes on through `q`, or `q` is `a`.
+fn passed_by(a: Point2, q: Point2, b: Point2) -> bool {
+    if a.distance(q) <= POINT_EPS {
+        return true;
+    }
+    let len = a.distance(b);
+    let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
+    let (x, y) = (q.x - a.x, q.y - a.y);
+    let along = x * u.x + y * u.y;
+    len > POINT_EPS && (x * u.y - y * u.x).abs() <= POINT_EPS && along > 0.0 && along < len
 }
 
 /// The corner of `ring` nearest to `q`.
