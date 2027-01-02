@@ -54,13 +54,23 @@ pub fn common_eave_height(project: &Project, part: usize) -> Option<f64> {
         .then_some(first)
 }
 
-fn shift(e: &mut EdgeDef, d: f64) {
+/// Moves the heights of wall `e` by `d`, each stored to the millimetre; its eave
+/// is stored as `kept` where that is given, and then a break at the eave stays
+/// at it and one above it does not come to lie below (`INP-002`).
+fn shift(e: &mut EdgeDef, d: f64, kept: Option<f64>) {
     if d == 0.0 {
         return;
     }
-    e.eave_height = round_to(e.eave_height + d, 3);
+    let was = e.eave_height;
+    e.eave_height = kept.unwrap_or_else(|| round_to(was + d, 3));
     for b in &mut e.breaks {
+        let above = b.height - was;
         b.height = round_to(b.height + d, 3);
+        match kept {
+            Some(eave) if above.abs() <= crate::own::LEVEL_SLACK => b.height = eave,
+            Some(eave) if above > 0.0 => b.height = b.height.max(eave),
+            _ => {}
+        }
     }
     if let Some(h) = &mut e.half_hip {
         h.height = round_to(h.height + d, 3);
@@ -125,7 +135,7 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
     let mut changed = false;
     for (k, dm) in project.dormers.iter_mut().enumerate() {
         if on(centre(dm.edges.iter().map(|e| e.start).chain([dm.end]))) {
-            dm.edges.iter_mut().for_each(|e| shift(e, d));
+            dm.edges.iter_mut().for_each(|e| shift(e, d, None));
             let eaves = dm.edges.iter().map(|e| e.eave_height);
             above("dormer", k, eaves.fold(f64::INFINITY, f64::min))?;
             changed = true;
@@ -202,7 +212,7 @@ pub fn set_part_height(project: &mut Project, part: usize, height: f64) -> Resul
     next.parts[part].height = Some(height);
     if d != 0.0 {
         for e in &mut next.parts[part].edges {
-            shift(e, d);
+            shift(e, d, None);
         }
         // Every eave, break and half-hip stays above ground: an eave lower
         // than the building would else go below it (review MATH-003).
@@ -256,9 +266,8 @@ pub fn set_part_eave_height(
     }
     for e in &mut pm.edges {
         let before = e.clone();
-        shift(e, eave_height - e.eave_height);
         // Exactly the typed value, whatever the rounding of the shift.
-        e.eave_height = eave_height;
+        shift(e, eave_height - e.eave_height, Some(eave_height));
         changed |= *e != before;
     }
     changed |= move_objects(&mut next, part, d)?;

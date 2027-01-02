@@ -1,6 +1,7 @@
 //! The kernel's walls and profiles from a building's edges, and a
 //! kernel roof back as a [`RoofGeometry`] with its line codes.
 
+use tectora_roof::predicates::level;
 use tectora_roof::{Knot, LineKind as K, Profile, Roof, RoofError, V2, Wall};
 
 use crate::check::{RoofWarning, WarningKind};
@@ -51,9 +52,16 @@ pub(super) fn profile(e: &EdgeDef) -> Result<Profile, OwnError> {
             slope: slope(h.pitch_deg)?,
         });
     }
+    // A stored break that lies a hair below the plane it breaks breaks it at
+    // its foot: below it the two pitches would change places (MODEL-006,
+    // MODEL-007).
+    let foot = knots.last().map(|k| k.z);
     for b in &e.breaks {
         knots.push(Knot {
-            z: b.height,
+            z: match foot {
+                Some(z) if b.height < z && level(b.height, z) => z,
+                _ => b.height,
+            },
             slope: slope(b.pitch_deg)?,
         });
     }

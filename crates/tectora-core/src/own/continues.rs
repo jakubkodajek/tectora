@@ -10,7 +10,7 @@
 //! one (`MODEL-002`), and an overhang may be left out (`MODEL-024`).
 
 use std::cell::OnceCell;
-use std::f64::consts::FRAC_1_SQRT_2;
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use tectora_roof::PIECE_EPS;
 use tectora_roof::V2;
@@ -172,6 +172,58 @@ fn parts_of(line: &RoofLine, along: &[Strip], roof: &Own, out: &mut Vec<Piece>) 
     }
 }
 
+/// A piece of the roof's outer edge, the way round with the roof to its left.
+struct Outer {
+    ends: [V2; 2],
+    heights: [f64; 2],
+    of: Option<[Place; 2]>,
+    piece: usize,
+}
+
+impl Outer {
+    /// From its start to its end.
+    fn way(&self) -> V2 {
+        self.ends[1] - self.ends[0]
+    }
+
+    /// The piece of `outer`, but those `passed`, with which the building's outer
+    /// boundary goes on where this one ends. Of several that start there it is the
+    /// one farthest to the right, where no roof is: another runs back over a
+    /// lower roof.
+    fn next<'a>(&self, outer: &'a [Outer], passed: &[usize]) -> Option<&'a Outer> {
+        let far = |o: &Outer| (o.ends[0] - self.ends[1]).len();
+        let near =
+            || (outer.iter()).filter(|o| far(o) <= 2.0 * ON_LINE && !passed.contains(&o.piece));
+        let nearest = near().map(far).min_by(f64::total_cmp)?;
+        let here = || near().filter(|o| far(o) <= nearest + POINT_EPS);
+        let way = self.way();
+        let to_the_left = |o: &Outer| {
+            let on = o.way();
+            // Straight back is the last to take, to whichever side a hair turns it.
+            if way.dot(on) < 0.0 && one_line(way, on) {
+                return PI;
+            }
+            way.cross(on).atan2(way.dot(on))
+        };
+        let outermost = here().min_by(|a, b| to_the_left(a).total_cmp(&to_the_left(b)))?;
+        // Of edges over each other a continuing wall's, or else the one at the
+        // height this one ends at.
+        let over =
+            |o: &&Outer| outermost.way().dot(o.way()) > 0.0 && one_line(outermost.way(), o.way());
+        let step = |o: &Outer| (o.heights[0] - self.heights[1]).abs();
+        (here().filter(over)).min_by(|a, b| {
+            let own = |o: &Outer| o.of.is_none();
+            (own(a).cmp(&own(b))).then(step(a).total_cmp(&step(b)))
+        })
+    }
+}
+
+/// Whether two pieces that go from one point the ways `a` and `b`, or against
+/// each other, lie on one line as far as the shorter goes.
+fn one_line(a: V2, b: V2) -> bool {
+    a.cross(b).abs() <= ON_LINE * a.len().max(b.len())
+}
+
 /// Leaves out what joins the edges of two continuing walls of one run: the
 /// pieces of the roof's outer edge between them, whatever their code. Another
 /// wall's edge is never between them, for the walls of a run follow each other.
@@ -179,12 +231,6 @@ fn leave_out_joints(pieces: &mut [Piece], roof: &Own) {
     let places = || pieces.iter().filter_map(|p| p.of).flatten();
     if !places().any(|a| places().any(|b| a.run == b.run && a.at != b.at)) {
         return;
-    }
-    // The outer edge, each piece the way round with the roof to its left.
-    struct Outer {
-        ends: [V2; 2],
-        of: Option<[Place; 2]>,
-        piece: usize,
     }
     let mut outer: Vec<Outer> = Vec::new();
     for (i, p) in pieces.iter().enumerate() {
@@ -199,24 +245,29 @@ fn leave_out_joints(pieces: &mut [Piece], roof: &Own) {
                 ends.reverse();
                 of.iter_mut().for_each(|of| of.reverse());
             }
-            outer.push(Outer { ends, of, piece: i });
+            let mut heights = [p.line.a[2], p.line.b[2]];
+            if turned {
+                heights.reverse();
+            }
+            outer.push(Outer {
+                ends,
+                heights,
+                of,
+                piece: i,
+            });
         }
     }
     for start in &outer {
         let Some(from) = start.of else { continue };
-        let (mut at, mut between) = (start.ends[1], Vec::new());
+        let (mut last, mut between) = (start, Vec::new());
         // Forward along the edge to the next piece of a continuing wall.
         let to = loop {
             crate::work::tick(outer.len());
-            let far = |o: &Outer| (o.ends[0] - at).len();
-            let next = (outer.iter())
-                .filter(|o| far(o) <= 2.0 * ON_LINE && !between.contains(&o.piece))
-                .min_by(|a, b| far(a).total_cmp(&far(b)));
-            match next {
+            match last.next(&outer, &between) {
                 Some(o) if o.of.is_some() => break o.of,
                 Some(o) => {
                     between.push(o.piece);
-                    at = o.ends[1];
+                    last = o;
                 }
                 None => break None,
             }
