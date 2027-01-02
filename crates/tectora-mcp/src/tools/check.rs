@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
+use tectora_core::Project;
 use tectora_core::commands::CommandError;
 use tectora_core::edit::evidence::EvidenceInput;
 use tectora_core::roofcheck::{DrawnLines, SheetFit, SheetLines};
@@ -52,7 +53,7 @@ pub(crate) fn set_evidence_tool() -> Value {
         json!({ "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 });
     json!({
         "name": "set_evidence",
-        "description": "Record what you read from the drawings in the job (step 6 of the guide), replacing the evidence it has: the `sheets` you used and every value you read (`readings`). `[]` for both removes it. A sheet: `file` (the attached drawing, see attach_file), `page` from 0, `role` (roof_plan | plan | elevation | section | other), `title` as printed, and for the roof plan the measured `scale` (100 for 1:100) and `origin_sheet_mm`, the sheet point of the model's (0, 0) as trace_outline gives it (sheet mm, y down): check_roof then measures the walls and roof lines against that sheet. A reading: `kind` (roof_area, plan_area: of `part`, or of the whole job without it, m²; area_by_pitch with `pitch_deg`: one pitch group of the whole job, m²; ridge_height of `part`, eave_height of `part` (and `wall`), m; pitch, overhang, wall_length of `part` + `wall`; extent_x / extent_y of the wall lines, of `part` or the whole job, m; `extent_x`, `extent_y` and `wall_length` are measured on the wall lines, not along the roof edge: a dimension of the roof edge is the wall-line value plus the overhang at both ends (roof edge 21.90 m = walls 20.42 m + 2 × 0.74 m), so record the wall-line value.), `value`, `text` as printed (\"+5,810\"), `sheet` (index into `sheets`) and `at_sheet_mm` where you read it, `unsure: true` and `note` (why) for a value you could not read or had to assume. The checker sees a reading's `note`, not its value: say there what the sheet measures when it is not the wall line. A `part`, `wall` or `pitch_deg` the kind does not read is not stored and is named in the answer's `not_used`. Readings keep an `id` you pass back; new ones get the job's next id (`evidence.next_reading_id`), never one used before. Not roof input: it changes no figure and no stored offer result. Limits: 50 sheets, 500 readings; a sheet's `page` that its attached PDF does not have, and an `at_sheet_mm` outside that page, are refused (`out_of_range`); refusals end with their code (`evidence_limit`, `evidence_file`, `evidence_sheet`, `evidence_target` for a part or wall the job does not have or a kind without the part, wall or pitch it needs, `evidence_duplicate_id`, `out_of_range`); a refused call saves nothing. The answer counts the evidence and names sheets not attached to the job yet; `cut` lists the texts that were too long: `field`, characters `kept` and `given`. `plan_area` is the roof's plan projection with the overhangs, not the built-up area of the building, compared gross (roof windows, chimneys and openings counted in); `roof_area` and `area_by_pitch` are net of them, as calc gives them. Ids run from 1 to 2147483647; after 2147483647 a reading without `id` is refused.",
+        "description": "Record what you read from the drawings in the job (step 6 of the guide), replacing the evidence it has: the `sheets` you used and every value you read (`readings`). `[]` for both removes it. A sheet: `file` (the attached drawing, see attach_file), `page` from 0, `role` (roof_plan | plan | elevation | section | other), `title` as printed, and for the roof plan the measured `scale` (100 for 1:100) and `origin_sheet_mm`, the sheet point of the model's (0, 0) as trace_outline gives it (sheet mm, y down): check_roof then measures the walls and roof lines against that sheet. A reading: `kind` (roof_area, plan_area: of `part`, or of the whole job without it, m²; area_by_pitch with `pitch_deg`: one pitch group of the whole job, m²; ridge_height of `part`, eave_height of `part` (and `wall`), m; pitch, overhang, wall_length of `part` + `wall`; extent_x / extent_y of the wall lines, of `part` or the whole job, m; `extent_x`, `extent_y` and `wall_length` are measured on the wall lines, not along the roof edge: a dimension of the roof edge is the wall-line value plus the overhang at both ends (roof edge 21.90 m = walls 20.42 m + 2 × 0.74 m), so record the wall-line value.), `value`, `text` as printed (\"+5,810\"), `sheet` (index into `sheets`) and `at_sheet_mm` where you read it, `unsure: true` and `note` (why) for a value you could not read or had to assume. The checker sees a reading's `note`, not its value: say there what the sheet measures when it is not the wall line. A `part`, `wall` or `pitch_deg` the kind does not read is not stored and is named in the answer's `not_used`. Readings keep an `id` you pass back; new ones get the job's next id (`evidence.next_reading_id`), never one used before. Not roof input: it changes no figure and no stored offer result. Limits: 50 sheets, 500 readings; a sheet's `page` that its attached PDF does not have, and an `at_sheet_mm` outside that page or without its `sheet`, are refused (`out_of_range`); a refusal of a rule ends with its code (`evidence_limit`, `evidence_file`, `evidence_sheet`, `evidence_target` for a part or wall the job does not have or a kind without the part, wall or pitch it needs, `evidence_duplicate_id`, `out_of_range`), a missing or malformed argument has none; a refused call saves nothing. The answer counts the evidence and names sheets not attached to the job yet; `cut` lists the texts that were too long: `field`, characters `kept` and `given`. `plan_area` is the roof's plan projection with the overhangs, not the built-up area of the building, compared gross (roof windows, chimneys and openings counted in); `roof_area` and `area_by_pitch` are net of them, as calc gives them. Ids run from 1 to 2147483647; after 2147483647 a reading without `id` is refused.",
         "inputSchema": schema(json!({
             "id": id_prop(),
             "sheets": {
@@ -98,7 +99,7 @@ pub(crate) fn set_evidence_tool() -> Value {
 pub(crate) fn check_roof_tool() -> Value {
     json!({
         "name": "check_roof",
-        "description": "Check a job without changing it (step 6 of the guide): every item has a stable `code`, a `group` (calc, drawing, evidence, process), a `status` (ok, warning, cannot_check with its `reason`) and the numbers behind it. calc: `calc_error` (`detail`: the error kind, `target.part`), `calc_warning` / `calc_notice` (`detail`: the warning kind, `warning`: the warning as calc gives it; notices are ok), `input_notice` (`break` for a pitch break), `model_problem`, `not_calculated`, `calc_ok`. drawing (on each roof plan of the evidence with `scale` and `origin_sheet_mm`, or the `sheet` given here): `outline_on_drawing` per wall (`actual`: share of the wall, or of its eave line, `on`: wall | eave, lying on drawn lines; warning under `threshold` 0.5; only the pieces outside the other buildings are measured, a wall wholly inside another building has no item), `walls_on_roof_edge` (a warning per building, `target.walls`, only on a sheet the evidence registers as roof_plan: these walls have an overhang and lie on drawn lines, nothing is drawn along their eave lines: on a roof plan the outer line is the roof edge, so the walls may have been entered there and the roof is bigger by the overhang; move them in by the overhang, or leave them when the sheet says the line is the wall), `roof_lines_on_drawing` per kind (ridge, hip, valley; length-weighted share, `lines`, `below`) and `roof_line_on_drawing` for each line under the threshold (`a`, `b` in m), `drawing_not_checked` (`reason`: no_sheet, sheet_not_attached, sheet_unreadable (`detail` says so when the page does not exist, with the pages the PDF has), file_truncated (the PDF is cut off before its end, so nothing is measured on it: no fault of the roof; ask the user for the whole file), no_vector_lines, roof_off_sheet, not_calculated, too_many_sheets for a roof plan past the first 4, out_of_range for a sheet out of range, no_file_name for a sheet whose file name in the job file was only control characters, files_unreadable when the job's files cannot be listed, evidence_over_limit). evidence: `evidence_reading` per reading (`expected`: the drawing's value, `actual`: the calculation's, `difference` = actual − expected, `tolerance`, `unit`, `unsure`; cannot_check reasons target_missing, not_calculated, no_pitch_group, gable_wall, out_of_range), `evidence_missing`, `evidence_over_limit` (a job file with more than 50 sheets or 500 readings: none is read; record the evidence again with set_evidence). process (jobs with evidence): `sheet_not_attached`, `job_data_missing`, `notes_empty`, `files_not_listed` (cannot_check, reason files_unreadable: the job's files cannot be listed; list_files says why). `status` is the worst item, `counts` per status and the unsure readings. An ok on the drawing items is not a proof: any drawn line along a roof line counts (tile hatching); look at view_drawing with `overlay` too. A floor plan draws no ridges, hips or valleys: checked against one, the `roof_line_on_drawing` and `roof_lines_on_drawing` warnings are no fault of the roof; give a roof plan as `sheet`, or leave them and say so in the check's notes. Every other warning is yours to resolve: fix the roof or a reading you entered wrong, at most two rounds, then tell the user what is still open; never bend the roof or a reading to make an item pass.",
+        "description": "Check a job without changing it (step 6 of the guide): every item has a stable `code`, a `group` (calc, drawing, evidence, process), a `status` (ok, warning, cannot_check with its `reason`) and the numbers behind it. calc: `calc_error` (`detail`: the error kind, `target.part`), `calc_warning` / `calc_notice` (`detail`: the warning kind, `warning`: the warning as calc gives it; notices are ok), `input_notice` (`break` for a pitch break), `model_problem`, `not_calculated`, `calc_ok`. drawing (on each roof plan of the evidence with `scale` and `origin_sheet_mm`, or the `sheet` given here): `outline_on_drawing` per wall (`actual`: share of the wall, or of its eave line, `on`: wall | eave, lying on drawn lines; warning under `threshold` 0.5; only the pieces outside the other buildings are measured, a wall wholly inside another building has no item), `walls_on_roof_edge` (a warning per building, `target.walls`, only on a sheet the evidence registers as roof_plan: these walls have an overhang and lie on drawn lines, no roof edge is drawn along their eave lines: on a roof plan the outer line is the roof edge, so the walls may have been entered there and the roof is bigger by the overhang; move them in by the overhang, or leave them when the sheet says the line is the wall), `overhang_off_drawing` (instead of it: the roof edge is drawn outside these walls at another distance than their overhang, both in `detail`: correct the overhang), `roof_lines_on_drawing` per kind (ridge, hip, valley; length-weighted share, `lines`, `below`) and `roof_line_on_drawing` for each line under the threshold (`a`, `b` in m), `drawing_not_checked` (`reason`: no_sheet, sheet_not_attached, sheet_unreadable (`detail` says so when the page does not exist, with the pages the PDF has), file_truncated (the PDF is cut off before its end, so nothing is measured on it: no fault of the roof; ask the user for the whole file), no_vector_lines, roof_off_sheet, not_calculated, too_many_sheets for a roof plan past the first 4, out_of_range for a sheet out of range, no_file_name for a sheet whose file name in the job file was only control characters, files_unreadable when the job's files cannot be listed, evidence_over_limit). evidence: `evidence_reading` per reading (`expected`: the drawing's value, `actual`: the calculation's, `difference` = actual − expected, `tolerance`, `unit`, `unsure`; cannot_check reasons target_missing, not_calculated, no_pitch_group, gable_wall, out_of_range), `evidence_missing`, `evidence_over_limit` (a job file with more than 50 sheets or 500 readings: none is read; record the evidence again with set_evidence). process (jobs with evidence): `sheet_not_attached`, `job_data_missing`, `notes_empty`, `files_not_listed` (cannot_check, reason files_unreadable: the job's files cannot be listed; list_files says why). `status` is the worst item, `counts` per status and the unsure readings. An ok on the drawing items is not a proof: any drawn line along a roof line counts (tile hatching); look at view_drawing with `overlay` too. A floor plan draws no ridges, hips or valleys: checked against one, the `roof_line_on_drawing` and `roof_lines_on_drawing` warnings are no fault of the roof; give a roof plan as `sheet`, or leave them and say so in the check's notes. Every other warning is yours to resolve: fix the roof or a reading you entered wrong, at most two rounds, then tell the user what is still open; never bend the roof or a reading to make an item pass.",
         "inputSchema": schema(json!({
             "id": id_prop(),
             "sheet": {
@@ -178,7 +179,7 @@ impl Server {
         let summary = arg_str(args, "summary")?;
         let (id, before) = self.load(args)?;
         require(args, &["readings"])?;
-        check_evidence_items(args)?;
+        check_evidence_items(args, &before)?;
         check_sheet_points(args)?;
         let input: EvidenceInput = serde_json::from_value(without_nulls(&whole_numbers(&json!({
             "sheets": given(args, "sheets").unwrap_or(&json!([])),
@@ -187,6 +188,13 @@ impl Server {
         .map_err(|e| format!("evidence: {e}; nothing was changed"))?;
         let mut p = before.clone();
         tectora_core::edit::evidence::set_evidence(&mut p, &input)?;
+        let loose = |r: &tectora_core::model::Reading| r.at_sheet_mm.is_some() && r.sheet.is_none();
+        if let Some(i) = (p.evidence.iter().flat_map(|e| &e.readings)).position(loose) {
+            return Err(format!(
+                "`readings[{i}].at_sheet_mm` is a place on a sheet: give its `sheet` too, or leave the place out; nothing was changed ({})",
+                tectora_core::edit::evidence::EVIDENCE_SHEET
+            ));
+        }
         self.check_sheet_pages(&id, &p)?;
         let mut out = self.commit(Some(&id), Some(&before), &p, summary)?;
         let ev = p.evidence.clone().unwrap_or_default();
@@ -357,18 +365,44 @@ impl Server {
             let Some([w, h]) = size.get(sheet).copied().flatten() else {
                 continue;
             };
-            let on = |v: f64, max: f64| (-OFF_PAGE_MM..=max + OFF_PAGE_MM).contains(&v);
-            if !(on(x, w) && on(y, h)) {
-                let s = &ev.sheets[sheet];
+            let s = &ev.sheets[sheet];
+            if let Some(why) = off_the_page([x, y], [w, h], s.page.into(), &s.file) {
                 return Err(format!(
-                    "`readings[{i}].at_sheet_mm` [{x}, {y}] is outside its sheet: page {} of `{}` is {w:.0} x {h:.0} mm, measured from its top left corner; nothing was changed ({})",
-                    s.page,
-                    s.file,
+                    "`readings[{i}].at_sheet_mm` {why}; nothing was changed ({})",
                     tectora_core::edit::evidence::OUT_OF_RANGE
                 ));
             }
         }
         Ok(())
+    }
+
+    /// Refuses the place `at` of a finding of the open check `check_id`
+    /// outside the page of its attached drawing, as [`Self::check_sheet_pages`]
+    /// does for a reading. A file that is not attached or cannot be opened is
+    /// not judged.
+    pub(crate) fn check_finding_place(
+        &self,
+        check_id: &str,
+        file: &str,
+        page: u64,
+        at: [f64; 2],
+    ) -> Result<(), String> {
+        let path = (self.store.find_check(check_id))
+            .and_then(|id| self.store.attachment_path(&id, file).ok());
+        let Some(path) = path else {
+            return Ok(());
+        };
+        let ask = json!({ "path": path.display().to_string(), "page": page, "measure": true });
+        let Ok(answer) = self.run_sheet_worker(&json!({ "pages": [ask] })) else {
+            return Ok(());
+        };
+        let size = answer["pages"][0].get("page_mm").and_then(finite_pair);
+        match size.and_then(|size| off_the_page(at, size, page, file)) {
+            Some(why) => Err(format!(
+                "out_of_range: `drawing.at_sheet_mm` {why}; nothing was saved"
+            )),
+            None => Ok(()),
+        }
     }
 
     /// The evidence's roof plans with a scale and an origin.
@@ -564,23 +598,25 @@ impl Server {
     /// the size of each page.
     pub(crate) fn sheet_shares_here(&self, args: &Value) -> ToolResult {
         let max = tectora_drawing::MAX_PDF_BYTES as u64;
+        let unreadable = "sheet_unreadable";
         let open = |path: &str| {
-            tectora_core::store::open_regular(std::path::Path::new(path), max)
-                .map_err(|e| e.to_string())
-                .and_then(|file| {
-                    let mut bytes = Vec::new();
-                    std::io::Read::read_to_end(&mut std::io::Read::take(file, max + 1), &mut bytes)
-                        .map_err(|e| e.to_string())?;
-                    if bytes.len() as u64 > max {
-                        return Err("too large".to_string());
-                    }
-                    tectora_drawing::Drawing::open(bytes).map_err(|e| e.to_string())
-                })
+            let file = tectora_core::store::open_regular(std::path::Path::new(path), max)
+                .map_err(|_| unreadable)?;
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(file, max + 1), &mut bytes)
+                .map_err(|_| unreadable)?;
+            if bytes.len() as u64 > max {
+                return Err(unreadable);
+            }
+            tectora_drawing::Drawing::open(bytes).map_err(|e| match e {
+                tectora_drawing::DrawingError::CutOff => CUT_OFF,
+                _ => unreadable,
+            })
         };
         let pages = args["pages"].as_array().map_or(&[][..], Vec::as_slice);
         // The file read last, kept for its next pages (the server groups
         // the pages of a file together).
-        let mut current: Option<(String, Result<tectora_drawing::Drawing, String>)> = None;
+        let mut current: Option<(String, Result<tectora_drawing::Drawing, &str>)> = None;
         let mut out = Vec::with_capacity(pages.len());
         for p in pages {
             let path = p.get("path").and_then(Value::as_str).unwrap_or("");
@@ -590,9 +626,13 @@ impl Server {
                 drop(current.take());
                 current = Some((path.to_string(), open(path)));
             }
-            let Some((_, Ok(drawing))) = &current else {
-                out.push(json!({ "unavailable": "sheet_unreadable" }));
-                continue;
+            let drawing = match &current {
+                Some((_, Ok(d))) => d,
+                Some((_, Err(why))) => {
+                    out.push(json!({ "unavailable": why }));
+                    continue;
+                }
+                None => continue,
             };
             // What is left of a file cut off before its end may lack any
             // line (or page): nothing is measured on it (PAR-012).
@@ -662,7 +702,7 @@ type WholeField = (&'static str, i64, u64, &'static str);
 /// with the item's place, the value, the tool's own bounds and its code before the lists are
 /// read as a whole (PAR-008, PAR-009). Whether a sheet, part or wall exists
 /// is the core's to say.
-fn check_evidence_items(args: &Value) -> Result<(), String> {
+fn check_evidence_items(args: &Value, job: &Project) -> Result<(), String> {
     use tectora_core::edit::evidence::{EVIDENCE_SHEET, EVIDENCE_TARGET, OUT_OF_RANGE};
     use tectora_core::model::{MAX_READING_ID, MAX_SHEET_PAGE};
     let sheet = [("page", 0, MAX_SHEET_PAGE.into(), OUT_OF_RANGE)];
@@ -684,6 +724,16 @@ fn check_evidence_items(args: &Value) -> Result<(), String> {
             }
             for (key, min, max, code) in numbers {
                 if let Some(v) = given(item, key) {
+                    // Past every index: told with what there is.
+                    if *max == MAX_INDEX && v.as_f64().is_some_and(|n| n > MAX_INDEX as f64) {
+                        let there = match *key {
+                            "sheet" => format!("{} sheets are given", count(args, "sheets")),
+                            "part" => format!("the job has {} parts", job.parts.len()),
+                            _ => "its part has no such wall".into(),
+                        };
+                        let e = format!("`{key}` {} does not exist: {there} ({code})", shown(v));
+                        return Err(at_item(list, i, e));
+                    }
                     whole::<u64>(key, v, *min, *max)
                         .map_err(|e| at_item(list, i, format!("{e} ({code})")))?;
                 }
@@ -691,6 +741,11 @@ fn check_evidence_items(args: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The items of the list `key` of the call.
+fn count(args: &Value, key: &str) -> usize {
+    args[key].as_array().map_or(0, Vec::len)
 }
 
 /// Refuses a sheet point of `set_evidence`'s lists that is not two numbers;
@@ -720,7 +775,12 @@ fn check_sheet_points(args: &Value) -> Result<(), String> {
 struct Unread {
     reason: &'static str,
     page_count: Option<u64>,
+    /// The file is cut off or damaged before its first page.
+    cut_off: bool,
 }
+
+/// The worker's word for [`Unread::cut_off`].
+const CUT_OFF: &str = "cut_off";
 
 impl Unread {
     const SHEET: Unread = Unread::because("sheet_unreadable");
@@ -729,8 +789,21 @@ impl Unread {
         Unread {
             reason,
             page_count: None,
+            cut_off: false,
         }
     }
+}
+
+/// Why the place `at` cannot be on page `page` of `file`, `w` x `h` mm large:
+/// "[5000, 205] is outside its sheet: …". None on the page or just beside it.
+fn off_the_page(at: [f64; 2], [w, h]: [f64; 2], page: u64, file: &str) -> Option<String> {
+    let on = |v: f64, max: f64| (-OFF_PAGE_MM..=max + OFF_PAGE_MM).contains(&v);
+    let [x, y] = at;
+    (!(on(x, w) && on(y, h))).then(|| {
+        format!(
+            "[{x}, {y}] is outside its sheet: page {page} of `{file}` is {w:.0} x {h:.0} mm, measured from its top left corner"
+        )
+    })
 }
 
 /// "page 7 does not exist: `house.pdf` has 1 page, counted from 0".
@@ -756,6 +829,9 @@ fn say_why_unread(v: &mut Value, sources: &[Source], read: &[Result<Replay, Unre
             None if unread.reason == FILE_TRUNCATED => format!(
                 "`{file}` is cut off before its end, so drawn lines may be missing and nothing was measured on it; ask the user for the whole file"
             ),
+            None if unread.cut_off => format!(
+                "`{file}` is cut off or damaged before its first page, so it cannot be read; ask the user for the whole file"
+            ),
             None => continue,
         };
         for i in items.iter_mut().filter(|i| {
@@ -779,6 +855,10 @@ fn page_answer(a: Option<&Value>) -> PageAnswer {
         return Err(match reason {
             "no_vector_lines" => Unread::because("no_vector_lines"),
             FILE_TRUNCATED => Unread::because(FILE_TRUNCATED),
+            CUT_OFF => Unread {
+                cut_off: true,
+                ..Unread::SHEET
+            },
             _ => Unread {
                 page_count: a["page_count"].as_u64(),
                 ..Unread::SHEET

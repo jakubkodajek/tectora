@@ -49,7 +49,9 @@ app, restart the AI app, and try again.
    grid on every image.
 4. Get lengths from the drawing, not from pixels: `drawing_dimensions` gives
    the drawn length of the dimensions it finds (its `note` says how many
-   dimension-like lines it left out), `trace_outline` the exact outline in
+   dimension-like lines it left out). A chain with `no_text`,
+   `possible_pattern` or `possible_box_side` may be no dimension, and at its
+   `possible_marks` it may be divided: look at the sheet. `trace_outline` gives the exact outline in
    metres (counter-clockwise: with `order_turned: true` match edges by the
    returned `points`, not by the ones you gave). First work out the plot
    scale from two or three long dimensions
@@ -222,7 +224,9 @@ app, restart the AI app, and try again.
    `walls_on_roof_edge` means that the walls lie on the plan's outer line,
    which is the roof edge, and have an overhang besides: you probably
    entered the walls at the roof edge, and the roof is bigger by the
-   overhang. Move them in by it. `file_truncated` means the PDF is cut off:
+   overhang. Move them in by it. `overhang_off_drawing` means the roof edge
+   is drawn at another distance from the walls than your overhang: correct
+   the overhang, leave the walls. `file_truncated` means the PDF is cut off:
    ask the user for the whole file.
    When the pitch and the eave height are read from the drawing and agree
    with the outline, a ridge label up to about 0.25 m above the calculated

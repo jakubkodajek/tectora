@@ -291,7 +291,7 @@ fn the_guide_names_a_dormer_the_calculation_really_leaves_out() {
     says(
         "warnings",
         &text,
-        "a front that crosses a valley is refused before, with `dormer_below_roof`",
+        "a front with a corner under the roof, as across a valley, is refused before with `dormer_below_roof`, one that crosses a valley above it is calculated",
     );
     let mut s = server();
     // An L: the valley runs from its inward corner (4, 0) up the slope.

@@ -13,16 +13,20 @@ use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
 };
 use tectora_core::geom::Point2;
-use tectora_core::model::{MAX_ABS_VALUE, MAX_COORD, MAX_OBJECTS, ManualFace, ManualLine};
+use tectora_core::model::{
+    MAX_ABS_VALUE, MAX_CHIMNEY_ABOVE_ROOF, MAX_COORD, MAX_DORMER_OVERHANG, MAX_OBJECTS,
+    MIN_DORMER_WIDTH, ManualFace, ManualLine,
+};
 use tectora_core::settings::Settings;
-use tectora_core::tower::{Tower, TowerShape, TowerTier};
+use tectora_core::tower::{self, Tower, TowerShape, TowerTier};
 use tectora_core::{Chimney, Project, RoofWindow};
 
 use crate::Server;
 use crate::args::{
-    MAX_INDEX, arg_f64, arg_f64_in, arg_str, at_item, footprint, given, index_arg, index_req,
-    not_used, not_used_into, opt, point, req, req_f64, req_f64_in, require, shown, text_arg,
-    whole_arg, window_range,
+    MAX_INDEX, arg_f64, arg_f64_in, arg_str, at_item, footprint, given, height_range, index_arg,
+    index_req, metres_range, names_no_value, no_value_into, not_used, not_used_into,
+    object_side_range, opt, overhang_range, pitch_range, place_range, point, point_in, req,
+    req_f64_in, require, shown, text_arg, turn_range, whole_arg, window_range,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -114,8 +118,9 @@ fn check_place_range(x: f64, y: f64) -> Result<(), String> {
         .find(|(_, v)| v.abs() > MAX_ABS_VALUE)
     {
         Some((k, v)) => Err(format!(
-            "`{k}` is out of range: {} (allowed ±{MAX_ABS_VALUE} m)",
-            shown(&json!(v))
+            "`{k}` is out of range: {} ({})",
+            shown(&json!(v)),
+            place_range()
         )),
         None => Ok(()),
     }
@@ -124,12 +129,31 @@ fn check_place_range(x: f64, y: f64) -> Result<(), String> {
 /// Refuses a side of a rectangle beyond the plan's range by its name, before
 /// corners are made of it.
 fn check_rect_range(values: [(&str, f64); 2]) -> Result<(), String> {
-    match values.iter().find(|(_, v)| v.abs() > MAX_COORD) {
+    match values.iter().find(|(_, v)| v.abs() > MAX_ABS_VALUE) {
         Some((k, v)) => Err(format!(
-            "`{k}` is out of range: {v} (at most {MAX_COORD} m either way)"
+            "`{k}` is out of range: {v} ({})",
+            object_side_range()
         )),
         None => Ok(()),
     }
+}
+
+/// Refuses a turn `reshape_opening` cannot take, by its name.
+fn check_turn(deg: f64) -> Result<(), String> {
+    if deg.abs() < MAX_COORD {
+        return Ok(());
+    }
+    Err(format!(
+        "`rotation_deg` is out of range: {} ({})",
+        shown(&json!(deg)),
+        turn_range()
+    ))
+}
+
+/// The `height` of a chimney: its top above ground.
+fn chimney_top(args: &Value) -> Result<Option<f64>, String> {
+    let range = format!("0 m or more, at most {MAX_CHIMNEY_ABOVE_ROOF} m above the roof under it");
+    arg_f64_in(args, "height", &range)
 }
 
 /// Refuses a roof window over the largest side before it is measured
@@ -359,32 +383,35 @@ pub(crate) fn apply_dormer_fields(p: &mut DormerParams, args: &Value) -> Result<
         }
         p.kind = k;
     }
-    if let Some(s) = point(args, "start")? {
+    if let Some(s) = point_in(args, "start", Some(&place_range()))? {
         p.start = s;
     }
     if let Some(a) = arg_f64(args, "angle_deg")? {
         p.angle = a.to_radians();
     }
-    for (key, slot) in [
-        ("width", &mut p.width),
-        ("eave_height", &mut p.eave_height),
-        ("pitch_deg", &mut p.pitch_deg),
-        ("front_pitch_deg", &mut p.front_pitch_deg),
-        ("half_hip_height", &mut p.half_hip_height),
-        ("half_hip_pitch_deg", &mut p.half_hip_pitch_deg),
+    let (pitch, metres) = (pitch_range(), metres_range());
+    let width = format!("from {MIN_DORMER_WIDTH} to {MAX_ABS_VALUE} m");
+    let over = format!("from 0 to {MAX_DORMER_OVERHANG} m");
+    for (key, slot, range) in [
+        ("width", &mut p.width, &width),
+        ("eave_height", &mut p.eave_height, &metres),
+        ("pitch_deg", &mut p.pitch_deg, &pitch),
+        ("front_pitch_deg", &mut p.front_pitch_deg, &pitch),
+        ("half_hip_height", &mut p.half_hip_height, &metres),
+        ("half_hip_pitch_deg", &mut p.half_hip_pitch_deg, &pitch),
     ] {
-        if let Some(v) = arg_f64(args, key)? {
+        if let Some(v) = arg_f64_in(args, key, range)? {
             *slot = v;
         }
     }
-    if let Some(v) = arg_f64(args, "overhang")? {
+    if let Some(v) = arg_f64_in(args, "overhang", &over)? {
         p.overhang = v;
         p.side_overhang = v;
     }
-    if let Some(v) = arg_f64(args, "front_overhang")? {
+    if let Some(v) = arg_f64_in(args, "front_overhang", &over)? {
         p.overhang = v;
     }
-    if let Some(v) = arg_f64(args, "side_overhang")? {
+    if let Some(v) = arg_f64_in(args, "side_overhang", &over)? {
         p.side_overhang = v;
     }
     for (name, v) in [("overhang", p.overhang), ("side_overhang", p.side_overhang)] {
@@ -548,8 +575,8 @@ fn manual_face(before: &Project, v: &Value) -> Result<ManualFace, String> {
 /// A roof window of `set_openings`, a new one no larger than a window may be.
 fn window_of(before: &Project, v: &Value) -> Result<RoofWindow, String> {
     let w = RoofWindow {
-        x: req_f64(v, "x")?,
-        y: req_f64(v, "y")?,
+        x: req_f64_in(v, "x", &place_range())?,
+        y: req_f64_in(v, "y", &place_range())?,
         width: req_f64_in(v, "width", &window_range())?,
         height: req_f64_in(v, "height", &window_range())?,
     };
@@ -560,7 +587,7 @@ fn window_of(before: &Project, v: &Value) -> Result<RoofWindow, String> {
 /// A chimney of `set_openings`, and whether its height was given (else 0).
 /// `held`: the chimneys the job has.
 fn chimney_of(c: &Value, held: &[Chimney]) -> Result<(Chimney, bool), String> {
-    let height = arg_f64(c, "height")?;
+    let height = chimney_top(c)?;
     let top = height.unwrap_or(0.0);
     // Corners and a rectangle together: one was dropped without a word
     // (HUNT-004, 2026-12-13 r1).
@@ -582,15 +609,18 @@ fn chimney_of(c: &Value, held: &[Chimney]) -> Result<(Chimney, bool), String> {
             height.is_some(),
         ));
     }
-    let field = |k: &str| {
-        arg_f64(c, k)?.ok_or_else(|| {
+    let field = |k: &str, range: String| {
+        arg_f64_in(c, k, &range)?.ok_or_else(|| {
             format!("a chimney needs `corners` or `x`, `y`, `width` and `depth` (`{k}` is missing)")
         })
     };
-    let (width, depth) = (field("width")?, field("depth")?);
-    let rotation = arg_f64(c, "rotation_deg")?.unwrap_or(0.0);
+    let (width, depth) = (
+        field("width", object_side_range())?,
+        field("depth", object_side_range())?,
+    );
+    let rotation = arg_f64_in(c, "rotation_deg", &turn_range())?.unwrap_or(0.0);
     check_rect(width, depth, rotation, held)?;
-    let (x, y) = (field("x")?, field("y")?);
+    let (x, y) = (field("x", place_range())?, field("y", place_range())?);
     check_place_range(x, y)?;
     check_rect_range([("width", width), ("depth", depth)])?;
     let made = tectora_core::edit::probe::chimney_from_rect(x, y, width, depth, rotation, top);
@@ -644,7 +674,7 @@ pub(crate) fn set_openings_tool() -> Value {
 pub(crate) fn add_object_tool() -> Value {
     json!({
         "name": "add_object",
-        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the eave of the roof face under the point (just beside a hip, valley or ridge: of the face that holds its middle), off every roof along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
+        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the eave of the roof face under the point (just beside a hip, valley or ridge: of the face that holds its middle turned so, else of the corner's; on a dormer: of the building's own face under the dormer), off every roof along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "kind": { "type": "string", "enum": ["chimney", "roof_opening", "window"] },
@@ -652,7 +682,7 @@ pub(crate) fn add_object_tool() -> Value {
             "width": { "type": "number" },
             "depth": { "type": "number", "description": "chimney and roof_opening: size across the width. A window has none: given for one, it is named in the answer's `not_used`." },
             "height": { "type": "number", "description": "chimney: top height above ground, m (default roof + 1 m); window: length up the slope." },
-            "rotation_deg": { "type": "number", "description": "chimney and roof_opening: direction of the width side (default along the eave of the face it stands on)." },
+            "rotation_deg": { "type": "number", "description": "chimney and roof_opening: direction of the width side (default along the eave of the building's roof face under the point, off every roof along the nearest eave wall)." },
             "summary": summary_prop(),
         }), &["id", "kind", "x", "y", "summary"]),
     })
@@ -764,7 +794,7 @@ pub(crate) fn set_tower_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_tower",
-        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` curves the tier's profile: positive outward (onion), negative inward (bell); see there for the most it takes. A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). On a tower that exists a preset makes it anew, as the app's tower dialog does: `shape`, `sides`, `depth` (gone: a square again), `corner_radius` and all `tiers` are replaced; `center`, `width`, `base_height`, `label`, `rotation_deg` and `overhang` stay. Other arguments of the same call are applied after the preset. An argument the shape does not use (`sides` but for a polygon, `depth` but for a rectangle, `corner_radius` for a circle) is not stored and is named in the answer's `not_used`. A refusal names a tier as `tiers[N]`, from 0 at the bottom. Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; a refusal of a rule ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …); a missing or malformed argument has none. A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
+        "description": "Add a tower or turret standing through the roof, or change one (`index`). A tower is a shaft of a plan `shape` (rectangle `width` × `depth`, regular `polygon` with `sides` and `width` across the flats, or `circle` of diameter `width`; rectangles and polygons may have rounded corners `corner_radius`) around `center`, turned by `rotation_deg`, whose own roof starts at `base_height` (m above ground, like eave heights) and is a stack of `tiers` from the bottom up. Each tier rises `rise` m and ends `top_width` wide (measured like `width`; 0 = a point); the plan at every height is the base shape scaled about the centre. `bulge` curves the tier's profile: positive outward (onion), negative inward (bell); see there for the most it takes. A tier with the same width at bottom and top is a vertical wall (a lantern): listed as wall area, not roof area. `material` per tier as on walls (default 2, sheet metal). The shaft is cut out of the roofs it stands in like a chimney (deduction and abutment lines WV/WH/WS), and the tower's roof adds its area, eaves (T), pitch breaks (c), Pult lines (P) and hips (G) to the totals; calc lists every tower's tiers. Without `tiers`, `preset` gives a profile in proportion to the width: pyramid, octagon, cone, helm (bell-shaped), onion, baroque (helm, onion, lantern, small onion, spire). On a tower that exists a preset makes it anew, as the app's tower dialog does: `shape`, `sides`, `depth` (gone: a square again), `corner_radius` and all `tiers` are replaced; `center`, `width`, `base_height`, `label`, `rotation_deg` and `overhang` stay. Other arguments of the same call are applied after the preset. An argument the shape does not use (`sides` but for a polygon, `depth` but for a rectangle, `corner_radius` for a circle) is not stored and is named in the answer's `not_used`. A refusal names a tier as `tiers[N]`, from 0 at the bottom. Read heights from the section drawing: base_height is where the shaft's walls end and the tower's roof begins (over the wall line); `overhang` carries the roof on beyond the shaft to its eave. Limits: shaft width and depth 0.1-100 m, 3-64 sides, a tier rises 0-100 m and ends 0-200 m wide but reaches at most 20 m out from the shaft, at most 24 tiers a tower, 50 towers and 120 tiers of all towers in a job; a refusal of a rule ends with its code in parentheses (`tower_size`, `tower_tier_size`, `tower_overhang`, `tower_limit`, `tower_tiers_limit`, `tower_label`, …); a missing or malformed argument has none. The codes every write shares stand at the start instead (`height_range` for a `base_height` over 1000 m, `material_unknown`, `tower_over_object`, `object_off_roof`). A tower moves, is copied and is deleted with the building its centre stands in, and rises with it when the building's height changes. A new or moved tower whose shaft would stand over a chimney, roof window, opening or dormer of the job is refused with `tower_over_object: tower T would stand over <object> N (… m²)`: place it clear of them, or move the object first.",
         "inputSchema": schema(json!({
             "id": id,
             "index": { "type": "integer", "minimum": 0, "description": "Tower to change; omit to add one." },
@@ -915,6 +945,7 @@ impl Server {
         tectora_core::edit::buildable::check_new_problems(&before, &p)
             .map_err(|e| with_places(&e))?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut out, names_no_value(args, &["id", "summary"]));
         if !defaulted.is_empty() {
             out["chimney_heights_defaulted"] = json!(defaulted);
             add_note(
@@ -970,22 +1001,22 @@ impl Server {
             "window" => not_used(args, "", &["depth"]),
             _ => Vec::new(),
         };
-        let x = req_f64(args, "x")?;
-        let y = req_f64(args, "y")?;
+        let x = req_f64_in(args, "x", &place_range())?;
+        let y = req_f64_in(args, "y", &place_range())?;
         check_place_range(x, y)?;
-        let turned = arg_f64(args, "rotation_deg")?;
+        let turned = arg_f64_in(args, "rotation_deg", &turn_range())?;
         // Of the roof, so only once the other arguments are checked.
         let along_eave = |p: &Project, w, d| self.box_turn(p, Point2::new(x, y), (w, d));
         let index = match kind {
             "chimney" => {
                 check_count("chimneys", p.chimneys.len() + 1)?;
-                let w = arg_f64(args, "width")?.unwrap_or(0.6);
-                let d = arg_f64(args, "depth")?.unwrap_or(0.6);
+                let w = arg_f64_in(args, "width", &object_side_range())?.unwrap_or(0.6);
+                let d = arg_f64_in(args, "depth", &object_side_range())?.unwrap_or(0.6);
                 check_rect(w, d, turned.unwrap_or(0.0), &p.chimneys)?;
                 check_rect_range([("width", w), ("depth", d)])?;
                 let rotation = turned.unwrap_or_else(|| along_eave(&p, w, d));
                 let mut c = tectora_core::edit::probe::chimney_from_rect(x, y, w, d, rotation, 0.0);
-                c.height = match arg_f64(args, "height")? {
+                c.height = match chimney_top(args)? {
                     Some(h) => h,
                     None => {
                         // 1 m above the roof at the chimney's middle.
@@ -1001,8 +1032,8 @@ impl Server {
                 if given(args, "height").is_some() {
                     return Err("a roof opening has no height".into());
                 }
-                let w = arg_f64(args, "width")?.unwrap_or(1.0);
-                let d = arg_f64(args, "depth")?.unwrap_or(1.0);
+                let w = arg_f64_in(args, "width", &object_side_range())?.unwrap_or(1.0);
+                let d = arg_f64_in(args, "depth", &object_side_range())?.unwrap_or(1.0);
                 check_rect(w, d, turned.unwrap_or(0.0), &p.roof_openings)?;
                 check_rect_range([("width", w), ("depth", d)])?;
                 let rotation = turned.unwrap_or_else(|| along_eave(&p, w, d));
@@ -1114,9 +1145,9 @@ impl Server {
             &mut p,
             index,
             &name,
-            arg_f64(args, "pitch_deg")?.unwrap_or(preset.pitch_deg),
-            arg_f64(args, "eave_height")?.unwrap_or(preset.eave_height),
-            arg_f64(args, "overhang")?.unwrap_or(preset.overhang),
+            arg_f64_in(args, "pitch_deg", &pitch_range())?.unwrap_or(preset.pitch_deg),
+            arg_f64_in(args, "eave_height", &height_range())?.unwrap_or(preset.eave_height),
+            arg_f64_in(args, "overhang", &overhang_range())?.unwrap_or(preset.overhang),
         )?;
         tectora_core::edit::buildable::check_new_problems(&before, &p)?;
         self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
@@ -1222,7 +1253,11 @@ impl Server {
                 out
             }
             "rotate" => {
-                let deg = if turns { req_f64(args, "deg")? } else { 0.0 };
+                let deg = if turns {
+                    req_f64_in(args, "deg", &turn_range())?
+                } else {
+                    0.0
+                };
                 match point(args, "centre")? {
                     Some(c) => transform_items_on(
                         &mut p,
@@ -1349,12 +1384,13 @@ impl Server {
         let mut p = before.clone();
         let index = index_req(args, "index", "an object index")?;
         let kind = arg_str(args, "kind")?;
-        let num = |k: &str| -> Result<Option<f64>, String> {
-            match arg_f64(args, k)? {
-                Some(v) if !v.is_finite() => Err(format!("`{k}` must be a finite number")),
-                v => Ok(v),
-            }
+        let num = |k: &str| match k {
+            "x" | "y" => arg_f64_in(args, k, &place_range()),
+            "rotation_deg" => arg_f64_in(args, k, &turn_range()),
+            // The most the object bar takes, as it does for a window.
+            _ => arg_f64_in(args, k, &window_range()),
         };
+        check_place_range(num("x")?.unwrap_or(0.0), num("y")?.unwrap_or(0.0))?;
         let reply_box = match kind {
             "window" => {
                 if num("depth")?.is_some() || num("rotation_deg")?.is_some() {
@@ -1398,6 +1434,7 @@ impl Server {
                     .ok_or_else(|| format!("{kind} {index} does not exist"))?;
                 let was = opening_box(&c.corners)
                     .ok_or_else(|| format!("{kind} {index} has no area to resize"))?;
+                check_turn(num("rotation_deg")?.unwrap_or(0.0))?;
                 let to = OpeningBox {
                     x: num("x")?.unwrap_or(was.x),
                     y: num("y")?.unwrap_or(was.y),
@@ -1406,7 +1443,7 @@ impl Server {
                     rotation_deg: num("rotation_deg")?.unwrap_or(was.rotation_deg),
                 };
                 c.corners = reshape_opening(&c.corners, &to)?;
-                if let Some(h) = num("height")? {
+                if let Some(h) = chimney_top(args)? {
                     if kind != "chimney" {
                         return Err("a roof opening has no height".into());
                     }
@@ -1417,6 +1454,10 @@ impl Server {
             other => return Err(format!("unknown kind `{other}`")),
         };
         let mut reply = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(
+            &mut reply,
+            names_no_value(args, &["id", "kind", "index", "summary"]),
+        );
         if let Some(o) = reply.as_object_mut() {
             o.insert("box".into(), reply_box);
         }
@@ -1432,6 +1473,7 @@ impl Server {
         // A negative or broken index is said as such, as for `edit_walls`
         // (audit r23, rest of r22 HUNT-2105), not with serde's words.
         let index = index_arg(args, "index", "a tower index")?;
+        let side = format!("from {} to {} m", tower::MIN_WIDTH, tower::MAX_WIDTH);
         let mut t = match index {
             Some(i) => p.towers.get(i).cloned().ok_or_else(|| {
                 format!("tower {i} does not exist (the job has {})", p.towers.len())
@@ -1439,8 +1481,8 @@ impl Server {
             None => {
                 require(args, &["center", "width", "base_height"])?;
                 let center = point(args, "center")?.ok_or("missing argument `center`")?;
-                let width = req_f64(args, "width")?;
-                let base = req_f64(args, "base_height")?;
+                let width = req_f64_in(args, "width", &side)?;
+                let base = req_f64_in(args, "base_height", &height_range())?;
                 let kind: TowerPreset = opt(args, "preset")?.unwrap_or(TowerPreset::Pyramid);
                 preset(kind, center, width, base)
             }
@@ -1449,10 +1491,10 @@ impl Server {
             if let Some(c) = point(args, "center")? {
                 t.center = c;
             }
-            if let Some(w) = arg_f64(args, "width")? {
+            if let Some(w) = arg_f64_in(args, "width", &side)? {
                 t.width = w;
             }
-            if let Some(b) = arg_f64(args, "base_height")? {
+            if let Some(b) = arg_f64_in(args, "base_height", &height_range())? {
                 t.base_height = b;
             }
             if let Some(kind) = opt::<TowerPreset>(args, "preset")? {
@@ -1474,7 +1516,7 @@ impl Server {
         }
         let unused = not_used(args, "", tower_args_not_used(t.shape));
         let args = &without(args, &unused);
-        if let Some(d) = arg_f64(args, "depth")? {
+        if let Some(d) = arg_f64_in(args, "depth", &side)? {
             t.depth = Some(d);
         }
         if let Some(v) = given(args, "sides") {
@@ -1500,7 +1542,11 @@ impl Server {
         if let Some(r) = arg_f64(args, "rotation_deg")? {
             t.rotation_deg = r;
         }
-        if let Some(o) = arg_f64(args, "overhang")? {
+        if let Some(o) = arg_f64_in(
+            args,
+            "overhang",
+            &format!("from 0 to {} m", tower::MAX_OVERHANG),
+        )? {
             t.overhang = o;
         }
         if let Some(l) = opt::<String>(args, "label")? {
@@ -1511,8 +1557,13 @@ impl Server {
             // pitch column (audit r2 UX-010): from the width below it.
             let mut below = t.width;
             let mut read = |v: &Value| {
-                let top_width = req_f64(v, "top_width")?;
-                let rise = match (arg_f64(v, "rise")?, arg_f64(v, "pitch_deg")?) {
+                let wide = format!("from 0 to {} m", 2.0 * tower::MAX_WIDTH);
+                let top_width = req_f64_in(v, "top_width", &wide)?;
+                let high = format!("from 0 to {} m", tower::MAX_RISE);
+                let rise = match (
+                    arg_f64_in(v, "rise", &high)?,
+                    arg_f64_in(v, "pitch_deg", "from 0 to 180 degrees")?,
+                ) {
                     (Some(_), Some(_)) => {
                         return Err("give `rise` or `pitch_deg`, not both".to_string());
                     }
@@ -1545,6 +1596,7 @@ impl Server {
         };
         let i = set_tower(&mut p, index, t.clone()).map_err(|e| tier_refusal(&p, index, &t, e))?;
         let mut r = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut r, names_no_value(args, &["id", "index", "summary"]));
         not_used_into(&mut r, &unused, shape);
         let calc = p.towers[i].calculate();
         let mut out = json!({
@@ -1676,6 +1728,7 @@ impl Server {
         take(&mut p.manual_lines, gone.get("manual_line"));
         take(&mut p.manual_faces, gone.get("manual_face"));
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut out, items.is_empty());
         if let Some(o) = out
             .as_object_mut()
             .filter(|_| on_dormers != Default::default())
@@ -1717,7 +1770,8 @@ impl Server {
             ));
         }
         let (index, mut params) = if add {
-            let start = point(args, "start")?.ok_or("missing argument `start`")?;
+            let start =
+                point_in(args, "start", Some(&place_range()))?.ok_or("missing argument `start`")?;
             let kind: DormerKind = req(args, "kind")?;
             // The direction and the eave height are filled in from the roof
             // once the arguments are checked (HUNT-1802).
@@ -1775,7 +1829,11 @@ impl Server {
             ("ridge_length", SectionTarget::RidgeLength),
         ]
         .into_iter()
-        .filter_map(|(k, f)| arg_f64(args, k).transpose().map(|v| v.map(f)))
+        .filter_map(|(k, f)| {
+            arg_f64_in(args, k, &metres_range())
+                .transpose()
+                .map(|v| v.map(f))
+        })
         .collect::<Result<_, _>>()?;
         let target = match targets.as_slice() {
             [] => None,
@@ -1790,7 +1848,7 @@ impl Server {
             }
             _ => return Err("give only one of wall_height, depth, ridge_length".into()),
         };
-        let back_width = arg_f64(args, "back_width")?;
+        let back_width = arg_f64_in(args, "back_width", &metres_range())?;
         if back_width.is_some() {
             if params.kind != DormerKind::Trapezoid {
                 return Err("back_width is only for a trapezoid dormer".into());
@@ -1941,6 +1999,7 @@ impl Server {
         if !carried.is_empty() {
             out["carried"] = json!(carried);
         }
+        no_value_into(&mut out, names_no_value(args, &["id", "index", "summary"]));
         not_used_into(&mut out, &unused, &whose);
         Ok(out)
     }
@@ -2051,6 +2110,7 @@ impl Server {
             }
         }
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut out, names_no_value(args, &["id", "summary"]));
         if !on_roof.is_empty() {
             out["faces_on_roof"] = json!(on_roof);
         }

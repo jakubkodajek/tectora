@@ -211,8 +211,12 @@ impl Server {
         let imported =
             bundle::open_path_named(&self.store, &path).map_err(crate::present::coded_file)?;
         let id = imported.id.as_str();
-        // A job file of this library is no import: nothing was added.
-        let here = (path.parent()).is_some_and(|d| same_folder(d, &self.store.dir))
+        // A job file of this library is no import: nothing was added. A
+        // bundle lying in the jobs folder is one.
+        let job_file = (path.extension())
+            .is_some_and(|e| e.eq_ignore_ascii_case(tectora_core::store::EXTENSION));
+        let here = job_file
+            && (path.parent()).is_some_and(|d| same_folder(d, &self.store.dir))
             && path.file_stem().and_then(|s| s.to_str()) == Some(id);
         if here {
             self.live_follow(

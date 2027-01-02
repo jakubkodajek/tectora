@@ -217,7 +217,9 @@ stay a `folder_request` the user allows or keeps.
   an overhang that lie on drawn lines of a sheet registered as `roof_plan`
   while nothing is drawn along their eave lines are `walls_on_roof_edge`, a
   warning per building: they may have been entered at the roof edge, and the
-  roof is bigger by the overhang (`PAR-013` in `docs/spec/app.md`). MCP reads the PDF
+  roof is bigger by the overhang; with the roof edge drawn outside them at
+  another distance than their overhang they are `overhang_off_drawing`
+  (`PAR-013` in `docs/spec/app.md`). MCP reads the PDF
   in one drawing worker per call, each file and page once, within one time
   limit; a sheet that cannot be read only makes these items `cannot_check`
   (`sheet_unreadable`, `file_truncated` for a PDF cut off before its end,
@@ -325,11 +327,12 @@ sampling or resources).
   with a note, and only for a finding whose target or job changed since:
   `finding_unchanged`; a finding without a target needs a changed job, and
   a drawing attached, removed or replaced since, by name, size and
-  modified time, counts as a change). Tectora derives `scale_mismatch` (more than 1 %),
+  modified time, counts as a change; a `reading_mismatch` is also resolved by
+  reading the job's value again). Tectora derives `scale_mismatch` (more than 1 %),
   `count_mismatch` (its `about` says which count: `dormers`, `windows`,
   `chimneys`) and `reading_mismatch` (beyond the roof check's
   tolerance of that kind, at most 50 listed; for an extent that differs by
-  exactly the overhangs it says which of the two is the roof edge) findings
+  exactly the overhangs it says what follows if it is the roof edge) findings
   itself; a number out
   of the stored range (a scale slip) is named in the summary only, and a
   reading's building or wall index beyond the check file's limits is left

@@ -500,10 +500,11 @@ pub enum BuildUpEave {
 /// d 0.2): normal eave +d·cos, overhang +d·sin; horizontal overhang +d/sin;
 /// vertical eave +d/cos.
 pub fn build_up(e: &EdgeDef, d: f64, eave: BuildUpEave) -> Option<EdgePatch> {
-    if e.is_gable() || !(e.pitch_deg > 0.0) {
+    let p = eave_pitch(e);
+    if e.is_gable() || !(p > 0.0) {
         return None;
     }
-    let p = e.pitch_deg.to_radians();
+    let p = p.to_radians();
     let dz = match eave {
         BuildUpEave::Normal => d * p.cos(),
         BuildUpEave::Vertical => d / p.cos(),
@@ -556,6 +557,34 @@ struct Seg {
 fn at_eave(e: &EdgeDef, b: &crate::model::PitchBreak) -> bool {
     let under = e.eave_height - b.height;
     (-LEVEL_SLACK..=DRAWN_EPS + LEVEL_SLACK).contains(&under)
+}
+
+/// The pitch the roof of `e` rises with at its eave, degrees: that of a
+/// pitch break there, else the wall's own.
+fn eave_pitch(e: &EdgeDef) -> f64 {
+    let first = profile(e).first().and_then(|s| s.brk);
+    first.map_or(e.pitch_deg, |i| e.breaks[i].pitch_deg)
+}
+
+/// The patch that gives `e` the pitch `pitch` at its eave ([`eave_pitch`]),
+/// with its eave, and a pitch break there, raised by `dz`.
+fn with_eave_pitch(e: &EdgeDef, pitch: f64, dz: f64) -> EdgePatch {
+    let Some(i) = profile(e).first().and_then(|s| s.brk) else {
+        return EdgePatch {
+            pitch_deg: Some(pitch),
+            ..EdgePatch::default()
+        };
+    };
+    let mut breaks = if dz == 0.0 {
+        e.breaks.clone()
+    } else {
+        lift(e, dz)
+    };
+    breaks[i].pitch_deg = pitch;
+    EdgePatch {
+        breaks: Some(breaks),
+        ..EdgePatch::default()
+    }
 }
 
 /// The wall's roof profile as segments from the overhang line.
@@ -679,6 +708,7 @@ pub fn meeting(a: &EdgeDef, b: &EdgeDef, span: f64) -> Option<(f64, f64)> {
 /// its plane, solved for the target (eave or overhang).
 pub fn merge_onto(edges: &[EdgeDef], rf: usize, walls: &[usize], target: Target) -> Patches {
     let r = &edges[rf];
+    let pitch = eave_pitch(r);
     let mut out = Patches::new();
     for &i in walls {
         if i == rf {
@@ -686,15 +716,16 @@ pub fn merge_onto(edges: &[EdgeDef], rf: usize, walls: &[usize], target: Target)
         }
         let e = &edges[i];
         let s = inward(edges, rf, e.start);
-        let z = r.eave_height + tan(r.pitch_deg) * (s + r.overhang);
-        let mut patch = EdgePatch {
-            pitch_deg: Some(r.pitch_deg),
-            ..EdgePatch::default()
-        };
+        let z = r.eave_height + tan(pitch) * (s + r.overhang);
+        let mut patch = with_eave_pitch(e, pitch, 0.0);
         match target {
-            Target::Eave => patch.eave_height = Some(r4(z - tan(r.pitch_deg) * e.overhang)),
+            Target::Eave => {
+                let eave = z - tan(pitch) * e.overhang;
+                patch = with_eave_pitch(e, pitch, eave - e.eave_height);
+                patch.eave_height = Some(r4(eave));
+            }
             Target::Overhang => {
-                let o = (z - e.eave_height) / tan(r.pitch_deg);
+                let o = (z - e.eave_height) / tan(pitch);
                 if o < -1e-9 {
                     continue;
                 }
@@ -711,7 +742,8 @@ pub fn merge_onto(edges: &[EdgeDef], rf: usize, walls: &[usize], target: Target)
 /// eave (at its overhang) lies on the reference wall's plane.
 pub fn merge_by_moving(edges: &[EdgeDef], rf: usize, walls: &[usize]) -> Option<Patches> {
     let e = &edges[rf];
-    let tr = tan(e.pitch_deg);
+    let pitch = eave_pitch(e);
+    let tr = tan(pitch);
     if !(tr > 0.0) {
         return None;
     }
@@ -721,13 +753,7 @@ pub fn merge_by_moving(edges: &[EdgeDef], rf: usize, walls: &[usize]) -> Option<
         .map(|&k| {
             let s = inward(edges, rf, edges[k].start);
             let want = (edges[k].eave_height - e.eave_height) / tr + edges[k].overhang - e.overhang;
-            let pitch = BTreeMap::from([(
-                k,
-                EdgePatch {
-                    pitch_deg: Some(e.pitch_deg),
-                    ..EdgePatch::default()
-                },
-            )]);
+            let pitch = BTreeMap::from([(k, with_eave_pitch(&edges[k], pitch, 0.0))]);
             combine([&move_wall(edges, k, want - s), &pitch])
         })
         .collect();
@@ -878,13 +904,9 @@ pub fn hip_pitches(
     }
     let h = (lo + hi) / 2.0;
     let pitch = |r: f64| r4(atan_deg(h / (r * r - h * h).sqrt()));
-    let patch = |p| EdgePatch {
-        pitch_deg: Some(p),
-        ..EdgePatch::default()
-    };
     Some(Patches::from([
-        (first, patch(pitch(ra))),
-        (second, patch(pitch(rb))),
+        (first, with_eave_pitch(e1, pitch(ra), 0.0)),
+        (second, with_eave_pitch(e2, pitch(rb), 0.0)),
     ]))
 }
 
@@ -1163,6 +1185,49 @@ mod tests {
             3.26108,
             4,
         );
+    }
+
+    /// x1-1: a pitch break at the eave is what the roof rises with there.
+    #[test]
+    fn helpers_read_and_set_the_pitch_of_a_break_at_the_eave() {
+        let at = |e: &EdgeDef, height: f64, pitch_deg: f64| EdgeDef {
+            breaks: vec![PitchBreak { height, pitch_deg }],
+            ..e.clone()
+        };
+        let low = at(&gable()[0], 3.0, 20.0);
+        let (sin, cos) = 20f64.to_radians().sin_cos();
+        let p = build_up(&low, 0.2, BuildUpEave::Vertical).unwrap();
+        close(p.eave_height, 3.0 + 0.2 / cos, 4);
+        close(Some(p.breaks.unwrap()[0].height), 3.0 + 0.2 / cos, 4);
+        let p = build_up(&low, 0.2, BuildUpEave::Horizontal).unwrap();
+        close(p.overhang, 0.5 + 0.2 / sin, 4);
+
+        let edges: Vec<EdgeDef> = hip().iter().map(|e| at(e, 3.0, 20.0)).collect();
+        let plain = hip_pitches(&hip(), 0, 1, 7.0, 5.0, 5.0).unwrap();
+        let set = hip_pitches(&edges, 0, 1, 7.0, 5.0, 5.0).unwrap();
+        for w in [0, 1] {
+            assert_eq!(set[&w].pitch_deg, None);
+            let got = set[&w].breaks.as_ref().unwrap()[0].pitch_deg;
+            close(plain[&w].pitch_deg, got, 9);
+        }
+        // A wall 2 m behind, its plane taken over: 20° at its eave too.
+        let mut two = vec![low.clone(), at(&gable()[0], 3.0, 30.0)];
+        two[1].start = Point2::new(20.0, 2.0);
+        two.extend([wall(20.0, 9.0, 40.0), wall(0.0, 9.0, 90.0)]);
+        two.insert(1, wall(10.0, 0.0, 90.0));
+        two[1].start = Point2::new(10.0, 0.0);
+        let m = merge_onto(&two, 0, &[2], Target::Eave);
+        let s = inward(&two, 0, two[2].start);
+        let eave = 3.0 + 20f64.to_radians().tan() * s;
+        close(m[&2].eave_height, eave, 4);
+        let b = &m[&2].breaks.as_ref().unwrap()[0];
+        close(Some(b.height), eave, 4);
+        close(Some(b.pitch_deg), 20.0, 9);
+        assert_eq!(m[&2].pitch_deg, None);
+        // A break above the eave stays what it was.
+        let up = at(&gable()[0], 4.0, 20.0);
+        let p = build_up(&up, 0.2, BuildUpEave::Vertical).unwrap();
+        close(p.eave_height, 3.26108, 4);
     }
 
     #[test]

@@ -19,8 +19,9 @@ use crate::Server;
 use crate::args::{
     DefaultsUsed, NOT_OF_A_GABLE, apply_edge_fields, apply_edge_fields_with, arc_segments, arg,
     arg_f64, arg_f64_in, arg_str, at_item, default_edge, edge_index, edge_indices, given,
-    height_range, not_used, not_used_into, opt, overhang_range, parse_part, parse_points, part_arg,
-    part_index, pitch_range, point, req, req_f64, req_f64_in, side_range, unused_by_gable,
+    height_range, names_no_value, no_value_into, not_used, not_used_into, opt, overhang_range,
+    parse_part, parse_points, part_arg, part_index, pitch_range, point, req, req_f64, req_f64_in,
+    side_range, unused_by_gable, within,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -301,7 +302,7 @@ impl Server {
             .filter(|(_, walls)| walls.is_empty())
             .map(|(k, _)| format!("`changes[{k}]` selects no wall"))
             .collect();
-        let mut unused = Vec::new();
+        let (mut unused, mut used) = (Vec::new(), DefaultsUsed::default());
         // A wall's eave is not the building height: the building
         // keeps the height it shows (RoofPart::freeze_height).
         if (changes.iter().zip(&picked))
@@ -327,12 +328,18 @@ impl Server {
                 let keep = all && ((e.is_gable() && !to_eave) || e.direction_rad.is_some());
                 uses_pitch |= !keep;
                 let fallback = tectora_core::edit::eave_pitch(&part.edges, i, None, preset);
+                // With no eave beside it, it is the settings' (PAR-009).
+                let other = tectora_core::edit::eave_pitch(&part.edges, i, None, f64::NAN);
+                let (gable, pitch) = (e.is_gable(), given(c, "pitch_deg"));
+                if other.is_nan() && gable && to_eave && pitch.is_none() {
+                    used.pitch(preset);
+                }
                 apply_edge_fields_with(
                     &mut part.edges[i],
                     if keep { &no_pitch } else { c },
                     Some(fallback),
                 )
-                .map_err(|m| at_item("changes", k, format!("edge {i}: {m}")))?;
+                .map_err(|m| at_item("changes", k, within(&format!("edge {i}"), &m)))?;
             }
             let path = format!("changes[{k}]");
             if walls.is_empty() {
@@ -346,8 +353,17 @@ impl Server {
             });
         }
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        // Null clears a half-hip and breaks: a value.
+        let none = |c: &Value| {
+            names_no_value(c, &["index", "indices", "all"])
+                && c.get("half_hip").or(c.get("breaks")).is_none()
+        };
+        let idle = |(c, walls): (&Value, &Vec<usize>)| walls.is_empty() || none(c);
+        let idle = changes.iter().zip(&picked).all(idle);
+        no_value_into(&mut out, idle);
         not_used_into(&mut out, &unused, "a gable");
-        no_wall_into(&mut out, &empty, empty.len() == changes.len());
+        no_wall_into(&mut out, &empty, idle);
+        used.into_answer(&mut out);
         Ok(out)
     }
 
@@ -374,8 +390,9 @@ impl Server {
             (None, None) => default_edge(&json!({}))?,
         };
         let mut unused = Vec::new();
+        let mut bad = None;
         if let Some(d) = given(args, "defaults") {
-            apply_edge_fields(&mut template, d)?;
+            bad = apply_edge_fields(&mut template, d).err();
             unused = unused_by_gable(d, "defaults");
         }
         let edges = points
@@ -420,6 +437,9 @@ impl Server {
         {
             unused = vec!["defaults".into()];
             by = "an outline without a new wall";
+        } else if let Some(e) = bad {
+            // Judged only where a wall takes them (PAR-010).
+            return Err(within("defaults", &e));
         }
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
@@ -625,6 +645,7 @@ impl Server {
             return Err(format!("{e}; nothing was saved"));
         }
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut out, ops.is_empty());
         not_used_into(&mut out, &unused, "the operation");
         Ok(out)
     }
@@ -703,6 +724,10 @@ impl Server {
             PlanMap::Move { .. } => &["centre", "deg"],
             _ => &["dx", "dy"],
         };
+        no_value_into(
+            &mut out,
+            op == "move" && given(args, "dx").or(given(args, "dy")).is_none(),
+        );
         not_used_into(&mut out, &not_used(args, "", unread), &format!("`{op}`"));
         Ok(out)
     }
@@ -784,6 +809,8 @@ impl Server {
             (None, None) => format!("Part {}", p.parts.len() + 1),
         };
         part.normalize_ccw();
+        let mut used = DefaultsUsed::default();
+        part.edges.iter().for_each(|e| used.wall(e, &[args]));
         match replace {
             // Towers left standing on no building go with it (audit r2
             // UX-003), as in the editor.
@@ -801,6 +828,7 @@ impl Server {
         };
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         not_used_into(&mut out, &not_used(args, "", unread), &format!("`{shape}`"));
+        used.into_answer(&mut out);
         Ok(out)
     }
 }

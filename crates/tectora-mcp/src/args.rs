@@ -4,7 +4,9 @@
 use serde_json::{Value, json};
 use tectora_core::edit::{MAX_STANDARD_SIDE, MAX_WINDOW_SIDE, MIN_STANDARD_SIDE, MIN_WINDOW_SIDE};
 use tectora_core::geom::Point2;
-use tectora_core::model::{MAX_HEIGHT, MAX_WALL_OVERHANG, MIN_PITCH_DEG};
+use tectora_core::model::{
+    MAX_ABS_VALUE, MAX_COORD, MAX_HEIGHT, MAX_WALL_OVERHANG, MIN_OBJECT_SIDE, MIN_PITCH_DEG,
+};
 use tectora_core::settings::Settings;
 use tectora_core::{EdgeDef, HalfHip, JobStatus, PitchBreak, Project, RoofPart};
 
@@ -71,6 +73,23 @@ pub(crate) fn side_range() -> String {
 }
 pub(crate) fn window_range() -> String {
     format!("from {MIN_WINDOW_SIDE} to {MAX_WINDOW_SIDE} m")
+}
+
+/// Of a coordinate of an object.
+pub(crate) fn place_range() -> String {
+    format!("allowed ±{MAX_ABS_VALUE} m")
+}
+/// Of a height or length that only the range of a job bounds.
+pub(crate) fn metres_range() -> String {
+    format!("from 0 to {MAX_ABS_VALUE} m")
+}
+/// Of a side of a chimney or roof opening.
+pub(crate) fn object_side_range() -> String {
+    format!("from {MIN_OBJECT_SIDE} to {MAX_ABS_VALUE} m")
+}
+/// Of the turn of a chimney or roof opening.
+pub(crate) fn turn_range() -> String {
+    format!("within ±{MAX_COORD} degrees")
 }
 
 /// The number `v` sent as `name`, refused beyond [`MAX_NUMBER`] with the
@@ -157,7 +176,11 @@ pub(crate) fn whole<T: TryFrom<i128>>(
             shown(v)
         ));
     }
-    let above = || format!("`{name}` must be at most {max}, not {}", shown(v));
+    // `MAX_INDEX` is no bound of any list, so it is not named as one.
+    let above = || match max {
+        MAX_INDEX => format!("`{name}` is out of range: {}", shown(v)),
+        _ => format!("`{name}` must be at most {max}, not {}", shown(v)),
+    };
     if n > i128::from(max) {
         return Err(above());
     }
@@ -247,7 +270,49 @@ pub(crate) fn index_list(
 ///
 /// `read(c).map_err(|e| at_item("chimneys", i, e))?`
 pub(crate) fn at_item(list: &str, i: usize, refusal: impl std::fmt::Display) -> String {
-    format!("`{list}[{i}]`: {refusal}")
+    within(&format!("`{list}[{i}]`"), &refusal.to_string())
+}
+
+/// The codes of a wall value over its largest (`INP-007`), which begin a
+/// refusal on every route.
+const WALL_RANGES: [&str; 4] = [
+    "eave_range",
+    "overhang_range",
+    "half_hip_range",
+    "break_range",
+];
+
+/// `refusal` with the `place` in the call it is about before it, after its
+/// code where it is one of [`WALL_RANGES`]: "eave_range: `changes[1]`: …".
+///
+/// `apply(…).map_err(|e| within("defaults", &e))?`
+pub(crate) fn within(place: &str, refusal: &str) -> String {
+    match refusal.split_once(": ") {
+        Some((code, rest)) if WALL_RANGES.contains(&code) => format!("{code}: {place}: {rest}"),
+        _ => format!("{place}: {refusal}"),
+    }
+}
+
+/// Whether the call, or the item of a list, gives nothing but what says where
+/// to write (`place`): then a write changes nothing because of that.
+///
+/// `names_no_value(args, &["id", "summary"])`
+pub(crate) fn names_no_value(args: &Value, place: &[&str]) -> bool {
+    args.as_object().is_none_or(|o| {
+        o.iter()
+            .all(|(k, v)| v.is_null() || place.contains(&k.as_str()))
+    })
+}
+
+/// Says in the answer of a write that changed nothing that the call names no
+/// value (`none`), not that the job has the values already.
+///
+/// `no_value_into(&mut out, names_no_value(args, &["id", "summary"]));`
+pub(crate) fn no_value_into(out: &mut Value, none: bool) {
+    if none && out["saved"] == json!(false) {
+        out["note"] =
+            json!("Nothing changed: the call names no value to change, so nothing was saved.");
+    }
 }
 
 /// The names of `names` that the call gives (null is not given) though its
@@ -407,11 +472,17 @@ pub(crate) fn apply_edge_fields_with(
         if h < 0.0 {
             return Err(format!("eave_height {h} must be zero or positive"));
         }
+        if h > edge.eave_height {
+            at_most("eave_range", "an eave height", h, MAX_HEIGHT)?;
+        }
         edge.eave_height = h;
     }
     if let Some(o) = arg_f64_in(v, "overhang", &overhang_range())? {
         if o < 0.0 {
             return Err("overhang must not be negative".into());
+        }
+        if o > edge.overhang {
+            at_most("overhang_range", "an overhang", o, MAX_WALL_OVERHANG)?;
         }
         edge.overhang = o;
     }
@@ -428,7 +499,8 @@ pub(crate) fn apply_edge_fields_with(
             }
             let stored = edge.half_hip.iter().any(|h| h.height == height);
             if !stored {
-                not_too_high("a half-hip", height).map_err(|e| format!("half_hip: {e}"))?;
+                at_most("half_hip_range", "a half-hip height", height, MAX_HEIGHT)
+                    .map_err(|e| within("half_hip", &e))?;
             }
             edge.half_hip = Some(HalfHip { height, pitch_deg });
             // The core's own limits (pitch 2..90, not below the eave).
@@ -481,8 +553,8 @@ pub(crate) fn apply_edge_fields_with(
             }
             for (i, b) in breaks.iter().enumerate() {
                 if !edge.breaks.iter().any(|s| s.height == b.height) {
-                    not_too_high("a pitch break", b.height)
-                        .map_err(|e| format!("breaks[{i}]: {e}"))?;
+                    at_most("break_range", "a pitch break height", b.height, MAX_HEIGHT)
+                        .map_err(|e| within(&format!("breaks[{i}]"), &e))?;
                 }
             }
             // A break on a gable is calculated as a half-hip; given here
@@ -528,14 +600,14 @@ fn height_and_pitch(v: &Value) -> Result<(f64, f64), String> {
     ))
 }
 
-/// The bound of an eave height (`eave_range`, `INP-007`) for the height
-/// `h` a call sets for `what`; one the wall already has is not asked.
-fn not_too_high(what: &str, h: f64) -> Result<(), String> {
-    if h <= MAX_HEIGHT {
+/// The largest value `max` of `what` (`INP-007`) for the one `v` a call sets;
+/// one the wall already has, or a smaller one, is not asked (`INP-002`).
+fn at_most(code: &str, what: &str, v: f64, max: f64) -> Result<(), String> {
+    if v <= max {
         return Ok(());
     }
     Err(format!(
-        "{what} height is at most {MAX_HEIGHT} m, not {h}; check m against cm or mm"
+        "{code}: {what} is at most {max} m, not {v}; check m against cm or mm"
     ))
 }
 
@@ -558,7 +630,7 @@ fn corners_of(name: &str, v: &Value, few: &str) -> Result<Vec<Point2>, String> {
     if pts.len() < 3 {
         return Err(few.into());
     }
-    let max = tectora_core::model::MAX_COORD;
+    let max = MAX_ABS_VALUE;
     if let Some(i) = pts.iter().position(|p| p.iter().any(|c| c.abs() > max)) {
         return Err(format!(
             "`{name}[{i}]` is out of range: {} (at most {max} m either way)",
@@ -609,6 +681,16 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
         material: tectora_core::model::DEFAULT_MATERIAL,
         source: None,
     };
+    at_most("eave_range", "an eave height", edge.eave_height, MAX_HEIGHT)
+        .and_then(|()| {
+            at_most(
+                "overhang_range",
+                "an overhang",
+                edge.overhang,
+                MAX_WALL_OVERHANG,
+            )
+        })
+        .map_err(|e| within("defaults", &e))?;
     if let Some((code, msg)) = edge.problems().next() {
         return Err(format!("defaults: {code}: {msg}"));
     }
@@ -621,7 +703,7 @@ pub(crate) fn default_edge(defaults: &Value) -> Result<EdgeDef, String> {
         .as_object()
         .is_some_and(|o| o.keys().any(|k| !basic.contains(&k.as_str())));
     if more {
-        apply_edge_fields(&mut edge, defaults).map_err(|m| format!("defaults: {m}"))?;
+        apply_edge_fields(&mut edge, defaults).map_err(|m| within("defaults", &m))?;
     }
     Ok(edge)
 }
@@ -649,6 +731,11 @@ impl DefaultsUsed {
         }
     }
 
+    /// The pitch `deg` of the settings that a gable made an eave got.
+    pub(crate) fn pitch(&mut self, deg: f64) {
+        self.0.entry("pitch_deg").or_insert(json!(deg));
+    }
+
     /// Names them in the answer `out`; nothing when every value was given.
     pub(crate) fn into_answer(self, out: &mut Value) {
         if self.0.is_empty() {
@@ -660,6 +747,15 @@ impl DefaultsUsed {
             None => json!(said),
         };
         out["defaults_used"] = Value::Object(self.0);
+        settings_error_into(out);
+    }
+}
+
+/// Says in the answer `out`, which used the settings, why their file could
+/// not be read: the built-in values stand in for the user's then.
+pub(crate) fn settings_error_into(out: &mut Value) {
+    if let Some(why) = Settings::load_checked().1 {
+        out["settings_error"] = json!(why);
     }
 }
 
@@ -702,7 +798,7 @@ pub(crate) fn parse_part(
         ));
     }
     let mut edges = Vec::with_capacity(points.len());
-    // A wall took the pitch of `defaults` that make it a gable.
+    // A wall took the pitch of `defaults`.
     let mut took = false;
     for (i, p) in points.iter().enumerate() {
         let mut e = base.clone();
@@ -716,18 +812,18 @@ pub(crate) fn parse_part(
         } else {
             None
         };
-        apply_edge_fields_with(&mut e, spec, fallback).map_err(|m| format!("edge {i}: {m}"))?;
+        apply_edge_fields_with(&mut e, spec, fallback)
+            .map_err(|m| within(&format!("edge {i}"), &m))?;
         check_default_pitch(fallback)?;
-        took |= fallback.is_some();
+        took |= !e.is_gable() && given(spec, "pitch_deg").is_none();
         used.wall(&e, &[spec, &defaults]);
         unused.extend(unused_by_gable(spec, &format!("{path}.edges[{i}]")));
         edges.push(e);
     }
-    if !took {
-        unused.splice(
-            0..0,
-            unused_by_gable(&defaults, &format!("{path}.defaults")),
-        );
+    // Nor a wall's own pitch in place of it: a gable left it (PAR-010).
+    if !took && edges.iter().any(EdgeDef::is_gable) {
+        let at = format!("{path}.defaults");
+        unused.splice(0..0, not_used(&defaults, &at, NOT_OF_A_GABLE));
     }
     let mut part = RoofPart {
         height: None,
@@ -1052,13 +1148,22 @@ pub(crate) fn req<T: serde::de::DeserializeOwned>(args: &Value, key: &str) -> Re
 /// coordinate taken as 0 (audit r25 ERR-2401: `centre: [6]` turned the
 /// building about (6, 0)).
 pub(crate) fn point(args: &Value, key: &str) -> Result<Option<Point2>, String> {
+    point_in(args, key, None)
+}
+
+/// [`point`] whose range the caller knows, as [`arg_f64_in`].
+pub(crate) fn point_in(
+    args: &Value,
+    key: &str,
+    range: Option<&str>,
+) -> Result<Option<Point2>, String> {
     let Some(v) = given(args, key) else {
         return Ok(None);
     };
     match v.as_array().map(Vec::as_slice) {
         Some([x, y]) if x.is_number() && y.is_number() => Ok(Some(Point2::new(
-            number(&format!("{key}[0]"), x, None)?,
-            number(&format!("{key}[1]"), y, None)?,
+            number(&format!("{key}[0]"), x, range)?,
+            number(&format!("{key}[1]"), y, range)?,
         ))),
         _ => Err(format!("`{key}` must be [x, y]: two numbers")),
     }
