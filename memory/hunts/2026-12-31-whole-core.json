@@ -804,5 +804,29 @@
   "package": "",
   "oracle": [],
   "status": "owner"
+ },
+ {
+  "id": "ORDER-01",
+  "title": "A box whose ridge lies 5 to 10 mm beside the house's ridge books the shared ridge twice when the house is listed first (F 13.00 for 10.00 m)",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/verify-order.md",
+  "repro": "target/work/2026-12-31-whole-core/order/ridge6mm_house_first.tectora",
+  "decision": "fix",
+  "decision_text": "MODEL-018, one surface: where the planes of two buildings lie within DRAWN_EPS of each other (measured square), the surface has one ridge, the one line where its two sides meet, in either order of the buildings (F 10.00); the rule says which ridge stays.",
+  "package": "order",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "ORDER-02",
+  "title": "A valley within 5 mm of a box's wall is bent onto the wall when the house is listed first: K up to 3 mm short, and 0.01 m in the offer at some offsets (near11602, near15025, near16905, near10662)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/verify-order.md",
+  "repro": "target/work/2026-12-31-whole-core/order/",
+  "decision": "fix",
+  "decision_text": "MODEL-018, any order: of two valleys within DRAWN_EPS the straight line where the two planes meet stays, whichever building is listed first.",
+  "package": "order",
+  "oracle": [],
+  "status": "decided"
  }
 ]
