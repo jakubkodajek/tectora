@@ -59,6 +59,9 @@ const TIMEOUT: Duration = Duration::from_secs(90);
 /// How long after the limit a worker ends by itself: a server that is there
 /// has stopped it by then and told the client why.
 const GRACE: Duration = Duration::from_secs(5);
+/// The exit code of a worker that ended itself at its deadline: a server that
+/// was asleep by then tells the time limit, not a failure.
+pub(crate) const DEADLINE_EXIT: i32 = 75;
 
 /// The tools that calculate a whole stored design and change nothing in
 /// it: they run in a worker with [`CALC_TIMEOUT`] and within the work bound
@@ -208,23 +211,58 @@ pub fn run_if_worker() -> bool {
 /// that pipe closes. Threads of their own, because the call itself may never
 /// come back to look.
 fn guard_life(limit: Duration) -> std::io::Result<()> {
-    let guard = |name: &str, f: fn(Duration)| {
+    let guard = |name: &str, code: i32, f: fn(Duration)| {
         std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {
                 f(limit);
-                std::process::exit(1);
+                std::process::exit(code);
             })
             .map(|_| ())
     };
-    guard("worker deadline", std::thread::sleep)?;
+    guard("worker deadline", DEADLINE_EXIT, std::thread::sleep)?;
     if std::env::var_os(HELD_ENV).is_some() {
-        guard("worker parent", |_| {
+        guard("worker parent", 1, |_| {
             // Nothing more is sent: this returns when the pipe closes.
             let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
         })?;
     }
     Ok(())
+}
+
+/// What the client is told of a worker that took longer than `limit`.
+fn out_of_time(calc: bool, limit: Duration) -> String {
+    let s = limit.as_secs();
+    if calc {
+        format!(
+            "calculating the design took longer than {s} s and was stopped; it is too large or too complex. Ask the user to check or split it in the app"
+        )
+    } else {
+        format!(
+            "reading the drawing took longer than {s} s and was stopped; the PDF is too complex or damaged. Try another export of the drawing (for example a PDF printed from the CAD program, or an image)"
+        )
+    }
+}
+
+/// What the client is told of a worker that ended by itself without an answer,
+/// with the exit `code` of its `status`.
+pub(crate) fn no_answer(
+    code: Option<i32>,
+    status: &dyn std::fmt::Display,
+    calc: bool,
+    limit: Duration,
+) -> String {
+    if code == Some(DEADLINE_EXIT) {
+        out_of_time(calc, limit)
+    } else if calc {
+        format!(
+            "calculating the design needed more memory than allowed or failed ({status}) and was stopped; ask the user to check it in the app"
+        )
+    } else {
+        format!(
+            "reading the drawing needed more memory than allowed or failed ({status}) and was stopped; the PDF is too complex or damaged. Try another export of the drawing"
+        )
+    }
 }
 
 fn worker_call(dir: PathBuf) -> ToolResult {
@@ -328,16 +366,7 @@ impl Server {
                 Ok(None) | Err(_) => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    if calc {
-                        return Err(format!(
-                            "calculating the design took longer than {} s and was stopped; it is too large or too complex. Ask the user to check or split it in the app",
-                            limit.as_secs()
-                        ));
-                    }
-                    return Err(format!(
-                        "reading the drawing took longer than {} s and was stopped; the PDF is too complex or damaged. Try another export of the drawing (for example a PDF printed from the CAD program, or an image)",
-                        limit.as_secs()
-                    ));
+                    return Err(out_of_time(calc, limit));
                 }
             }
         };
@@ -353,12 +382,7 @@ impl Server {
                 .as_str()
                 .unwrap_or("the drawing could not be read")
                 .to_string()),
-            _ if calc => Err(format!(
-                "calculating the design needed more memory than allowed or failed ({status}) and was stopped; ask the user to check it in the app"
-            )),
-            _ => Err(format!(
-                "reading the drawing needed more memory than allowed or failed ({status}) and was stopped; the PDF is too complex or damaged. Try another export of the drawing"
-            )),
+            _ => Err(no_answer(status.code(), &status, calc, limit)),
         }
     }
 }
