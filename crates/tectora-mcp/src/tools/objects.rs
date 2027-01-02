@@ -13,7 +13,7 @@ use tectora_core::edit::transform::{
     ItemKind, ItemRef, MAX_COPIES, PlanMap, follow_roof, item_centre, transform_items_on,
 };
 use tectora_core::geom::Point2;
-use tectora_core::model::{MAX_COORD, MAX_OBJECTS, ManualFace, ManualLine};
+use tectora_core::model::{MAX_ABS_VALUE, MAX_COORD, MAX_OBJECTS, ManualFace, ManualLine};
 use tectora_core::settings::Settings;
 use tectora_core::tower::{Tower, TowerShape, TowerTier};
 use tectora_core::{Chimney, Project, RoofWindow};
@@ -106,9 +106,23 @@ fn check_count(what: &str, n: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// Refuses a corner or side of a rectangle beyond the plan's range by its
-/// name, before corners are made of it.
-fn check_rect_range(values: [(&str, f64); 4]) -> Result<(), String> {
+/// Refuses the place of an object past the range a job takes by its name.
+fn check_place_range(x: f64, y: f64) -> Result<(), String> {
+    match [("x", x), ("y", y)]
+        .into_iter()
+        .find(|(_, v)| v.abs() > MAX_ABS_VALUE)
+    {
+        Some((k, v)) => Err(format!(
+            "`{k}` is out of range: {} (allowed ±{MAX_ABS_VALUE} m)",
+            shown(&json!(v))
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Refuses a side of a rectangle beyond the plan's range by its name, before
+/// corners are made of it.
+fn check_rect_range(values: [(&str, f64); 2]) -> Result<(), String> {
     match values.iter().find(|(_, v)| v.abs() > MAX_COORD) {
         Some((k, v)) => Err(format!(
             "`{k}` is out of range: {v} (at most {MAX_COORD} m either way)"
@@ -168,6 +182,65 @@ fn tier_refusal(p: &Project, index: Option<usize>, t: &Tower, e: String) -> Stri
         }
         None => e,
     }
+}
+
+/// The problems of the objects of `set_openings` with the place of each in
+/// the call before it: "`windows[1]`: window index 1: needs …".
+fn with_places(problems: &str) -> String {
+    let mut out = problems.to_string();
+    for (said, list) in [
+        ("chimney index ", "chimneys"),
+        ("roof opening index ", "roof_openings"),
+        ("window index ", "windows"),
+    ] {
+        let mut parts = out.split(said);
+        let mut named = parts.next().unwrap_or_default().to_string();
+        for rest in parts {
+            let digits = rest.chars().take_while(char::is_ascii_digit).count();
+            let index = &rest[..digits];
+            named += &format!("`{list}[{index}]`: {said}{rest}");
+        }
+        out = named;
+    }
+    out
+}
+
+/// The arguments of `op` that none of `items` uses, though the operation
+/// does, and the kinds listed ("a roof window or a tower"): the angle a
+/// roof window is turned by about itself, for it keeps its place and follows
+/// its face, and `follow_roof` for what has no height of its own (PAR-010).
+fn item_args_not_used(args: &Value, op: &str, items: &[ItemRef]) -> (Vec<String>, String) {
+    let name: &str = match op {
+        "rotate"
+            if given(args, "centre").is_none()
+                && items.iter().all(|it| it.kind == ItemKind::Window) =>
+        {
+            "deg"
+        }
+        "move"
+            if !items.iter().any(|it| {
+                matches!(
+                    it.kind,
+                    ItemKind::Chimney | ItemKind::Dormer | ItemKind::ManualLine
+                )
+            }) =>
+        {
+            "follow_roof"
+        }
+        _ => return (Vec::new(), String::new()),
+    };
+    let mut kinds: Vec<String> = Vec::new();
+    for it in items {
+        let kind = match it.kind {
+            ItemKind::Window => "a roof window".to_string(),
+            ItemKind::ManualFace => "a hand-drawn face".to_string(),
+            k => format!("a {}", word(k).replace('_', " ")),
+        };
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
+        }
+    }
+    (not_used(args, "", &[name]), kinds.join(" or "))
 }
 
 /// One object of the `items` of a call.
@@ -517,7 +590,8 @@ fn chimney_of(c: &Value, held: &[Chimney]) -> Result<(Chimney, bool), String> {
     let rotation = arg_f64(c, "rotation_deg")?.unwrap_or(0.0);
     check_rect(width, depth, rotation, held)?;
     let (x, y) = (field("x")?, field("y")?);
-    check_rect_range([("x", x), ("y", y), ("width", width), ("depth", depth)])?;
+    check_place_range(x, y)?;
+    check_rect_range([("width", width), ("depth", depth)])?;
     let made = tectora_core::edit::probe::chimney_from_rect(x, y, width, depth, rotation, top);
     Ok((made, height.is_some()))
 }
@@ -569,7 +643,7 @@ pub(crate) fn set_openings_tool() -> Value {
 pub(crate) fn add_object_tool() -> Value {
     json!({
         "name": "add_object",
-        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
+        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the eave of the roof face under the point, off every roof along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "kind": { "type": "string", "enum": ["chimney", "roof_opening", "window"] },
@@ -587,7 +661,7 @@ pub(crate) fn transform_items_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "transform_items",
-        "description": "Move, rotate or copy single objects on the roof (not their part): dormers, chimneys, roof windows, roof openings, hand-drawn lines and faces, towers, as the user drags them in the plan or picks Duplicate / Rotate in their context menu. `rotate` turns each item about its own centre unless `centre` is given (a window keeps its anchor and only moves). With `copies` > 0 the items stay and that many copies of each are added, each one the transform applied once more; the reply lists the new indices. An argument the `op` does not use (`deg` and `centre` of a move; `dx`, `dy` and `follow_roof` of a rotate; all of them and `copies` of an align) is named in the answer's `not_used`. On a move, `follow_roof` (default true) keeps chimney tops, dormer eaves and line ends at the same height above the roof. A moved, turned or copied dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply), so they need not be listed.",
+        "description": "Move, rotate or copy single objects on the roof (not their part): dormers, chimneys, roof windows, roof openings, hand-drawn lines and faces, towers, as the user drags them in the plan or picks Duplicate / Rotate in their context menu. `rotate` turns each item about its own centre unless `centre` is given (a window keeps its place then, and only moves about a `centre`). With `copies` > 0 the items stay and that many copies of each are added, each one the transform applied once more; the reply lists the new indices. An argument the `op` does not use (`deg` and `centre` of a move; `dx`, `dy` and `follow_roof` of a rotate; all of them and `copies` of an align), or none of the listed items uses (`deg` for roof windows turned without a `centre`; `follow_roof` for windows, openings, towers and hand-drawn faces), is named in the answer's `not_used`. On a move, `follow_roof` (default true) keeps chimney tops, dormer eaves and line ends at the same height above the roof. A moved, turned or copied dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply), so they need not be listed.",
         "inputSchema": schema(json!({
             "id": id,
             "items": { "type": "array", "minItems": 1, "items": { "type": "object", "properties": {
@@ -706,7 +780,7 @@ pub(crate) fn set_tower_tool() -> Value {
             "tiers": { "type": "array", "items": { "type": "object", "properties": {
                 "rise": { "type": "number" }, "top_width": { "type": "number" },
                 "pitch_deg": { "type": "number", "description": "In place of `rise`: the tier's pitch along its chord (0-90° narrowing, 90-180° a tier leaning outward), the rise worked out from the width below it and `top_width`; refused with `tower_tier_pitch` when no rise of 0-100 m gives it." },
-                "bulge": { "type": "number", "description": "How far the middle of the tier's arc stands off its chord, m (default 0, straight; + outward, - inward). The arc may be at most a semicircle, must stay between the heights of the tier's two ends and must not cross the tower's axis. With c the chord and p the tier's pitch, the most is therefore about c / 2 · tan(p / 2) (180° - p for p over 90°; c / 2 for a vertical tier), and inward on a tier that ends in a point the less of that and c / 2 · tan((90° - p) / 2). A greater one is refused with `tower_bulge` and the most the tier takes." }, "material": { "type": "integer", "minimum": 1, "description": "Roof material as on walls: 1 tiles, 2 sheet metal (default), 3 stone, 4 slate, 5 solar panels." }
+                "bulge": { "type": "number", "description": "How far the middle of the tier's arc stands off its chord, m (default 0, straight; + outward, - inward). The arc may be at most a semicircle, must stay between the heights of the tier's two ends and must not cross the tower's axis. With c the chord and p the tier's pitch, the most is therefore about c / 2 · tan(p / 2) (180° - p for p over 90°; c / 2 for a vertical tier), and inward the less of that and (√a + √b)² / (4 · (1 + sin p)), where the axis stops the curve, with a and b the tier's widths at its bottom and top (on a tier that ends in a point this is c / 2 · tan((90° - p) / 2)). A greater one is refused with `tower_bulge` and the most the tier takes." }, "material": { "type": "integer", "minimum": 1, "description": "Roof material as on walls: 1 tiles, 2 sheet metal (default), 3 stone, 4 slate, 5 solar panels." }
             }, "required": ["top_width"] } },
             "summary": summary_prop(),
         }), &["id", "summary"]),
@@ -746,7 +820,7 @@ pub(crate) fn set_manual_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "set_manual",
-        "description": "Add lines and faces drawn by hand to a roof that is modelled as buildings: this tool calculates no roof and gives no 3D model, and it is not the way to enter a roof from a drawing (build the walls with create_project or add_part; tectora_guide topic `roof-plan` for a plan that shows only roof faces). A hand-drawn face only adds its area and a hand-drawn line only its length; a job of hand-drawn faces without a building gets the notice `manual_only`. A line counts with its own `material`, tiles by default: give the lines around a face of another covering that face's `material`, or they are told as `manual_line_material`. The call replaces the lines and/or faces of the design (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; a line whose two ends are given so along one calculated line (within 5 cm), a tower's too or one under a higher roof, lies on that line, of several in one place on the one of its `code` (an abutment on a tower's foot, an eave on its eave); [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not, and a line sent without `code` is an M line (`lines_without_code` lists them). A face is a plan polygon with its pitch (default 30°) and adds its sloped area to its `material`; a line or face sent back unmoved without `material` keeps the one it has; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie, also with the crossing point given as a corner), folds back along an edge or lies on one line is refused; one that only meets itself in a point, its parts all running the same way round (two squares corner to corner), is taken, and its area is the sum of the parts. A line whose ends lie on one point, also only once both snapped to one roof point, is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
+        "description": "Add lines and faces drawn by hand to a roof that is modelled as buildings: this tool calculates no roof and gives no 3D model, and it is not the way to enter a roof from a drawing (build the walls with create_project or add_part; tectora_guide topic `roof-plan` for a plan that shows only roof faces). A hand-drawn face only adds its area and a hand-drawn line only its length; a job of hand-drawn faces without a building gets the notice `manual_only`. A line counts with its own `material`, tiles by default: give the lines around a face of another covering that face's `material`, or they are told as `manual_line_material`. The call replaces the lines and/or faces of the design (omit a list to keep it). A line end given as [x, y] snaps to the nearest roof point within 0.25 m, else lies on the calculated roof under it (the height `roof_at` gives), else on the roof edge (eave, verge) within 0.25 m, and at height 0 only farther from every roof; a line whose two ends are given so along one calculated line (within 5 cm), a tower's too or one under a higher roof, lies on that line, of several in one place on the one of its `code` (an abutment on a tower's foot, an eave on its eave); [x, y, z] is taken as it is. A line of a counted code adds to that code's totals; M (dimension) and X do not, and a line sent without `code` is an M line (`lines_without_code` lists them). A face is a plan polygon with its pitch (default 30°) and adds its sloped area to its `material`; a line or face sent back unmoved without `material` keeps the one it has; a corner within 0.25 m of a roof corner or a line of the calculated roof (eave, verge, ridge, hip, valley) is moved onto it, unless the job holds that corner already (`faces_on_roof` lists the faces moved); give its corners in order around the face: an outline that crosses itself (a bow tie, also with the crossing point given as a corner), folds back along an edge or lies on one line is refused, and so is one that covers part of its area twice (walked round twice, or with a loop inside that turns the same way: `face_overlaps_itself`); one that only meets itself in a point, its parts all running the same way round (two squares corner to corner), is taken, and its area is the sum of the parts. A line whose ends lie on one point, also only once both snapped to one roof point, is refused (the editor cannot draw one), unless the job already holds it as it is. A line counting over 200 m (typed `length`, else drawn) gets the input notice `unusual_line_length` in calc and get_project. calc also tells a line that lies on another counted one (`doubled_line` with `line`) and lines and faces that cannot be true as given (`line_not_level`, `line_below_ground`, `line_typed_length`, `unusual_face_size`, `unusual_face_pitch`).",
         "inputSchema": schema(json!({
             "id": id,
             "lines": { "type": "array", "items": { "type": "object", "properties": {
@@ -822,18 +896,23 @@ impl Server {
         }
         // A chimney or opening without plan area (width 0 for an
         // unknown size) would take the whole roof face away.
-        let flat = |list: &[Chimney], what: &str| {
-            list.iter().position(|c| c.corners.len() >= 3 && !c.has_area() && !c.crosses()).map(|i| {
+        let flat = |objects: &[Chimney], list: &str, what: &str| {
+            objects.iter().position(|c| c.corners.len() >= 3 && !c.has_area() && !c.crosses()).map(|i| {
                 format!(
-                    "{what} index {i} has no plan area: give it its real width and depth (at least 5 cm each), or leave it out and tell the user its size is unknown"
+                    "`{list}[{i}]`: {what} index {i} has no plan area: give it its real width and depth (at least 5 cm each), or leave it out and tell the user its size is unknown"
                 )
             })
         };
-        if let Some(e) = flat(&p.chimneys, "chimney").or(flat(&p.roof_openings, "roof opening")) {
+        if let Some(e) = flat(&p.chimneys, "chimneys", "chimney").or(flat(
+            &p.roof_openings,
+            "roof_openings",
+            "roof opening",
+        )) {
             return Err(e);
         }
         // A window of size 0 would block later edits (HUNTC-005).
-        tectora_core::edit::buildable::check_new_problems(&before, &p)?;
+        tectora_core::edit::buildable::check_new_problems(&before, &p)
+            .map_err(|e| with_places(&e))?;
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
         if !defaulted.is_empty() {
             out["chimney_heights_defaulted"] = json!(defaulted);
@@ -843,6 +922,24 @@ impl Server {
             );
         }
         Ok(out)
+    }
+
+    /// The direction of the eave of the roof face under `at`, radians: that
+    /// of a dormer's front placed there ([`dormers::default_angle`]). Off the
+    /// roof, and where the roof takes too long to calculate here, along the
+    /// nearest eave wall.
+    fn eave_angle(&self, p: &Project, at: Point2) -> f64 {
+        match self.host_roof_of(p) {
+            Some(geos) => {
+                // Narrow, so that its front lies on the face under `at`.
+                let front = DormerParams {
+                    width: 0.1,
+                    ..dormers::default_params(DormerKind::Gable, at, 0.0, 0.0)
+                };
+                dormers::default_angle((&p.parts, &geos), &front)
+            }
+            None => dormers::nearest_wall_angle(&p.parts, at),
+        }
     }
 
     pub(crate) fn add_object(&self, args: &Value) -> ToolResult {
@@ -859,26 +956,18 @@ impl Server {
         };
         let x = req_f64(args, "x")?;
         let y = req_f64(args, "y")?;
-        if x.abs() > MAX_COORD || y.abs() > MAX_COORD {
-            return Err("`x` or `y` is out of range".into());
-        }
-        let rotation = match arg_f64(args, "rotation_deg")? {
-            Some(r) => r,
-            None => {
-                let a = tectora_core::edit::dormers::nearest_wall_angle(
-                    &p.parts,
-                    tectora_core::geom::Point2::new(x, y),
-                );
-                round(a.to_degrees(), 2)
-            }
-        };
+        check_place_range(x, y)?;
+        let turned = arg_f64(args, "rotation_deg")?;
+        // Of the roof, so only once the other arguments are checked.
+        let along_eave = |p: &Project| round(self.eave_angle(p, Point2::new(x, y)).to_degrees(), 2);
         let index = match kind {
             "chimney" => {
                 check_count("chimneys", p.chimneys.len() + 1)?;
                 let w = arg_f64(args, "width")?.unwrap_or(0.6);
                 let d = arg_f64(args, "depth")?.unwrap_or(0.6);
-                check_rect(w, d, rotation, &p.chimneys)?;
-                check_rect_range([("x", x), ("y", y), ("width", w), ("depth", d)])?;
+                check_rect(w, d, turned.unwrap_or(0.0), &p.chimneys)?;
+                check_rect_range([("width", w), ("depth", d)])?;
+                let rotation = turned.unwrap_or_else(|| along_eave(&p));
                 let mut c = tectora_core::edit::probe::chimney_from_rect(x, y, w, d, rotation, 0.0);
                 c.height = match arg_f64(args, "height")? {
                     Some(h) => h,
@@ -898,8 +987,9 @@ impl Server {
                 }
                 let w = arg_f64(args, "width")?.unwrap_or(1.0);
                 let d = arg_f64(args, "depth")?.unwrap_or(1.0);
-                check_rect(w, d, rotation, &p.roof_openings)?;
-                check_rect_range([("x", x), ("y", y), ("width", w), ("depth", d)])?;
+                check_rect(w, d, turned.unwrap_or(0.0), &p.roof_openings)?;
+                check_rect_range([("width", w), ("depth", d)])?;
+                let rotation = turned.unwrap_or_else(|| along_eave(&p));
                 p.roof_openings
                     .push(tectora_core::edit::probe::chimney_from_rect(
                         x, y, w, d, rotation, 0.0,
@@ -1053,7 +1143,7 @@ impl Server {
             }
             items.push(it);
         }
-        let unused = not_used(
+        let mut unused = not_used(
             args,
             "",
             match op {
@@ -1063,6 +1153,16 @@ impl Server {
                 _ => &[],
             },
         );
+        // What no listed item uses is not judged either.
+        let (idle, kinds) = item_args_not_used(args, op, &items);
+        let mut whose = format!("the operation `{op}`");
+        if unused.is_empty() {
+            whose = kinds;
+        } else if !idle.is_empty() {
+            whose += &format!(" of {kinds}");
+        }
+        let turns = !idle.iter().any(|k| k == "deg");
+        unused.extend(idle);
         let args = &without(args, &unused);
         let copies: u32 = whole_arg(args, "copies", 0, MAX_INDEX)?.unwrap_or(0);
         if copies > MAX_COPIES {
@@ -1106,7 +1206,7 @@ impl Server {
                 out
             }
             "rotate" => {
-                let deg = req_f64(args, "deg")?;
+                let deg = if turns { req_f64(args, "deg")? } else { 0.0 };
                 match point(args, "centre")? {
                     Some(c) => transform_items_on(
                         &mut p,
@@ -1192,7 +1292,7 @@ impl Server {
         unfollowed |= carried.is_none();
         let carried = carried.unwrap_or_default();
         let mut out = self.items_reply(&id, &before, &p, args, (moved, carried), unfollowed)?;
-        not_used_into(&mut out, &unused, &format!("the operation `{op}`"));
+        not_used_into(&mut out, &unused, &whose);
         Ok(out)
     }
 
@@ -1714,14 +1814,21 @@ impl Server {
         if default_eave {
             params.eave_height = dormers::default_eave(&host_roof, &params);
         }
-        // A new kind or pitch keeps the front wall, and the eave follows, as
-        // in the editor (R3-OBJ-03, R3-OBJ-04); a back width sets the pitch.
+        // A new kind, pitch or number of segments keeps the front wall, and
+        // the eave follows, as in the editor (R3-OBJ-03, R3-OBJ-04, DORM-06);
+        // a back width sets the pitch.
         let shaped = !add
             && target.is_none()
             && given(args, "eave_height").is_none()
-            && ["kind", "pitch_deg", "front_pitch_deg", "back_width"]
-                .into_iter()
-                .any(|k| given(args, k).is_some());
+            && [
+                "kind",
+                "pitch_deg",
+                "front_pitch_deg",
+                "back_width",
+                "segments",
+            ]
+            .into_iter()
+            .any(|k| given(args, k).is_some());
         let target = match (&was, back_width) {
             (Some(w), Some(_)) if shaped && w.kind != DormerKind::General => {
                 dormers::host_slope_in(&host_roof, w)
