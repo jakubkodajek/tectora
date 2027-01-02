@@ -775,5 +775,29 @@
     "decision_text": "edit/dormers.rs::profile reads a pitch break at the eave height as the roof does (the break's pitch from the eave up); edit/calc.rs and app/src/lib/dormers.ts belong to sections export and ui",
     "package": "DORM",
     "oracle": []
+  },
+  {
+    "id": "R3-TOOLS-10",
+    "title": "A dormer 0.099 m wide is taken though INP-007 refuses a front under 0.1 m",
+    "severity": "C",
+    "source": "section mcp round 3, via the main thread 2027-01-02",
+    "repro": "add_dormer width 0.099",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Deliberate allowance: edit/dormers.rs:688 compares with MIN_DORMER_WIDTH less 1.5 mm of plan rounding, so a 0.1 m dormer on a turned house stored to the millimetre stays editable; 0.098 is refused. INP-007's table gets the words for the allowance",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R3-TOOLS-06",
+    "title": "On a roof with a pitch break a window just under the ridge is deducted from one face while placements lists the other, and place_item refuses to bring it down",
+    "severity": "C",
+    "source": "section mcp round 3, via the main thread 2027-01-02",
+    "repro": "asked from the main thread",
+    "status": "open",
+    "decision": "",
+    "decision_text": "",
+    "package": "",
+    "oracle": []
   }
 ]
