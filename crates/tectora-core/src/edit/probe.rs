@@ -806,7 +806,10 @@ pub fn check_rect(
     Ok(())
 }
 
-/// A rectangular chimney from a corner, size and rotation in degrees.
+/// A rectangular chimney from a corner, size and rotation in degrees. The
+/// corners are in millimetres, the other three measured from the first as it is
+/// rounded: so its sides are the same wherever it stands, and a typed 0.05 m
+/// on a half millimetre is not 0.049 (CUT-06).
 pub fn chimney_from_rect(
     x: f64,
     y: f64,
@@ -816,6 +819,7 @@ pub fn chimney_from_rect(
     height: f64,
 ) -> Chimney {
     let (sin, cos) = rotation_deg.to_radians().sin_cos();
+    let (x, y) = (round_to(x, 3), round_to(y, 3));
     let p = |s: f64, t: f64| {
         Point2::new(
             round_to(x + cos * s - sin * t, 3),

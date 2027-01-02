@@ -187,8 +187,10 @@ fn move_objects(project: &mut Project, part: usize, d: f64) -> Result<bool, Stri
 /// Sets the height of building `part` to `height` and carries its roof
 /// along (see the module): every wall's eave, breaks and half-hip and the
 /// objects on the building move by the change of the building height.
-/// The height is stored to the millimetre, as the eaves it moves are, so the
-/// two always agree (HEIGHT-DEC).
+/// The height is stored to the millimetre, and so is every height it moves:
+/// each goes by the whole change from the height the building had, rounded or
+/// not, and is rounded where it ends. So an eave at the building's height stays
+/// at it, also one stored with four decimals (HEIGHT-DEC, HEIGHT-01).
 /// Returns whether anything changed; an unknown part or a height outside
 /// [`MIN_PART_HEIGHT`]..=[`MAX_PART_HEIGHT`] is refused and changes nothing.
 pub fn set_part_height(project: &mut Project, part: usize, height: f64) -> Result<bool, String> {
@@ -200,7 +202,8 @@ pub fn set_part_height(project: &mut Project, part: usize, height: f64) -> Resul
     // A height from the file out of range (a damaged or hand-edited job)
     // would move every eave by an absurd amount (review ARCH-003).
     check(old, "the building's current height")?;
-    let d = round_to(height - old, 3);
+    // Not rounded: added to an eave of 3.1235 m it would miss the height.
+    let d = height - old;
     let changed = p.height != Some(height) || d != 0.0;
     let mut next = project.clone();
     next.parts[part].height = Some(height);
@@ -234,13 +237,16 @@ pub fn set_part_height(project: &mut Project, part: usize, height: f64) -> Resul
 /// walls' pitch breaks and half-hips move with them, and so do the objects
 /// on the building, by the new eave less the lowest eave the walls had.
 /// The building height stays as it is (a part without its own height keeps
-/// the one it showed, its lowest eave). Returns whether anything changed;
+/// the one it showed, its lowest eave). All heights are stored to the
+/// millimetre, as [`set_part_height`] does. Returns whether anything changed;
 /// bad input is refused and changes nothing.
 pub fn set_part_eave_height(
     project: &mut Project,
     part: usize,
     eave_height: f64,
 ) -> Result<bool, String> {
+    // `+ 0.0`: a hair under 0 is 0, not -0.
+    let eave_height = round_to(eave_height, 3) + 0.0;
     check(eave_height, "eave height")?;
     let p = walls(project, part)?;
     let lowest = p
@@ -249,13 +255,16 @@ pub fn set_part_eave_height(
         .map(|e| e.eave_height)
         .fold(f64::INFINITY, f64::min);
     let had = p.height;
-    let d = round_to(eave_height - lowest, 3);
+    let d = eave_height - lowest;
     let mut changed = false;
     // On a copy: a tower the change would spoil refuses it whole.
     let mut next = project.clone();
     let pm = &mut next.parts[part];
     if d != 0.0 {
         pm.freeze_height();
+        if had.is_none() {
+            pm.height = pm.height.map(|h| round_to(h, 3));
+        }
         changed = pm.height != had;
     }
     for e in &mut pm.edges {

@@ -573,6 +573,17 @@ pub fn place_and_carry(
         if !EDGE_NUDGES.into_iter().any(there) {
             let from = project.clone();
             moved = true;
+            // Beside a valley the window at the very edge may keep its face
+            // and still be measured elsewhere (OBJ-05).
+            let reached = |p: &Placement| {
+                let got = if from_left.is_some() {
+                    p.from_left
+                } else {
+                    p.from_right
+                };
+                (got - want).abs() <= 1e-3
+            };
+            let mut level_at = None;
             for nudge in EDGE_NUDGES {
                 if nudge > 0.0 && want + nudge >= 1e-3 {
                     break;
@@ -583,9 +594,18 @@ pub fn place_and_carry(
                 // A window whose corner the neighbour holds is turned to its
                 // slope: then a level step has changed its lowest point.
                 let level = |p: &Placement| (p.from_eave - again.from_eave).abs() <= 1e-3;
-                if on_face(project).as_ref().is_some_and(level) {
+                let Some(p) = on_face(project).filter(level) else {
+                    continue;
+                };
+                if reached(&p) {
+                    level_at = None;
                     break;
                 }
+                level_at.get_or_insert_with(|| project.clone());
+            }
+            // None reached it: what keeps the face says why.
+            if let Some(p) = level_at {
+                *project = p;
             }
         }
     }
