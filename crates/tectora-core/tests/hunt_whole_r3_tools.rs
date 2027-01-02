@@ -81,3 +81,28 @@ fn a_break_farther_below_the_eave_is_not_taken_for_one_at_it() {
     let want = 3.0 + 4.5 * tan(40.0);
     assert!((roof_height(&wall(2.99, &[]), 4.0) - want).abs() < 1e-9);
 }
+
+/// Catches: a gable or an upright pitch break stored at the gable bound
+/// (89.999) reported as an unusually steep roof plane, though the wall
+/// rules and the editor take it as upright (INP-007).
+#[test]
+fn a_wall_stored_at_the_gable_bound_is_no_steep_plane() {
+    use tectora_core::model::GABLE_PITCH_DEG;
+    let steep = |edit: &dyn Fn(&mut EdgeDef)| {
+        let mut p = tectora_core::examples::find("gable").unwrap().project();
+        edit(&mut p.parts[0].edges[0]);
+        tectora_core::notices::unusual_values(&p)
+            .iter()
+            .any(|n| n.kind == "unusual_pitch")
+    };
+    assert!(!steep(&|e| e.pitch_deg = GABLE_PITCH_DEG));
+    assert!(!steep(&|e| {
+        e.pitch_deg = 40.0;
+        e.breaks = vec![PitchBreak {
+            height: 4.0,
+            pitch_deg: GABLE_PITCH_DEG,
+        }];
+    }));
+    // Just below the bound it is a steep plane.
+    assert!(steep(&|e| e.pitch_deg = 89.9));
+}
