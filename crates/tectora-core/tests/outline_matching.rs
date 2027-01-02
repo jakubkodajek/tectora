@@ -522,6 +522,30 @@ fn a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long() {
     assert!(bad.is_empty(), "{bad:?}");
 }
 
+/// A wall of two pieces 15 cm apart made one between them: the gable of 7 m is
+/// not the whole wall of 14 m.
+#[test]
+fn a_wall_of_two_pieces_made_one_is_not_the_gable_of_one() {
+    let old = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 8.0),
+        (7.0, 8.0),
+        (7.0, 8.15),
+        (0.0, 8.15),
+    ];
+    let old = house(&old, &[4]);
+    let eave = default_wall(&old).unwrap();
+    // Off both old lines by more than 1 cm.
+    for cm in 802..=813 {
+        let y = f64::from(cm) / 100.0;
+        let points = [(0.0, 0.0), (14.0, 0.0), (14.0, y), (0.0, y)];
+        let (got, told) = given(&old, &points, &eave);
+        assert_eq!(listed(&got), listed(&house(&points, &[])), "{y}");
+        assert_eq!(told, points[2..3], "{y}");
+    }
+}
+
 // ------------------------- D4: neither the first corner nor the way round
 
 /// OUTA-05: a U given as its mirror image in its own place. Its south side
@@ -583,6 +607,73 @@ fn the_wing_of_an_l_mirrored_in_its_place_is_new_and_named() {
                 .unwrap();
             assert_eq!(end.pitch_deg, 40.0);
             assert!(told.contains(&(14.0, 11.0)), "{told:?}");
+        }
+    }
+}
+
+/// The same house made up to 40 cm wider, also where a quarter turn fits better
+/// by a few centimetres: no gable is turned.
+#[test]
+fn a_nearly_square_house_made_wider_keeps_its_gables() {
+    let old = house(&[(0.0, 0.0), (6.9, 0.0), (6.9, 7.0), (0.0, 7.0)], &[1, 3]);
+    let eave = default_wall(&old).unwrap();
+    let mut bad = Vec::new();
+    for step in 0..=80 {
+        let wide = mm(6.9 + 0.005 * f64::from(step));
+        let east = mm(37.0 + wide);
+        let points = [(37.0, 0.0), (east, 0.0), (east, 7.0), (37.0, 7.0)];
+        let want = listed(&house(&points, &[1, 3]));
+        for first in 0..4 {
+            for back in [false, true] {
+                let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+                if listed(&got) != want || !told.is_empty() {
+                    bad.push((wide, first, back));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A turn or a mirror image that fits exactly is that, though the outline also
+/// fits within 10 cm as one that was only corrected: a house nearly square
+/// turned by 90 degrees, and a T nearly its own mirror image.
+#[test]
+fn an_exact_turn_or_mirror_image_is_no_correction() {
+    let square = house(&[(0.0, 0.0), (6.9, 0.0), (6.9, 7.0), (0.0, 7.0)], &[1]);
+    let lying = [(40.0, 0.0), (47.0, 0.0), (47.0, 6.9), (40.0, 6.9)];
+    let tee = [
+        (0.0, 0.0),
+        (14.0, 0.0),
+        (14.0, 6.0),
+        (9.58, 6.0),
+        (9.58, 11.0),
+        (4.58, 11.0),
+        (4.58, 6.0),
+        (0.0, 6.0),
+    ];
+    let image: Vec<Xy> = (tee.iter().rev())
+        .map(|&(x, y)| (mm(60.0 - x), y))
+        .collect();
+    // The wall on the other side: of the T the west one, of the house the one
+    // a quarter turn on or back.
+    let west = image.iter().position(|&p| p == (46.0, 6.0)).unwrap();
+    for (old, points, gables) in [
+        (square, lying.to_vec(), vec![0, 2]),
+        (house(&tee, &[1]), image, vec![west]),
+    ] {
+        let eave = default_wall(&old).unwrap();
+        for first in 0..points.len() {
+            for back in [false, true] {
+                let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+                let fits = |&g: &usize| listed(&got) == listed(&house(&points, &[g]));
+                assert!(
+                    gables.iter().any(fits),
+                    "{first} {back}: {:?}",
+                    listed(&got)
+                );
+                assert_eq!(told, [], "{first} {back}");
+            }
         }
     }
 }

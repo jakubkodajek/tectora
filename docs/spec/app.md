@@ -799,9 +799,11 @@ alone. Each wall is by the first of these that holds:
    turned and not mirrored, only corrected. So a U given as its mirror image
    where it stands has one leg made shorter and the other longer, whichever
    corner comes first; the mirror tool mirrors a building. Any other building is
-   the first of these that fits: moved only or corrected without a
-   turn (10 cm, so a nearly square house made a little wider is not turned),
-   mirrored (2 cm), turned (10 cm), not turned but of another size, turned and of another size. Where
+   the first of these that fits, by how far its corners lie off: exactly (2 cm)
+   moved only, turned, or mirrored; where nothing fits exactly, corrected without
+   a turn if that is off by no more than 10 cm beyond the best fit (so a nearly
+   square house made a little wider is not turned); turned (10 cm); not turned but
+   of another size; turned and of another size. Where
    several turns fit alike (a rectangle, a square), it was not turned, else given
    in the order it had, else turned the least. A rectangle turned by exactly 180
    degrees is so read as moved: its figures are the same.
@@ -818,8 +820,8 @@ alone. Each wall is by the first of these that holds:
    get the roof of the long wall beside it; this counts for all walls in that
    position, also where they lie apart (two recesses down to the same wall). Where several old walls are left in
    one position, a new one is the one of them that stood there (the only one
-   within 10 cm beside it, over half of the shorter one, and the shorter one at
-   least half as long as the longer), else the one that is
+   within 10 cm beside it, over half of the shorter one, and the shorter one more
+   than two thirds as long as the longer), else the one that is
    both the longest and the nearest, and only if the building bends the same way at its ends. Where that
    cannot be told the wall is new; the definition of a wall that is gone goes
    with it. No definition goes to a wall that runs across or against its old one.
@@ -863,6 +865,9 @@ Open, because the corners alone do not say what was meant:
 - a wall that comes to lie within 1 cm on the line of a shorter one that is gone is
   that wall (3): a house of 12 m made deeper just to the end of its 3 m bay has the
   roof of that end, a gable included, on the whole wall and it is not named;
+- a bay that is gone whose end was longer than each piece of the wall beside it
+  gives its roof to the whole wall, unnamed (3, the longest): a wall of 12 m with a
+  centred bay of 4.1 m and 1 m, the house then made 8.6 to 10 m deep without it;
 - of a wall that was moved and cut in two, the piece that starts nearer to the
   old wall's start keeps the roof, be it the shorter one; the other is named
   (decision D2 of 2027-01-02 wants the longer one, as in 3);
@@ -1095,6 +1100,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::of_two_pieces_of_a_continuing_gable_the_shorter_is_named`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::the_piece_that_is_the_old_wall_is_not_named`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_nearly_square_house_made_wider_keeps_its_gables`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::an_exact_turn_or_mirror_image_is_no_correction`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_of_two_pieces_made_one_is_not_the_gable_of_one`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::the_wing_of_an_l_mirrored_in_its_place_is_new_and_named`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_names_the_wing_of_an_l_mirrored_in_its_place`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_one_gable_to_no_two_walls`
