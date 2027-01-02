@@ -1916,7 +1916,11 @@ out, as the foot counts it.
 The box for the drawing is never lower than 150 pt, so the roof is never drawn
 mirrored or squeezed to nothing. Where the rows of the coverings (`PROD-007`)
 would leave it less, they are set in two or more columns, and in smaller letters
-only where no number of columns up to 12 gives them room at the larger size. No total and no covering is ever left out of the foot. A covering
+only where no number of columns up to 12 gives them room at the larger size. The
+rows of one covering stay together in one column, its lengths under its name. A
+row is measured as wide as it is in the PDF and in the SVG: a letter the PDF has
+no form of and prints as `?` counts 1 em (CJK), a symbol or an emoji 1.4 em, as the
+SVG shows them. No total and no covering is ever left out of the foot. A covering
 with a name of which nothing can be seen has the name the sheet gives a covering
 without one, the caller's, else the default; a line code named so is left out of
 the legend like one without a name.
@@ -1941,12 +1945,14 @@ lack, prints as `SS`.
 - Status: enforced
 - Kind: decision
 - Source: orchestrator decision 2026-12-31 on the hunt of the export section
-  (PLAN-01 to PLAN-04, PLAN-06, PLAN-07, ERR-08) and on its round 3 (R3-OUT-06,
+  (PLAN-01 to PLAN-04, PLAN-06, PLAN-07, ERR-08) and on its round 3 (R3-OUT-04 to
   R3-OUT-07); XML 1.0, production 2 (`Char`)
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_tower_past_the_roof_is_drawn_between_head_and_foot`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::every_label_lies_between_head_and_foot`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::many_coverings_leave_room_for_the_drawing_and_keep_every_total`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::the_most_coverings_a_job_can_name_fit_the_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_coverings_lengths_stand_under_its_name_in_one_column`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::covering_names_in_wide_letters_keep_to_their_column`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_covering_named_with_nothing_to_see_has_its_default_name`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::characters_nobody_sees_are_in_neither_the_svg_nor_the_pdf`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::placing_the_labels_takes_a_bounded_number_of_steps`

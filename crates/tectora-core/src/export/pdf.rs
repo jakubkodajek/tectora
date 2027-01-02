@@ -39,6 +39,24 @@ fn push_ansi(c: char, out: &mut Vec<u8>) -> bool {
     true
 }
 
+/// The width a text needs on the sheet, in the PDF and in the SVG: what the
+/// PDF prints as `?` stands in the SVG with its own sign, as wide as the
+/// letters are high (CJK) or wider (emoji, up to 1.37 em on Windows).
+pub(super) fn sheet_width(text: &str, size: f64, bold: bool) -> f64 {
+    let mut printed = Vec::with_capacity(text.len());
+    let mut wider = 0.0;
+    for c in crate::nfc::nfc(&sheet_text(text)).chars() {
+        let known = push_ansi(c, &mut printed);
+        wider += match c {
+            '—' | '…' | '‰' | '™' | 'Æ' | 'Œ' => 1000.0 - 556.0,
+            _ if known => 0.0,
+            '\u{2190}'..='\u{2bff}' | '\u{1f000}'..='\u{1ffff}' => 1400.0,
+            _ => 1000.0,
+        };
+    }
+    text_width(&printed, size, bold) + wider * size / 1000.0
+}
+
 /// The spelling of a symbol users type that the sheet fonts lack, in
 /// characters they have.
 pub(super) fn spelt(c: char) -> Option<&'static str> {
