@@ -6146,6 +6146,11 @@ the house's eave line ends at the wing. The building says so with the notice
 in one line the first after the front wall, counter-clockwise round the
 building), its value the difference, whatever its size. From 10 cm on the wing is built as drawn.
 
+A building drawn with its eaves at 0 or above has its roof also where the merge
+puts the front wall's eave under 0: that height is the merged plane's own, no
+problem of the job, and the roof is the one the same building has higher up, every
+height lower by as much. An eave drawn under 0 is refused all the same (`INP-007`).
+
 No plane is one with another that is turned against it: a front drawn askew
 to the house by a few millimetres would run a hair under the house's plane at
 one end and through it at the other, two faces over each other. So before the
@@ -6228,6 +6233,10 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
+- Oracle: `crates/tectora-core/tests/low_step.rs::a_gable_house_with_a_step_has_its_roof_at_every_eave_height`
+- Oracle: `crates/tectora-core/tests/low_step.rs::a_hipped_house_with_a_step_has_its_roof_at_every_eave_height`
+- Oracle: `crates/tectora-core/tests/low_step.rs::a_low_house_with_a_step_is_joined_as_one_higher_up`
+- Oracle: `crates/tectora-core/tests/low_step.rs::an_eave_drawn_under_zero_is_refused_also_where_planes_are_merged`
 
 ### MODEL-028 A band beside another band is carried by the walls' roof
 
