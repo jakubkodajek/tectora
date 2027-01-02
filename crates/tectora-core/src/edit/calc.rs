@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::{EdgePatch, Patches, combine, is_marker, round_to};
 use crate::geom::Point2;
 use crate::model::EdgeDef;
+use crate::own::{DRAWN_EPS, LEVEL_SLACK};
 
 /// What a helper solves for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,11 +80,15 @@ pub fn triangle(
     ridge: Option<f64>,
     with_overhang: bool,
 ) -> Option<Triangle> {
-    let base = e
-        .breaks
-        .iter()
-        .map(|b| b.height)
-        .fold(None, |m: Option<f64>, h| Some(m.map_or(h, |m| m.max(h))))
+    let base = (e.breaks.iter())
+        .map(|b| {
+            if at_eave(e, b) {
+                e.eave_height
+            } else {
+                b.height
+            }
+        })
+        .reduce(f64::max)
         .unwrap_or(e.eave_height);
     let ov = if with_overhang { 0.0 } else { e.overhang };
     let mut run = width.map(|w| w + ov);
@@ -541,16 +546,32 @@ struct Seg {
     x: f64,
     z: f64,
     t: f64,
+    /// The pitch break it starts at; `None` for the wall's own pitch.
+    brk: Option<usize>,
+}
+
+/// Whether the pitch break `b` is at the eave of `e`, or stored up to 5 mm
+/// below it: the roof then rises at the break's pitch from the eave
+/// (`MODEL-006`).
+fn at_eave(e: &EdgeDef, b: &crate::model::PitchBreak) -> bool {
+    let under = e.eave_height - b.height;
+    (-LEVEL_SLACK..=DRAWN_EPS + LEVEL_SLACK).contains(&under)
 }
 
 /// The wall's roof profile as segments from the overhang line.
 fn profile(e: &EdgeDef) -> Vec<Seg> {
+    let at = |b: &crate::model::PitchBreak| !e.is_gable() && at_eave(e, b);
+    let first = e.breaks.iter().position(at);
     let mut segs = vec![Seg {
         x: 0.0,
         z: e.eave_height,
-        t: tan(e.pitch_deg),
+        t: tan(first.map_or(e.pitch_deg, |i| e.breaks[i].pitch_deg)),
+        brk: first,
     }];
-    for b in &e.breaks {
+    for (i, b) in e.breaks.iter().enumerate() {
+        if at(b) {
+            continue;
+        }
         let last = *segs.last().expect("non-empty");
         if b.height <= last.z || !(last.t > 0.0) {
             break;
@@ -559,6 +580,7 @@ fn profile(e: &EdgeDef) -> Vec<Seg> {
             x: last.x + (b.height - last.z) / last.t,
             z: b.height,
             t: tan(b.pitch_deg),
+            brk: Some(i),
         });
     }
     segs
@@ -588,14 +610,14 @@ pub fn solve(e: &EdgeDef, d: f64, z: f64, target: Target) -> Option<EdgePatch> {
                 return None;
             }
             let pitch = r4(atan_deg((z - last.z) / (run - last.x)));
-            if segs.len() == 1 {
+            let Some(top) = last.brk else {
                 return Some(EdgePatch {
                     pitch_deg: Some(pitch),
                     ..EdgePatch::default()
                 });
-            }
+            };
             let mut breaks = e.breaks.clone();
-            breaks[segs.len() - 2].pitch_deg = pitch;
+            breaks[top].pitch_deg = pitch;
             Some(EdgePatch {
                 breaks: Some(breaks),
                 ..EdgePatch::default()

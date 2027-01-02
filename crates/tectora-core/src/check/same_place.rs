@@ -139,9 +139,10 @@ impl<'a> Places<'a> {
             add(ItemKind::Tower, i, extent(&t.drawn_plan()));
         }
         if dormers {
+            let eaves = crate::edit::onroof::eave_boxes(p);
             for (i, d) in p.dormers.iter().enumerate() {
-                // Its host's eaves and its own walls hold it.
-                let host = crate::edit::onroof::host_box(p, d);
+                // The eaves of all it may stand on and its own walls hold it.
+                let host = crate::edit::onroof::host_box(p, &eaves, d);
                 add(ItemKind::Dormer, i, extent(&host));
             }
         }

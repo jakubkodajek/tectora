@@ -1,0 +1,3268 @@
+[
+  {
+    "id": "WALLS-01",
+    "title": "A flat roof with two walls almost in line and different overhangs: turning it by 17 degrees makes 119.93 m2 into 804.55 m2 and 44 m of eave into 12,344 m",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w01.json",
+    "decision": "other_thread",
+    "decision_text": "Roof core: section core of the whole-app test (sent 2026-12-31).",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "core"
+  },
+  {
+    "id": "WALLS-02",
+    "title": "A flat roof with two walls exactly in line and different overhangs gets a slanting eave: 119.93 instead of 118.95 m2",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w02.json",
+    "decision": "other_thread",
+    "decision_text": "Roof core: section core of the whole-app test (sent 2026-12-31).",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "core"
+  },
+  {
+    "id": "WALLS-03",
+    "title": "Turning a house that is not right-angled adds a 4.4 m hip on a straight wall that has a corner in it",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w03.json",
+    "decision": "other_thread",
+    "decision_text": "Roof core: section core of the whole-app test (sent 2026-12-31).",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "core"
+  },
+  {
+    "id": "WALLS-04",
+    "title": "Arguments that do not belong to the chosen shape or operation are dropped without a word",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w04.json",
+    "decision": "warn",
+    "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
+    "package": "P2",
+    "oracle": [
+      "every_argument_of_a_shape_is_read_or_named_as_not_used",
+      "every_argument_of_a_transform_is_read_or_named_as_not_used",
+      "every_argument_of_a_wall_operation_is_read_or_named_as_not_used",
+      "every_argument_of_a_helper_is_read_or_named_as_not_used"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-05",
+    "title": "A forgotten `width` becomes a square house, though the schema of create_standard_roof requires it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w05.json",
+    "decision": "refuse",
+    "decision_text": "PAR-009: a missing required width is refused; a pyramid does not read width.",
+    "package": "P2",
+    "oracle": [
+      "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-06",
+    "title": "`defaults.pitch_deg` from 89.999 to 178 degrees is accepted where every other way refuses it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w06.json",
+    "decision": "refuse",
+    "decision_text": "defaults.pitch_deg is judged like pitch_deg of update_edges.",
+    "package": "P1",
+    "oracle": [
+      "a_default_pitch_of_90_or_more_is_refused_as_a_walls_pitch_is"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-07",
+    "title": "insert_point on a half-hip gable that has a pitch break is refused, with advice that does not help",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w07.json",
+    "decision": "fix",
+    "decision_text": "insert_point on a half-hip gable with a break does what the editor does.",
+    "package": "P2",
+    "oracle": [
+      "a_corner_on_a_half_hip_gable_with_a_break_leaves_a_plain_gable_behind_it"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-08",
+    "title": "`null` for an optional argument is refused with a wrong reason in update_edges, though null counts as left out",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w08.json",
+    "decision": "fix",
+    "decision_text": "PAR-007: null for an optional argument means left out, except documented clears.",
+    "package": "P1",
+    "oracle": [
+      "null_for_an_optional_argument_is_left_out",
+      "a_null_eave_height_leaves_the_building_height_open",
+      "a_null_replace_part_places_the_shape_beside_the_others"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-09",
+    "title": "The description of round_corner is false after a gable: the arc takes the wall behind the corner",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w09.json",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P2",
+    "oracle": [
+      "the_description_of_round_corner_names_the_gable_exception"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-10",
+    "title": "`width` is `ignored for pyramid`, yet a pyramid is refused for it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w10.json",
+    "decision": "refuse",
+    "decision_text": "PAR-009: a missing required width is refused; a pyramid does not read width.",
+    "package": "P2",
+    "oracle": [
+      "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-11",
+    "title": "Raw or misleading error texts for odd numbers",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w11.json",
+    "decision": "fix",
+    "decision_text": "No serde or Rust type words in a refusal; bounds are named. Round 2: fixed again after the verifier reopened it (set_evidence at_sheet_mm [null,1] answers \"invalid type: null, expected f64\"; value 1e308 prints 300 digits (verify-fixed/v01/new1.json)).",
+    "package": "P1 + r2-check",
+    "oracle": [
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "a_value_of_another_type_is_refused_without_the_readers_words",
+      "a_sheet_point_that_is_not_two_numbers_is_refused_in_words",
+      "a_huge_number_in_the_evidence_is_told_in_a_few_characters",
+      "a_refused_number_of_the_evidence_is_printed_short",
+      "a_standard_half_hip_over_1000_m_names_the_pitch_and_the_width"
+    ],
+    "status": "reopened",
+    "reopened_because": "update_edges eave_height 100001 answers with a place in the job file and ±100000; 2e6 answers eave_nan (overhang_nan likewise) (verify-r2/w01/v4.py)"
+  },
+  {
+    "id": "WALLS-12",
+    "title": "A whole number written as 1.0 is an integer in edit_walls and none in update_edges",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w12.json",
+    "decision": "fix",
+    "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
+    "package": "P1",
+    "oracle": [
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WALLS-13",
+    "title": "set_roof_options stores 300 material names, but no wall can use a number above 255",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/walls/repro/w13.json",
+    "decision": "refuse",
+    "decision_text": "Material numbers above 255 are refused with the limit named.",
+    "package": "P1",
+    "oracle": [
+      "more_than_255_material_names_are_refused_with_the_limit"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-01",
+    "title": "A roof window whose foot lies 1 to 20 mm over the eave is saved, and nothing of it is deducted",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/01-window-over-eave.json",
+    "decision": "other_thread",
+    "decision_text": "Roof core: section core of the whole-app test (sent 2026-12-31).",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "objects"
+  },
+  {
+    "id": "OBJ-02",
+    "title": "update_dormer drops fields of another dormer kind and answers that the job already has these values",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/02-ignored-fields.json",
+    "decision": "warn",
+    "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently. Round 2: fixed again after the verifier reopened it (transform_items rotate of a window without centre answers \"the job already has these values\" and names no not_used; follow_roof for a kind without height is dropped silently (verify-fixed/v07/v4.py)).",
+    "package": "P3 + r2-obj",
+    "oracle": [
+      "every_dormer_argument_is_read_or_named",
+      "every_tower_argument_is_read_or_named",
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "every_transform_argument_is_read_or_named",
+      "every_field_of_a_listed_object_is_read",
+      "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
+      "sides_of_a_square_tower_are_not_kept_for_a_later_polygon",
+      "a_turn_of_windows_alone_names_the_angle_as_not_used",
+      "follow_roof_is_named_where_no_listed_item_has_a_height"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-03",
+    "title": "roof_helper triangle: `ridge` is a height above ground and `rafter` includes the overhang, and neither the tool nor its refusal says so",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/04-triangle-ridge.json",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P2",
+    "oracle": [
+      "the_triangle_helper_says_what_its_measures_are_taken_from"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-04",
+    "title": "roof_helper merge changes walls that are not parallel to the wall, or face the other way",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/05-merge-any-wall.json",
+    "decision": "refuse",
+    "decision_text": "roof_helper merge refuses walls that are not parallel to the wall or face the other way; the change of the existing test is a commit of its own for the owner's label.",
+    "package": "P9",
+    "oracle": [
+      "a_merge_names_only_walls_the_context_offers",
+      "roof_helper_merges_only_the_walls_its_context_offers"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-05",
+    "title": "place_item answers \"give a smaller distance\" to a distance of 0",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/06-place-smaller-than-0.json",
+    "decision": "fix",
+    "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9. Round 2: fixed again after the verifier reopened it (a roof window at from_left 0 beside a valley is refused while 0.00025 is taken (verify-fixed/v15/obj05-valley.json)).",
+    "package": "P9 + r2-core",
+    "oracle": [
+      "a_side_distance_of_0_is_taken_where_1_cm_is",
+      "a_distance_off_the_face_is_refused_and_0_is_never_told_to_be_smaller",
+      "a_side_distance_of_0_does_not_change_what_an_eave_allows",
+      "place_item_takes_a_distance_of_0_at_a_hip_and_get_project_shows_it",
+      "a_side_distance_of_0_is_taken_beside_a_valley",
+      "a_window_is_placed_at_0_from_the_valley_of_an_l"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-06",
+    "title": "set_manual accepts a face that touches itself, which its description says is refused",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/07-face-touch.json",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P3",
+    "oracle": [
+      "the_faces_set_manual_refuses_are_those_it_describes"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-07",
+    "title": "roof_helper context on a gable says the two roofs meet at a height of 1.06e17 m",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/08-context-gable.json",
+    "decision": "fix",
+    "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
+    "package": "P9",
+    "oracle": [
+      "edit_cases_match_the_core",
+      "a_gable_has_no_plane_to_meet_or_to_merge_into",
+      "no_meeting_is_given_for_level_planes_and_a_steep_one_stays_finite",
+      "roof_helper_gives_a_gable_no_meeting"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-08",
+    "title": "set_tower names a wrong tier in tower_bulge, and its description gives a limit that does not hold",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/09-tower-bulge.json",
+    "decision": "fix",
+    "decision_text": "Tier numbers in refusals count as the argument does (tiers[k]). Round 2: fixed again after the verifier reopened it (the described inward curve limit is wrong for tall or narrow tiers, where the axis limits first (verify-fixed/v07/report.md table)).",
+    "package": "P3 + r2-obj",
+    "oracle": [
+      "a_refused_tier_is_named_as_the_argument_does",
+      "the_described_limit_of_a_tiers_curve_holds",
+      "the_described_inward_limit_holds_for_tall_and_narrow_tiers"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-09",
+    "title": "A hand-drawn line sent without `code` is stored as a dimension line and counts nothing, and nothing says so",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/14-default-code-M.json",
+    "decision": "warn",
+    "decision_text": "A line saved without code is named in the answer; code is described.",
+    "package": "P3",
+    "oracle": [
+      "a_line_without_a_code_is_told_as_a_dimension_line"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-10",
+    "title": "A short line whose ends both snap to one roof point is refused as if it had been sent with one point",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/10-snapped-line.json",
+    "decision": "fix",
+    "decision_text": "The right refusal text.",
+    "package": "P3",
+    "oracle": [
+      "a_line_that_snaps_to_one_roof_point_is_told_so"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-11",
+    "title": "Thousands of chimneys without a height are refused as a job that is too complex, not for their number",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/11-count-limit.json",
+    "decision": "fix",
+    "decision_text": "The right refusal text.",
+    "package": "P3",
+    "oracle": [
+      "too_many_objects_are_refused_for_their_number"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-12",
+    "title": "round_roof answers \"the value is out of range for this span\" for a missing value and for too many segments",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/12-round-roof.json",
+    "decision": "fix",
+    "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
+    "package": "P9",
+    "oracle": [
+      "a_round_roof_without_its_value_names_the_missing_argument",
+      "a_round_roof_that_is_refused_says_which_value_and_its_range",
+      "round_roof_says_the_least_radius"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "OBJ-13",
+    "title": "Raw or wrong words in refusals of the object tools",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/13-raw-words.json",
+    "decision": "fix",
+    "decision_text": "No serde or Rust type words in a refusal; bounds are named. Round 2: fixed again after the verifier reopened it (a roof opening at x=1e6 still says \"needs 3 or more finite corners\" without the argument or a limit (13-raw-words.json call 2)).",
+    "package": "P1 + r2-obj",
+    "oracle": [
+      "a_bad_object_of_a_list_is_named_by_its_place",
+      "an_object_out_of_range_names_the_coordinate_and_the_limit"
+    ],
+    "status": "reopened",
+    "reopened_because": "update_opening x 1e6 / y -1e6 / rotation_deg 1e7 answers \"x, y and rotation must be finite numbers in range\" without naming which or the limit (verify-r2/w05/f.py)"
+  },
+  {
+    "id": "OBJ-14",
+    "title": "A dormer added as `pointed` reads back as `gable`",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/objects/repro/15-pointed-reads-gable.json",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P3",
+    "oracle": [
+      "a_pointed_dormer_reads_back_as_described"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-01",
+    "title": "The worker of a drawing tool runs on without end when the MCP server is stopped",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/repro/orphan_worker.py  (takes 25 s; writes the pid of the left process to session/orphans.json: kill it)",
+    "decision": "fix",
+    "decision_text": "A drawing worker never outlives its server nor its time limit.",
+    "package": "P1",
+    "oracle": [
+      "a_worker_ends_when_the_pipe_of_its_server_closes",
+      "a_worker_ends_by_itself_after_its_time_limit",
+      "a_killed_server_leaves_no_worker",
+      "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-02",
+    "title": "The jobs folder disappears while the server runs: raw error, \"no design with id\", and a new job goes into a new empty folder",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/repro/library_gone.py",
+    "decision": "refuse",
+    "decision_text": "A jobs folder that was there at the start and is gone is never made again silently: jobs_folder_missing.",
+    "package": "P1",
+    "oracle": [
+      "a_jobs_folder_that_is_gone_is_told_and_never_made_again",
+      "the_log_knows_the_missing_folder"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-03",
+    "title": "The tool texts say leaving the draft stores the current result; an earlier stored result is kept instead",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_stored_result target/work/2026-12-31-whole-mcp/session/repro/stored_result.json",
+    "decision": "fix",
+    "decision_text": "The texts say an earlier stored result is kept.",
+    "package": "P2",
+    "oracle": [
+      "leaving_the_draft_keeps_an_earlier_result_and_the_texts_say_so"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-04",
+    "title": "The sixth bug report is refused without the promised code `outbox_full`",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_bug_reports target/work/2026-12-31-whole-mcp/session/repro/bug_reports.json  (call 7; use a new folder name)",
+    "decision": "fix",
+    "decision_text": "The sixth report is refused with the code outbox_full.",
+    "package": "P2",
+    "oracle": [
+      "the_sixth_bug_report_is_refused_with_the_code_outbox_full"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-05",
+    "title": "Raw Rust type errors, and whole numbers written as 5.0 are refused though the schema takes them",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_whole_numbers target/work/2026-12-31-whole-mcp/session/repro/whole_numbers.json",
+    "decision": "fix",
+    "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal. Round 2: fixed again after the verifier reopened it (list_projects with arguments:null still answers \"invalid type: null, expected struct Query\" (verify-fixed/v02/again.json)).",
+    "package": "P1 + r2-walls",
+    "oracle": [
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index",
+      "null_arguments_are_no_arguments"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-06",
+    "title": "restore_project of a file whose job is deleted says the job is not found, also while a job with that id exists",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/repro/restore_file.py  (lines 2 and 3)",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "SES-07",
+    "title": "A bug report without customer data still carries the customer's name in the job id",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_bug_reports target/work/2026-12-31-whole-mcp/session/repro/bug_reports.json  (call 2), then read report.json in the ZIP",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "SES-08",
+    "title": "revert_to a change that is already undone answers `reverted: true` though nothing was done",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/repro/revert_noop.py",
+    "decision": "fix",
+    "decision_text": "The answer says what happened and what to do next.",
+    "package": "P2",
+    "oracle": [
+      "reverting_an_undone_change_again_says_that_nothing_was_done"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-09",
+    "title": "A restored file that gets another name is not named in the answer",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/repro/restore_file.py  (line 1)",
+    "decision": "fix",
+    "decision_text": "The answer says what happened and what to do next.",
+    "package": "P2",
+    "oracle": [
+      "a_restored_file_is_named_as_it_is_now_called"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-10",
+    "title": "A bug report with an empty description is accepted and uses one of the five places",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_bug_reports target/work/2026-12-31-whole-mcp/session/repro/bug_reports.json  (calls 3 and 4)",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "SES-11",
+    "title": "delete_project and restore_project with an unknown id or entry give no next step",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_whole_numbers target/work/2026-12-31-whole-mcp/session/repro/whole_numbers.json  (calls 14, 15)",
+    "decision": "fix",
+    "decision_text": "The answer says what happened and what to do next.",
+    "package": "P2",
+    "oracle": [
+      "deleting_and_restoring_the_unknown_says_what_to_call"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-12",
+    "title": "`tectora mcp --dir` on a file or a folder that cannot be made ends with a bare system error",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/g2.py  (first lines); short: touch f; tectora mcp --dir f",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "SES-13",
+    "title": "A second folder request drops the first without a word, and null or a set TECTORA_PROJECTS_DIR leaves the AI without an answer",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/repro/folder_request.py",
+    "decision": "fix",
+    "decision_text": "A replaced or ineffective folder request is told.",
+    "package": "P2",
+    "oracle": [
+      "a_folder_request_that_is_replaced_or_has_no_effect_is_told"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "SES-14",
+    "title": "list_projects takes a day that does not exist",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/mcp.py target/work/2026-12-31-whole-mcp/session/rp_whole_numbers target/work/2026-12-31-whole-mcp/session/repro/whole_numbers.json  (call 13)",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "SES-15",
+    "title": "A write that meets another AI's write is told the job was changed \"in the app\"",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/session.md",
+    "repro": "python3 target/work/2026-12-31-whole-mcp/session/c1.py  (blocks \"same field\" and \"write vs delete/restore\")",
+    "decision": "owner",
+    "decision_text": "The words 'changed in the app' are asserted by three tests (tool_coverage.rs:322, :360, object_values.rs:310); a new text needs the owner's tests label.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "RES-01",
+    "title": "drawing_lines gives a 12 m wall as 13.8 m: a wall and the extension line of a dimension are joined into one line",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-01.json",
+    "decision": "fix",
+    "decision_text": "The drawing reader: see DECISIONS.md P6.",
+    "package": "P6",
+    "oracle": [
+      "a_wall_ends_at_its_corner_when_an_extension_line_runs_on",
+      "every_wall_of_a_dimensioned_house_has_its_own_length",
+      "pieces_of_one_pen_still_become_one_line",
+      "a_thin_line_under_a_wide_one_is_not_a_second_line"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-02",
+    "title": "drawing_dimensions finds no dimension at all when the extension lines start at the wall corner",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-02.json",
+    "decision": "fix",
+    "decision_text": "The drawing reader: see DECISIONS.md P6.",
+    "package": "P6",
+    "oracle": [
+      "a_sheet_without_dimensions_says_what_was_looked_at",
+      "a_dimension_is_found_whatever_the_gap_to_the_wall_and_the_wall_is_none",
+      "a_dashed_line_does_not_divide_a_dimension",
+      "a_closed_box_is_no_dimension",
+      "an_empty_list_of_dimensions_tells_why",
+      "a_line_crossed_by_a_pattern_is_counted_as_one"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-03",
+    "title": "finish_check drops a repeated checklist item without a word: a check passes although \"outline: finding\" and \"counts: cannot_check\" were answered",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-03.py   (output: /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/output-check.txt)",
+    "decision": "refuse",
+    "decision_text": "A checklist item answered twice in one finish_check is refused (checklist_mismatch), never dropped.",
+    "package": "P9",
+    "oracle": [
+      "an_item_answered_twice_is_refused_and_the_check_stays_open",
+      "finish_check_refuses_an_item_answered_twice_and_stays_open"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-04",
+    "title": "get_project says 0.0 m2 or a partial area for a roof that is not calculated, without saying so",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-04.json",
+    "decision": "fix",
+    "decision_text": "get_project says when the area is partial or not calculated.",
+    "package": "P2",
+    "oracle": [
+      "get_project_says_when_its_area_is_not_of_the_whole_roof"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-05",
+    "title": "roof_at answers \"off the roof\" for a point in the middle of a building whose roof is not calculated",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-04.json",
+    "decision": "fix",
+    "decision_text": "roof_at says not_calculated for a building without a roof.",
+    "package": "P4",
+    "oracle": [
+      "roof_at_says_that_the_building_under_a_point_has_no_roof"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-06",
+    "title": "list_drawings cuts the list at 500 files, and past 2000 leaves out even the newest file, without telling",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "timeout 60 python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-06.py   (output: /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/output-inbox.txt)",
+    "decision": "fix",
+    "decision_text": "list_drawings tells a cut list, its depth and a missing inbox, newest first.",
+    "package": "P4",
+    "oracle": [
+      "a_missing_unreadable_or_empty_inbox_is_told",
+      "a_cut_list_of_drawings_keeps_the_newest_and_says_so",
+      "folders_too_deep_in_the_inbox_are_told"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-07",
+    "title": "drawing_info calls a simple vector drawing `empty`, a kind its description does not name",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-07.json",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P4",
+    "oracle": [
+      "drawing_info_describes_every_kind_of_page"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-08",
+    "title": "trace_outline numbers the edges in two different orders when the corners are given clockwise",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-08.json",
+    "decision": "fix",
+    "decision_text": "trace_outline numbers edges in one order.",
+    "package": "P4",
+    "oracle": [
+      "trace_outline_numbers_every_list_in_the_order_of_its_points"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-09",
+    "title": "The description of drawing_dimensions offers `read` values and `implied_scale`; the tool has neither",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-09.json",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P4",
+    "oracle": [
+      "the_description_of_drawing_dimensions_names_what_the_tool_has"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-10",
+    "title": "The checker's brief says drawing_dimensions gives the written value; it gives only the drawn length",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib tectora_guide '{\"topic\":\"checker\"}'   (fields read in the code: no dimension was found on the two test sheets, RES-02)",
+    "decision": "fix",
+    "decision_text": "The guide sentence is corrected.",
+    "package": "P5",
+    "oracle": [
+      "the_checkers_brief_has_the_written_value_read_on_the_sheet"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-11",
+    "title": "The guide says calc gives a tower's lowest eave as bottom_height and its plan length as bottom_perimeter; calc gives neither",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-11.json",
+    "decision": "fix",
+    "decision_text": "The guide sentence is corrected.",
+    "package": "P5",
+    "oracle": [
+      "the_towers_topic_names_the_tool_that_gives_the_eave"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-12",
+    "title": "The common rules say every refusal starts with a code; most do not",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-12.json",
+    "decision": "fix",
+    "decision_text": "The guide sentence is corrected.",
+    "package": "P5",
+    "oracle": [
+      "the_common_rules_do_not_promise_a_code_for_every_refusal"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-13",
+    "title": "The text of a PDF gets spaces inside words, so text_contains misses the label",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-13.json",
+    "decision": "fix",
+    "decision_text": "The drawing reader: see DECISIONS.md P6.",
+    "package": "P6",
+    "oracle": [
+      "words_written_glyph_by_glyph_stay_whole_and_apart",
+      "words_stay_whole_on_turned_and_narrowed_labels",
+      "a_space_at_the_end_of_a_run_is_kept"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-14",
+    "title": "The scale of a check passes with one dimension given twice, or with 1 mm on the sheet",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-03.py",
+    "decision": "owner",
+    "decision_text": "How many and how long dimensions a scale check needs: a bound without evidence.",
+    "package": "",
+    "oracle": [],
+    "status": "owner",
+    "section": "core"
+  },
+  {
+    "id": "RES-15",
+    "title": "Texts of evidence, findings and answers are cut without a word",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-03.py   (evidence); python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/ev3.py (finding, answer; needs the library ev.py makes)",
+    "decision": "fix",
+    "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
+    "package": "P9",
+    "oracle": [
+      "a_cut_text_of_a_check_is_named",
+      "a_side_distance_of_0_does_not_change_what_an_eave_allows",
+      "report_finding_names_the_texts_it_cut",
+      "finish_check_names_the_notes_it_cut",
+      "set_evidence_names_the_texts_it_cut"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-16",
+    "title": "A region outside the page is refused by view_drawing but is an empty answer in drawing_lines and drawing_dimensions",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-16.json",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
+    "package": "P4",
+    "oracle": [
+      "a_region_outside_the_page_is_refused_by_every_tool_alike"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-17",
+    "title": "Numbers outside their range are replaced without a word, and max_px does not hold",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-17.json",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told. Round 2: fixed again after the verifier reopened it (the max_px and dpi texts say the shorter edge is kept at 200 px or more; region [100,100,1,200] gives 21 x 4096 px (verify-fixed/v09)).",
+    "package": "P4 + r2-draw",
+    "oracle": [
+      "a_scale_that_gives_no_length_is_refused_and_the_image_limits_are_described",
+      "the_image_limits_say_when_the_shorter_edge_is_smaller"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-18",
+    "title": "set_evidence answers a negative page or sheet with an internal message",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-18.json",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
+    "package": "P4",
+    "oracle": [
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-19",
+    "title": "A whole number written 1.0 is refused as an index with a message that contradicts itself",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-19.json",
+    "decision": "fix",
+    "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
+    "package": "P1",
+    "oracle": [
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-20",
+    "title": "show_project says `shown: true` when the app looks at another jobs folder; the guide never names the tool",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "TECTORA_PROJECTS_DIR=/tmp/other python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-20.json",
+    "decision": "fix",
+    "decision_text": "show_project answers shown false with the reason when the app does not look at this folder.",
+    "package": "P2",
+    "oracle": [
+      "show_project_says_when_the_app_cannot_show_the_job"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-21",
+    "title": "`path` together with `id` and `file` reads the path and ignores the rest; check_roof answers the same with a wrong message",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-21.json",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
+    "package": "P4",
+    "oracle": [
+      "a_path_together_with_an_attached_file_is_refused",
+      "set_evidence_refuses_a_page_the_attached_pdf_does_not_have"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-22",
+    "title": "A PDF cut off in the middle is read as a whole one",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/results.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/results/repro/RES-22.json",
+    "decision": "fix",
+    "decision_text": "The drawing reader: see DECISIONS.md P6.",
+    "package": "P6",
+    "oracle": [
+      "every_drawing_tool_tells_a_file_cut_off_before_its_end",
+      "a_file_cut_off_in_the_middle_is_never_read_as_whole",
+      "a_file_cut_off_after_an_earlier_end_is_told",
+      "a_whole_file_with_other_bytes_around_its_end_is_not_cut_off"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-01",
+    "title": "finish_check reads a missing `resolved` as false and burns a fix round",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 q1.py  (lines `finish, rechecked without the required resolved`, `get_check finding`)",
+    "decision": "refuse",
+    "decision_text": "PAR-009: finish_check without resolved is refused; no fix round is used.",
+    "package": "P4",
+    "oracle": [
+      "a_recheck_without_resolved_is_refused_and_uses_no_fix_round",
+      "a_dimension_without_its_sheet_length_is_refused_by_name"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-02",
+    "title": "create_standard_roof without the required `width` saves a square roof without a word",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors/lib1 create_standard_roof '{\"name\":\"NoWidth\",\"type\":\"gable\",\"length\":12,\"pitch_deg\":35,\"summary\":\"x\"}'",
+    "decision": "refuse",
+    "decision_text": "PAR-009: a missing required width is refused; a pyramid does not read width.",
+    "package": "P2",
+    "oracle": [
+      "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-03",
+    "title": "The jobs folder is gone during a session: the server makes a new empty one and says `Saved, visible in the app`",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 w1.py  (lines `share gone`), cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 fs1.py  (lines `library gone`)",
+    "decision": "refuse",
+    "decision_text": "A jobs folder that was there at the start and is gone is never made again silently: jobs_folder_missing.",
+    "package": "P1",
+    "oracle": [
+      "a_jobs_folder_that_is_gone_is_told_and_never_made_again",
+      "the_log_knows_the_missing_folder"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-04",
+    "title": "The notice that the jobs folder changed is lost when the next call is view_drawing",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 w1.py  (lines `first call after the switch: view_drawing`, `next call by id`)",
+    "decision": "fix",
+    "decision_text": "After a folder change the first call by id is refused with the notice whatever answer kind came before.",
+    "package": "P1",
+    "oracle": [
+      "an_image_answer_does_not_use_up_the_notice_of_a_new_jobs_folder"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-05",
+    "title": "drawing_lines replaces `limit` / `text_limit` by the default when they come as 3.0 or negative",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c2.py && python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py lib1 c2.json  (calls 2 to 9)",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
+    "package": "P4",
+    "oracle": [
+      "drawing_lines_takes_the_limits_as_given"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-06",
+    "title": "Arguments a tool does not use for this shape, op or kind are dropped and the call still answers success",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c2.py && python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py lib1 c2.json  (calls 26 to 38), cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 r1.py",
+    "decision": "warn",
+    "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently. Round 2: fixed again after the verifier reopened it (update_edges and create_project with gable:true and pitch_deg drop the pitch without a word or answer a false \"Nothing changed\" (verify-fixed/v05/ue.py)).",
+    "package": "P2 + r2-walls",
+    "oracle": [
+      "every_dormer_argument_is_read_or_named",
+      "every_tower_argument_is_read_or_named",
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "every_transform_argument_is_read_or_named",
+      "every_field_of_a_listed_object_is_read",
+      "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
+      "sides_of_a_square_tower_are_not_kept_for_a_later_polygon",
+      "a_pitch_sent_for_a_gable_is_named_as_not_used",
+      "a_pitch_for_a_gable_of_a_new_building_is_named_by_its_place"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-07",
+    "title": "`snap_mm` over 20 is cut to 20 and below 0 raised to 0 without a word",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 o1.py  (lines `snap_mm …`), cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 r1.py  (`trace snap 50`)",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
+    "package": "P4",
+    "oracle": [
+      "a_snap_radius_out_of_its_range_is_refused_with_the_limit"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-08",
+    "title": "Whole numbers sent as 1.0 pass the schema and are then refused in some tools, with wrong or raw Rust words",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c1.py && python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py lib1 c1.json  (calls 5 to 9, 14 to 36, 48 to 52, 60)",
+    "decision": "fix",
+    "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
+    "package": "P1",
+    "oracle": [
+      "a_whole_number_written_with_a_point_is_taken",
+      "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
+      "limits_and_steps_take_a_whole_number_with_a_point_and_refuse_others_in_words",
+      "whole_numbers_of_the_object_tools_are_read_and_refused_in_words",
+      "check_tools_read_whole_numbers_alike",
+      "drawing_tools_take_a_whole_number_written_with_a_point",
+      "set_evidence_names_a_bad_whole_number_and_a_missing_value",
+      "a_revert_takes_a_time_written_with_a_point",
+      "result_tools_name_a_bad_part_index"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-09",
+    "title": "`null` counts as left out for the schema check but not for the tools",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c1.py && python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py lib1 c1.json  (calls 10 to 12, 40, 41), cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 r1.py",
+    "decision": "fix",
+    "decision_text": "PAR-007: null for an optional argument means left out, except documented clears.",
+    "package": "P1",
+    "oracle": [
+      "null_for_an_optional_argument_is_left_out",
+      "null_for_a_dormer_argument_is_left_out",
+      "null_for_an_object_argument_is_left_out"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-10",
+    "title": "list_deleted answers `[]` when the trash cannot be read",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 fs1.py  (lines `list_deleted, .trash is a file / a link`)",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "ERR-11",
+    "title": "list_drawings answers an empty or cut list with no reason",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 fs1.py  (lines `list_drawings, …`)",
+    "decision": "fix",
+    "decision_text": "list_drawings tells a cut list, its depth and a missing inbox, newest first.",
+    "package": "P4",
+    "oracle": [
+      "a_missing_unreadable_or_empty_inbox_is_told",
+      "a_cut_list_of_drawings_keeps_the_newest_and_says_so",
+      "folders_too_deep_in_the_inbox_are_told"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-12",
+    "title": "get_project, list_projects and start_check show no files where the job's files cannot be listed",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 fs1.py and cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 o1.py  (`start_check, files unlistable`)",
+    "decision": "fix",
+    "decision_text": "Files that cannot be listed are told, not shown as none.",
+    "package": "P2",
+    "oracle": [
+      "files_that_cannot_be_listed_are_told_by_get_project_and_list_projects",
+      "start_check_says_that_the_files_cannot_be_listed"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-13",
+    "title": "send_bug_reports says 0 reports when the outbox cannot be read",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 p1.py && python3 o1.py  (`send, outbox unreadable`)",
+    "decision": "fix",
+    "decision_text": "An unreadable outbox is told.",
+    "package": "P2",
+    "oracle": [
+      "send_bug_reports_gives_the_error_of_an_outbox_it_cannot_read"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-14",
+    "title": "show_project answers `shown: true` when nothing can be shown",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 r1.py && python3 s1.py; cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 fs1.py  (`show_project, live.json is a folder`)",
+    "decision": "fix",
+    "decision_text": "show_project answers shown false with the reason when the app does not look at this folder.",
+    "package": "P2",
+    "oracle": [
+      "show_project_says_when_the_app_cannot_show_the_job"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-15",
+    "title": "The guide promises that a refusal starts with a code; most do not",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c1.py && python3 r1.py  (last line counts o1.txt and o2.txt)",
+    "decision": "fix",
+    "decision_text": "The guide sentence is corrected.",
+    "package": "P5",
+    "oracle": [
+      "the_common_rules_do_not_promise_a_code_for_every_refusal"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-16",
+    "title": "roof_helper with `apply: true` on a wall that already has the values says `call again with apply: true to save`",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 q1.py  (first lines)",
+    "decision": "fix",
+    "decision_text": "The answer says what happened and what to do next.",
+    "package": "P2",
+    "oracle": [
+      "a_helper_applied_twice_says_that_nothing_changed"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-17",
+    "title": "Refusals name an argument or thing the caller did not send, and not which one",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c1.py && python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py lib1 c1.json  (calls 38, 39, 43 to 45, 54), cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 c2.py (call 51)",
+    "decision": "fix",
+    "decision_text": "A bad item of a list names its place in the message. Round 2: fixed again after the verifier reopened it (update_edges does not name changes[1]; finish_check names readings.id and checklist.sheet without the place in the list (verify-fixed/v02)).",
+    "package": "P1 + r2-check",
+    "oracle": [
+      "a_bad_outline_names_its_object_and_place",
+      "a_bad_object_of_a_list_is_named_by_its_place",
+      "finish_check_names_the_answer_with_a_bad_number",
+      "a_sheet_past_the_evidence_is_refused_with_its_item",
+      "a_refused_change_of_walls_is_named_by_its_place"
+    ],
+    "status": "reopened",
+    "reopened_because": "finish_check: a `rechecked` item without `finding` is refused without its place (session.rs:494); update_edges eave/overhang out of range names part and edge, not `changes[k]` (verify-r2/w01/var.py)"
+  },
+  {
+    "id": "ERR-18",
+    "title": "check_roof says `sheet_unreadable` for a page the PDF does not have, a missing file and a time-out alike",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 w1.py  (`check_roof {… page 5 …}`, `none.pdf`, `timeout 0: check_roof`), cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 r1.py  (set_evidence takes page 5 without a word)",
+    "decision": "fix",
+    "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
+    "package": "P4",
+    "oracle": [
+      "a_path_together_with_an_attached_file_is_refused",
+      "set_evidence_refuses_a_page_the_attached_pdf_does_not_have"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-19",
+    "title": "The summary of attach_file, a restored file or job and import_job is not kept",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 q1.py  (lines `history …`)",
+    "decision": "owner",
+    "decision_text": "Whether attach, restore and import keep their summary in the history: no rule (PAR-002).",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "ERR-20",
+    "title": "A request whose method begins with `notifications/` gets no answer",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 p1.py  (first line)",
+    "decision": "fix",
+    "decision_text": "A request with an id for a notifications/* method gets -32601.",
+    "package": "P1",
+    "oracle": [
+      "a_request_named_like_a_notification_is_answered"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-21",
+    "title": "The relay's sweep opens issues with the description cut at 2000 characters and does not say so",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (line 1)",
+    "decision": "fix",
+    "decision_text": "The relay: see DECISIONS.md P7. Fixed in 0bf7eda1 with tests in integrations/report-relay/test/nothinglost.test.mjs; stays \"decided\" because scripts/hunt_ledger.py does not read test names under integrations/ (owner: add it to TEST_ROOTS).",
+    "package": "P7",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "ERR-22",
+    "title": "A report whose Drive description could not be written never gets an issue and is never told",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (line 2)",
+    "decision": "fix",
+    "decision_text": "The relay: see DECISIONS.md P7. Fixed in 0bf7eda1 with tests in integrations/report-relay/test/nothinglost.test.mjs; stays \"decided\" because scripts/hunt_ledger.py does not read test names under integrations/ (owner: add it to TEST_ROOTS).",
+    "package": "P7",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "ERR-23",
+    "title": "GitHub answers 201 with a body the relay cannot read: up to five issues for one report",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (line 3)",
+    "decision": "no_change",
+    "decision_text": "Not confirmed as a rule break: needs GitHub to answer 201 with an unreadable body.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "ERR-24",
+    "title": "The relay ignores `size`: an upload that lost bytes is filed as good",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && node relay.mjs  (lines 4 and 5)",
+    "decision": "fix",
+    "decision_text": "The relay: see DECISIONS.md P7. Fixed in 0bf7eda1 with tests in integrations/report-relay/test/nothinglost.test.mjs; stays \"decided\" because scripts/hunt_ledger.py does not read test names under integrations/ (owner: add it to TEST_ROOTS).",
+    "package": "P7",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "ERR-25",
+    "title": "update_settings with only a summary answers as if done; friendly refusals of `path` can never be reached",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/errors.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/errors && python3 r1.py  (`settings summary only`, `report path`, `export path`)",
+    "decision": "fix",
+    "decision_text": "The answer says what happened and what to do next.",
+    "package": "P2",
+    "oracle": [
+      "settings_that_do_not_change_are_told_and_not_published"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-01",
+    "title": "GAP: no MCP test checks a value that roof_helper triangle, parallel, point or round_roof saves; mode and point_index are never passed",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "read crates/tectora-mcp/src/tests/editor_tools.rs:1707 (helpers_preview_and_apply); `grep -rn point_index crates/tectora-mcp/src/tests/` finds only edit_fuzz.rs. Proof the figure matters: `cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests && python3 m1.py` (round_roof mode ridge, value 6: ridge 6.00 m; the default arc of the same wall is another roof)",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "the_triangle_helper_saves_the_pitch_of_the_triangle",
+      "the_parallel_helper_saves_both_walls_for_each_target",
+      "the_point_helper_lays_the_plane_through_the_point",
+      "the_point_helper_takes_the_roof_corner_of_its_index",
+      "the_round_roof_helper_saves_the_arc_of_its_mode"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-02",
+    "title": "GAP: drawing_dimensions is only tested on a drawing without dimensions, so real_mm could be wrong or the list always empty",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "crates/tectora-mcp/src/tests/drawings.rs:358 to 364: the only successful call asserts `dims[\"chains\"] == []`; `grep -rn real_mm crates/tectora-mcp/src/tests/` finds nothing",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "the_dimensions_of_a_drawing_have_their_drawn_and_real_lengths"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-03",
+    "title": "GAP: arguments that decide the area are passed in tests but never asserted: face_to_part eave_height and overhang, add_shape_part pitch and overhang",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "crates/tectora-mcp/src/tests/editor_tools.rs:1210 (asserts counts and the name), :1255 (asserts the pitch only), :472, :2326, :2412 (assert counts, corners, towers)",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "a_face_made_a_building_has_the_pitch_eave_and_overhang_asked_for",
+      "a_shape_has_the_pitch_eave_and_overhang_asked_for"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-04",
+    "title": "The edit fuzzer never gets face_to_part, place_item, transform_items, update_dormer or update_opening accepted, and hardly ever add_dormer and set_tower",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "cd /home/user/Tectora && TECTORA_FUZZ_VERBOSE=1 TECTORA_FUZZ_SEED=910101 TECTORA_FUZZ_CASES=300 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo test -p tectora-mcp random_edit_sequences -- --nocapture > /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/verbose-910101.log 2>&1; python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/accept.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/verbose-91*.log /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/fuzz-verbose.log",
+    "decision": "fix",
+    "decision_text": "New tests close the gap. Round 2: fixed again after the verifier reopened it (set_tower is not in the sequence test and add_dormer is not held to the write rules (verify-fixed/v13)).",
+    "package": "P8 + r2-text",
+    "oracle": [
+      "valid_edits_of_objects_and_job_data_keep_the_write_rules"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-05",
+    "title": "The edit fuzzer leaves out six tools that write one job, and never sends a wrong type, a null inside a call, a blank summary or a huge number",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "compare WRITES (crates/tectora-mcp/src/tests/edit_fuzz.rs:63) with tools.json; `value()` and `number()` (:169 to :330)",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "valid_edits_of_objects_and_job_data_keep_the_write_rules"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-06",
+    "title": "create_bug_report refuses the sixth report without the code `outbox_full` that its description, the guide and the end-user skill promise",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests && rm -rf skill6 config-skill6 && python3 s3.py | tail -4  (six create_bug_report calls in one session)",
+    "decision": "fix",
+    "decision_text": "The sixth report is refused with the code outbox_full.",
+    "package": "P2",
+    "oracle": [
+      "the_sixth_bug_report_is_refused_with_the_code_outbox_full"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-07",
+    "title": "The parity list names the wrong tool for \"Replace the selected building\", and the parity test cannot see it",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/lib1 create_standard_roof '{\"name\":\"x\",\"type\":\"gable\",\"length\":5,\"width\":5,\"pitch_deg\":40,\"replace_part\":0,\"summary\":\"x\"}'",
+    "decision": "fix",
+    "decision_text": "The parity list names add_shape_part.",
+    "package": "P5",
+    "oracle": [
+      "the_parity_list_names_the_tool_that_replaces_a_building"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-08",
+    "title": "parity.rs takes null and empty lists for a present value, and most entries have no check at all",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests && rm -rf parity config-parity && python3 parity.py  (replays the busy job without its check session)",
+    "decision": "fix",
+    "decision_text": "New tests close the gap. Round 2: fixed again after the verifier reopened it (parity.rs still takes null for a present value: wall_height always null passes every parity test (verify-fixed/v13)).",
+    "package": "P8 + r2-text",
+    "oracle": [
+      "the_arguments_the_parity_list_names_are_in_the_tools_schemas",
+      "every_parity_check_path_has_a_value_on_a_busy_job"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-09",
+    "title": "Which roof edges are not counted, where they run and how long each is: the plan and 3D show it, MCP does not",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests && rm -rf rc config-rc && python3 rc.py  (rows `flagged`, `lines`)",
+    "decision": "fix",
+    "decision_text": "line_details lists the uncounted edges apart (PAR-001).",
+    "package": "P4",
+    "oracle": [
+      "line_details_lists_the_uncounted_edges_apart"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-10",
+    "title": "GAP: view_drawing's overlay is never tested through the tool, and list_drawings is never called",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "crates/tectora-mcp/src/tests/real_model.rs:178, 211, 233 call `s.roof_overlay` directly and look at `is_ok()` or the counts; `grep -rn list_drawings crates/tectora-mcp/src/tests/` finds only the list of read-only tools; dpi, grid, rotate, directions_deg, text_limit and `id` + `file` are in no test",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "view_drawing_draws_the_roof_of_the_overlay_or_refuses_it",
+      "list_drawings_lists_the_inbox_and_its_folders_newest_first"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-11",
+    "title": "GAP: roof_continues over MCP is tested for the verges of a gable only",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "crates/tectora-mcp/src/tests/roof_continues.rs: no shed, no export_list, line_details, store_result, transform_part, duplicate_project, set_part_height or merged save",
+    "decision": "fix",
+    "decision_text": "New tests close the gap. Round 2: fixed again after the verifier reopened it (a mirrored building that loses roof_continues passes every test; no test for a copied job or a merged save (verify-fixed/v13)).",
+    "package": "P8 + r2-text",
+    "oracle": [
+      "the_top_edge_of_a_shed_past_which_the_roof_goes_on_is_given_apart",
+      "the_step_between_two_continuing_walls_is_left_out_with_their_verges",
+      "an_opening_on_the_continuing_edge_stays_counted",
+      "a_moved_turned_or_mirrored_building_continues_on_the_same_wall",
+      "a_duplicated_job_continues_on_the_same_wall"
+    ],
+    "status": "reopened",
+    "reopened_because": "no test of roof_continues over a merged save"
+  },
+  {
+    "id": "TEST-12",
+    "title": "GAP: arguments, error codes and answer fields that the end-user skills name are checked by no test; of the tools, 18 of 72 are not checked either",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/skill_tokens.py; crates/tectora-mcp/src/tests/core_tools.rs:52 to 118 (`every_tool_the_guide_and_the_skill_name_exists`)",
+    "decision": "fix",
+    "decision_text": "New tests close the gap. Round 2: fixed again after the verifier reopened it (check_rooof in the skill and a renamed notice code pass the skill test (verify-fixed/v13)).",
+    "package": "P8 + r2-text",
+    "oracle": [
+      "the_arguments_the_skills_name_beside_a_tool_are_that_tools",
+      "every_name_a_skill_quotes_alone_is_a_tool_an_argument_or_given_by_the_code",
+      "the_other_names_of_the_skills_are_given_by_the_code"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-13",
+    "title": "GAP: the texts of PROD-011, PROD-012 and PAR-006 are tested by single words, which wrong advice contains too",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "crates/tectora-mcp/src/tests/real_model.rs:37 (`has`), 206, 257, 278, 295, 340; crates/tectora-mcp/src/tests/guide.rs:765",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "the_server_says_in_whole_sentences_how_a_roof_is_modelled",
+      "a_job_of_hand_drawn_faces_is_told_what_it_lacks"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-14",
+    "title": "GAP: list_projects min_area, max_area, modified_from, modified_to, desc and limit are in no MCP test",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "grep -rnE \"min_area|max_area|modified_from|modified_to\" crates/tectora-mcp/src/tests/ (nothing); held in `tests/p1.json`",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "list_projects_filters_by_area_and_day_and_sorts_and_limits"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TEST-15",
+    "title": "list_projects takes days that do not exist (2026-02-30) and searches from another day",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests/last list_projects '{\"modified_from\":\"2026-02-30\"}'",
+    "decision": "other_thread",
+    "decision_text": "Store / library code: section jobs of the whole-app test.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "jobs"
+  },
+  {
+    "id": "TEST-16",
+    "title": "GAP: no test walks every tool with a wrong type for each argument",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/tests.md",
+    "repro": "cd /home/user/Tectora/target/work/2026-12-31-whole-mcp/tests && rm -rf types config-types && python3 args.py",
+    "decision": "fix",
+    "decision_text": "New tests close the gap.",
+    "package": "P8",
+    "oracle": [
+      "every_argument_of_every_tool_refuses_a_value_of_another_type"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "DORM-08",
+    "title": "add_dormer pointed with eave_height null is saved with a 1 m front wall",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "PAR-007 in add_dormer.",
+    "package": "P3",
+    "oracle": [
+      "null_for_a_dormer_argument_is_left_out",
+      "null_for_an_object_argument_is_left_out"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "DORM-03",
+    "title": "A pitch the dormer kind does not use is dropped silently; update_dormer says nothing changed",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "warn",
+    "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
+    "package": "P3",
+    "oracle": [
+      "every_dormer_argument_is_read_or_named",
+      "every_tower_argument_is_read_or_named",
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "every_transform_argument_is_read_or_named",
+      "every_field_of_a_listed_object_is_read",
+      "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
+      "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CUT-05",
+    "title": "add_object ignores depth for a window, update_opening refuses it",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "warn",
+    "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
+    "package": "P3",
+    "oracle": [
+      "every_argument_of_a_placed_object_is_read_or_named",
+      "update_opening_resizes_a_rotated_chimney_an_opening_and_a_window"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CUT-06",
+    "title": "Sides 0.048 to 0.049 m accepted by add_object, refused by update_opening",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9. Round 2: fixed again after the verifier reopened it (a 0.05 m chimney whose x lies on a half millimetre is refused as 0.049 m, 37 of 100 cases; the old code saved it (verify-fixed/v15/cut06-halfmm.json)).",
+    "package": "P9 + r2-core",
+    "oracle": [
+      "a_new_chimney_under_5_cm_is_refused_as_an_edited_one",
+      "a_side_of_49_mm_is_refused_by_every_tool",
+      "a_typed_side_of_49_mm_is_refused_at_every_turn",
+      "a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle",
+      "a_typed_side_under_5_cm_is_refused_at_every_turn",
+      "a_rectangle_of_5_cm_is_taken_wherever_it_stands",
+      "a_chimney_of_5_cm_is_saved_on_a_half_millimetre"
+    ],
+    "status": "verified",
+    "section": "objects",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CUT-07",
+    "title": "Three wrong messages of the object tools",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "The right refusal text.",
+    "package": "P3",
+    "oracle": [
+      "a_bad_outline_names_its_object_and_place",
+      "a_bad_object_of_a_list_is_named_by_its_place",
+      "an_absurd_window_is_refused_with_the_bound"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TOW-08",
+    "title": "set_tower with sides -1 answers expected u32 instead of tower_sides",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "The right refusal text.",
+    "package": "P3",
+    "oracle": [
+      "a_bad_number_of_tower_sides_is_refused_with_its_code"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "TOW-10",
+    "title": "A preset on a 2 x 6 m tower keeps the depth over MCP; the dialog drops it",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/objects-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "A preset drops depth as the dialog does (MCP parity).",
+    "package": "P3",
+    "oracle": [
+      "a_preset_replaces_what_the_tower_dialog_replaces"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "WR-06",
+    "title": "An offer made over MCP while another program changes the roof stores the old roof's figures",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/jobs-for-mcp/writers.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/jobs-for-mcp/writers.md",
+    "decision": "fix",
+    "decision_text": "The offer stores the figures of the merged roof that is saved (DATA-006).",
+    "package": "P1",
+    "oracle": [
+      "an_offer_merged_onto_another_roof_stores_the_figures_of_that_roof",
+      "a_merged_order_keeps_the_figures_of_its_offer"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-02",
+    "title": "A check with only a floor plan and a section can never pass; mislabelled as roof_plan it passes",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "Guide text for a floor plan only; the pass rule itself is an owner question (checksession).",
+    "package": "P5",
+    "oracle": [
+      "steps_2_and_6_cover_a_job_with_only_a_floor_plan_and_a_section"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-03",
+    "title": "check_roof against a floor plan warns about every ridge, hip and valley as the builder's to resolve",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P4",
+    "oracle": [
+      "check_roof_says_what_a_floor_plan_cannot_show"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-04",
+    "title": "The guide points to two parts for an L-shaped hip roof of one pitch and eave height; two parts give other lines",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "The guide says it (step named in DECISIONS.md).",
+    "package": "P5",
+    "oracle": [
+      "an_l_shaped_hip_roof_is_one_outline_in_step_2_the_roof_plan_topic_and_the_skill"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-06",
+    "title": "Step 3 tells to set eave_height, then height; height then moves the eaves without a word",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "The guide says it (step named in DECISIONS.md).",
+    "package": "P5",
+    "oracle": [
+      "step_3_sets_the_wall_top_before_the_eaves"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-07",
+    "title": "Nothing in the steps or the check covers the size and place of a chimney",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "The guide says it (step named in DECISIONS.md).",
+    "package": "P5",
+    "oracle": [
+      "steps_2_and_6_cover_a_job_with_only_a_floor_plan_and_a_section"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-09",
+    "title": "add_object does not say that x, y of a chimney is its corner",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "The tool description is corrected.",
+    "package": "P3",
+    "oracle": [
+      "a_placed_box_runs_from_its_corner_as_described"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-11",
+    "title": "job_data_missing does not say which of number, customer and address is blank",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "fix",
+    "decision_text": "Core code reached through the MCP tools (main thread 2026-12-31: section mcp takes it): see DECISIONS.md P9.",
+    "package": "P9",
+    "oracle": [
+      "missing_job_data_names_the_blank_fields",
+      "check_roof_names_the_blank_job_fields",
+      "a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves",
+      "a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project"
+    ],
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-14",
+    "title": "The totals key lines_by_dacad_code_m is explained nowhere and carries the DACAD name",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/a/report.md",
+    "decision": "owner",
+    "decision_text": "Renaming lines_by_dacad_code_m breaks clients: owner question.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "NAIVE-15",
+    "title": "Guide topic roof-plan says overhang 0 on every wall; drawing-roof says walls plus overhang",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "decision": "fix",
+    "decision_text": "The guide says it (step named in DECISIONS.md).",
+    "package": "P5",
+    "oracle": [
+      "an_l_shaped_hip_roof_is_one_outline_in_step_2_the_roof_plan_topic_and_the_skill"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-17",
+    "title": "The roofing material is in no builder step and no check: tiles instead of sheet metal pass",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "decision": "fix",
+    "decision_text": "The guide says it (step named in DECISIONS.md).",
+    "package": "P5",
+    "oracle": [
+      "the_covering_is_in_step_3_the_checkers_brief_and_the_skill"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-19",
+    "title": "trace_outline has one offset for all walls; unequal overhangs need a hand step the guide does not give",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "decision": "fix",
+    "decision_text": "The guide says it (step named in DECISIONS.md). Round 2: fixed again after the verifier reopened it (guide step 6 and the skill still say to register the origin trace_outline returned, which is the unshifted one with unequal overhangs (verify-fixed/v11)).",
+    "package": "P5 + r2-text",
+    "oracle": [
+      "steps_1_and_2_say_what_to_do_with_unequal_overhangs",
+      "step_6_and_the_skill_register_the_origin_shifted_for_unequal_overhangs"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "NAIVE-20",
+    "title": "With --dir the settings tools and the drawings inbox follow the settings' folder",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/naive/b/report.md",
+    "decision": "no_change",
+    "decision_text": "Documented (docs/ai-integration.md:16); the app starts the server without --dir.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "HALFHIP-01",
+    "title": "A half-hip height or a pitch break height has no upper bound over MCP",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "decision": "refuse",
+    "decision_text": "Bound as an eave height (model::MAX_HEIGHT); from section ui. Round 2: fixed again after the verifier reopened it (set_part_height lifts a stored break or half-hip over 1000 m; the bound is only in the MCP reader (verify-fixed/v03/h2.py)).",
+    "package": "P1 + r2-core",
+    "oracle": [
+      "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is",
+      "a_pitch_break_or_half_hip_over_1000_m_is_refused_by_every_write",
+      "a_height_that_lifts_a_break_or_half_hip_over_1000_m_saves_nothing"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "HEIGHT-01",
+    "title": "set_part_height with more than 3 decimals disagrees with the eaves it moves",
+    "severity": "B",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md",
+    "decision": "fix",
+    "decision_text": "The height is rounded to the millimetre before the bound check; from section ui. Round 2: fixed again after the verifier reopened it (eaves stored with four decimals and a height change leave building and eaves up to 1 mm apart (verify-fixed/v03/h2.py)).",
+    "package": "P9 + r2-core",
+    "oracle": [
+      "a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves",
+      "a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project",
+      "eaves_with_four_decimals_end_at_the_building_height",
+      "an_eave_height_is_stored_to_the_millimetre_with_what_it_moves",
+      "a_building_made_with_four_decimals_agrees_with_its_eaves_after_a_height",
+      "a_height_the_building_has_is_told_as_it_is_stored"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "RES-23",
+    "title": "finish_check takes one finding twice in rechecked and the last answer counts",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "repro": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "decision": "refuse",
+    "decision_text": "Refused with checklist_mismatch as an item answered twice (RES-03); seen by the P9 fixer, reproduced by P10.",
+    "package": "P10",
+    "oracle": [
+      "finish_check_refuses_a_finding_answered_twice_and_stays_open"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-26",
+    "title": "A negative min_length_mm of drawing_lines and drawing_dimensions counts as 0",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "repro": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "decision": "refuse",
+    "decision_text": "Refused with the limit, as snap_mm (ERR-07).",
+    "package": "P10",
+    "oracle": [
+      "a_negative_shortest_length_is_refused_with_the_limit"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "ERR-27",
+    "title": "edit_walls set_length without length says \"`length` must be positive\"",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "repro": "target/work/2026-12-31-whole-mcp/reports/p10.md",
+    "decision": "refuse",
+    "decision_text": "PAR-009: \"operation 1: missing argument `length`\".",
+    "package": "P10",
+    "oracle": [
+      "set_length_without_its_length_names_the_missing_argument"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-C2",
+    "title": "the reason given with `cannot_read: true` is required but not kept and `get_check` does not show it (v15 `v8.py`)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "the reason given with `cannot_read: true` is required but not kept and `get_check` does not show it (v15 `v8.py`). Decision: keep it (store and show it) if the stored check has a place for it without a format change of the job file; else say in the description that it is not kept. Report which.",
+    "package": "r2-check",
+    "oracle": [
+      "finish_check_says_that_the_note_of_a_reading_is_not_kept"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-C1",
+    "title": "`finish_check` takes one reading twice in `readings` (`{id:7,cannot_read:true}` then `{id:7,value:3.0}`, or the reverse) and the check passes (v03 `c.py`, v15 `v8.py`)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`finish_check` takes one reading twice in `readings` (`{id:7,cannot_read:true}` then `{id:7,value:3.0}`, or the reverse) and the check passes (v03 `c.py`, v15 `v8.py`). Decision: refuse with `checklist_mismatch` like RES-03 and RES-23 (\"`readings` answers reading 7 more than once\"), nothing saved, check stays open.",
+    "package": "r2-check",
+    "oracle": [
+      "finish_check_refuses_a_reading_answered_twice_and_stays_open",
+      "a_reading_answered_twice_is_refused_and_the_check_stays_open"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-C3",
+    "title": "`set_evidence` names limits that are not the real ones: `page: 4294967296` \"must be at most 4294967295\" while 9999 is the limit; `id: -1` \"from 0\" while 1 to 2147483647 is (v09 `ev.py`)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`set_evidence` names limits that are not the real ones: `page: 4294967296` \"must be at most 4294967295\" while 9999 is the limit; `id: -1` \"from 0\" while 1 to 2147483647 is (v09 `ev.py`). Name the real limits.",
+    "package": "r2-check",
+    "oracle": [
+      "set_evidence_names_the_real_bounds_of_a_page_and_an_id"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-C4",
+    "title": "the page of a sheet recorded before its PDF is attached is never checked (v10 `var1.py` \"page 7 of unattached\")",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "the page of a sheet recorded before its PDF is attached is never checked (v10 `var1.py` \"page 7 of unattached\"). Decision: `check_roof` says the page does not exist (its existing `sheet_unreadable` stays as the code; add the page count to its detail) if small; else add to the note of `set_evidence` that the page is not checked until the file is attached.",
+    "package": "r2-check",
+    "oracle": [
+      "check_roof_says_that_the_page_of_a_sheet_attached_later_does_not_exist",
+      "a_first_page_of_a_file_not_attached_yet_gets_no_note_on_pages"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-K1",
+    "title": "`roof_helper` `round_roof` names ranges it then refuses (v15 `v1.py` OBJ-12 block: ridge \"above 3 m\" but 3.001 refused for its pitch; length \"more than 11 m\" but 11.001 refused; `segments` 30 in default mode refused with \"pitch must be betw",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`roof_helper` `round_roof` names ranges it then refuses (v15 `v1.py` OBJ-12 block: ridge \"above 3 m\" but 3.001 refused for its pitch; length \"more than 11 m\" but 11.001 refused; `segments` 30 in default mode refused with \"pitch must be between 2° and 178°\"): the named range is the one that is accepted (compute the real least/most), or the refusal names the pitch limit as the reason in words.",
+    "package": "r2-core",
+    "oracle": [
+      "the_ranges_the_round_roof_names_are_the_ones_it_takes",
+      "the_most_segments_the_round_roof_names_are_taken",
+      "round_roof_names_the_pitch_limit_and_a_range_it_takes"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CODE-001",
+    "title": "`analyze.rs` `without_dashes` drops the extension lines of five or more stacked dimension lines as \"dashes\" (review-r1: `pd1.py`, `pd2.py`, `p4.json`, sheets B, E, F; the old binary `/home/user/tectora-old/target/debug/tectora` reads them r",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`analyze.rs` `without_dashes` drops the extension lines of five or more stacked dimension lines as \"dashes\" (review-r1: `pd1.py`, `pd2.py`, `p4.json`, sheets B, E, F; the old binary `/home/user/tectora-old/target/debug/tectora` reads them right). Fix: pieces of a row that each meet a dimension-like line of their own are not dashes. Tests: sheets B and E (chains 40+60 per line; E: 48+68 … 40+60).",
+    "package": "r2-draw",
+    "oracle": [
+      "stacked_dimension_lines_with_the_same_ends_keep_their_marks",
+      "stacked_dimension_lines_keep_the_mark_they_share",
+      "stacked_dimensions_are_all_listed"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CODE-002",
+    "title": "`analyze.rs` `NoChain::BoxSide` drops a plain dimension whose measured edge has the same pen and whose extension lines do not overshoot (sheet A)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`analyze.rs` `NoChain::BoxSide` drops a plain dimension whose measured edge has the same pen and whose extension lines do not overshoot (sheet A). Fix: return the chain with `possible_box_side: true` (and say so in the note) instead of dropping it; controls A2 and G stay.",
+    "package": "r2-draw",
+    "oracle": [
+      "a_dimension_that_closes_a_box_is_listed_as_a_possible_box_side",
+      "dimensions_come_before_the_sides_of_boxes_when_the_list_is_full",
+      "a_dimension_that_can_be_a_box_side_is_listed_and_named",
+      "the_note_counts_the_box_sides_left_out"
+    ],
+    "status": "reopened",
+    "reopened_because": "a plain dimension in a pen of 0.45 mm or more on a sheet with a pen under half as wide is still dropped as a box side (verify-r2/w03/e.py A0.45thin)"
+  },
+  {
+    "id": "R2-D3",
+    "title": "a wall drawn with the same pen as its extension lines (0.25/0.25, hairlines, 0.7/0.65) still comes out too long in `drawing_lines` and gives no chain, and the client is not told (v12 `run1.py` cases `w25_e25_same`, `w0_e0_hair`, `w70_e65_in",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "warn",
+    "decision_text": "a wall drawn with the same pen as its extension lines (0.25/0.25, hairlines, 0.7/0.65) still comes out too long in `drawing_lines` and gives no chain, and the client is not told (v12 `run1.py` cases `w25_e25_same`, `w0_e0_hair`, `w70_e65_in15pct`). Decision: warn. A merged line that passes through a T-junction or a crossing with a perpendicular line of the same pen gets `joined_over: [[x,y],…]` (t",
+    "package": "r2-draw",
+    "oracle": [
+      "a_line_joined_over_a_corner_names_the_corner",
+      "a_line_that_surely_runs_on_names_no_point",
+      "a_line_that_runs_on_over_a_corner_names_it"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-D4",
+    "title": "`drawing_dimensions` leaves dimensions out without a word once it finds one chain (house.pdf lists 2 of 9, the other seven have extension lines that stop 2 mm short)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`drawing_dimensions` leaves dimensions out without a word once it finds one chain (house.pdf lists 2 of 9, the other seven have extension lines that stop 2 mm short). Decision: the answer always carries the counts of `searched` (candidate lines, lines without marks, box sides), not only when `chains` is empty, and the note says \"N more dimension-like lines have fewer than two marks and are not lis",
+    "package": "r2-draw",
+    "oracle": [
+      "lines_left_out_are_counted_beside_the_chains_found",
+      "dimensions_left_out_beside_a_found_one_are_told"
+    ],
+    "status": "reopened",
+    "reopened_because": "`searched` is given only with empty chains; a dimension divided evenly into 8 or more spans is left out as a pattern without a word (verify-r2/w03/d/bay8.pdf)"
+  },
+  {
+    "id": "R2-D5",
+    "title": "false chains on a wall thinner than its dimension pen (v12 `w18_e35_thinwall`): fix if the cause is clear, else describe in the report.",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "false chains on a wall thinner than its dimension pen (v12 `w18_e35_thinwall`): fix if the cause is clear, else describe in the report.",
+    "package": "r2-draw",
+    "oracle": [
+      "a_wall_thinner_than_its_extension_lines_is_no_dimension"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-D6",
+    "title": "`view_drawing` overlay `scale` 1e-9 is accepted (v09 `m7.json` call 11): refuse like the other three tools.",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`view_drawing` overlay `scale` 1e-9 is accepted (v09 `m7.json` call 11): refuse like the other three tools.",
+    "package": "r2-draw",
+    "oracle": [
+      "an_overlay_scale_that_fits_no_sheet_is_refused"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-D7",
+    "title": "`drawing_lines` `limit: 1e300` says \"must be at most 18446744073709551615\": a limit above the maximum counts as the maximum, as the description says (or name 2000).",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`drawing_lines` `limit: 1e300` says \"must be at most 18446744073709551615\": a limit above the maximum counts as the maximum, as the description says (or name 2000).",
+    "package": "r2-draw",
+    "oracle": [
+      "a_limit_above_the_largest_counts_as_the_largest"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-D8",
+    "title": "`list_drawings`: symbolic links are skipped without a word (\"empty\"); with PDFs only too deep there is no `inbox` field though the description promises one",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`list_drawings`: symbolic links are skipped without a word (\"empty\"); with PDFs only too deep there is no `inbox` field though the description promises one. Decision: count skipped links in `skipped_links` with a sentence in `note`; set `inbox: \"nothing_listed\"` (or reword the description) for the deep case.",
+    "package": "r2-draw",
+    "oracle": [
+      "an_inbox_with_pdfs_only_too_deep_says_that_nothing_is_listed",
+      "links_in_the_inbox_are_told"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-O1",
+    "title": "`set_openings` refusals \"chimney index 0 has no plan area\", \"window index 1: …\" use the `chimneys[0]` / `windows[1]` form of ERR-17.",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`set_openings` refusals \"chimney index 0 has no plan area\", \"window index 1: …\" use the `chimneys[0]` / `windows[1]` form of ERR-17.",
+    "package": "r2-obj",
+    "oracle": [
+      "a_refused_opening_is_named_by_its_place_in_the_list"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-O2",
+    "title": "the refusal of a crossing hand-drawn face still says \"(or touches or folds back over itself)\" though touching is taken: reword.",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "the refusal of a crossing hand-drawn face still says \"(or touches or folds back over itself)\" though touching is taken: reword.",
+    "package": "r2-obj",
+    "oracle": [
+      "the_refusal_of_a_crossing_face_does_not_forbid_touching"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-O3",
+    "title": "a hand-drawn face whose outline runs twice round the same area is saved and counted twice without a warning: the four corners of a 2 x 2 m square sent twice add 8 m2; a loop inside the outer one turning the same way counts twice too (v07 `v",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "a hand-drawn face whose outline runs twice round the same area is saved and counted twice without a warning: the four corners of a 2 x 2 m square sent twice add 8 m2; a loop inside the outer one turning the same way counts twice too (v07 `v3.py` block `dbl`). Decision: refuse (`face_overlaps_itself`, \"the outline covers part of its area twice\"), nothing saved. Find where `set_manual` judges a face",
+    "package": "r2-obj",
+    "oracle": [
+      "a_face_that_covers_its_area_twice_is_refused",
+      "only_a_face_with_area_covered_twice_is_told_apart_from_one_that_touches_itself"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "DORM-06",
+    "title": "`update_dormer` must ask `dormers::reshaped` also when only `segments` changes: add `\"segments\"` to the `shaped` list (about line 1722)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`update_dormer` must ask `dormers::reshaped` also when only `segments` changes: add `\"segments\"` to the `shaped` list (about line 1722). Test: changing `segments` of a round dormer keeps its front wall (see INP-007 in `docs/spec/app.md` and `crates/tectora-mcp/src/tests/dormer_fronts.rs` for the pattern).",
+    "package": "r2-obj",
+    "oracle": [
+      "other_segments_keep_the_front_wall_of_a_round_dormer"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-O4",
+    "title": "`add_object` without `rotation_deg` (about lines 679 and 947) turns a chimney or opening along the nearest outline wall; beside a wing it takes a wrong direction (an opening at (7.6, 1.9) on the house's south slope of an L came out turned b",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`add_object` without `rotation_deg` (about lines 679 and 947) turns a chimney or opening along the nearest outline wall; beside a wing it takes a wrong direction (an opening at (7.6, 1.9) on the house's south slope of an L came out turned by 180 degrees). First reproduce on an L-shaped house; if confirmed, the default turn follows the eave of the face the point lies on. If not reproduced, say so w",
+    "package": "r2-obj",
+    "oracle": [
+      "a_placed_object_is_turned_along_the_eave_of_its_face"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-T1",
+    "title": "the skill's step 7 \"Resolve every `warning`\" lacks the floor-plan exception of NAIVE-03 (a floor plan draws no ridges, hips or valleys).",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "the skill's step 7 \"Resolve every `warning`\" lacks the floor-plan exception of NAIVE-03 (a floor plan draws no ridges, hips or valleys).",
+    "package": "r2-text",
+    "oracle": [
+      "the_skill_excepts_a_floor_plan_from_the_warnings_to_resolve"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-T2",
+    "title": "guide.md 715-721: `round_corner` / `bend_wall` \"keep the wall's roof definition\": say which wall, and the gable exception (as the `edit_walls` description has it)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "guide.md 715-721: `round_corner` / `bend_wall` \"keep the wall's roof definition\": say which wall, and the gable exception (as the `edit_walls` description has it). guide.md 226-228: a `pointed` dormer is stored and listed as `gable`.",
+    "package": "r2-text",
+    "oracle": [
+      "the_guide_says_whose_roof_definition_an_arc_keeps",
+      "the_guide_says_that_a_pointed_dormer_is_listed_as_gable"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-T3",
+    "title": "texts that promise a code for every refusal of one tool: guide.md about 1174 (`set_evidence` \"refusals end with …\"), the towers topic and SKILL.md about 143 (\"A refused tower or arc ends with its code\"): \"a refusal of a rule ends with its c",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "texts that promise a code for every refusal of one tool: guide.md about 1174 (`set_evidence` \"refusals end with …\"), the towers topic and SKILL.md about 143 (\"A refused tower or arc ends with its code\"): \"a refusal of a rule ends with its code; a missing or malformed argument has none\". (The `set_tower` description in objects.rs has the same sentence: report it, the objects package owner fixes it;",
+    "package": "r2-text",
+    "oracle": [
+      "no_tool_is_promised_a_code_for_every_refusal",
+      "the_guide_names_no_code_for_a_tower_that_does_not_exist",
+      "set_tower_promises_a_code_only_for_a_rule"
+    ],
+    "status": "reopened",
+    "reopened_because": "the set_evidence description still promises a code for every refusal; set_tower base_height 1000.1 starts with height_range, which the guide does not name"
+  },
+  {
+    "id": "R2-T4",
+    "title": "NAIVE-07: the checker's brief asks only for the count of chimneys: add that size and position are compared by eye on the overlay.",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "NAIVE-07: the checker's brief asks only for the count of chimneys: add that size and position are compared by eye on the overlay.",
+    "package": "r2-text",
+    "oracle": [
+      "the_checkers_brief_has_chimneys_compared_by_eye",
+      "the_guide_and_the_skill_say_that_an_object_off_the_roof_may_come_nearer",
+      "the_guide_names_a_dormer_the_calculation_really_leaves_out"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W1",
+    "title": "`list_projects` `limit: 0` \"limit must be 1 or more\" against `-1` \"must be a whole number from 0\": one sentence with the real range.",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`list_projects` `limit: 0` \"limit must be 1 or more\" against `-1` \"must be a whole number from 0\": one sentence with the real range.",
+    "package": "r2-walls",
+    "oracle": [
+      "a_limit_of_0_is_refused_with_the_real_range",
+      "a_limit_under_1_is_told_one_range"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W2",
+    "title": "PAR-009 wording: \"missing `deg`\", \"missing `x`\", \"missing `distance`\", \"missing `radius`\", \"missing `bulge`\", \"missing `side`\" in `transform_part`, `edit_walls`, `add_shape_part` become \"missing argument `<name>`\" (with the operation's plac",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "PAR-009 wording: \"missing `deg`\", \"missing `x`\", \"missing `distance`\", \"missing `radius`\", \"missing `bulge`\", \"missing `side`\" in `transform_part`, `edit_walls`, `add_shape_part` become \"missing argument `<name>`\" (with the operation's place as `set_length` has it). If an existing test asserts an old text, leave that one and list it.",
+    "package": "r2-walls",
+    "oracle": [
+      "a_missing_number_is_named_as_a_missing_argument"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W3",
+    "title": "`update_edges` `changes: [{indices: [], overhang: 0.9}]` says \"the job already has these values\" though no wall was selected: \"Nothing changed: `changes[0]` selects no wall\".",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`update_edges` `changes: [{indices: [], overhang: 0.9}]` says \"the job already has these values\" though no wall was selected: \"Nothing changed: `changes[0]` selects no wall\".",
+    "package": "r2-walls",
+    "oracle": [
+      "a_change_that_selects_no_wall_says_so"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W4",
+    "title": "the answer of `create_project` (every write answer with `quantities`) for a job whose buildings have no roof gives `roof_area_m2: 0.0` without `roof` / `roof_note`, where `get_project` gives null with them (v05 `var.py` block RES-04): same ",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "the answer of `create_project` (every write answer with `quantities`) for a job whose buildings have no roof gives `roof_area_m2: 0.0` without `roof` / `roof_note`, where `get_project` gives null with them (v05 `var.py` block RES-04): same fields in both. Also `ridge_height_m: 0.0` beside `not_calculated` becomes null.",
+    "package": "r2-walls",
+    "oracle": [
+      "a_write_answer_says_that_the_roof_is_not_calculated_as_get_project_does",
+      "a_revert_says_that_the_roof_is_not_calculated_as_get_project_does"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W5",
+    "title": "`remove_file` with an unknown name answers \"file_not_found: <full path>: entity not found\": name the file only, and the next step (`list_files`).",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`remove_file` with an unknown name answers \"file_not_found: <full path>: entity not found\": name the file only, and the next step (`list_files`).",
+    "package": "r2-walls",
+    "oracle": [
+      "removing_an_unknown_file_names_it_and_the_next_step"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W6",
+    "title": "`update_settings {roof_defaults: {}}` (or `{pitch_deg: null}`) says \"the settings already have these values\": \"Nothing changed: the call names no setting to change\".",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`update_settings {roof_defaults: {}}` (or `{pitch_deg: null}`) says \"the settings already have these values\": \"Nothing changed: the call names no setting to change\".",
+    "package": "r2-walls",
+    "oracle": [
+      "roof_defaults_without_a_value_name_no_setting"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W7",
+    "title": "`show_project` answers `shown: true` when the user has switched AI following off (`follow_ai: false` in the settings: the app then ignores it; v06 `var-fixed.out` #14)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`show_project` answers `shown: true` when the user has switched AI following off (`follow_ai: false` in the settings: the app then ignores it; v06 `var-fixed.out` #14). Decision: `shown: false` with \"the user has switched off following the AI in the app: tell them the job's number\".",
+    "package": "r2-walls",
+    "oracle": [
+      "show_project_says_when_the_user_does_not_follow_the_ai"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W8",
+    "title": "`transform_part` `move` with `copies: 1` and neither `dx` nor `dy` puts the copy on the original: refuse (\"a copy needs `dx` or `dy`: it would lie on the original\"), nothing saved",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "`transform_part` `move` with `copies: 1` and neither `dx` nor `dy` puts the copy on the original: refuse (\"a copy needs `dx` or `dy`: it would lie on the original\"), nothing saved. Check no existing test copies in place.",
+    "package": "r2-walls",
+    "oracle": [
+      "a_copy_that_is_not_moved_is_refused",
+      "a_copy_turned_onto_the_original_is_refused"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W9",
+    "title": "the number reader names ±1000000000 as the bound of any number, also where the real one is lower (`pitch_deg: 1e308` → \"at most 1000000000 either way\"; a window's `width: 1e300` in `update_opening`, which used to say \"between 0.05 and 100 m",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "the number reader names ±1000000000 as the bound of any number, also where the real one is lower (`pitch_deg: 1e308` → \"at most 1000000000 either way\"; a window's `width: 1e300` in `update_opening`, which used to say \"between 0.05 and 100 m\"). Decision: a caller that knows its range passes it (`arg_f64` with a range, or the tool's own check runs first); at least pitch, window width/height and leng",
+    "package": "r2-walls",
+    "oracle": [
+      "a_huge_number_is_told_the_real_range",
+      "a_huge_side_of_a_roof_window_is_told_its_range"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W10",
+    "title": "a server STARTED while the jobs folder does not exist makes the folder and answers \"Saved",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "warn",
+    "decision_text": "a server STARTED while the jobs folder does not exist makes the folder and answers \"Saved. The change is now visible in the Tectora app\" (v02 `f.py`, lines \"RESTART while gone\", \"settings name a folder that does not exist\"). Decision: warn, not refuse (the first start must be able to make `Documents/Tectora`): the first answer of the session carries `notice: \"the jobs folder <path> did not exist a",
+    "package": "r2-walls",
+    "oracle": [
+      "a_jobs_folder_made_at_the_start_is_told_in_the_first_answer",
+      "a_server_on_a_folder_of_its_own_gives_no_notice",
+      "a_folder_of_the_command_line_that_had_to_be_made_is_told_once"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-W11",
+    "title": "a frozen server resumed after the worker's own deadline says \"needed more memory than allowed or failed (exit status: 1)\" instead of the time limit (v01 `life.py`): fix only if the worker can exit with a code of its own for the deadline; el",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/DECISIONS-R2.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/verify-fixed/",
+    "decision": "fix",
+    "decision_text": "a frozen server resumed after the worker's own deadline says \"needed more memory than allowed or failed (exit status: 1)\" instead of the time limit (v01 `life.py`): fix only if the worker can exit with a code of its own for the deadline; else leave and report.",
+    "package": "r2-walls",
+    "oracle": [
+      "a_worker_that_reached_its_own_deadline_is_told_as_the_time_limit"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-F1",
+    "title": "set_outline drops `defaults` without a word when the outline has no new wall",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "decision": "fix",
+    "decision_text": "Fixed in the last integration pass of round 2 (reports/r2-final.md).",
+    "package": "r2-final",
+    "oracle": [
+      "defaults_of_an_outline_without_a_new_wall_are_named"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-F2",
+    "title": "finish_check takes one reading with both `value` and `cannot_read: true`",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "decision": "fix",
+    "decision_text": "Fixed in the last integration pass of round 2 (reports/r2-final.md).",
+    "package": "r2-final",
+    "oracle": [
+      "finish_check_refuses_a_value_beside_cannot_read"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-F3",
+    "title": "export_job carries a refusal of `path` that no call can reach",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "decision": "fix",
+    "decision_text": "Fixed in the last integration pass of round 2 (reports/r2-final.md).",
+    "package": "r2-final",
+    "oracle": [
+      "export_job_takes_no_path"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-F4",
+    "title": "calc describes `dormer_not_calculated` with an example that is calculated",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "decision": "fix",
+    "decision_text": "Fixed in the last integration pass of round 2 (reports/r2-final.md).",
+    "package": "r2-final",
+    "oracle": [
+      "calc_names_a_dormer_it_really_leaves_out"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2-F5",
+    "title": "Guide and skills lack or contradict what round 2 found (dimension chains, notes of readings, heights, faces)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/reports/r2-final.md",
+    "decision": "fix",
+    "decision_text": "Fixed in the last integration pass of round 2 (reports/r2-final.md).",
+    "package": "r2-final",
+    "oracle": [
+      "the_guide_and_the_skills_say_what_round_2_found"
+    ],
+    "status": "reopened",
+    "reopened_because": "the guide says break_range / half_hip_range also for direct writes, which refuse 1001 m in words without a code"
+  },
+  {
+    "id": "R3-DRAW-01",
+    "title": "A chain loses or merges dimensions when an extension line lies in one row with a wall broken by windows or doors",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-01.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "reopened",
+    "reopened_because": "equal panes between posts in one row with the extension lines give no chain (p_glazed_2_1), a dashed eave with extension lines 1 mm off gives 1 of 4 chains (o_on4_g1_ext1); origin/main reads both (verify-r2/w10)"
+  },
+  {
+    "id": "R3-DRAW-02",
+    "title": "A dimension line drawn with a wider pen than its extension lines is not found when those end on it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-02.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-03",
+    "title": "The outermost of stacked dimensions disappears when the extension lines are wider than the dimension line and end on it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-03.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "reopened",
+    "reopened_because": "four stacked chains 7 to 8 mm apart lose the outermost; with 1.5 mm overshoot wrong spans without a flag (v03b_n4_step8_ov1.5)"
+  },
+  {
+    "id": "R3-DRAW-04",
+    "title": "A dimension of an edge in the same pen is dropped as 'a wall in section' as soon as the sheet has a thin hatch",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-04.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-05",
+    "title": "A dash-dot axis written stroke by stroke splits the dimensions it crosses into wrong lengths",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-05.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "reopened",
+    "reopened_because": "from a dash gap of 3.0 mm the axis splits dimensions again; at 3.175 mm some sheets read worse than origin/main (v05b_CENTER2_19.05_3.175)"
+  },
+  {
+    "id": "R3-DRAW-06",
+    "title": "drawing_lines cuts its list at `limit` without a word",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-06.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_lines_left_out_are_counted",
+      "a_cut_list_of_lines_says_how_many_there_are"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-07",
+    "title": "A line or dimension that runs through the region with both ends outside is left out, and a chain is cut at the region edge, without a word",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-07.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "a_line_that_runs_through_the_region_is_given_whole",
+      "a_chain_that_touches_the_region_is_given_whole",
+      "every_chain_is_the_same_in_a_crop",
+      "a_crop_gives_the_lines_and_chains_in_it_whole"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-08",
+    "title": "Lines hidden by a clip are given at full length",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-08.json",
+    "decision": "owner",
+    "decision_text": "Clipped and hidden content of a PDF is read as drawn: no rule says what a reader does with a clip path; the owner decides whether it is worth building.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "R3-DRAW-09",
+    "title": "A middle mark is lost when the outer extension lines cross the dimension line and the middle one ends on it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-09.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read",
+      "a_line_that_may_divide_a_dimension_is_named",
+      "a_dimension_that_may_be_two_says_where"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-10",
+    "title": "An extension line over 25 mm is no mark, so the two dimensions beside it are given as one",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-10.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-11",
+    "title": "On a plan turned on the sheet the pieces of a wall are not merged",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-11.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_pieces_of_a_wall_are_one_line_on_a_turned_plan",
+      "lines_at_a_small_angle_are_not_joined"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-12",
+    "title": "check_roof does not say that the sheet's PDF is cut off, and blames the model",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib-new /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-12.json",
+    "decision": "fix",
+    "decision_text": "check_roof says that the file is cut off (drawing_not_checked, file_truncated) and never blames the roof.",
+    "package": "r3-check",
+    "oracle": [
+      "a_roof_plan_cut_off_before_its_end_is_told_and_not_measured"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-13",
+    "title": "A PDF cut before its first page says 'page 0 does not exist (the drawing has 0 pages)'",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-13.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "a_file_cut_before_its_first_page_is_told",
+      "a_file_cut_before_its_first_page_says_so"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-14",
+    "title": "`joined_over` makes the default drawing_lines answer four times as long",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-14.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_crossings_of_a_grid_do_not_fill_the_answer"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-15",
+    "title": "Dimensions under 1 mm on the sheet are left out of a chain even with `min_length_mm: 0`",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-15.json",
+    "decision": "no_change",
+    "decision_text": "Dimensions under 1 mm on the sheet are below what a sheet can carry; the guide says to compare the sum with the chain.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "R3-DRAW-16",
+    "title": "A page with `/UserUnit` is given in the wrong size",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-16.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_unit_of_a_page_counts",
+      "a_crop_of_a_page_with_a_unit_shows_its_lines"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-17",
+    "title": "view_drawing answers the grid step asked for, not the one drawn",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-17.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_grid_step_told_is_the_one_drawn",
+      "view_drawing_tells_the_grid_step_it_drew"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-DRAW-18",
+    "title": "set_evidence takes a reading at a place outside its sheet",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib-new /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-18.json",
+    "decision": "refuse",
+    "decision_text": "set_evidence refuses a reading placed outside the page of its sheet.",
+    "package": "r3-check",
+    "oracle": [
+      "a_reading_outside_its_sheet_is_refused"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-01",
+    "title": "A pitch break up to 5 mm below the eave is saved without a word and is then not in effect: the area jumps from 124.51 to 152.73 m2",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/01-break-under-eave.json",
+    "decision": "other_thread",
+    "decision_text": "Roof core: a stored break up to 5 mm below its eave is calculated at the eave, a new one is refused (core batch 4e88b004; confirmed by section core 2027-01-02).",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "core"
+  },
+  {
+    "id": "R3-TOOLS-02",
+    "title": "`defaults.pitch_deg` beside `defaults.gable: true` is not given to the walls made eaves with `gable: false`; they get the settings' 40 degrees",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/02-defaults-pitch.json",
+    "decision": "fix",
+    "decision_text": "defaults.pitch_deg goes to every wall that ends as an eave; not used only when no wall is one.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_default_pitch_beside_default_gables_is_that_of_the_eaves",
+      "a_bad_default_pitch_is_refused_where_an_eave_takes_it"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-03",
+    "title": "`roof_helper` without `apply` says \"call again with apply: true to save\" for values that apply refuses",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/03-dry-run.json",
+    "decision": "fix",
+    "decision_text": "roof_helper without apply foretells every refusal of the write.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_helper_says_what_apply_would_refuse"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-04",
+    "title": "A reading of the whole job's area given with `part` is stored with that part and compared with the whole job",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/04-evidence-part.json",
+    "decision": "fix",
+    "decision_text": "A roof_area / plan_area reading with `part` is compared with that part; unused arguments of a reading are named.",
+    "package": "r3-check",
+    "oracle": [
+      "an_area_read_for_one_building_is_compared_with_it",
+      "an_area_of_one_building_needs_only_that_building",
+      "every_place_of_a_reading_is_read_or_named_as_not_used",
+      "check_roof_compares_an_area_with_the_building_it_names"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-05",
+    "title": "`target_state` of a finding stays `same` after its wall, dormer, tower, chimney or window was changed",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/05-target-state.py",
+    "decision": "fix",
+    "decision_text": "target_state compares the whole stored target.",
+    "package": "r3-check",
+    "oracle": [
+      "a_finding_sees_every_change_of_what_it_is_about",
+      "a_finding_of_an_older_check_file_is_compared_by_its_snapshot",
+      "a_fix_of_any_value_of_a_wall_changes_its_findings_target"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-06",
+    "title": "A window whose foot is just under the ridge is listed on the face behind the ridge, and `place_item` cannot move it back",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/06-window-over-ridge.json",
+    "decision": "other_thread",
+    "decision_text": "Section objects (MODEL-019, edit/position.rs); repro sent 2027-01-02.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "objects"
+  },
+  {
+    "id": "R3-TOOLS-07",
+    "title": "`add_object` within about 3 cm of a hip turns the object along the other face's eave",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/07-near-hip.json",
+    "decision": "fix",
+    "decision_text": "The default turn follows the face that holds the object.",
+    "package": "r3-tools",
+    "oracle": [
+      "an_object_beside_a_hip_is_turned_along_its_own_face",
+      "an_object_with_its_middle_on_the_next_face_is_turned_along_that",
+      "an_object_beside_the_ridge_is_turned_along_the_face_of_its_corner"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-08",
+    "title": "Two PAR-010 gaps in `roof_helper`: an unread `width_includes_overhang` is not named, and `value` is called unused by the whole tool",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/08-not-used-words.json",
+    "decision": "fix",
+    "decision_text": "PAR-010 words of roof_helper.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_helper_says_why_an_argument_is_not_used"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-09",
+    "title": "Reverting a second, equal `store_result` tells the user that the offer figures are other ones",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/09-revert-same-figures.json",
+    "decision": "fix",
+    "decision_text": "A revert of an equal stored result does not say the figures differ.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_revert_of_an_equal_stored_result_does_not_call_the_figures_other_ones"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-TOOLS-10",
+    "title": "A dormer 0.099 m wide is taken though the limit is 0.1 m",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/10-dormer-width.json",
+    "decision": "no_change",
+    "decision_text": "Decided by section objects: edit/dormers.rs allows 1.5 mm of plan rounding under the 0.1 m bound on purpose (0.098 is refused); INP-007 gets the words.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "R3-NAIVE-01",
+    "title": "The roof edge entered as the walls, with the overhangs added again, passes check_roof with every wall \"on\" the drawing: 176.53 instead of 155.88 m2",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "warn",
+    "decision_text": "check_roof warns `walls_on_roof_edge` when, on a roof plan, the walls lie on drawn lines and no drawn line lies along their eaves.",
+    "package": "r3-check",
+    "oracle": [
+      "walls_entered_at_the_roof_edge_are_told",
+      "walls_at_their_place_are_not_called_walls_on_the_roof_edge",
+      "a_floor_plan_is_not_taken_for_a_roof_plan",
+      "a_recess_under_the_roof_is_no_wall_on_the_roof_edge",
+      "a_right_job_on_the_plan_of_its_own_roof_is_never_warned_of",
+      "a_hall_entered_at_its_roof_edge_is_warned_of",
+      "the_right_hall_and_the_hip_get_no_warning_of_the_roof_edge"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-NAIVE-02",
+    "title": "The checker is told to read a reading at its sheet position and the extent printed there is the roof edge: a correct job ends in reading_mismatch and the builder is sent to the wrong fix",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "fix",
+    "decision_text": "start_check says what each reading measures and gives the builder note; the brief says to take off the overhangs where the sheet measures the roof edge.",
+    "package": "r3-check",
+    "oracle": [
+      "the_checker_learns_what_each_reading_measures_and_never_its_value",
+      "a_roof_edge_passed_for_the_wall_line_does_not_send_the_builder_out",
+      "a_mismatch_of_exactly_the_overhangs_says_which_value_is_the_roof_edge"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-NAIVE-03",
+    "title": "create_project fills in pitch, eave height, overhang and covering nobody gave and answers a complete result without naming them",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "warn",
+    "decision_text": "Write answers that made walls name the roof values taken from the defaults (`defaults_used`).",
+    "package": "r3-tools",
+    "oracle": [
+      "a_new_building_names_the_roof_values_nobody_gave",
+      "an_outline_names_the_roof_values_no_wall_gave"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-NAIVE-04",
+    "title": "The guide says in one topic that the eave height is at the outer (overhang) line and in another that it is at the outline",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "fix",
+    "decision_text": "Both topics say what the core does.",
+    "package": "r3-check",
+    "oracle": [
+      "the_guide_says_everywhere_that_the_eave_height_is_at_the_roof_edge"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-NAIVE-07",
+    "title": "A check that is incomplete for want of a roof plan says next: check_again",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "owner",
+    "decision_text": "The existing test check_mode.rs::an_incomplete_subagent_checks_reason_is_in_get_checks_last_check_result pins next \"check_again\" for an incomplete check; the change to \"ask_user\" when the roof plan is missing needs the owner (human-approved:tests). Patch in the section report.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "R3-NAIVE-08",
+    "title": "building_height stays at the default 3.0 m under an eave at 4.5 m without a word",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "warn",
+    "decision_text": "Named in the write answer and get_project; not refused.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_building_height_under_its_highest_eave_is_told"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-NAIVE-10",
+    "title": "The result key lines_by_dacad_code_m carries the name of the reference program",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "owner",
+    "decision_text": "Renaming the key breaks every AI client and stored skill; the owner decides (the UI rule of no DACAD name speaks of the UI).",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "R3-CORE-07",
+    "title": "edit_walls on a building without walls panics and answers a raw overflow text (from section core, WALL-R1-07)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "Refused in words, nothing saved.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_wall_of_a_building_without_walls_is_refused_in_words"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-CORE-02",
+    "title": "The height and pitch helpers read a break exactly at the eave with the wall pitch where the roof uses the break pitch (from section core, MODEL-R1-02)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "edit/calc.rs reads it as the roof does.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_helper_reads_a_break_at_the_eave_as_the_roof_does",
+      "a_wall_broken_at_its_eave_rises_at_the_pitch_of_the_break",
+      "a_break_above_one_at_the_eave_counts_from_there",
+      "solving_a_wall_broken_at_its_eave_sets_the_pitch_of_the_break",
+      "a_triangle_on_a_wall_broken_at_its_eave_starts_at_the_eave"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-JOBS-01",
+    "title": "Store errors over MCP still begin with the job id, not their code: NotFound, io, foreign_entry, permission_denied, disk_full, TooLarge (from section jobs)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "Every store error with a code begins with it over MCP unless a tool gives its own words.",
+    "package": "r3-tools",
+    "oracle": [
+      "every_store_error_begins_with_its_code",
+      "a_write_the_library_folder_blocks_begins_with_foreign_entry"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-JOBS-02",
+    "title": "list_deleted does not name job_in_trash; the skill does not name files_unreadable (from section jobs)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "Texts.",
+    "package": "r3-tools",
+    "oracle": [
+      "list_deleted_describes_the_job_in_the_trash",
+      "the_skill_names_files_that_cannot_be_listed"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-JOBS-04",
+    "title": "tectora mcp without --dir refuses while the settings are damaged even with TECTORA_PROJECTS_DIR (from section jobs)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "The environment names the folder; the settings tools say the settings cannot be read.",
+    "package": "r3-tools",
+    "oracle": [
+      "a_server_of_the_environments_folder_works_while_the_settings_are_damaged",
+      "without_the_environment_damaged_settings_still_name_no_folder"
+    ],
+    "status": "fixed"
+  }
+]

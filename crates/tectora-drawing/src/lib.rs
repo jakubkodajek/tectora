@@ -20,15 +20,18 @@
 use std::fmt;
 
 mod analyze;
+mod ending;
 mod grid;
+mod numbers;
 mod overlay;
+mod text;
 
-pub use analyze::{Dimension, DimensionChain, MAX_CHAINS, Trace};
+pub use analyze::{Dimension, DimensionChain, DimensionSearch, MAX_CHAINS, Trace};
 pub use grid::auto_step as grid_auto_step;
 pub use overlay::{MAX_SHAPES as OVERLAY_MAX_SHAPES, Overlay, OverlayFill, OverlayLine};
+pub use text::join_text_runs;
 
 use hayro::hayro_interpret::font::GlyphRun;
-use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::hayro_syntax::Pdf;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
@@ -53,6 +56,8 @@ pub const MIN_RENDER_PX: u32 = 200;
 pub const MAX_DPI: f64 = 1200.0;
 /// Longest side of a page and farthest sheet coordinate taken, mm.
 pub const MAX_SHEET_MM: f64 = 100_000.0;
+/// Pixels between the lines of a grid at least.
+const MIN_GRID_PX: f64 = 8.0;
 /// Segments kept per page; a dense A0 plot has about 200 000.
 const MAX_SEGMENTS: usize = 2_000_000;
 /// Filled paths smaller than this (mm, larger bbox side) are glyphs or
@@ -69,6 +74,12 @@ pub enum DrawingError {
     NotPdf,
     #[error("the PDF file is larger than {} MB", MAX_PDF_BYTES / 1024 / 1024)]
     TooLarge,
+    #[error(
+        "not a readable PDF file: it is cut off or damaged before its first page; ask the user for the whole file"
+    )]
+    CutOff,
+    #[error("not a readable PDF file: it has no pages")]
+    NoPages,
     #[error("page {0} does not exist (the drawing has {1} pages)")]
     NoPage(usize, usize),
     /// The page's displayed size is no finite size up to [`MAX_SHEET_MM`]
@@ -103,21 +114,18 @@ impl RectMm {
         }
     }
 
-    fn to_pt(self) -> Rect {
-        Rect::new(
-            self.x / MM_PER_PT,
-            self.y / MM_PER_PT,
-            (self.x + self.width) / MM_PER_PT,
-            (self.y + self.height) / MM_PER_PT,
-        )
-    }
-
     fn intersect(self, o: RectMm) -> Option<RectMm> {
         let x0 = self.x.max(o.x);
         let y0 = self.y.max(o.y);
         let x1 = (self.x + self.width).min(o.x + o.width);
         let y1 = (self.y + self.height).min(o.y + o.height);
         (x1 > x0 && y1 > y0).then(|| RectMm::new(x0, y0, x1 - x0, y1 - y0))
+    }
+
+    /// Whether a part of `s` lies in the rectangle.
+    fn touches(&self, s: &Segment) -> bool {
+        let hi = [self.x + self.width, self.y + self.height];
+        clip(s.a, s.b, [self.x, self.y], hi).is_some()
     }
 
     pub fn contains(&self, p: [f64; 2]) -> bool {
@@ -186,6 +194,10 @@ pub struct PageInfo {
     pub images: usize,
     /// ISO paper size name when the page matches one (either orientation).
     pub paper: Option<String>,
+    /// The file ends before its end: see [`Drawing::is_truncated`]. Written
+    /// only when it is so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub file_truncated: bool,
 }
 
 /// Direction tolerance of [`PageContent::lines_along`], degrees.
@@ -215,6 +227,25 @@ impl Segment {
     }
 }
 
+/// A line of [`PageContent::joined_lines`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct JoinedLine {
+    pub line: Segment,
+    /// Where one of its pieces ends at a line of the same pen in another
+    /// direction: a corner, where the line may really end and another one
+    /// (the extension line of a dimension) go on.
+    pub joined_over: Vec<[f64; 2]>,
+}
+
+/// What [`PageContent::find_lines`] found.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LineSearch {
+    /// The longest lines, as many as were asked for.
+    pub lines: Vec<JoinedLine>,
+    /// How many there are.
+    pub total: usize,
+}
+
 /// A piece of real text of the PDF's text layer.
 #[derive(Clone, Debug, Serialize)]
 pub struct TextItem {
@@ -235,6 +266,9 @@ pub struct TextItem {
 pub struct PageContent {
     pub segments: Vec<Segment>,
     pub texts: Vec<TextItem>,
+    /// The texts with a digit, where those of two dimensions beside one
+    /// another are not joined to one label.
+    pub(crate) numbers: Vec<TextItem>,
     pub images: usize,
 }
 
@@ -251,6 +285,9 @@ pub struct Rendered {
     /// Maps an image pixel (u, v) to sheet mm: `x = m[0]*u + m[1]*v + m[2]`,
     /// `y = m[3]*u + m[4]*v + m[5]`.
     pub pixel_to_sheet: [f64; 6],
+    /// The step of the grid drawn, mm: the one asked for, or the smallest
+    /// whose labels can be read.
+    pub grid_mm: Option<f64>,
 }
 
 impl Rendered {
@@ -263,6 +300,7 @@ impl Rendered {
 /// An opened PDF drawing.
 pub struct Drawing {
     pdf: Pdf,
+    truncated: bool,
 }
 
 impl fmt::Debug for Drawing {
@@ -281,8 +319,23 @@ impl Drawing {
         if !bytes.starts_with(b"%PDF") && !bytes.windows(4).take(1024).any(|w| w == b"%PDF") {
             return Err(DrawingError::NotPdf);
         }
-        let pdf = Pdf::new(bytes).map_err(|_| DrawingError::NotPdf)?;
-        Ok(Self { pdf })
+        let truncated = ending::is_cut_off(&bytes);
+        let pdf = match Pdf::new(bytes) {
+            Ok(pdf) if truncated && pdf.pages().is_empty() => return Err(DrawingError::CutOff),
+            Ok(pdf) if pdf.pages().is_empty() => return Err(DrawingError::NoPages),
+            Ok(pdf) => pdf,
+            Err(_) if truncated => return Err(DrawingError::CutOff),
+            Err(_) => return Err(DrawingError::NotPdf),
+        };
+        Ok(Self { pdf, truncated })
+    }
+
+    /// Whether the file was cut off before its end (a broken download or
+    /// copy). What is left of it is read all the same, but lines, texts and
+    /// whole pages can be missing and a text can be garbage because its font
+    /// is gone, so the caller has to say it.
+    pub fn is_truncated(&self) -> bool {
+        self.truncated
     }
 
     pub fn page_count(&self) -> usize {
@@ -316,7 +369,8 @@ impl Drawing {
         let page = self.page(index)?;
         let b = page.intersected_crop_box();
         let (w, h) = page.render_dimensions();
-        let (w, h) = (w as f64 * MM_PER_PT, h as f64 * MM_PER_PT);
+        let mm = mm_per_unit(page);
+        let (w, h) = (w as f64 * mm, h as f64 * mm);
         let finite = [b.x0, b.y0, b.x1, b.y1, w, h].iter().all(|v| v.is_finite());
         if !finite || w <= 0.0 || h <= 0.0 {
             return Err(DrawingError::PageSize(index));
@@ -356,6 +410,7 @@ impl Drawing {
             text_items: content.texts.len(),
             images: content.images,
             paper: paper_name(width_mm, height_mm),
+            file_truncated: self.truncated,
         })
     }
 
@@ -364,7 +419,7 @@ impl Drawing {
     pub fn content(&self, index: usize) -> Result<PageContent, DrawingError> {
         let page = self.page(index)?;
         let (w, h) = self.finite_size_mm(index)?;
-        let to_mm = Affine::scale(MM_PER_PT) * page.initial_transform(true).to_kurbo();
+        let to_mm = Affine::scale(mm_per_unit(page)) * page.initial_transform(true).to_kurbo();
         let cache = hayro::hayro_interpret::InterpreterCache::new();
         let mut ctx = Context::new(
             to_mm,
@@ -376,7 +431,11 @@ impl Drawing {
         let mut collector = Collector::new(w, h);
         interpret_page(page, &mut ctx, &mut collector);
         let mut content = collector.content;
-        content.texts = join_text_runs(std::mem::take(&mut content.texts));
+        content.numbers = text::join(collector.runs.clone(), text::NUMBER_GAP);
+        content
+            .numbers
+            .retain(|t| t.text.contains(|c: char| c.is_ascii_digit()));
+        content.texts = text::join(collector.runs, f64::INFINITY);
         Ok(content)
     }
 
@@ -434,10 +493,9 @@ impl Drawing {
         let wpx = (region.width * px_per_mm).round().max(1.0) as u16;
         let hpx = (region.height * px_per_mm).round().max(1.0) as u16;
 
-        let px_per_pt = px_per_mm * MM_PER_PT;
-        let origin = region.to_pt();
-        let transform = Affine::scale(px_per_pt)
-            * Affine::translate((-origin.x0, -origin.y0))
+        let transform = Affine::scale(px_per_mm)
+            * Affine::translate((-region.x, -region.y))
+            * Affine::scale(mm_per_unit(page))
             * page.initial_transform(true).to_kurbo();
         let mut rc = RenderContext::new(wpx, hpx);
         let cache = RenderCache::new();
@@ -475,9 +533,10 @@ impl Drawing {
             // About 0.35 mm on the sheet, at least two pixels.
             overlay::draw(&mut pixmap, pixel_to_sheet, o, (0.35 * px_per_mm).max(2.0));
         }
-        if let Some(step) = grid_mm.filter(|g| g.is_finite() && *g > 0.0) {
-            // At least 8 px between lines, or the labels run into each other.
-            let step = step.max(8.0 / px_per_mm);
+        // Closer lines would run their labels into each other.
+        let grid_mm = (grid_mm.filter(|g| g.is_finite() && *g > 0.0))
+            .map(|step| step.max(MIN_GRID_PX / px_per_mm));
+        if let Some(step) = grid_mm {
             grid::draw(&mut pixmap, pixel_to_sheet, step);
         }
         let png = pixmap
@@ -491,8 +550,20 @@ impl Drawing {
             px_per_mm,
             turn,
             pixel_to_sheet,
+            grid_mm,
         })
     }
+}
+
+/// The units of a page that are believed, points.
+const USER_UNITS: std::ops::RangeInclusive<f64> = 0.01..=1000.0;
+
+/// Millimetres per unit of the page's coordinates: a point, or as many of
+/// them as its `/UserUnit` says (large sheets, PDF 1.6). A unit outside
+/// [`USER_UNITS`] is an error of the file and counts as one point.
+fn mm_per_unit(page: &hayro::hayro_interpret::hayro_syntax::page::Page<'_>) -> f64 {
+    let unit = page.raw().get::<f32>(&b"UserUnit"[..]).map(f64::from);
+    MM_PER_PT * unit.filter(|u| USER_UNITS.contains(u)).unwrap_or(1.0)
 }
 
 /// Rotates a pixmap clockwise by `turn`.
@@ -524,7 +595,9 @@ fn turn_pixmap(src: Pixmap, turn: Turn) -> Pixmap {
 
 /// Collects lines, text and image counts while a page is interpreted.
 struct Collector {
+    /// The lines and the image count; the texts are joined from `runs`.
     content: PageContent,
+    runs: Vec<text::Run>,
     /// The box lines are cut to: the page with [`SHEET_SLACK_MM`] around it.
     lo: [f64; 2],
     hi: [f64; 2],
@@ -535,6 +608,7 @@ impl Collector {
     fn new(width: f64, height: f64) -> Self {
         Self {
             content: PageContent::default(),
+            runs: Vec::new(),
             lo: [-SHEET_SLACK_MM; 2],
             hi: [width + SHEET_SLACK_MM, height + SHEET_SLACK_MM],
         }
@@ -611,39 +685,7 @@ impl<'a> Device<'a> for Collector {
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
 
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
-        let mut text = String::new();
-        let mut first: Option<Affine> = None;
-        let mut last: Option<Affine> = None;
-        for g in run.glyphs() {
-            match g.as_unicode() {
-                Some(BfString::Char(c)) => text.push(c),
-                Some(BfString::String(u)) => text.push_str(&u),
-                None => {}
-            }
-            let t = props.transform * g.transform();
-            if first.is_none() {
-                first = Some(t);
-            }
-            last = Some(t);
-        }
-        let text = text.trim().to_string();
-        let Some(t) = first else { return };
-        if text.is_empty() {
-            return;
-        }
-        let at = t * Point::ZERO;
-        let x_dir = t * Point::new(1.0, 0.0) - at;
-        let y_dir = t * Point::new(0.0, 1.0) - at;
-        // Glyph space is 1/1000 em in most fonts; the cap height is about 0.7 em.
-        let size = y_dir.hypot() * 700.0;
-        let end = last.map_or(at, |l| l * Point::ZERO);
-        self.content.texts.push(TextItem {
-            text,
-            at: [round(at.x, 2), round(at.y, 2)],
-            size: round(size, 2),
-            angle_deg: round(x_dir.y.atan2(x_dir.x).to_degrees(), 1),
-            end: [end.x, end.y],
-        });
+        self.runs.extend(text::Run::read(run, props.transform));
     }
 
     fn draw_image(&mut self, _image: Image<'a, '_>, _props: ImageDrawProps<'a>) {
@@ -670,7 +712,9 @@ pub struct Measurement {
 }
 
 impl PageContent {
-    /// Line segments inside `region`, collinear pieces merged, longest first.
+    /// The lines that touch `region`, collinear pieces merged, longest first,
+    /// each at its full length: a crop shows a part of a wall, and a part
+    /// taken for the wall is a wrong length.
     pub fn lines(&self, region: Option<RectMm>, min_len_mm: f64, limit: usize) -> Vec<Segment> {
         self.lines_along(region, min_len_mm, limit, &[])
     }
@@ -686,6 +730,46 @@ impl PageContent {
         limit: usize,
         directions_deg: &[f64],
     ) -> Vec<Segment> {
+        let (all, _) = self.joined_along(region, min_len_mm, limit, directions_deg);
+        all.into_iter().map(|(line, _)| line).collect()
+    }
+
+    /// [`PageContent::lines_along`] with the corners each line runs over.
+    pub fn joined_lines(
+        &self,
+        region: Option<RectMm>,
+        min_len_mm: f64,
+        limit: usize,
+        directions_deg: &[f64],
+    ) -> Vec<JoinedLine> {
+        self.find_lines(region, min_len_mm, limit, directions_deg)
+            .lines
+    }
+
+    /// [`PageContent::joined_lines`] with the number of lines there are.
+    pub fn find_lines(
+        &self,
+        region: Option<RectMm>,
+        min_len_mm: f64,
+        limit: usize,
+        directions_deg: &[f64],
+    ) -> LineSearch {
+        let (all, total) = self.joined_along(region, min_len_mm, limit, directions_deg);
+        let lines = (analyze::met_by_a_line(&self.segments, all).into_iter())
+            .map(|(line, joined_over)| JoinedLine { line, joined_over })
+            .collect();
+        LineSearch { lines, total }
+    }
+
+    /// The first `limit` lines of [`PageContent::lines_along`], each with
+    /// every place where its pieces are joined, and how many there are.
+    fn joined_along(
+        &self,
+        region: Option<RectMm>,
+        min_len_mm: f64,
+        limit: usize,
+        directions_deg: &[f64],
+    ) -> (Vec<Joined>, usize) {
         let along = |s: &Segment| {
             directions_deg.is_empty()
                 || directions_deg.iter().any(|&d| {
@@ -693,18 +777,14 @@ impl PageContent {
                     off.min(180.0 - off) <= DIRECTION_TOL_DEG
                 })
         };
-        let inside: Vec<Segment> = self
-            .segments
-            .iter()
-            .filter(|s| region.is_none_or(|r| r.contains(s.a) || r.contains(s.b)))
-            .filter(|s| along(s))
-            .copied()
-            .collect();
-        let mut merged = merge_collinear(inside);
-        merged.retain(|s| s.length() >= min_len_mm);
-        merged.sort_by(|a, b| b.length().total_cmp(&a.length()));
+        let mut merged = merge_with_joints(&self.segments);
+        merged.retain(|(s, _)| {
+            s.length() >= min_len_mm && along(s) && region.is_none_or(|r| r.touches(s))
+        });
+        merged.sort_by(|(a, _), (b, _)| b.length().total_cmp(&a.length()));
+        let total = merged.len();
         merged.truncate(limit);
-        merged
+        (merged, total)
     }
 
     /// Text items inside `region`.
@@ -857,110 +937,192 @@ impl PageContent {
     }
 }
 
-/// Merges overlapping or touching collinear segments.
-/// Joins glyph runs that continue one another on the same baseline into
-/// one text item. Many CAD exports write every glyph as its own run, so
-/// without this a label like `hřeben +11,885` comes out as twelve items.
-/// A gap clearly wider than a glyph becomes a space.
-pub fn join_text_runs(items: Vec<TextItem>) -> Vec<TextItem> {
-    let mut out: Vec<TextItem> = Vec::with_capacity(items.len());
-    for it in items {
-        if let Some(prev) = out.last_mut() {
-            let same_dir = {
-                let d = (it.angle_deg - prev.angle_deg).rem_euclid(360.0);
-                d.min(360.0 - d) <= 1.0
-            };
-            let size = prev.size.max(1e-6);
-            let same_size = it.size >= size * 0.8 && it.size <= size * 1.25;
-            if same_dir && same_size {
-                let a = prev.angle_deg.to_radians();
-                let (ux, uy) = (a.cos(), a.sin());
-                let (dx, dy) = (it.at[0] - prev.end[0], it.at[1] - prev.end[1]);
-                let along = dx * ux + dy * uy;
-                let across = (dx * uy - dy * ux).abs();
-                if across <= 0.25 * size && along > 0.1 * size && along <= 3.0 * size {
-                    // A wide last glyph advances further by itself.
-                    let wide = prev.text.ends_with(['M', 'W', 'm', 'w', '@', '%']);
-                    if along > if wide { 1.45 } else { 1.1 } * size {
-                        prev.text.push(' ');
+/// Whether a stroke `a` mm wide is clearly wider than one of `b` mm: by more
+/// than 15 % and 0.01 mm. Pens of a drawing differ by at least a quarter
+/// (0.13, 0.18, 0.25, 0.35, 0.5, 0.7 mm), pieces drawn with one pen only by
+/// rounding.
+pub(crate) fn clearly_wider(a: f64, b: f64) -> bool {
+    a > b * 1.15 + 0.01
+}
+
+/// Merges overlapping or touching collinear segments drawn with one pen: of
+/// one stroke width (see [`clearly_wider`]) and all solid or all dashed. So
+/// a wall ends where the wall ends, also when a thin extension line runs on
+/// from its corner. A piece that lies wholly under a wider line of its kind
+/// is part of that line.
+pub fn merge_collinear(segs: Vec<Segment>) -> Vec<Segment> {
+    let all = merge_with_joints(&segs);
+    all.into_iter().map(|(line, _)| line).collect()
+}
+
+/// A line with the places where its pieces are joined.
+pub(crate) type Joined = (Segment, Vec<[f64; 2]>);
+
+/// [`merge_collinear`] with the places where the pieces of each line are
+/// joined: the ends of pieces inside it.
+fn merge_with_joints(segs: &[Segment]) -> Vec<Joined> {
+    let mut out: Vec<Joined> = Vec::with_capacity(segs.len());
+    for row in along_one_line(segs) {
+        // The longest piece has the truest direction.
+        let (dx, dy) = direction(&segs[row[0]]);
+        let along = |p: [f64; 2]| p[0] * dx + p[1] * dy;
+        for dashed in [false, true] {
+            let pieces: Vec<Span> = (row.iter().map(|&i| &segs[i]))
+                .filter(|s| s.dashed == dashed)
+                .map(|s| {
+                    let (a, b) = (Place::new(along(s.a), s.a), Place::new(along(s.b), s.b));
+                    let (from, to) = if a.t <= b.t { (a, b) } else { (b, a) };
+                    Span {
+                        from,
+                        to,
+                        width: s.width,
+                        joints: Vec::new(),
                     }
-                    prev.text.push_str(&it.text);
-                    prev.end = it.end;
-                    continue;
-                }
-            }
+                })
+                .collect();
+            out.extend(merge_spans(pieces).into_iter().map(|s| {
+                let line = Segment {
+                    a: s.from.at,
+                    b: s.to.at,
+                    width: s.width,
+                    dashed,
+                };
+                (line, s.joints)
+            }));
         }
-        out.push(it);
     }
     out
 }
 
-pub fn merge_collinear(mut segs: Vec<Segment>) -> Vec<Segment> {
-    const ANGLE_TOL: f64 = 0.15; // degrees
-    const OFFSET_TOL: f64 = 0.05; // mm
-    const GAP_TOL: f64 = 0.05; // mm
-    // Bucket by angle and by perpendicular offset, then merge along the line.
-    let key = |s: &Segment| {
-        let ang = s.angle_deg();
-        let r = ang.to_radians();
-        let (nx, ny) = (-r.sin(), r.cos());
-        let off = s.a[0] * nx + s.a[1] * ny;
-        (ang, off)
+/// The direction of a segment as a unit vector with an angle from 0 to 180.
+pub(crate) fn direction(s: &Segment) -> (f64, f64) {
+    let r = s.angle_deg().to_radians();
+    (r.cos(), r.sin())
+}
+
+/// Ends and middles of pieces this far off a line still lie on it, mm.
+const ON_LINE_MM: f64 = 0.05;
+
+/// The segments by the straight line they lie on, the longest of each line
+/// first. On a plan turned on the sheet the file's rounding turns every
+/// piece a little, a short one most, so a piece has the direction of the
+/// longest lines it can have by its own length, and its place is measured
+/// across that direction.
+pub(crate) fn along_one_line(segs: &[Segment]) -> Vec<Vec<usize>> {
+    // Directions by their angle in 1e-7 degrees.
+    const TURN: i64 = 1_800_000_000;
+    let key = |deg: f64| ((deg * 1e7).round() as i64).rem_euclid(TURN);
+    let apart = |a: i64, b: i64| {
+        let d = (a - b).rem_euclid(TURN);
+        d.min(TURN - d)
     };
-    segs.sort_by(|a, b| {
-        let (aa, ao) = key(a);
-        let (ba, bo) = key(b);
-        aa.total_cmp(&ba).then(ao.total_cmp(&bo))
-    });
-    let mut out: Vec<Segment> = Vec::with_capacity(segs.len());
-    let mut i = 0;
-    while i < segs.len() {
-        let (ang, off) = key(&segs[i]);
-        let mut j = i + 1;
-        while j < segs.len() {
-            let (a2, o2) = key(&segs[j]);
-            if (a2 - ang).abs() > ANGLE_TOL || (o2 - off).abs() > OFFSET_TOL {
-                break;
-            }
-            j += 1;
+    let mut order: Vec<(f64, usize)> = (segs.iter().map(Segment::length).zip(0..)).collect();
+    order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut known: std::collections::BTreeMap<i64, Vec<(f64, usize)>> = Default::default();
+    for &(len, i) in &order {
+        let own = key(segs[i].angle_deg());
+        let slack = (ON_LINE_MM / len.max(1e-9)).atan().to_degrees().min(3.0);
+        let next = known.range(own..).next().or_else(|| known.iter().next());
+        let last = known.range(..own).next_back();
+        let last = last.or_else(|| known.iter().next_back());
+        let near = [next, last].into_iter().flatten().map(|(k, _)| *k);
+        let near = near.min_by_key(|k| apart(*k, own));
+        let near = near.filter(|k| apart(*k, own) <= key(slack));
+        known.entry(near.unwrap_or(own)).or_default().push((0.0, i));
+    }
+    let mut out = Vec::new();
+    for mut group in known.into_values() {
+        let (dx, dy) = direction(&segs[group[0].1]);
+        for (off, i) in &mut group {
+            let s = &segs[*i];
+            *off = (s.a[1] + s.b[1]) / 2.0 * dx - (s.a[0] + s.b[0]) / 2.0 * dy;
         }
-        // segs[i..j] lie on one line; project and merge intervals.
-        let r = ang.to_radians();
-        let (dx, dy) = (r.cos(), r.sin());
-        let mut iv: Vec<(f64, f64, &Segment)> = segs[i..j]
-            .iter()
-            .map(|s| {
-                let ta = s.a[0] * dx + s.a[1] * dy;
-                let tb = s.b[0] * dx + s.b[1] * dy;
-                (ta.min(tb), ta.max(tb), s)
+        // Stable: the longest stay first among those of one place.
+        group.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Over a long line the pieces wander off by little steps.
+        let mut line: Vec<(f64, usize)> = Vec::new();
+        for (k, &piece) in group.iter().enumerate() {
+            line.push(piece);
+            let goes_on = group.get(k + 1).is_some_and(|next| {
+                next.0 - piece.0 <= ON_LINE_MM && next.0 - line[0].0 <= 3.0 * ON_LINE_MM
+            });
+            if !goes_on {
+                line.sort_by(|a, b| segs[b.1].length().total_cmp(&segs[a.1].length()));
+                out.push(line.drain(..).map(|(_, i)| i).collect());
+            }
+        }
+    }
+    out
+}
+
+/// A point of a straight line and how far along the line it lies, mm.
+#[derive(Clone, Copy)]
+struct Place {
+    t: f64,
+    at: [f64; 2],
+}
+
+impl Place {
+    fn new(t: f64, at: [f64; 2]) -> Self {
+        Place { t, at }
+    }
+}
+
+/// A piece of one straight line: where it runs along it and its stroke width.
+struct Span {
+    from: Place,
+    to: Place,
+    width: f64,
+    /// Where pieces end inside it.
+    joints: Vec<[f64; 2]>,
+}
+
+/// [`merge_collinear`] for the pieces of one line.
+fn merge_spans(mut pieces: Vec<Span>) -> Vec<Span> {
+    const GAP_TOL: f64 = 0.05; // mm
+    pieces.sort_by(|a, b| a.width.total_cmp(&b.width));
+    // One pen after the other, each from its thinnest piece up.
+    let mut pens: Vec<Vec<Span>> = Vec::new();
+    for p in pieces {
+        match pens.last_mut() {
+            Some(pen) if !clearly_wider(p.width, pen[0].width) => pen.push(p),
+            _ => pens.push(vec![p]),
+        }
+    }
+    for pen in &mut pens {
+        // Of pieces that start together the longest first: it covers the others.
+        pen.sort_by(|a, b| (a.from.t.total_cmp(&b.from.t)).then(b.to.t.total_cmp(&a.to.t)));
+        let mut merged: Vec<Span> = Vec::with_capacity(pen.len());
+        for p in pen.drain(..) {
+            match merged.last_mut() {
+                Some(cur) if p.from.t <= cur.to.t + GAP_TOL => {
+                    if p.to.t > cur.to.t + GAP_TOL && p.from.t > cur.from.t + GAP_TOL {
+                        cur.joints.push(p.from.at);
+                        if cur.to.t > p.from.t + GAP_TOL {
+                            cur.joints.push(cur.to.at);
+                        }
+                    }
+                    if p.to.t > cur.to.t {
+                        cur.to = p.to;
+                    }
+                    cur.width = cur.width.max(p.width);
+                }
+                _ => merged.push(p),
+            }
+        }
+        *pen = merged;
+    }
+    let mut out = Vec::new();
+    while !pens.is_empty() {
+        let pen = pens.remove(0);
+        out.extend(pen.into_iter().filter(|p| {
+            // The lines of one pen are apart and in order, so only the last
+            // one that starts before the piece can cover it.
+            !pens.iter().any(|wider| {
+                let n = wider.partition_point(|w| w.from.t <= p.from.t + GAP_TOL);
+                n > 0 && wider[n - 1].to.t >= p.to.t - GAP_TOL
             })
-            .collect();
-        iv.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let base = segs[i].a;
-        let t0 = base[0] * dx + base[1] * dy;
-        let point_at = |t: f64| [base[0] + (t - t0) * dx, base[1] + (t - t0) * dy];
-        let mut cur = (iv[0].0, iv[0].1, iv[0].2.width, iv[0].2.dashed);
-        for &(s, e, seg) in &iv[1..] {
-            if s <= cur.1 + GAP_TOL && seg.dashed == cur.3 {
-                cur.1 = cur.1.max(e);
-                cur.2 = cur.2.max(seg.width);
-            } else {
-                out.push(Segment {
-                    a: point_at(cur.0),
-                    b: point_at(cur.1),
-                    width: cur.2,
-                    dashed: cur.3,
-                });
-                cur = (s, e, seg.width, seg.dashed);
-            }
-        }
-        out.push(Segment {
-            a: point_at(cur.0),
-            b: point_at(cur.1),
-            width: cur.2,
-            dashed: cur.3,
-        });
-        i = j;
+        }));
     }
     out
 }
@@ -1091,5 +1253,13 @@ pub fn parse_scale(s: &str) -> Option<f64> {
     (v.is_finite() && v > 0.0 && v <= 10_000.0).then_some(v)
 }
 
+#[cfg(test)]
+mod hunt_whole_p6;
+#[cfg(test)]
+mod hunt_whole_r2_draw;
+#[cfg(test)]
+mod hunt_whole_r3_draw;
+#[cfg(test)]
+mod r3_corpus;
 #[cfg(test)]
 mod tests;

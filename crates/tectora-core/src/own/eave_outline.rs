@@ -1,31 +1,36 @@
 //! The eave outline of a building for the flat roof (`crate::flat`), from the
 //! kernel, which is called from here alone (`INP-004`).
 
+use tectora_roof::V2;
+
 use crate::check::clip;
 use crate::geom::{Point2, signed_area};
 use crate::model::{EdgeDef, Project, RoofPart, taken_outline};
 use crate::planar::to_geo;
 
-use super::MARKER_EPS;
 use super::rooms::parted;
 use super::walls::kernel_walls;
+use super::{MARKER_EPS, OwnError};
 
 /// The eave outline of `part`, a straightened building ([`super::straighten`]),
 /// as `MODEL-002` has it: the outline counter-clockwise, then the eaves round
 /// each courtyard the overhangs close, clockwise. Of two rooms that meet at a
-/// corner it is what the outlines of the two cover together. `None` where the
-/// walls are no outline to the kernel: some cross or touch each other.
-pub(crate) fn eave_outline(part: &RoofPart) -> Option<Vec<Vec<Point2>>> {
+/// corner it is what the outlines of the two cover together. `None` where walls
+/// cross or touch each other, which are no outline to the kernel; any other
+/// walls without one are an error. Whether the pitched roof on them comes out
+/// plays no part.
+pub(crate) fn eave_outline(part: &RoofPart) -> Result<Option<Vec<Vec<Point2>>>, OwnError> {
     tectora_roof::work::metered(crate::work::charge, || {
         let mut alone = Project::new("");
         alone.parts.push(level(part));
         let Some(rooms) = parted(&alone) else {
             return of_one(&alone.parts[0]);
         };
-        let plans: Option<Vec<_>> = (rooms.job.parts.iter())
-            .map(|room| Some(plan(&of_one(room)?)))
+        let plans: Result<Option<Vec<_>>, _> = (rooms.job.parts.iter())
+            .map(|room| Ok(of_one(room)?.map(|loops| plan(&loops))))
             .collect();
-        let both = clip::union_all(plans?);
+        let Some(plans) = plans? else { return Ok(None) };
+        let both = clip::union_all(plans);
         let rings = both.iter().map(|p| (p.exterior(), true));
         let holes = both.iter().flat_map(|p| p.interiors()).map(|r| (r, false));
         let loops = rings.chain(holes).map(|(ring, outer)| {
@@ -36,7 +41,7 @@ pub(crate) fn eave_outline(part: &RoofPart) -> Option<Vec<Vec<Point2>>> {
             }
             ring
         });
-        Some(loops.collect())
+        Ok(Some(loops.collect()))
     })
 }
 
@@ -66,12 +71,21 @@ fn level(part: &RoofPart) -> RoofPart {
 }
 
 /// The eave outline of the building `part` of one room, as [`eave_outline`].
-fn of_one(part: &RoofPart) -> Option<Vec<Vec<Point2>>> {
-    let (walls, _) = kernel_walls(part).ok()?;
-    let roof = tectora_roof::roof(&walls).ok()?;
-    let loops = std::iter::once(roof.outline).chain(roof.courtyards);
-    let points = |l: Vec<tectora_roof::V2>| l.iter().map(|q| Point2::new(q.x, q.y)).collect();
-    Some(loops.map(points).collect())
+fn of_one(part: &RoofPart) -> Result<Option<Vec<Vec<Point2>>>, OwnError> {
+    let (walls, _) = kernel_walls(part)?;
+    match tectora_roof::eaves(&walls) {
+        Ok(loops) => {
+            let points = |l: &Vec<V2>| l.iter().map(|q| Point2::new(q.x, q.y)).collect();
+            Ok(Some(loops.iter().map(points).collect()))
+        }
+        Err(e) => {
+            let sides: Vec<(V2, V2)> = walls.iter().map(|w| (w.a, w.b)).collect();
+            match tectora_roof::meets_itself(&sides) {
+                Some(_) => Ok(None),
+                None => Err(OwnError::Roof(e)),
+            }
+        }
+    }
 }
 
 /// What the outline `loops[0]` covers without its courtyards, the others.

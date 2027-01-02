@@ -99,6 +99,74 @@ pub struct FinishInput {
     pub rechecked: Vec<RecheckAnswer>,
 }
 
+/// A text of a call that was too long for the check file and is kept cut.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CutText {
+    /// Which text: `detail`, `checklist.counts.note`,
+    /// `rechecked.3.note` (the id of the finding), ….
+    pub field: String,
+    /// The characters kept, and those given (control and invisible
+    /// characters, which are dropped anyway, not counted).
+    pub kept: usize,
+    pub given: usize,
+}
+
+/// `field` when `keep` (`line` or `notes`) cuts `text` to `limit`.
+fn cut_text(
+    field: impl Into<String>,
+    text: &str,
+    limit: TextLimit,
+    keep: fn(&str, TextLimit) -> String,
+) -> Option<CutText> {
+    let whole = TextLimit {
+        chars: usize::MAX,
+        bytes: usize::MAX,
+    };
+    let given = keep(text, whole).chars().count();
+    let kept = keep(text, limit).chars().count();
+    (kept < given).then(|| CutText {
+        field: field.into(),
+        kept,
+        given,
+    })
+}
+
+impl NewFinding {
+    /// The texts [`CheckFile::report`] keeps cut; ask before it takes the
+    /// finding.
+    pub fn cuts(&self) -> Vec<CutText> {
+        [
+            cut_text("summary", &self.summary, SUMMARY, line),
+            cut_text("detail", &self.detail, DETAIL, notes),
+            (self.about.as_deref()).and_then(|a| cut_text("about", a, CODE, line)),
+            (self.drawing.as_ref())
+                .and_then(|d| cut_text("drawing.file", &d.file, FILE_NAME, line)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+impl FinishInput {
+    /// The texts [`CheckFile::finish`] keeps cut ([`FinishOutcome::cut`]).
+    /// Not a reading's `text`, which is not kept.
+    pub fn cuts(&self) -> Vec<CutText> {
+        let note = |field: String, text: &str| cut_text(field, text, NOTE, notes);
+        cut_text("summary", &self.summary, SUMMARY, line)
+            .into_iter()
+            .chain(
+                (self.checklist.iter())
+                    .filter_map(|a| note(format!("checklist.{}.note", a.item.code()), &a.note)),
+            )
+            .chain(
+                (self.rechecked.iter())
+                    .filter_map(|r| note(format!("rechecked.{}.note", r.finding), &r.note)),
+            )
+            .collect()
+    }
+}
+
 /// What the checker passes on to the user after a finished check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Next {
@@ -121,6 +189,9 @@ pub struct FinishOutcome {
     /// it); 0 normally.
     #[serde(skip_serializing_if = "is_zero")]
     pub derived_left_out: usize,
+    /// The texts of the answers that were too long and are kept cut.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutText>,
     pub cycle: CycleView,
     pub next: Next,
 }
@@ -477,6 +548,7 @@ impl CheckFile {
             return Err(refusal("out_of_range", why));
         }
         self.next_finding += 1;
+        self.keep_target(&f, project);
         self.findings.push(f.clone());
         self.touch(now);
         self.trim();
@@ -572,7 +644,8 @@ impl CheckFile {
         let Some(open) = self.open.clone() else {
             return Err(unknown_check(check_id));
         };
-        let input = validated(input)?;
+        // The counts of its lists are checked first, then which texts are cut.
+        let (input, cut) = validated(input)?;
         let answer = |item: ChecklistItem| input.checklist.iter().find(|a| a.item == item);
         // Every item answered with a note.
         let missing: Vec<&str> = CHECKLIST
@@ -730,7 +803,7 @@ impl CheckFile {
                         // A finding without a target (`none`) is about the
                         // job as a whole (BUG-102).
                         matches!(
-                            f.target.state(Some(project)),
+                            self.target_state(f, Some(project)),
                             TargetState::Same | TargetState::None
                         ) && self.unchanged_since(f, &design, project, files)
                     })
@@ -796,12 +869,13 @@ impl CheckFile {
                 ChecklistItem::Readings,
                 "reading_mismatch",
                 format!(
-                    "reading_mismatch: reading {} ({}) is {} in the job, the checker read {} at its sheet position (tolerance {}).",
+                    "reading_mismatch: reading {} ({}) is {} in the job, the checker read {} at its sheet position (tolerance {}).{}",
                     j.id,
                     kind_code(j.kind),
                     j.value,
                     value,
-                    tol
+                    crate::roofcheck::round(tol, 4),
+                    off_by_the_overhangs(project, j, value)
                 ),
             );
             f.target.reading = Some(j.id);
@@ -929,6 +1003,7 @@ impl CheckFile {
             f.check = open.seq;
             f.ts_ms = now;
             self.next_finding += 1;
+            self.keep_target(f, project);
         }
         // An incomplete check resolves nothing: the earlier findings stay
         // as they were.
@@ -1123,6 +1198,7 @@ impl CheckFile {
             findings_open: open_now,
             derived,
             derived_left_out,
+            cut,
             cycle,
             next,
         })
@@ -1150,6 +1226,29 @@ impl CheckFile {
                     && evidence_matches(&c.check.evidence_digest, project)
                     && c.check.files_digest == files
             })
+    }
+
+    /// Keeps the digest of what the new finding `f` points at.
+    fn keep_target(&mut self, f: &Finding, project: &Project) {
+        if let Some(d) = f.target.digest(project) {
+            self.target_digests.insert(f.id, d);
+        }
+    }
+
+    /// How the target of finding `f` stands in `project` now: `changed` when
+    /// any stored value of it is another one than when it was found
+    /// (R3-TOOLS-05); for a finding without a digest (an older file) by its
+    /// snapshot alone ([`FindingTarget::state`]).
+    pub fn target_state(&self, f: &Finding, project: Option<&Project>) -> TargetState {
+        let state = f.target.state(project);
+        let was = self.target_digests.get(&f.id);
+        if state == TargetState::Same
+            && let (Some(was), Some(project)) = (was, project)
+            && f.target.digest(project).is_some_and(|now| now != *was)
+        {
+            return TargetState::Changed;
+        }
+        state
     }
 
     /// An AI's `cancel_check` by client `by` in the chat (MCP server
@@ -1563,6 +1662,8 @@ impl CheckFile {
                 self.findings.remove(i);
             }
         }
+        let ids: std::collections::BTreeSet<u32> = self.findings.iter().map(|f| f.id).collect();
+        self.target_digests.retain(|id, _| ids.contains(id));
         if self.unsure_confirmed.len() > MAX_READINGS {
             let cut = self.unsure_confirmed.len() - MAX_READINGS;
             self.unsure_confirmed.drain(..cut);
@@ -1732,9 +1833,40 @@ fn scale_mismatch(a: &ChecklistAnswer, sheets: &[crate::model::EvidenceSheet]) -
     Some(f)
 }
 
-/// The input with every number checked (`out_of_range`) and every text
-/// cleaned and cut.
-fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
+/// What a `reading_mismatch` adds for an extent that differs from the job's
+/// by exactly the overhangs: one of the two is the roof edge. Without it a
+/// builder moved right walls out to the roof edge (N-02).
+fn off_by_the_overhangs(project: &Project, j: &crate::model::Reading, read: f64) -> &'static str {
+    use crate::roofcheck::evidence::LENGTH_TOL_M;
+    let axis = match j.kind {
+        crate::model::ReadingKind::ExtentX => 0,
+        crate::model::ReadingKind::ExtentY => 1,
+        _ => return "",
+    };
+    let Some(past) = crate::roofcheck::drawing::overhang_past_walls(project, j.part) else {
+        return "";
+    };
+    let (past, off) = (past[axis], read - j.value);
+    if past <= LENGTH_TOL_M || (off.abs() - past).abs() > LENGTH_TOL_M {
+        ""
+    } else if off > 0.0 {
+        " The difference is exactly the overhangs: the sheet measures the roof edge, the job holds the wall line, as it must. Do not move the walls; in the next check pass the value without the overhangs and say so in `text`."
+    } else {
+        " The difference is exactly the overhangs: the walls of the job may have been entered at the roof edge, and its roof is then bigger by the overhangs."
+    }
+}
+
+/// The ids that stand more than once in `ids`, in order.
+fn given_twice(ids: impl Iterator<Item = u32>) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let twice: std::collections::BTreeSet<u32> = ids.filter(|id| !seen.insert(*id)).collect();
+    twice.iter().map(u32::to_string).collect()
+}
+
+/// The input with every number checked (`out_of_range`), no checklist item,
+/// reading or earlier finding answered twice (`checklist_mismatch`) and every
+/// text cleaned and cut, with the texts that were cut.
+fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), CheckError> {
     let range = |what: String| {
         refusal(
             "out_of_range",
@@ -1744,17 +1876,61 @@ fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
             ),
         )
     };
-    input.summary = line(&input.summary, SUMMARY);
     if input.checklist.len() > 4 * CHECKLIST.len() {
         return Err(refusal("out_of_range", "too many checklist answers"));
     }
-    // One answer per item: the first counts.
-    let mut seen = Vec::new();
-    input.checklist.retain(|a| {
-        let first = !seen.contains(&a.item);
-        seen.push(a.item);
-        first
-    });
+    // One answer per item: which of two counts is not guessed (RES-03).
+    let twice: Vec<String> = CHECKLIST
+        .iter()
+        .filter(|&&i| input.checklist.iter().filter(|a| a.item == i).count() > 1)
+        .map(|i| format!("`{}`", i.code()))
+        .collect();
+    if !twice.is_empty() {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!(
+                "the checklist answers {} more than once; answer every item once",
+                twice.join(", ")
+            ),
+        ));
+    }
+    if input.rechecked.len() > MAX_FINDINGS_KEPT * 2 {
+        return Err(refusal("out_of_range", "too many rechecked answers"));
+    }
+    // Of two answers that contradict each other the last one counted.
+    let twice = given_twice(input.rechecked.iter().map(|r| r.finding));
+    if !twice.is_empty() {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!(
+                "`rechecked` answers finding {} more than once; answer every finding once",
+                twice.join(", ")
+            ),
+        ));
+    }
+    if input.readings.len() > 2 * MAX_READINGS {
+        return Err(refusal("out_of_range", "too many readings"));
+    }
+    // A `cannot_read` beside a value hid that the reading was not read.
+    let twice = given_twice(input.readings.iter().map(|r| r.id));
+    if !twice.is_empty() {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!(
+                "`readings` answers reading {} more than once; answer every reading once",
+                twice.join(", ")
+            ),
+        ));
+    }
+    // Both at once counted as read.
+    if let Some(k) = (input.readings.iter()).position(|r| r.value.is_some() && r.cannot_read) {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!("`readings[{k}]`: give either `value` or `cannot_read`, not both"),
+        ));
+    }
+    let cut = input.cuts();
+    input.summary = line(&input.summary, SUMMARY);
     for a in &mut input.checklist {
         a.note = notes(&a.note, NOTE);
         if a.dimensions.len() > MAX_DIMENSIONS {
@@ -1773,7 +1949,10 @@ fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
         {
             return Err(refusal(
                 "out_of_range",
-                "`sheet` is not a sheet of the evidence",
+                format!(
+                    "`checklist.{}.sheet` is not a sheet of the evidence",
+                    a.item.code()
+                ),
             ));
         }
         if a.counted.is_some_and(|c| {
@@ -1786,9 +1965,6 @@ fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
             a.dimensions.clear();
         }
     }
-    if input.readings.len() > 2 * MAX_READINGS {
-        return Err(refusal("out_of_range", "too many readings"));
-    }
     for r in &mut input.readings {
         if r.value.is_some_and(|v| !in_range(v)) {
             return Err(range(format!("the value of reading {}", r.id)));
@@ -1796,11 +1972,8 @@ fn validated(mut input: FinishInput) -> Result<FinishInput, CheckError> {
         r.note = notes(&r.note, NOTE);
         r.text = line(&r.text, READING_TEXT);
     }
-    if input.rechecked.len() > MAX_FINDINGS_KEPT * 2 {
-        return Err(refusal("out_of_range", "too many rechecked answers"));
-    }
     for r in &mut input.rechecked {
         r.note = notes(&r.note, NOTE);
     }
-    Ok(input)
+    Ok((input, cut))
 }

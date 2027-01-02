@@ -34,20 +34,25 @@ app, restart the AI app, and try again.
    compare the verges as OL + OR + OS together, and correct the one job
    (`set_outline`, `update_edges`) instead of creating trial jobs.
 2. Find the drawing: attached by the user, or `list_drawings` (the drawings
-   inbox). `get_settings` gives the user's usual `roof_defaults` (pitch, eave
+   inbox; its `note` says when the list is not complete or the inbox cannot
+   be read). `get_settings` gives the user's usual `roof_defaults` (pitch, eave
    height, overhang); say when you used one. Do not change them with
    `update_settings` for one roof: the user sees every settings change and
    may revert it. `drawing_info` says per page whether it has a text layer, is a
-   vector plot with outlined text, or a scan. A page with an `error` instead
-   of a size has no usable size and cannot be read; the others can.
+   vector plot with outlined text, or a scan; with `file_truncated: true` the
+   PDF is cut off before its end: ask the user for the whole file. A page
+   with an `error` instead of a size has no usable size and cannot be read; the others can.
 3. Read it with `view_drawing`: the whole page first (turn sideways sheets
    with `rotate` until the text is upright), then sharp crops (about 300 dpi)
    of the dimensions, pitch and height labels, title block. Do not read
    numbers from a whole-sheet image. Read coordinates off the orange sheet-mm
    grid on every image.
 4. Get lengths from the drawing, not from pixels: `drawing_dimensions` gives
-   every dimension's drawn length, `trace_outline` the exact outline in
-   metres. First work out the plot scale from two or three long dimensions
+   the drawn length of the dimensions it finds (its `note` says how many
+   dimension-like lines it left out), `trace_outline` the exact outline in
+   metres (counter-clockwise: with `order_turned: true` match edges by the
+   returned `points`, not by the ones you gave). First work out the plot
+   scale from two or three long dimensions
    (written value / `sheet_mm`): sheets are often printed at another scale
    than the title block says. Say which written values disagree with the
    drawing; on scans say which values are only read, not measured. On a
@@ -77,19 +82,30 @@ app, restart the AI app, and try again.
    `review_pending: true` lists those jobs). A similar roof made before
    can be the starting point: `duplicate_project` with the new `job` data and
    `with_files: false`. Jobs listed under `broken` cannot be read (damaged or
-   from a newer Tectora): tell the user instead of starting a new one.
+   from a newer Tectora): tell the user instead of starting a new one. A call
+   refused `jobs_folder_missing` means the jobs folder is gone (moved,
+   deleted, or its drive is not connected): ask the user, do not create the
+   job again. `notice` in the first answer: the jobs folder did not exist and
+   was made now. Unless this is the user's first start, stop and ask where
+   their jobs are before you write.
 6. Build in the six steps of the guide: read and check, then one save each for
    the footprint (`create_project` with `job`, then `attach_file` the
-   drawings), the roof definition (`update_edges`), dormers (`add_dormer`),
+   drawings; wings with one pitch and one eave height are one outline, even
+   if their ridges differ in height), the roof definition (`update_edges`,
+   the covering as `material` too: ask if neither the drawing nor the user
+   says), dormers (`add_dormer`),
    chimneys and windows (`set_openings`; corners in order round the outline,
    which may not cross itself); the check step saves twice:
    `set_evidence`, then the check report in the job notes (`update_job`
    `notes`).
+   `defaults_used` in an answer names roof values you did not give: they are
+   not from the drawing, set them before you quote a figure.
    A wing whose eave is lower or higher than the main roof's gets it with
    `set_part_height` and `eave_height` (all its walls in one save); the
    roofs are joined by those eave heights. The building height (`height`,
    top of the walls, from the sections) is a separate value: the eave at
-   the overhang edge is usually lower.
+   the overhang edge is usually lower. Where the sections give it, set it
+   before the eaves, because it moves them too; else leave it out.
    A part read wrong is removed with `delete_items`: its towers and the
    dormers, chimneys, roof windows and openings on its roof go with it
    (the answer's `removed_with_parts`; a `removed_with_parts_note` means
@@ -115,7 +131,8 @@ app, restart the AI app, and try again.
    corner with `change_corner_radius` (new radius), or either taken back with
    `straighten_arc` on any of its walls (a rounded corner comes back sharp;
    an apse bent from a gable comes back as an eave: set the gable again).
-   A tier whose section
+   A `preset` on a tower that exists replaces its shape, `sides`, `depth`,
+   `corner_radius` and `tiers`. A tier whose section
    gives a pitch, not a height, takes `pitch_deg` in place of `rise`.
    A cone on a round building whose roof overhangs the wall takes the
    wall's diameter as `width` and the overhang as `overhang` (the same
@@ -128,10 +145,12 @@ app, restart the AI app, and try again.
    (over 3 m beyond the shaft: m or cm?), `line_length_negative`
    (an object a few mm longer than the ridge it stands on; check its size), `shaft.roof_failed` (the
    building under it has no roof) and a roof error whose `towers` names its
-   shaft. A refused tower or arc ends with its code (`tower_tiers_limit`:
+   shaft. A refusal of a rule for towers and arcs ends with its code
+   (`tower_tiers_limit`:
    at most 120 tiers in all towers; `tower_tier_size` also for a tier over
    20 m out from the shaft; `arc_flat` / `arc_too_short`: fewer
-   walls or a larger radius); read the guide's limits before retrying.
+   walls or a larger radius); a missing or malformed argument has none.
+   Read the guide's limits before retrying.
    Where a drawing dimensions a dormer, chimney or window from the eave and
    from a roof edge, place it with `place_item` (`from_eave` along the
    slope, `from_left` or `from_right`) and check it against `placements`
@@ -139,14 +158,16 @@ app, restart the AI app, and try again.
    chimney's height above the roof (`above_roof`), the area each chimney or
    opening takes off the roof over every face it cuts (`deducted_m2`) and
    the face it stands on (`on_dormer: true`, also in the answer of
-   `place_item`: its `pitch_deg` is the dormer's, the wall `edge` and the
-   distances the building's). A dormer is refused where it would stand beside
+   `place_item`: the pitch given there is then the dormer's, the wall and
+   the distances are the building's). A dormer is refused where it would stand beside
    its building's roof (`object_off_roof: dormer N would stand W m beside
    …`) or where its roof would run into a tower's shaft, and a tower set over a chimney, window, opening or
    dormer is refused with `tower_over_object`: keep them clear of towers. Add a single chimney,
-   window or opening with `add_object` (the editor's default sizes); one
+   window or opening with `add_object` (the editor's default sizes; `x`, `y` of
+   a chimney or opening is a corner, not its centre); one
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
-   and `roof_at` answers null there. No two objects share one place: one put
+   and `roof_at` answers null there; one stored partly off the roof may be
+   brought nearer in steps. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
    both; delete or move one of them first (`objects_too_complex`: two stored in each other, one of them
    changed, with too many corners to compare: the same). A dormer looks down the slope
@@ -179,10 +200,13 @@ app, restart the AI app, and try again.
 7. In the check step record what you read, once the geometry is final
    (readings point at parts and walls by index): `set_evidence` with the sheets
    you used (the roof plan with its measured `scale` and the
-   `origin_sheet_mm` from `trace_outline`) and every figure the drawing
+   `origin_sheet_mm` from `trace_outline` (shifted inwards by hand when the
+   overhangs are unequal, as the guide's step 2 says)) and every figure the drawing
    prints (area per pitch, plan area, ridge and eave heights, overall
    dimensions, pitches, overhangs), each value you could not read or had to
-   assume with `unsure: true` and a `note`. `extent_x`, `extent_y` and
+   assume with `unsure: true` and a `note`. With only a floor plan and a
+   section, its sheet is a `plan`, never a `roof_plan`: the check then ends
+   `incomplete`, and you tell the user why. `extent_x`, `extent_y` and
    `wall_length` are measured on the wall lines, not along the roof edge:
    a dimension of the roof edge is the wall-line value plus the overhang
    at both ends (roof edge 21.90 m = walls 20.42 m + 2 × 0.74 m), so
@@ -192,6 +216,14 @@ app, restart the AI app, and try again.
    Resolve every `warning` (fix the roof, or a reading you entered wrong)
    and check again, at most two rounds; whatever is still open goes to the
    user as it is, never bend the roof or a reading to make an item pass.
+   A floor plan draws no ridges, hips or valleys, so a
+   `roof_line_on_drawing` or `roof_lines_on_drawing` warning against one
+   is no fault.
+   `walls_on_roof_edge` means that the walls lie on the plan's outer line,
+   which is the roof edge, and have an overhang besides: you probably
+   entered the walls at the roof edge, and the roof is bigger by the
+   overhang. Move them in by it. `file_truncated` means the PDF is cut off:
+   ask the user for the whole file.
    When the pitch and the eave height are read from the drawing and agree
    with the outline, a ridge label up to about 0.25 m above the calculated
    ridge is the top of the covering (ridge tiles), not a roof error: leave
@@ -224,7 +256,9 @@ app, restart the AI app, and try again.
    (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
    with `copy_of` and a `note`: tell the user. So are its `load_warnings`
-   (the file's stored offer result was left out). Quote `line_groups_m` (O,
+   (the file's stored offer result was left out). `files_unreadable: true` in a job
+   you read: its attached files cannot be listed now, not that there are none;
+   tell the user. Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.
    Then have the job checked, without the user doing anything (the
    guide's step 6 has the full text). If you can start a subagent with a

@@ -363,9 +363,7 @@ fn main() -> ExitCode {
         // Without `--dir`: the jobs folder of the settings, followed when
         // the user changes it (ARCH-001, 2026-12-13 r1).
         let served = match dir {
-            Some(d) => Store::open(d.clone())
-                .map_err(std::io::Error::other)
-                .and_then(tectora_mcp::run_stdio),
+            Some(d) => tectora_mcp::run_stdio(d),
             None => tectora_mcp::run_stdio_from_settings(),
         };
         return match served {

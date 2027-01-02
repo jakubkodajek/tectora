@@ -2,9 +2,9 @@
 
 use std::io;
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 use serde_json::{Value, json};
-use tectora_core::store::Store;
 
 use crate::tools::{drawings, tools};
 use crate::{Server, worker};
@@ -40,6 +40,7 @@ const CODES: &[&str] = &[
     "check_open",
     "fix_rounds_used",
     "check_file_limit",
+    "jobs_folder_missing",
     "file_job_in_trash",
     "file_not_linked",
     "not_buildable",
@@ -122,7 +123,7 @@ const CODES: &[&str] = &[
 
 /// Whether `c` is a code word the log may name ([`CODES`], and the codes of
 /// a wall's input and wall rules).
-fn known_code(c: &str) -> bool {
+pub(crate) fn known_code(c: &str) -> bool {
     CODES.contains(&c)
         || tectora_core::EdgeDef::PROBLEMS.iter().any(|(p, _)| *p == c)
         || tectora_core::edit::wallrules::WALL_RULES
@@ -264,7 +265,11 @@ impl Server {
                     }
                 })
             }
-            m if m.starts_with("notifications/") => return None,
+            // With an id it is a request like any other (JSON-RPC 2.0,
+            // section 4) and gets its answer below.
+            m if m.starts_with("notifications/") && id.as_ref().is_none_or(Value::is_null) => {
+                return None;
+            }
             _ => Err((-32601, format!("method not found: {method}"))),
         };
         let id = id?;
@@ -347,12 +352,12 @@ pub(crate) fn client_actor(name: &str) -> String {
     }
 }
 
-/// Serves MCP in the folder `store` (`--dir`), whatever the settings say.
-pub fn run_stdio(store: Store) -> io::Result<()> {
+/// Serves MCP in the folder `dir` (`--dir`), whatever the settings say.
+pub fn run_stdio(dir: &Path) -> io::Result<()> {
     if worker::run_if_worker() {
         return Ok(());
     }
-    serve(Server::new(store))
+    serve(Server::in_folder(dir)?)
 }
 
 /// Serves MCP in the jobs folder of the settings and follows it when the

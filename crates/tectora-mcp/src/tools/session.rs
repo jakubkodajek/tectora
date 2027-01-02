@@ -13,7 +13,7 @@ use tectora_core::checksession::{
 };
 
 use crate::Server;
-use crate::args::arg_str;
+use crate::args::{MAX_INDEX, arg, arg_str, at_item, given, whole};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -107,7 +107,7 @@ const MODES: [&str; 3] = ["subagent", "same_chat", "other_chat"];
 pub(crate) fn start_check_tool() -> Value {
     json!({
         "name": "start_check",
-        "description": "Start a check of a job, as its checker (asked to \"check job …\"; find the job with list_projects). Returns the `check_id` to pass to report_finding and finish_check, the `round` of the check, the checker's `brief` (follow it), the eight `checklist` codes to answer, the job's facts, its evidence `sheets` and `readings` (where each value was read, not the value: re-read them yourself), the `earlier_findings` this check must answer, and the deterministic `roof_check`. While the check is open every AI write to the job is refused (`check_open`). The check expires 30 minutes after its last report_finding or finish_check call with the `check_id` (a refused one counts too), and 2 hours after the start at the latest. Refused `check_open` while another check is open, `fix_rounds_used` when the job's fix rounds are used, `check_newer_format`. `mode` says how you run, as the guide says: `subagent` (an agent with a fresh context that the builder started), `same_chat` (the chat that built the roof checks it itself: recorded and shown to the user as not independent) or `other_chat` (another chat than the one that built the roof); it is kept with the check and `get_check` shows it.",
+        "description": "Start a check of a job, as its checker (asked to \"check job …\"; find the job with list_projects). Returns the `check_id` to pass to report_finding and finish_check, the `round` of the check, the checker's `brief` (follow it), the eight `checklist` codes to answer, the job's facts, its evidence `sheets` (`attached` is null, with a `files_note`, when the job's files cannot be listed) and `readings` (what each one `measures`, the builder's `note` and where it was read, not the value: re-read them yourself; pass the value in the job's terms, so an `extent_x`, `extent_y` or `wall_length` is the wall line, without the overhangs), the `earlier_findings` this check must answer, and the deterministic `roof_check`. While the check is open every AI write to the job is refused (`check_open`). The check expires 30 minutes after its last report_finding or finish_check call with the `check_id` (a refused one counts too), and 2 hours after the start at the latest. Refused `check_open` while another check is open, `fix_rounds_used` when the job's fix rounds are used, `check_newer_format`. `mode` says how you run, as the guide says: `subagent` (an agent with a fresh context that the builder started), `same_chat` (the chat that built the roof checks it itself: recorded and shown to the user as not independent) or `other_chat` (another chat than the one that built the roof); it is kept with the check and `get_check` shows it.",
         "inputSchema": schema(json!({
             "id": id_prop(),
             "summary": summary_prop(),
@@ -125,7 +125,7 @@ pub(crate) fn report_finding_tool() -> Value {
         json!({ "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 });
     json!({
         "name": "report_finding",
-        "description": "Record one finding of your open check (`check_id` from start_check): `summary` is the finding in one sentence for the user, in the user's language. `checklist` the item it belongs to, `severity` error (the roof contradicts the drawing), warning (probably wrong, or cannot be verified) or note. `target`: what it is about, as indices from 0 (`part`, `wall` of that part, `object` {kind, index}, `reading` id, `sheet` of the evidence); Tectora keeps what it was (`was`) and later says whether it changed. `drawing` {file, page, at_sheet_mm} where you saw it; `expected` (the drawing's value) and `actual` (the job's) with their `unit`; `detail` for more. Changes nothing in the job. Refused `check_unknown`, `check_closed`, `finding_target`, `finding_file`, `finding_limit` (50 per check: finish this check, the next one continues; or the job's check file keeps no more open findings: the user accepts or reverts; the check can then no longer pass), `out_of_range`, `check_arguments` (an argument missing, misspelled or of the wrong type); a refused call saves nothing of the finding (it keeps the check from expiring).",
+        "description": "Record one finding of your open check (`check_id` from start_check): `summary` is the finding in one sentence for the user, in the user's language. `checklist` the item it belongs to, `severity` error (the roof contradicts the drawing), warning (probably wrong, or cannot be verified) or note. `target`: what it is about, as indices from 0 (`part`, `wall` of that part, `object` {kind, index}, `reading` id, `sheet` of the evidence); Tectora keeps what it was (`was`) and later says whether it changed. `drawing` {file, page, at_sheet_mm} where you saw it; `expected` (the drawing's value) and `actual` (the job's) with their `unit`; `detail` for more. Changes nothing in the job. Refused `check_unknown`, `check_closed`, `finding_target`, `finding_file`, `finding_limit` (50 per check: finish this check, the next one continues; or the job's check file keeps no more open findings: the user accepts or reverts; the check can then no longer pass), `out_of_range`, `check_arguments` (an argument missing, misspelled or of the wrong type); a refused call saves nothing of the finding (it keeps the check from expiring). `cut` lists the texts that were too long: `field`, characters `kept` and `given`.",
         "inputSchema": schema(json!({
             "check_id": { "type": "string" },
             "summary": summary_prop(),
@@ -169,7 +169,7 @@ pub(crate) fn report_finding_tool() -> Value {
 pub(crate) fn finish_check_tool() -> Value {
     json!({
         "name": "finish_check",
-        "description": "Finish your open check with your answers. `checklist`: every item of the brief once, `result` ok | finding | cannot_check, and its `note` naming the sheet and the values you looked at; `scale` answered ok takes two measured `dimensions` [{written_m, sheet_mm}], `counts` answered ok takes `counted` {dormers, windows, chimneys}; finding only where you reported a warning or error of that item (a note alone: answer ok). `readings`: every reading of the brief re-read at its sheet position, {id, value, text} or {id, cannot_read: true, note}. `rechecked`: every earlier finding of the brief, {finding, resolved, note}; `resolved: true` needs a note, and only a finding whose target or job (its drawings too) changed since can be resolved. Tectora compares the scale, the counts and the re-read values with the job and adds findings where they differ, then closes the check: `result` passed, findings, or incomplete (nothing open, but `scale`, `counts` or `readings` could not be checked, or were answered finding with only notes, or `readings` was answered ok with no value re-read, or a report_finding was refused finding_limit: not passed, no fix round used; get_check's `last_check.result` then lists `not_checked`, each item with its `reason`), the `cycle`, and `next`, what to tell the user. Refused, with the check left open and nothing of the answers saved (the call keeps the check from expiring): `checklist_incomplete`, `checklist_mismatch`, `scale_evidence`, `counts_missing`, `readings_unanswered`, `findings_unanswered`, `finding_unknown`, `finding_unchanged`, `out_of_range`, `check_arguments` (an argument missing, misspelled or of the wrong type), `check_closed`, `check_unknown`.",
+        "description": "Finish your open check with your answers. `checklist`: every item of the brief once, `result` ok | finding | cannot_check, and its `note` naming the sheet and the values you looked at; `scale` answered ok takes two measured `dimensions` [{written_m, sheet_mm}], `counts` answered ok takes `counted` {dormers, windows, chimneys}; finding only where you reported a warning or error of that item (a note alone: answer ok). `readings`: every reading of the brief re-read at its sheet position, {id, value, text} or {id, cannot_read: true, note}, each once and with either `value` or `cannot_read`, never both; a reading's `note` and `text` are not kept, so name the readings you could not read, and why, in the note of the `readings` item too. `rechecked`: every earlier finding of the brief once, {finding, resolved, note}; `resolved: true` needs a note, and only a finding whose target or job (its drawings too) changed since can be resolved. Tectora compares the scale, the counts and the re-read values with the job and adds findings where they differ, then closes the check: `result` passed, findings, or incomplete (nothing open, but `scale`, `counts` or `readings` could not be checked, or were answered finding with only notes, or `readings` was answered ok with no value re-read, or a report_finding was refused finding_limit: not passed, no fix round used; get_check's `last_check.result` then lists `not_checked`, each item with its `reason`), the `cycle`, and `next`, what to tell the user. Refused, with the check left open and nothing of the answers saved (the call keeps the check from expiring): `checklist_incomplete`, `checklist_mismatch` (also an item, a reading or a finding answered more than once), `scale_evidence`, `counts_missing`, `readings_unanswered`, `findings_unanswered`, `finding_unknown`, `finding_unchanged`, `out_of_range`, `check_arguments` (an argument missing, misspelled or of the wrong type), `check_closed`, `check_unknown`. `cut` lists the texts that were too long: `field`, characters `kept` and `given`.",
         "inputSchema": schema(json!({
             "check_id": { "type": "string" },
             "summary": summary_prop(),
@@ -254,16 +254,10 @@ pub(crate) fn get_check_tool() -> Value {
 
 /// An index argument: a whole number from 0.
 fn index(v: Option<&Value>, what: &str) -> Result<Option<usize>, String> {
-    match v {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => v
-            .as_u64()
-            .filter(|n| *n <= 1_000_000)
-            .map(|n| Some(n as usize))
-            .ok_or_else(|| {
-                format!("finding_target: `{what}` must be a whole number from 0; nothing was saved")
-            }),
-    }
+    v.filter(|v| !v.is_null())
+        .map(|v| whole(what, v, 0, MAX_INDEX))
+        .transpose()
+        .map_err(|e| format!("finding_target: {e}; nothing was saved"))
 }
 
 /// A number argument within ±`MAX_ABS_VALUE`.
@@ -305,10 +299,9 @@ fn with_code(e: String) -> String {
 }
 
 fn parse_finding(args: &Value) -> Result<NewFinding, String> {
-    let severity: Severity = parse_enum(args.get("severity").unwrap_or(&Value::Null), "severity")?;
-    let checklist = args
-        .get("checklist")
-        .and_then(Value::as_str)
+    let severity: Severity = parse_enum(arg(args, "severity")?, "severity")?;
+    let checklist = arg(args, "checklist")?
+        .as_str()
         .and_then(ChecklistItem::from_code)
         .ok_or("`checklist` must be one of the checklist codes")?;
     let mut target = FindingTarget::default();
@@ -341,14 +334,11 @@ fn parse_finding(args: &Value) -> Result<NewFinding, String> {
                     tectora_core::edit::clean_line(file, 80)
                 ));
             }
-            let page = match d.get("page") {
-                None | Some(Value::Null) => 0,
-                Some(p) => p
-                    .as_u64()
-                    .filter(|p| *p <= u64::from(tectora_core::model::MAX_SHEET_PAGE))
-                    .ok_or("out_of_range: `drawing.page` must be 0 to 9999; nothing was saved")?
-                    as u32,
-            };
+            let page = given(d, "page").map_or(Ok(0), |p| {
+                let max = tectora_core::model::MAX_SHEET_PAGE;
+                whole("drawing.page", p, 0, max.into())
+                    .map_err(|e| format!("out_of_range: {e}; nothing was saved"))
+            })?;
             let at = match d.get("at_sheet_mm") {
                 None | Some(Value::Null) => None,
                 Some(p) => {
@@ -374,8 +364,8 @@ fn parse_finding(args: &Value) -> Result<NewFinding, String> {
     let about = args
         .get("about")
         .and_then(Value::as_str)
-        .map(|a| tectora_core::edit::clean_line(a, checksession::MAX_CODE_CHARS))
-        .filter(|a| tectora_core::edit::has_visible(a));
+        .filter(|a| tectora_core::edit::has_visible(a))
+        .map(str::to_string);
     Ok(NewFinding {
         severity,
         checklist,
@@ -390,14 +380,31 @@ fn parse_finding(args: &Value) -> Result<NewFinding, String> {
     })
 }
 
+/// Whether every checklist item is answered with a note. The check refuses a
+/// list that is not (`checklist_incomplete`), whatever else is missing.
+fn all_answered(checklist: &[ChecklistAnswer]) -> bool {
+    checksession::CHECKLIST.iter().all(|i| {
+        (checklist.iter().find(|a| a.item == *i))
+            .is_some_and(|a| tectora_core::edit::has_visible(&a.note))
+    })
+}
+
 fn parse_finish(args: &Value) -> Result<FinishInput, String> {
     let list = |key: &str| {
         args.get(key)
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice)
     };
+    // The first required value left out (PAR-009): told once the checklist is
+    // complete, and never read as a default that uses up a fix round.
+    let mut missing: Option<String> = None;
+    let mut required = |list: &str, i: usize, v: &Value, key: &str| {
+        if let Err(e) = arg(v, key) {
+            missing.get_or_insert(at_item(list, i, e));
+        }
+    };
     let mut checklist = Vec::new();
-    for a in list("checklist") {
+    for (k, a) in list("checklist").iter().enumerate() {
         let Some(item) = a
             .get("item")
             .and_then(Value::as_str)
@@ -405,29 +412,42 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
         else {
             continue;
         };
-        let result: AnswerResult = parse_enum(a.get("result").unwrap_or(&Value::Null), "result")?;
+        let result: AnswerResult = parse_enum(
+            arg(a, "result").map_err(|e| at_item("checklist", k, e))?,
+            "result",
+        )?;
         let mut dimensions = Vec::new();
-        for d in a
+        for (i, d) in a
             .get("dimensions")
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .enumerate()
         {
+            let list = format!("checklist[{k}].dimensions");
+            required(&list, i, d, "written_m");
+            required(&list, i, d, "sheet_mm");
+            let length = |key: &str| {
+                let place = format!("checklist.{}.dimensions[{i}].{key}", item.code());
+                number(d.get(key), &place).map(Option::unwrap_or_default)
+            };
             dimensions.push(Dimension {
-                written_m: number(d.get("written_m"), "dimensions.written_m")?.unwrap_or(0.0),
-                sheet_mm: number(d.get("sheet_mm"), "dimensions.sheet_mm")?.unwrap_or(0.0),
+                written_m: length("written_m")?,
+                sheet_mm: length("sheet_mm")?,
             });
         }
         let counted = match a.get("counted").filter(|v| !v.is_null()) {
             None => None,
             Some(c) => {
                 let n = |k: &str| {
-                    c.get(k)
-                        .and_then(Value::as_u64)
-                        .filter(|n| *n <= u64::from(checksession::MAX_COUNTED))
-                        .map(|n| n as u32)
-                        .ok_or_else(|| {
-                            format!("out_of_range: `counted.{k}` must be a whole number from 0; nothing was saved")
-                        })
+                    let v = arg(c, k).map_err(|e| format!("`counted`: {e}"))?;
+                    whole::<u32>(
+                        &format!("checklist.{}.counted.{k}", item.code()),
+                        v,
+                        0,
+                        checksession::MAX_COUNTED.into(),
+                    )
+                    .map_err(|e| format!("out_of_range: {e}; nothing was saved"))
                 };
                 Some(Counted {
                     dormers: n("dormers")?,
@@ -440,23 +460,26 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
             item,
             result,
             note: text(a.get("note")),
-            sheet: index(a.get("sheet"), "checklist.sheet").map_err(
-                |_| "out_of_range: `checklist.sheet` must be a sheet index; nothing was saved",
-            )?,
+            sheet: given(a, "sheet")
+                .map(|v| whole(&format!("checklist.{}.sheet", item.code()), v, 0, MAX_INDEX))
+                .transpose()
+                .map_err(|e| format!("out_of_range: {e}; nothing was saved"))?,
             dimensions,
             counted,
         });
     }
     let mut readings = Vec::new();
-    for r in list("readings") {
-        let id = r
-            .get("id")
-            .and_then(Value::as_u64)
-            .and_then(|i| u32::try_from(i).ok())
-            .ok_or("readings_unanswered: every reading needs its `id`; nothing was saved")?;
+    for (k, r) in list("readings").iter().enumerate() {
+        let id = given(r, "id").ok_or_else(|| {
+            let e = at_item("readings", k, "every reading needs its `id`");
+            format!("readings_unanswered: {e}; nothing was saved")
+        })?;
+        let max = tectora_core::model::MAX_READING_ID;
+        let id: u32 = whole(&format!("readings[{k}].id"), id, 1, max.into())
+            .map_err(|e| format!("readings_unanswered: {e}; nothing was saved"))?;
         readings.push(Reread {
             id,
-            value: number(r.get("value"), &format!("readings: value of {id}"))?,
+            value: number(r.get("value"), &format!("readings[{k}].value"))?,
             text: text(r.get("text")),
             cannot_read: r
                 .get("cannot_read")
@@ -466,16 +489,26 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
         });
     }
     let mut rechecked = Vec::new();
-    for r in list("rechecked") {
+    for (k, r) in list("rechecked").iter().enumerate() {
+        required("rechecked", k, r, "resolved");
+        let finding = given(r, "finding").ok_or(
+            "finding_unknown: every `rechecked` answer needs its `finding` id; nothing was saved",
+        )?;
         rechecked.push(RecheckAnswer {
-            finding: r
-                .get("finding")
-                .and_then(Value::as_u64)
-                .and_then(|i| u32::try_from(i).ok())
-                .ok_or("finding_unknown: every `rechecked` answer needs its `finding` id; nothing was saved")?,
+            finding: whole(
+                &format!("rechecked[{k}].finding"),
+                finding,
+                0,
+                checksession::MAX_COUNTER.into(),
+            )
+            .map_err(|e| format!("finding_unknown: {e}; nothing was saved"))?,
+            // Left out, it never gets to the check: `missing` refuses it.
             resolved: r.get("resolved").and_then(Value::as_bool).unwrap_or(false),
             note: text(r.get("note")),
         });
+    }
+    if let Some(e) = missing.filter(|_| all_answered(&checklist)) {
+        return Err(format!("{e}; nothing was saved, the check is still open"));
     }
     Ok(FinishInput {
         summary: arg_str(args, "summary")?.to_string(),
@@ -483,6 +516,35 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
         readings,
         rechecked,
     })
+}
+
+/// What reading `r` measures, in the job's terms: what the checker passes
+/// for it in `finish_check`.
+fn measures(r: &tectora_core::model::Reading) -> &'static str {
+    use tectora_core::model::ReadingKind as K;
+    let part = r.part.is_some();
+    match r.kind {
+        K::RoofArea if part => "sloped area of this building's roof, m²",
+        K::RoofArea => "sloped area of the whole job's roof, m²",
+        K::PlanArea if part => "plan area of this building's roof with the overhangs, m²",
+        K::PlanArea => "plan area of the whole job's roof with the overhangs, m²",
+        K::AreaByPitch => "sloped area of the faces of this pitch in the whole job, m²",
+        K::RidgeHeight => "height of this building's highest ridge, m above ±0.00",
+        K::EaveHeight => {
+            "height of the eave at the roof edge (the outer line, past the overhang), m above ±0.00"
+        }
+        K::Pitch => "roof pitch of this wall, degrees",
+        K::Overhang => "overhang of this wall, from the wall line to the roof edge, m",
+        K::WallLength => "length of this wall on the wall line, without the overhangs, m",
+        K::ExtentX if part => {
+            "size of this building along x on the wall lines, without the overhangs, m"
+        }
+        K::ExtentX => "size of the whole job along x on the wall lines, without the overhangs, m",
+        K::ExtentY if part => {
+            "size of this building along y on the wall lines, without the overhangs, m"
+        }
+        K::ExtentY => "size of the whole job along y on the wall lines, without the overhangs, m",
+    }
 }
 
 /// The compact form of `check_roof`'s answer kept with the check.
@@ -633,13 +695,17 @@ impl Server {
             format!("Checking “{}”", p.name),
             Some(&id),
         );
-        let attached: Vec<String> = self
-            .store
-            .try_attachments(&id)
-            .unwrap_or_default()
-            .iter()
-            .map(|a| tectora_core::nfc::nfc(&a.name).into_owned())
-            .collect();
+        // Not "not attached" when the files cannot be listed: not known.
+        let listed = self.store.try_attachments(&id);
+        let attached = |file: &str| {
+            let files = listed.as_deref().ok()?;
+            let file = tectora_core::nfc::nfc(file);
+            Some(
+                files
+                    .iter()
+                    .any(|a| tectora_core::nfc::nfc(&a.name) == file),
+            )
+        };
         let ev = p.evidence.clone().unwrap_or_default();
         let sheets: Vec<Value> = ev
             .sheets
@@ -653,16 +719,23 @@ impl Server {
                     "page": s.page,
                     "role": s.role,
                     "title": s.title,
-                    "attached": attached.iter().any(|a| *a == tectora_core::nfc::nfc(&s.file)),
+                    "attached": attached(&s.file),
                 })
             })
             .collect();
-        // Where each value was read, not what it was: a blind re-read.
+        // What and where each value was read, not what it was: a blind
+        // re-read. Without the job's terms a right checker passed the roof
+        // edge a sheet prints for the wall line the job holds (N-02).
         let readings: Vec<Value> = ev
             .readings
             .iter()
             .map(|r| {
-                let mut v = json!({ "id": r.id, "kind": r.kind, "unsure": r.unsure });
+                let mut v = json!({
+                    "id": r.id, "kind": r.kind, "measures": measures(r), "unsure": r.unsure,
+                });
+                if !r.note.is_empty() {
+                    v["note"] = json!(r.note);
+                }
                 for (k, x) in [
                     ("part", r.part.map(|x| json!(x))),
                     ("wall", r.wall.map(|x| json!(x))),
@@ -677,6 +750,13 @@ impl Server {
                 v
             })
             .collect();
+        // `get_check`'s word for it: every stored value of the target counts.
+        let states = self.store.check_status(&id).ok();
+        let state_of = |f: &checksession::FindingView| {
+            (states.iter().flat_map(|s| &s.findings))
+                .find(|g| g.finding.id == f.finding.id)
+                .map_or(f.target_state, |g| g.target_state)
+        };
         let earlier: Vec<Value> = started
             .earlier
             .iter()
@@ -690,7 +770,7 @@ impl Server {
                     "summary": f.finding.summary,
                     "code": f.finding.code,
                     "target": f.finding.target,
-                    "target_state": f.target_state,
+                    "target_state": state_of(f),
                     "decision": f.finding.decision,
                     "recheck": f.finding.recheck,
                 })
@@ -727,6 +807,11 @@ impl Server {
             "roof_check_stored": roof_check_stored,
             "note": "Your check is open: no AI may change this job until you call finish_check. Follow the brief; pass `check_id` to report_finding and finish_check. The check expires 30 minutes after your last report_finding or finish_check call with this check_id (a refused one counts too), and 2 hours after this start at the latest.",
         });
+        if let Err(e) = &listed {
+            answer["files_note"] = json!(format!(
+                "The job's files could not be listed ({e}), so it is not known which sheets are attached (`attached` is null) and check_roof cannot read them; tell the user (list_files gives the reason)."
+            ));
+        }
         if let Some(m) = mode {
             answer["mode"] = json!(m.code());
             if !m.independent() {
@@ -770,6 +855,7 @@ impl Server {
             Ok(f) => f,
             Err(e) => return Err(self.touched(check_id, e)),
         };
+        let cut = finding.cuts();
         let r = self.store.report_finding(check_id, finding)?;
         let name = self.store.load(&r.id).map(|p| p.name).unwrap_or_default();
         self.publish_as(
@@ -785,6 +871,9 @@ impl Server {
             "findings": r.findings,
             "design_changed": r.design_changed,
         });
+        if !cut.is_empty() {
+            out["cut"] = json!(cut);
+        }
         if r.design_changed {
             out["note"] = json!(
                 "The job changed since your check started (the user edited it): read it again (get_project) before you report more."
@@ -808,7 +897,7 @@ impl Server {
             format!("Check of “{}” finished: {}", f.name, f.outcome.result),
             Some(&f.id),
         );
-        Ok(json!({
+        let mut out = json!({
             "id": f.id,
             "check_id": check_id,
             "result": f.outcome.result,
@@ -818,7 +907,11 @@ impl Server {
             "cycle": f.outcome.cycle,
             "next": f.outcome.next,
             "design_changed": f.design_changed,
-        }))
+        });
+        if !f.outcome.cut.is_empty() {
+            out["cut"] = json!(f.outcome.cut);
+        }
+        Ok(out)
     }
 
     pub(crate) fn cancel_check(&self, args: &Value) -> ToolResult {

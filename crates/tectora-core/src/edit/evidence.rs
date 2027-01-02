@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::checksession::CutText;
 use crate::model::{
     Evidence, EvidenceSheet, MAX_ABS_VALUE, MAX_EVIDENCE_SHEETS, MAX_READING_ID, MAX_READINGS,
     MAX_SHEET_PAGE, Project, Reading, ReadingKind, SHEET_SCALE, SheetRole,
@@ -72,6 +73,41 @@ pub struct ReadingInput {
     pub note: String,
 }
 
+/// The places of a reading its kind does not read: named to the client and
+/// not stored (PAR-010). `part` of an area by pitch is one: that figure is
+/// the whole job's.
+pub fn unread_places(kind: ReadingKind) -> &'static [&'static str] {
+    match kind {
+        ReadingKind::AreaByPitch => &["part", "wall"],
+        ReadingKind::EaveHeight
+        | ReadingKind::Pitch
+        | ReadingKind::Overhang
+        | ReadingKind::WallLength => &["pitch_deg"],
+        ReadingKind::RoofArea
+        | ReadingKind::PlanArea
+        | ReadingKind::RidgeHeight
+        | ReadingKind::ExtentX
+        | ReadingKind::ExtentY => &["wall", "pitch_deg"],
+    }
+}
+
+impl ReadingInput {
+    /// The reading without the places its kind does not read
+    /// ([`unread_places`]): a building that is not compared is not shown as
+    /// if it were.
+    fn read_places(&self) -> ReadingInput {
+        let mut r = self.clone();
+        for place in unread_places(r.kind) {
+            match *place {
+                "part" => r.part = None,
+                "wall" => r.wall = None,
+                _ => r.pitch_deg = None,
+            }
+        }
+        r
+    }
+}
+
 /// The whole evidence as `set_evidence` takes it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EvidenceInput {
@@ -81,14 +117,47 @@ pub struct EvidenceInput {
     pub readings: Vec<ReadingInput>,
 }
 
+impl EvidenceInput {
+    /// The texts [`set_evidence`] keeps cut: `sheets[0].title`,
+    /// `readings[2].note`, ….
+    pub fn cuts(&self) -> Vec<CutText> {
+        let cut = |field: String, text: &str, max: usize| {
+            let given = clean_line(text, usize::MAX).chars().count();
+            let kept = clean_line(text, max).chars().count();
+            (kept < given).then_some(CutText { field, kept, given })
+        };
+        let titles = (self.sheets.iter().enumerate())
+            .map(|(i, s)| cut(format!("sheets[{i}].title"), &s.title, MAX_LABEL_CHARS));
+        let texts = self.readings.iter().enumerate().flat_map(|(i, r)| {
+            [
+                cut(format!("readings[{i}].text"), &r.text, MAX_LABEL_CHARS),
+                cut(format!("readings[{i}].note"), &r.note, MAX_JOB_TEXT_CHARS),
+            ]
+        });
+        titles.chain(texts).flatten().collect()
+    }
+}
+
 fn in_range(v: f64) -> bool {
     v.is_finite() && v.abs() <= MAX_ABS_VALUE
+}
+
+/// `v` as a refusal prints it: a number a plain print gives hundreds of
+/// digits is written with its exponent (`1e308`).
+fn shown(v: f64) -> String {
+    if v != 0.0 && !(1e-6..1e15).contains(&v.abs()) {
+        format!("{v:e}")
+    } else {
+        v.to_string()
+    }
 }
 
 fn point_in_range(p: Option<[f64; 2]>, what: &str) -> Result<(), String> {
     match p {
         Some([x, y]) if !(in_range(x) && in_range(y)) => Err(format!(
-            "{what} [{x}, {y}] is out of range (allowed ±{MAX_ABS_VALUE}) ({OUT_OF_RANGE})"
+            "{what} [{}, {}] is out of range (allowed ±{MAX_ABS_VALUE}) ({OUT_OF_RANGE})",
+            shown(x),
+            shown(y)
         )),
         _ => Ok(()),
     }
@@ -135,8 +204,10 @@ pub fn set_evidence(project: &mut Project, input: &EvidenceInput) -> Result<(), 
             && !(k.is_finite() && (SHEET_SCALE.0..=SHEET_SCALE.1).contains(&k))
         {
             return Err(format!(
-                "sheets[{i}]: scale {k} is out of range ({} to {}) ({OUT_OF_RANGE})",
-                SHEET_SCALE.0, SHEET_SCALE.1
+                "sheets[{i}]: scale {} is out of range ({} to {}) ({OUT_OF_RANGE})",
+                shown(k),
+                SHEET_SCALE.0,
+                SHEET_SCALE.1
             ));
         }
         point_in_range(s.origin_sheet_mm, &format!("sheets[{i}]: origin_sheet_mm"))?;
@@ -188,6 +259,7 @@ pub fn set_evidence(project: &mut Project, input: &EvidenceInput) -> Result<(), 
     let mut readings = Vec::with_capacity(input.readings.len());
     for (i, r) in input.readings.iter().enumerate() {
         check_reading(project, i, r, sheets.len())?;
+        let r = &r.read_places();
         let id = match r.id {
             Some(id) => {
                 next = next.max(u64::from(id) + 1);
@@ -244,7 +316,7 @@ fn check_reading(
     if !in_range(r.value) {
         return Err(format!(
             "readings[{i}]: value {} is out of range (allowed ±{MAX_ABS_VALUE}) ({OUT_OF_RANGE})",
-            r.value
+            shown(r.value)
         ));
     }
     if !r.kind.takes(r.value) {
@@ -256,14 +328,15 @@ fn check_reading(
         };
         return Err(format!(
             "readings[{i}]: a {kind} of {} cannot be on a drawing (allowed: {range}) ({OUT_OF_RANGE})",
-            r.value
+            shown(r.value)
         ));
     }
     if let Some(p) = r.pitch_deg
         && !(p.is_finite() && (0.0..=90.0).contains(&p))
     {
         return Err(format!(
-            "readings[{i}]: pitch_deg {p} is out of range (0 to 90) ({OUT_OF_RANGE})"
+            "readings[{i}]: pitch_deg {} is out of range (0 to 90) ({OUT_OF_RANGE})",
+            shown(p)
         ));
     }
     point_in_range(r.at_sheet_mm, &format!("readings[{i}]: at_sheet_mm"))?;

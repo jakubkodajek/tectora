@@ -3,17 +3,18 @@
 
 use serde_json::{Value, json};
 use tectora_core::Project;
-use tectora_core::diff::diff;
+use tectora_core::diff::{Change, diff, diff_outline};
 use tectora_core::examples::EXAMPLES;
 use tectora_core::roof::RoofGeometry;
-use tectora_core::settings::Settings;
+use tectora_core::settings::{Settings, env_projects_dir};
 use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
-use crate::args::{arg_str, schema_mismatch, unknown_keys};
+use crate::args::{arg_str, given, schema_mismatch, unknown_keys};
 use crate::present::{
-    describe_part, lines_off_roof, quantities_of, review_not_written_into, roof_notes_into,
-    stored_differs_into,
+    describe_part, lines_off_roof, review_not_written_into, roof_notes_into, stored_differs_into,
 };
+use crate::tools::drawings::CONTENT_KEY;
+use crate::tools::library::job_quantities;
 use crate::tools::tools;
 use crate::worker;
 
@@ -46,6 +47,9 @@ pub struct Server {
     /// A change of the jobs folder (from, to) the AI has not been told of
     /// yet: said in the next library call (ARCH-101).
     pub(crate) folder_switch: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    /// The jobs folder was not there when this server opened it and was
+    /// made: not told to the AI yet (PAR-011).
+    pub(crate) folder_made: Option<std::path::PathBuf>,
 }
 
 /// Tools that never read or write the job library: they answer while the
@@ -84,9 +88,26 @@ fn check_job(before: Option<&Project>, after: &Project) -> Result<(), String> {
         .map_err(|(code, detail)| format!("{code}: {detail}"))
 }
 
+/// The settings that name the jobs folder, and why they name none: a settings
+/// file that cannot be read says nothing of it where `TECTORA_PROJECTS_DIR`
+/// does, which wins over the setting.
+fn folder_settings() -> (Settings, Option<String>) {
+    let (settings, error) = Settings::load_checked();
+    (settings, error.filter(|_| env_projects_dir().is_none()))
+}
+
 /// One folder, also when spelled differently (a relative path, a link).
-fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool {
+pub(crate) fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+}
+
+/// Opens the jobs folder `dir`, and whether it was not there and was made.
+fn open_folder(dir: &std::path::Path) -> std::io::Result<(Store, bool)> {
+    let missing = !dir.exists();
+    // `Store::open` names the folder and what is in its way.
+    Store::open(dir.to_path_buf())
+        .map(|s| (s, missing))
+        .map_err(std::io::Error::other)
 }
 
 impl Server {
@@ -103,7 +124,19 @@ impl Server {
             follow_settings: false,
             store_open: true,
             folder_switch: None,
+            folder_made: None,
         }
+    }
+
+    /// A server in the folder `dir` (`--dir`), whatever the settings say. A
+    /// folder that is not there is made, and the first answer says so
+    /// (PAR-011).
+    pub fn in_folder(dir: &std::path::Path) -> std::io::Result<Self> {
+        let dir = std::path::absolute(dir)?;
+        let (store, made) = open_folder(&dir)?;
+        let mut s = Self::new(store);
+        s.folder_made = made.then_some(dir);
+        Ok(s)
     }
 
     /// A server in the jobs folder of the settings that follows the folder
@@ -113,17 +146,21 @@ impl Server {
     /// yet): the library tools then say why, the settings, the guide and
     /// the bug reports answer (ERR-101, 2026-12-13 r2).
     pub fn from_settings() -> Self {
-        let (settings, error) = Settings::load_checked();
+        let (settings, error) = folder_settings();
         let want = settings.projects_dir();
         // A settings file that cannot be read names no folder: none is
         // opened (never the built-in one) until it reads again (ERR-102).
         let opened = if error.is_none() {
-            Store::new(want.clone()).ok()
+            open_folder(&want).ok()
         } else {
             None
         };
         let mut s = match opened {
-            Some(store) => Self::new(store),
+            Some((store, made)) => {
+                let mut s = Self::new(store);
+                s.folder_made = made.then_some(want);
+                s
+            }
             None => {
                 let mut s = Self::new(Store::at(want));
                 s.store_open = false;
@@ -160,7 +197,7 @@ impl Server {
         if !self.follow_settings {
             return Ok(());
         }
-        let (settings, error) = Settings::load_checked();
+        let (settings, error) = folder_settings();
         if let Some(e) = error {
             return Err(self.settings_unreadable(&e));
         }
@@ -168,7 +205,7 @@ impl Server {
         if want == self.store.dir && self.store_open {
             return Ok(());
         }
-        let store = Store::new(want.clone()).map_err(|e| {
+        let (store, made) = open_folder(&want).map_err(|e| {
             format!(
                 "the jobs folder of the Tectora settings ({}) cannot be opened: {e}; nothing was done. Tell the user to choose a jobs folder that exists and can be written in Settings (get_settings shows it)",
                 want.display()
@@ -189,7 +226,29 @@ impl Server {
         }
         self.store = store;
         self.store_open = true;
+        self.folder_made = made.then_some(want);
         Ok(())
+    }
+
+    /// The refusal of a library tool while the jobs folder, which was there
+    /// when it was opened, is gone (a share no longer mounted, a folder moved
+    /// or deleted). It is never made again: the new, empty one would hide the
+    /// jobs and take the next one (ERR-03). Each call looks again, so the
+    /// tools work once the folder is back.
+    fn jobs_folder_there(&self) -> Result<(), String> {
+        if self.store.dir.is_dir() {
+            return Ok(());
+        }
+        // A server started with `--dir` never leaves its folder.
+        let other = if self.follow_settings {
+            " or to choose the right one in the app's Settings"
+        } else {
+            ""
+        };
+        Err(format!(
+            "jobs_folder_missing: the jobs folder {} is gone (moved, renamed, deleted or its drive is not connected); nothing was done and no new folder was made. Ask the user to bring the folder back{other}, then try again",
+            self.store.dir.display()
+        ))
     }
 
     /// Runs a library tool after a change of the jobs folder the AI has not
@@ -203,13 +262,15 @@ impl Server {
             from.display(),
             to.display()
         );
-        if args.get("id").is_some() {
+        if given(args, "id").is_some() {
             return Some(Err(format!(
                 "{said}; nothing was done. Ids from before may name another job here or none: call list_projects and get_project again, then repeat the call"
             )));
         }
-        Some(match self.call_tool_bounded(name, args) {
-            Ok(Value::Object(mut o)) => {
+        Some(match self.call_after_made(name, args) {
+            // An image answer gives the client its content only: a key beside
+            // it is never seen, so the notice waits.
+            Ok(Value::Object(mut o)) if !o.contains_key(CONTENT_KEY) => {
                 o.insert(
                     "folder_changed".into(),
                     json!({
@@ -231,6 +292,31 @@ impl Server {
         })
     }
 
+    /// Runs a library tool, and says in its answer (`notice`), or in its
+    /// refusal, that the jobs folder was not there and was made, once
+    /// (PAR-011): a share that is not connected looks like a first start. An
+    /// answer that cannot carry it (a list, an image) leaves it for the next.
+    fn call_after_made(&mut self, name: &str, args: &Value) -> ToolResult {
+        let Some(dir) = self.folder_made.take() else {
+            return self.call_tool_bounded(name, args);
+        };
+        let said = format!(
+            "the jobs folder {} did not exist and was made now: if the user's jobs are somewhere else (a share that is not connected), stop and ask",
+            dir.display()
+        );
+        match self.call_tool_bounded(name, args) {
+            Ok(Value::Object(mut o)) if !o.contains_key(CONTENT_KEY) => {
+                o.insert("notice".into(), json!(said));
+                Ok(Value::Object(o))
+            }
+            Ok(v) => {
+                self.folder_made = Some(dir);
+                Ok(v)
+            }
+            Err(e) => Err(format!("{e} (note: {said})")),
+        }
+    }
+
     /// The note of a saved write: visible in the app only when this server
     /// works in the app's jobs folder, read from a settings file that read
     /// cleanly (ARCH-001, ERR-102), or in the browser preview's folder
@@ -239,7 +325,7 @@ impl Server {
         if self.in_preview_folder() {
             return SAVED_VISIBLE.to_string();
         }
-        let (settings, error) = Settings::load_checked();
+        let (settings, error) = folder_settings();
         if let Some(e) = error {
             return format!(
                 "Saved in the jobs folder {}. The Tectora settings file cannot be read now ({e}), so it is not known whether the app shows this folder; tell the user where the job is.",
@@ -601,17 +687,35 @@ impl Server {
         project: &Project,
         summary: &str,
     ) -> ToolResult {
-        project.check_limits()?;
-        // A job text or name this write sets is one line of plain text
-        // (ARCH-104, ARCH-202); one the job already had stays editable
-        // around it (TEST-206).
-        tectora_core::edit::check_texts_change(before, project)?;
-        // No job without figures past the draft, as the app's save (DATA-006).
-        check_job(before, project)?;
-        // The wall rules (audit r25 design a), nothing that cannot be a roof
-        // (INP-007), and for the objects: no window of no size or larger than
-        // its face (HUNTC-003), none put off the roof or on another one.
-        let skipped_check = self.check_written(before, project)?;
+        self.commit_told(id, before, project, summary, diff)
+    }
+
+    /// [`Server::commit`] of a building `part` whose outline was given anew:
+    /// its changes are told where it stands now (`INP-007`). `part` is that
+    /// building in the saved job too: a merge keeps the numbers of the buildings,
+    /// as it refuses a list another writer made longer or shorter, and where the
+    /// outline has another count of walls also any other walls in its place.
+    pub(crate) fn commit_outline(
+        &self,
+        id: &str,
+        before: &Project,
+        project: &Project,
+        part: usize,
+        summary: &str,
+    ) -> ToolResult {
+        let told = |a: &Project, b: &Project| diff_outline(a, b, part);
+        self.commit_told(Some(id), Some(before), project, summary, told)
+    }
+
+    fn commit_told(
+        &self,
+        id: Option<&str>,
+        before: Option<&Project>,
+        project: &Project,
+        summary: &str,
+        told: impl Fn(&Project, &Project) -> Vec<Change>,
+    ) -> ToolResult {
+        let skipped_check = self.check_write(before, project)?;
         if let (Some(id), Some(b)) = (id, before)
             && b == project
         {
@@ -628,12 +732,10 @@ impl Server {
         let (id, before, project, review_not_written) = match (id, before) {
             (Some(id), Some(before)) => self.save_merged(id, before, project, summary)?,
             _ => {
-                let (id, not_written) = self.store.save_as_reported(
-                    id.map(str::to_string),
-                    project,
-                    &self.client,
-                    summary,
-                )?;
+                let (id, not_written) = self
+                    .store
+                    .save_as_reported(id.map(str::to_string), project, &self.client, summary)
+                    .map_err(crate::present::coded)?;
                 (id, before.cloned(), project.clone(), not_written)
             }
         };
@@ -648,7 +750,7 @@ impl Server {
         );
         let changes = before
             .as_ref()
-            .map(|b| diff(b, project))
+            .map(|b| told(b, project))
             .unwrap_or_default();
         let mut out = json!({
             "id": id,
@@ -674,7 +776,7 @@ impl Server {
         }
         match geos {
             Some(geos) => {
-                out["quantities"] = quantities_of(&geos, project);
+                out["quantities"] = job_quantities(&geos, project);
                 // A job past the draft keeps the figures its offer was made
                 // with: say at once when this write makes them differ
                 // (ERR-006), not only in a later calc.
@@ -728,6 +830,28 @@ impl Server {
             );
         }
         Ok(out)
+    }
+
+    /// Every check of a write from `before` to `project` that needs no save:
+    /// what [`Server::commit`] would refuse, for a tool that says so before
+    /// it writes (`roof_helper` without `apply`). `Ok(true)` when the object
+    /// rules were skipped.
+    pub(crate) fn check_write(
+        &self,
+        before: Option<&Project>,
+        project: &Project,
+    ) -> Result<bool, String> {
+        project.check_limits()?;
+        // A job text or name this write sets is one line of plain text
+        // (ARCH-104, ARCH-202); one the job already had stays editable
+        // around it (TEST-206).
+        tectora_core::edit::check_texts_change(before, project)?;
+        // No job without figures past the draft, as the app's save (DATA-006).
+        check_job(before, project)?;
+        // The wall rules (audit r25 design a), nothing that cannot be a roof
+        // (INP-007), and for the objects: no window of no size or larger than
+        // its face (HUNTC-003), none put off the roof or on another one.
+        self.check_written(before, project)
     }
 
     /// [`tectora_core::edit::check_written`] of a write from `before` to
@@ -822,6 +946,9 @@ impl Server {
     ) -> Result<(String, Option<Project>, Project, bool), String> {
         let mut base = before.clone();
         let mut next = project.clone();
+        // This change stores the figures of its roof as the offer's.
+        let stores_result =
+            project.result_snapshot.is_some() && project.result_snapshot != before.result_snapshot;
         for _ in 0..5 {
             let saved = self
                 .store
@@ -835,11 +962,9 @@ impl Server {
                          change was made, and nothing was saved. Do not create it again \
                          unless the user asks; call list_projects to see the ids"
                     ),
-                    // A check began while this change was made (ADR 0011).
-                    e @ (StoreError::CheckOpen { .. } | StoreError::FixRoundsUsed(_)) => {
-                        crate::present::coded(e)
-                    }
-                    e => e.to_string(),
+                    // Also where a check began while this change was made
+                    // (ADR 0011).
+                    e => crate::present::coded(e),
                 })?;
             match saved {
                 CheckedSave::Saved {
@@ -866,8 +991,12 @@ impl Server {
                     next.check_limits()?;
                     // The job rules: the status set here, the roof
                     // cleared or broken by the other writer meanwhile.
-                    check_job(Some(&*current), &next)
-                        .and_then(|()| self.status_step(&current, &next).map(|_| ()))
+                    let fresh = check_job(Some(&*current), &next)
+                        .and_then(|()| self.status_step(&current, &next))
+                        .and_then(|fresh| match fresh {
+                            None if stores_result => self.figures_of(&next).map(Some),
+                            fresh => Ok(fresh),
+                        })
                         .map_err(|refusal| {
                             format!(
                                 "design `{id}` was changed in the app while this change was made, \
@@ -875,6 +1004,11 @@ impl Server {
                              (get_project) and repeat the change."
                             )
                         })?;
+                    // The figures are those of the roof that is saved, never
+                    // of the one before the other writer's edit (DATA-006).
+                    if stores_result {
+                        next.result_snapshot = fresh;
+                    }
                     // The merged job meets every rule of a write (audits r24
                     // HUNT-2308, r25 HUNT-2401; INP-007), judged against
                     // that writer's version: a tower set here over a chimney
@@ -894,6 +1028,18 @@ impl Server {
         Err(format!(
             "design `{id}` keeps changing in the app; nothing was saved. Try again in a moment."
         ))
+    }
+
+    /// The figures of `project` to store as an offer's, within the bound of a
+    /// heavy job (HUNT-1903).
+    fn figures_of(
+        &self,
+        project: &Project,
+    ) -> Result<tectora_core::snapshot::ResultSnapshot, String> {
+        let q = project.clone();
+        self.bounded(project, move || tectora_core::snapshot::take_checked(&q))
+            .ok_or(ROOF_TOO_LONG)?
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn load(&self, args: &Value) -> Result<(String, Project), String> {
@@ -918,6 +1064,9 @@ impl Server {
     /// Runs a tool; a panic in the geometry kernel becomes a tool error
     /// instead of ending the server for the rest of the session.
     pub fn call_tool(&mut self, name: &str, args: &Value) -> ToolResult {
+        // `arguments: null` is a call without arguments (PAR-007).
+        let none = json!({});
+        let args = if args.is_null() { &none } else { args };
         // The jobs folder the app shows, before the call reads or writes.
         // One that cannot be opened stops only the tools that use the job
         // library (review r1): the settings, the guide and the bug reports
@@ -927,10 +1076,12 @@ impl Server {
         {
             return Err(e);
         }
-        if !LIBRARY_FREE_TOOLS.contains(&name)
-            && let Some(r) = self.call_after_switch(name, args)
-        {
-            return r;
+        if !LIBRARY_FREE_TOOLS.contains(&name) {
+            self.jobs_folder_there()?;
+            if let Some(r) = self.call_after_switch(name, args) {
+                return r;
+            }
+            return self.call_after_made(name, args);
         }
         self.call_tool_bounded(name, args)
     }

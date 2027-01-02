@@ -33,8 +33,9 @@ for this app, restart the AI app, and try again.
    `summary`. Its
    answer is your brief: the text under `brief` (the guide's checker topic),
    the `check_id` you pass to every later check call, the eight `checklist`
-   items, the job's `sheets` and the `readings` the builder recorded (where
-   each value was read, not the value), the `earlier_findings` this check must
+   items, the job's `sheets` and the `readings` the builder recorded (what
+   each one `measures`, the builder's `note` and where it was read, not the
+   value), the `earlier_findings` this check must
    answer, and the deterministic `roof_check`. Follow the brief; it is the same
    text as `tectora_guide` with `role: checker`.
    - Refused `check_open`: another check of the job is running. Tell the
@@ -67,14 +68,19 @@ for this app, restart the AI app, and try again.
 5. Finish with `finish_check`: every checklist item answered (`ok`,
    `finding` or `cannot_check`) with a note naming the sheet and values,
    the two measured scale dimensions, the counted dormers, windows and
-   chimneys, every reading re-read, and every earlier finding answered. An
+   chimneys, every reading re-read (each once; its own note is not kept, so
+   say in the note of the `readings` item which ones you could not read and
+   why), and every earlier finding answered. An
    earlier finding is `resolved` only with a note, and only when its target
    or the job (its drawings too) changed since it was found
    (`finding_unchanged`): if it was wrong, answer `resolved: false` and
    say so in the note. Answer an item `finding` only when you reported at
    least one warning or error of it; if all you have is a note, answer
    `ok` and keep the note. A `finding` answer of the scale, the counts or
-   the readings with only notes counts as not checked. `readings` answered ok needs at least one reading
+   the readings with only notes counts as not checked. A reading is the
+   job's value in the job's terms: `extent_x`/`extent_y` are the wall line;
+   where the sheet's dimension measures the roof edge, take off the
+   overhangs before you pass it, and say so in `text`. `readings` answered ok needs at least one reading
    re-read with a `value`; with every reading `cannot_read` it was not
    checked. A refusal lists
    exactly what is missing; nothing of it is saved and the check stays
