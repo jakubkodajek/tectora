@@ -570,6 +570,33 @@ mod with_material_tiers {
         }
     }
 
+    /// GEO-009, EXP-TOW-03: a tier of no size has no row among the areas by
+    /// pitch; the flat top and a flat ledge keep theirs at pitch 0.
+    #[test]
+    pub(super) fn a_tier_of_no_size_gives_no_row_by_pitch() {
+        for depth in [None, Some(3.0)] {
+            let rows = |tiers: Vec<TowerTier>| {
+                let mut p = tectora_core::Project::new("t");
+                let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+                (t.depth, t.tiers) = (depth, tiers);
+                p.towers.push(t);
+                let rows = tectora_core::tower::area_by_pitch(&p);
+                assert!(rows.iter().all(|r| r.1 > 0.0), "{rows:?}");
+                (rows, tectora_core::quantities::area_by_pitch(&p))
+            };
+            let (low, high) = (tier(1.5, 2.0, 0.0, 1), tier(3.0, 0.0, 0.0, 2));
+            let empty = tier(0.0, 2.0, 0.0, 4);
+            let plain = rows(vec![low.clone(), high.clone()]);
+            assert!(plain.1.iter().all(|r| r.0 > 0.0));
+            assert_eq!(rows(vec![low.clone(), empty.clone(), high]), plain);
+            // A flat top 2 m wide, with the empty tier under it or without.
+            let top = rows(vec![low.clone()]);
+            let area = depth.unwrap_or(4.0);
+            assert_eq!(top.1.first(), Some(&(0.0, area)));
+            assert_eq!(rows(vec![low, empty]), top);
+        }
+    }
+
     #[test]
     pub(super) fn p02_tier_materials_reach_the_totals_and_the_lines_per_material() {
         let mut p = host();

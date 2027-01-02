@@ -233,7 +233,8 @@ A job total is the sum of its buildings, a building of its faces; rounding
 happens once, at the end. The app, the CLI, the MCP tools, the export and the
 calculation breakdown report the same numbers from the core; no roof figure
 is computed in TypeScript. The lines summed are the counted ones
-(`PROD-013`).
+(`PROD-013`). The areas by pitch have no row for a tier of a tower that
+has no area.
 
 A line length is rounded to the centimetre half away from zero, as the
 decimal number it is: one that is on half a centimetre but for the noise of
@@ -312,7 +313,8 @@ list is the one it was before a window was cut to the roof there (decided
 
 - Status: enforced
 - Kind: invariant
-- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size)
+- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size); orchestrator decision 2027-01-02 (hunt whole-objects, EXP-TOW-03: no row for a tier without area)
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_tier_of_no_size_gives_no_row_by_pitch`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
