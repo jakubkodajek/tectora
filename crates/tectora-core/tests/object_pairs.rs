@@ -710,3 +710,119 @@ fn a_stored_turned_dormer_past_the_verge_comes_back_and_not_out() {
     transform_part(&mut moved, 0, PlanMap::Rotate { centre, deg: 33.0 }, 0);
     assert_eq!(refusal(&stored, &moved), None);
 }
+
+/// The editor's drag and dialog, which ask before they store an edit.
+fn bad_value_code(before: &Project, after: &Project) -> Option<String> {
+    let bad = commands::object_bad_value(before, after).unwrap();
+    bad["code"].as_str().map(str::to_string)
+}
+
+/// Refused as `item` with `code` on the save, in the check of every write and
+/// in what the editor asks.
+fn bad_everywhere(before: &Project, after: &Project, code: &str, item: &str) {
+    refused_as(before, after, &format!("{code}: {item}: "));
+    assert_eq!(bad_value_code(before, after).as_deref(), Some(code));
+}
+
+fn good_everywhere(before: &Project, after: &Project) {
+    assert_eq!(refusal(before, after), None);
+    assert_eq!(bad_value_code(before, after), None);
+}
+
+/// A 12 x 8 m house with a wing across it from x = 3 to 8 as high as it, 40
+/// degrees, and dormers 2 m wide with a wall of 10 cm at the places `at`.
+fn wing_over_dormers(at: &[[f64; 2]]) -> Project {
+    let mut p = Project::new("House");
+    for (name, from, size, pitches) in [
+        ("House", [0.0, 0.0], [12.0, 8.0], [40.0, 90.0]),
+        ("Cross", [3.0, -5.0], [5.0, 9.0], [90.0, 40.0]),
+    ] {
+        p.parts.push(building(name, from, size, pitches));
+    }
+    for &[x, y] in at {
+        let eave = 3.0 + y * 40f64.to_radians().tan() + 0.1;
+        let mut d = default_params(DormerKind::Gable, Point2::new(x, y), 0.0, eave);
+        d.width = 2.0;
+        d.overhang = 0.0;
+        d.side_overhang = 0.0;
+        p.dormers.push(build_dormer(&d));
+    }
+    p
+}
+
+/// R2A-04: dormer 0 is stored with a corner under the wing. A sound one of its
+/// size is not moved there, whichever of the two comes first.
+#[test]
+fn a_stored_buried_dormer_excuses_no_other_dormer() {
+    let (buried, sound, to) = ([2.9, 1.0], [8.8, 1.0], [2.75, 1.02]);
+    let below = "dormer_below_roof";
+    let job = wing_over_dormers;
+    bad_everywhere(&job(&[sound]), &job(&[to]), below, "dormer 0");
+    bad_everywhere(
+        &job(&[buried, sound]),
+        &job(&[buried, to]),
+        below,
+        "dormer 1",
+    );
+    bad_everywhere(
+        &job(&[sound, buried]),
+        &job(&[to, buried]),
+        below,
+        "dormer 0",
+    );
+    let (before, after) = (job(&[buried, sound]), job(&[buried, to]));
+    commands::check_dormer_edit(Some(&before), &after, 1).expect_err("its dialog");
+    // The stored one itself is moved where it is no deeper.
+    good_everywhere(&before, &job(&[to, sound]));
+    // Also when the sound one goes or another one comes in the same write.
+    good_everywhere(&before, &job(&[to]));
+    good_everywhere(&before, &job(&[to, sound, [9.5, 1.5]]));
+}
+
+/// R2A-04: one chimney 40 m high or 4 cm wide lets no other one become so; a
+/// copy of it is no worse than it is and is taken.
+#[test]
+fn a_stored_faulty_chimney_excuses_only_itself_and_its_copies() {
+    let high = |x: f64, height: f64| Chimney {
+        height,
+        ..block(x, 1.0, 0.6, 0.6)
+    };
+    let thin = |x: f64, w: f64| block(x, 1.0, w, 0.5);
+    type Of<'a> = &'a dyn Fn(f64, f64) -> Chimney;
+    for (of, bad, sound, worse, code) in [
+        (&high as Of, 40.0, 7.0, 41.0, "chimney_height"),
+        (&thin as Of, 0.04, 0.5, 0.03, "object_too_small"),
+    ] {
+        let stored = with_chimneys(&[of(3.0, bad), of(6.0, sound)]);
+        let other = with_chimneys(&[of(3.0, bad), of(6.0, bad)]);
+        bad_everywhere(&stored, &other, code, "chimney 1");
+        let turned = with_chimneys(&[of(6.0, sound), of(3.0, bad)]);
+        bad_everywhere(
+            &turned,
+            &with_chimneys(&[of(6.0, bad), of(3.0, bad)]),
+            code,
+            "chimney 0",
+        );
+        // Moved, beside another one that is moved, and copied.
+        for after in [
+            vec![of(4.0, bad), of(6.0, sound)],
+            vec![of(4.0, bad), of(7.0, sound)],
+            vec![of(3.0, bad), of(6.0, sound), of(9.0, bad)],
+            vec![of(4.0, bad)],
+        ] {
+            good_everywhere(&stored, &with_chimneys(&after));
+        }
+        let copy = with_chimneys(&[of(3.0, bad), of(6.0, sound), of(9.0, worse)]);
+        bad_everywhere(&stored, &copy, code, "chimney 2");
+        // An opening has no height; its size is judged alike.
+        if code == "object_too_small" {
+            let openings = |p: &Project| {
+                let mut p = p.clone();
+                p.roof_openings = std::mem::take(&mut p.chimneys);
+                p
+            };
+            let (a, b) = (openings(&stored), openings(&other));
+            bad_everywhere(&a, &b, code, "roof opening 1");
+        }
+    }
+}
