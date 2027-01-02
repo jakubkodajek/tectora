@@ -3957,11 +3957,12 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   `DRAWN_EPS` inside an eave takes that stretch of eave (`MODEL-020`).
   Lines
   that lie on each other, within `SURFACE_EPS`, are one over any length,
-  also over less than `DRAWN_EPS`, of two buildings or of one. Open: an
-  edge of a roof (an eave, a verge) beside a line where another roof ends
-  on it farther than `SURFACE_EPS` from it (an eave beside a wall
-  abutment) is not compared, and both are booked; two eaves side by side
-  within `DRAWN_EPS` are (below).
+  also over less than `DRAWN_EPS`, of two buildings or of one. An edge
+  of a roof (an eave, a verge) is not compared with a line beside it farther than
+  `SURFACE_EPS` off: what lies between it and the wall of another building, a chimney,
+  an opening or a tower's shaft within `DRAWN_EPS` of it is a strip that is no roof,
+  and the edge goes with it (below). Two eaves side by side within `DRAWN_EPS` are
+  one line (below).
   What is drawn farther apart is built as drawn. A strip of roof
   narrower than `DRAWN_EPS` that the join leaves of a face is no roof and
   carries no lines (review own-core-45 GAP-MATH-002 and MATH-003,
@@ -3970,7 +3971,13 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   are above (whole sides, within it at both ends of the stretch they
   share, over more than `DRAWN_EPS`), at least one of them where another
   roof or wall took the face, the face is not built, and the lines on the
-  strip's two sides are one line, the other roof's. A face narrowing to a
+  strip's two sides are one line, the other roof's. So too beside
+  a chimney, an opening or a tower's shaft (`MODEL-019`; decided 2026-12-31, hunt
+  MATH-01): a block whose side lies within `DRAWN_EPS` of an eave, a ridge, a hip, a
+  valley, a break or a verge, of a wall the face ends on or of another block is flush with
+  it. What lies between is not built, whatever bounds it on the other side, and
+  carries no line; a strip beside which the roof goes on in one plane (a house given
+  as two buildings, cut 3 mm from the chimney) is none. A face narrowing to a
   corner of more than a degree is no strip (its two sides meet at an end
   of what they share), and a strip no wider than `PIECE_EPS` is the
   join's rounding, not drawn. Nor is a strip both of whose sides end on
@@ -4160,7 +4167,14 @@ alike, as it is a millimetre either way (review own-core-43 MATH-001,
 decided). Of two buildings that is so while the roof that goes on over its
 wall is there no more than `DRAWN_EPS` above or below the face. So too an eave on
 that wall: a hipped house with its eave at 3.0 m on the wall of a garage whose
-roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. So on a wall two buildings have in common, where the
+roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. But
+where the roof over the wall comes down below the face again within `DRAWN_EPS` of plan
+behind that wall, the face goes on there: the strip between is no roof as drawn, nothing
+ends on the wall and no line runs on it, no break either. The two roofs have the one
+line where they meet, whichever building is given first (decided 2026-12-31, hunt
+JOIN-R1-04: a shed of 5 m with 0.3 m of overhang whose plane falls into a house's slope and
+meets it 1.4 mm behind its own wall has one gutter of 5.6 m; it had 5.0 m of `c` beside
+it, and with the shed given first 0.6 m of `S`). So on a wall two buildings have in common, where the
 roof falls to the line from both sides (each face comes down to the wall
 at the height the other roof starts from it, both rise away, no wall
 shows), the line is a gutter (`S`): nothing stands above either face to
@@ -4209,7 +4223,18 @@ whatever building they belong to and however they were found, as built
 which a face it is a line of is built nowhere is gone where the other has
 all of its faces (an eave whose roof another dormer covers whole; a gutter
 of a face hidden in a third roof, where the other face ends on that roof's
-wall: the abutment stays); of an edge of a roof and a line where two faces
+wall: the abutment stays). So a wall of a higher building on a line where two
+planes of one building meet, a ridge, a hip, a valley or a break, or within `DRAWN_EPS`
+of it, stands on that line (decided 2026-12-31, hunt JOIN-R1-03): the plane behind the
+wall is not built, and the one that is left ends on the wall, an abutment (`WV`, `WH` or
+`WS`), as far as the other building's roof just inside its wall is more than `DRAWN_EPS`
+above the line; beside it the line remains. That the line of the kind named first
+in `MODEL-010` stays never turns an abutment under a wall into a ridge. A house of 12 x 8 m,
+40 degrees, eaves at 3 m, 0.5 m of overhang, and a building of 8 x 8 m with its eaves
+at 6 m whose gable stands on the house's ridge have `WV` `8 - 2 · 0.9247` = 6.15 m and `F`
+`21 - 6.15` = 14.85 m, from 5 mm before the ridge to 5 mm behind it. Farther behind it
+the strip between is built: the ridge is whole and the strip ends on the wall (`WH`).
+Of an edge of a roof and a line where two faces
 meet or a face ends on a wall, both with their faces, the edge goes (an
 eave on the line where another roof rises away from it is one gutter),
 but an eave stays where the other roof goes on rising from it at another
@@ -4482,6 +4507,15 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::walls_in_one_line_are_cut_into_triangles_that_have_an_area`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::five_hundred_corners_with_joints_are_cut_into_triangles`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_the_ridge_of_a_lower_house_is_an_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_stands_on_the_ridge_up_to_drawn_eps_beside_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_beside_a_seam_in_one_plane_keeps_its_side`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::roofs_that_meet_just_above_a_common_wall_have_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_across_a_gable_has_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
@@ -4491,9 +4525,17 @@ it, and a roof line stays outside it. Where a plane ends on a chimney the
 line is a wall abutment as on another building's wall: `WS` on a slope,
 `WV` level where the plane rises towards the chimney, `WH` level where it
 falls towards it. A chimney on a ridge has two `WV` and no `WH`. One that
-stands against a ridge, a hip or a valley from one side leaves no such line
-along its side: the plane on the other side ends on its wall there (DACAD's
-sample TRAING05: `WV` along a chimney whose side is the ridge). Chimneys
+stands against a ridge, a hip, a valley or a break from one side, on it or within
+`DRAWN_EPS` of it, leaves no such line along its side: the plane on the other side
+ends on its wall there (DACAD's sample TRAING05: `WV` along a chimney whose side is
+the ridge), also where the line is one between two buildings or between a dormer
+and its roof (`MODEL-018`). One flush with an eave or a verge takes that edge along its
+side; no strip of roof lies before it. On a gable house of 12 x 8 m, 40 degrees,
+without overhangs, a chimney of 1 x 1 m leaves `95 / cos 40` = 124.0137 m²; flush with
+the eave `T` is 23.0 with `WH` 1 and no `WV`, flush with the ridge `F` is 11.0 with `WV` 2
+and no `WH`, flush with a verge that verge is `1 / cos 40` shorter with no `WS` beside
+it, turned by any angle and stored to the millimetre (decided 2026-12-31, hunt MATH-01:
+from 0.1 mm beside the line on `T` was 24.0 with `WV` 1.0, in 40 of 89 turns). Chimneys
 that overlap are one. A chimney's height changes nothing. A side of a
 chimney or an opening is named as one line in each plane it lies in: level
 or sloped as the whole side is in that plane (`MODEL-010`), however the
@@ -4504,7 +4546,9 @@ An opening is a hole with the same cut, but its sides are edges of the
 roof: the lower edge of the roof above it is an eave, the top of the roof
 below it a shed top (`P`), the roof beside it ends in a verge (left or
 right as seen from the eave of its plane, `MODEL-010`). An opening whose
-side is the ridge leaves the top edge of the other plane there, a shed top.
+side is the ridge leaves the top edge of the other plane there, a shed top; on a
+hip or a valley the other plane ends in a verge. It is flush with a line as a
+chimney is.
 
 A roof window cuts nothing and has no lines. It lies on the face that holds
 its lower corner at the start of the eave, `width` along the eave and
@@ -4613,9 +4657,7 @@ What a chimney or opening takes off a face is what of the face lay in it
 and in none of the objects before it; it is told per object and deducted
 on its face.
 
-Open: a chimney side that lies on a roof line (a chimney built against the
-ridge) leaves the line as it was, where one plane now ends on the chimney;
-a window across the seam of two buildings joined in one plane is deducted
+Open: a window across the seam of two buildings joined in one plane is deducted
 only on its own building; the joins of a roof with many objects are not
 bounded in time beyond the limit on their number.
 
@@ -4676,6 +4718,12 @@ to C38).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_tower_with_a_problem_cuts_nothing_out_of_the_roof`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_against_the_ridge_leaves_an_abutment_and_no_ridge_along_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_flush_with_a_line_of_the_roof_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_tower_flush_with_the_eave_or_the_ridge_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_or_an_opening_flush_with_a_hip_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_flush_with_a_valley_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::an_opening_flush_with_the_eave_or_the_ridge_has_no_strip_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_side_is_named_by_the_whole_side_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_on_a_dormer_face_is_listed_with_what_it_takes`
 - Oracle: `crates/tectora-core/tests/properties.rs::what_the_faces_lose_is_listed`
