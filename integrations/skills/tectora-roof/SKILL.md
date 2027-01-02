@@ -98,6 +98,8 @@ app, restart the AI app, and try again.
    which may not cross itself); the check step saves twice:
    `set_evidence`, then the check report in the job notes (`update_job`
    `notes`).
+   `defaults_used` in an answer names roof values you did not give: they are
+   not from the drawing, set them before you quote a figure.
    A wing whose eave is lower or higher than the main roof's gets it with
    `set_part_height` and `eave_height` (all its walls in one save); the
    roofs are joined by those eave heights. The building height (`height`,
@@ -247,7 +249,9 @@ app, restart the AI app, and try again.
    (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
    with `copy_of` and a `note`: tell the user. So are its `load_warnings`
-   (the file's stored offer result was left out). Quote `line_groups_m` (O,
+   (the file's stored offer result was left out). `files_unreadable: true` in a job
+   you read: its attached files cannot be listed now, not that there are none;
+   tell the user. Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.
    Then have the job checked, without the user doing anything (the
    guide's step 6 has the full text). If you can start a subagent with a
