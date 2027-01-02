@@ -357,11 +357,99 @@ fn a_text_with_characters_xml_forbids_gives_a_well_formed_sheet() {
             assert!(svg.contains(shown), "{c:?}: {shown}");
         }
     }
-    // What XML allows stays, and a line break is a space in the PDF, as an
-    // SVG shows it.
-    let odd = "a\tb\nc\rd\u{7f}\u{85}\u{fdd0}\u{1fffe}\u{10ffff}";
+    // What else XML allows stays, and a line break is a space in the PDF, as
+    // an SVG shows it.
+    let odd = "a\tb\nc\rd\u{fdd0}\u{1fffe}\u{10ffff}";
     assert_eq!(esc_xml(odd), odd);
     assert_eq!(ansi("a\tb\nc\rd"), b"a b c d");
+}
+
+/// The page's text of a PDF as its string literals have it.
+fn pdf_text(pdf: &[u8]) -> String {
+    let s: String = pdf.iter().map(|&b| char::from(b)).collect();
+    (s.lines().filter_map(|l| l.strip_suffix(") Tj ET")))
+        .filter_map(|l| l.split_once(" Tm (").map(|t| t.1))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn characters_nobody_sees_are_in_neither_the_svg_nor_the_pdf() {
+    // R3-OUT-06: each printed as "?" in the PDF.
+    let dropped = [
+        '\u{ad}', '\u{7f}', '\u{80}', '\u{9f}', '\u{200b}', '\u{200d}', '\u{200e}', '\u{202e}',
+        '\u{2060}', '\u{2066}', '\u{feff}',
+    ];
+    let spaces = ['\u{85}', '\u{2028}', '\u{2029}'];
+    let cases = (dropped.iter().map(|c| (c, "")))
+        .chain(spaces.iter().map(|c| (c, " ")))
+        .chain([(&'\u{fe0f}', "")]);
+    for (c, shown) in cases {
+        let mut p = hips(&format!("Dum{c}A"), &[[0.0, 0.0, 10.0, 8.0, 35.0]]);
+        p.job.customer = format!("Nov{c}ak");
+        p.parts[0].edges[0].material = 2;
+        p.material_names = vec!["Taska".into(), format!("Ple{c}ch")];
+        let names = [("T".to_string(), format!("Oka{c}py"))].into();
+        let shapes = plan_sheet_named(&p, &info(), &names);
+        let (svg, pdf) = (sheet_svg(&shapes), pdf_text(&sheet_pdf(&shapes, "x")));
+        for (a, b) in [("Dum", "A"), ("Nov", "ak"), ("Ple", "ch:"), ("Oka", "py")] {
+            assert!(pdf.contains(&format!("{a}{shown}{b}")), "{c:?}: {pdf}");
+            // A variation selector chooses the look of the sign before it.
+            if *c != '\u{fe0f}' {
+                assert!(svg.contains(&format!("{a}{shown}{b}")), "{c:?}: {svg}");
+            }
+        }
+        assert!(!pdf.contains('?'), "{c:?}: {pdf}");
+    }
+    // Left out before the accents are composed.
+    assert_eq!(ansi("Nova\u{200b}\u{301}k"), ansi("Novák"));
+}
+
+#[test]
+fn a_covering_named_with_nothing_to_see_has_its_default_name() {
+    // R3-OUT-07: the row read ": 55,643 m² · F ...".
+    let sheet = |own: &str, given: Option<&str>| -> Vec<String> {
+        let mut p = hips("h", &[[0.0, 0.0, 10.0, 8.0, 35.0]]);
+        p.parts[0].edges[0].material = 6;
+        p.material_names = vec![String::new(); 5];
+        p.material_names.push(own.to_string());
+        let mut names = names();
+        names.insert("K".into(), "x".into());
+        names.insert("G".into(), own.to_string());
+        names.extend(given.map(|n| ("material.6".to_string(), n.to_string())));
+        (plan_sheet_named(&p, &info(), &names).into_iter())
+            .filter_map(|s| match s {
+                Shape::Text { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    for blank in [
+        "\u{1}\u{2}",
+        "\u{200b}",
+        "\u{feff} \u{2028}",
+        "\u{7f}",
+        "\u{3164}",
+    ] {
+        for (given, shown) in [(Some("Krytina 6"), "Krytina 6"), (None, "material 6")] {
+            let texts = sheet(blank, given);
+            assert_eq!(texts, sheet("", given));
+            let rows = texts
+                .iter()
+                .filter(|t| t.starts_with(&format!("{shown}: ")));
+            assert_eq!(rows.count(), 1, "{blank:?}: {texts:?}");
+            // A code named so is one without a name in the legend.
+            assert!(
+                texts.contains(&"F Hřebeny · T Okapy".to_string()),
+                "{texts:?}"
+            );
+        }
+        let texts = sheet(blank, Some(blank));
+        assert!(
+            texts.iter().any(|t| t.starts_with("material 6: ")),
+            "{texts:?}"
+        );
+    }
 }
 
 #[test]

@@ -127,9 +127,11 @@ fn draw(
     let mut shapes = Vec::new();
 
     // Head: job name, customer and address, date on the right.
-    let mut head = project.name.trim().to_string();
-    if !project.job.number.trim().is_empty() {
-        head = format!("{} · {head}", project.job.number.trim());
+    let line = |text: &str| sheet_text(text).trim().to_string();
+    let mut head = line(&project.name);
+    let number = line(&project.job.number);
+    if !number.is_empty() {
+        head = format!("{number} · {head}");
     }
     shapes.push(Shape::Text {
         at: [MARGIN, MARGIN + 12.0],
@@ -140,7 +142,7 @@ fn draw(
         anchor: 0.0,
         text: head,
     });
-    let sub: Vec<&str> = [project.job.customer.trim(), project.job.address.trim()]
+    let sub: Vec<String> = [line(&project.job.customer), line(&project.job.address)]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect();
@@ -1001,15 +1003,11 @@ fn covering_rows(
         return Vec::new();
     };
     let name = |m: u8| -> String {
-        let own = (project.material_names)
-            .get(usize::from(m.saturating_sub(1)))
-            .filter(|s| !s.trim().is_empty());
-        let name = own
-            .or_else(|| names.get(&format!("material.{m}")))
-            .cloned()
-            .unwrap_or_else(|| project.material_label(m));
-        let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
-        name.trim().to_string()
+        let own = (project.material_names).get(usize::from(m.saturating_sub(1)));
+        let given = names.get(&format!("material.{m}"));
+        (own.into_iter().chain(given))
+            .find_map(|name| foot_name(name, 40))
+            .unwrap_or_else(|| Project::default_material_label(m))
     };
     let area = |m: u8| {
         areas
@@ -1063,28 +1061,31 @@ fn covering_rows(
     rows
 }
 
+/// A name from the job or the caller as the foot has it: on one line, cut at
+/// `most` characters; `None` where nothing of it can be seen.
+fn foot_name(name: &str, most: usize) -> Option<String> {
+    let in_line = |c: char| if c.is_control() { ' ' } else { c };
+    let name: String = (sheet_text(name).chars().map(in_line).take(most)).collect();
+    crate::edit::has_visible(&name).then(|| name.trim().to_string())
+}
+
 /// Size and row height of the legend at the foot, pt.
 pub(super) const LEGEND_SIZE: f64 = 7.0;
 pub(super) const LEGEND_ROW_H: f64 = 9.0;
 
 /// The legend "T Okapy · F Hřebeny · …" of the codes on the sheet, wrapped
 /// to the width of the foot beside the area. Names from the caller are
-/// untrusted: control characters are dropped and a name is cut at 60
-/// characters; at most 64 codes are named.
+/// untrusted ([`foot_name`]): one is cut at 60 characters, and a code whose
+/// name cannot be seen has none; at most 64 codes are named.
 pub(super) fn legend_rows(
     codes: &[(String, f64)],
     names: &BTreeMap<String, String>,
 ) -> Vec<String> {
     let mut rows: Vec<String> = Vec::new();
     for (code, _) in codes.iter().take(64) {
-        let Some(name) = names.get(code) else {
+        let Some(name) = names.get(code).and_then(|n| foot_name(n, 60)) else {
             continue;
         };
-        let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
-        }
         let item = format!("{code} {name}");
         match rows.last_mut() {
             Some(last)

@@ -9,10 +9,24 @@ pub(super) fn xml_char(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{fffe}' | '\u{ffff}'))
 }
 
-/// A text as XML content. What XML forbids is dropped, so a name with a
-/// hidden control character never makes the sheet unreadable (`PROD-014`).
+/// A text as the sheet has it, in the SVG and in the PDF alike (`PROD-014`).
+/// What XML forbids is dropped, so a name with a hidden control character
+/// never makes the sheet unreadable, and so are the other control characters
+/// and the format characters nobody sees (zero-width ones, direction marks);
+/// the separators of lines and paragraphs are spaces.
+pub(super) fn sheet_text(s: &str) -> String {
+    s.chars()
+        .filter_map(|c| match c {
+            '\u{85}' | '\u{2028}' | '\u{2029}' => Some(' '),
+            '\u{7f}'..='\u{9f}' => None,
+            _ => (xml_char(c) && !crate::store::is_invisible(c)).then_some(c),
+        })
+        .collect()
+}
+
+/// A text of the sheet ([`sheet_text`]) as XML content.
 pub(super) fn esc_xml(s: &str) -> String {
-    s.replace(|c| !xml_char(c), "")
+    sheet_text(s)
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
