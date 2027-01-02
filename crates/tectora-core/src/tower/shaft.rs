@@ -23,6 +23,12 @@ impl PlanFace {
         let (o, [nx, ny, nz]) = (self.o, self.n);
         o[2] - (nx * (p.x - o[0]) + ny * (p.y - o[1])) / nz
     }
+
+    /// The tangent of the face's pitch.
+    fn slope(&self) -> f64 {
+        let [nx, ny, nz] = self.n;
+        nx.hypot(ny) / nz.abs()
+    }
 }
 
 /// The faces of `geos` that are no walls and whose plan `keep` takes.
@@ -198,7 +204,12 @@ pub(super) fn distance_to_outline(poly: &[Point2], p: Point2) -> f64 {
 /// How far outside a shaft's side the roof it stands on is looked for, m:
 /// the roof itself is cut out up to the side. A strip of roof narrower than
 /// this is none: the roof core's `DRAWN_EPS` (`MODEL-013`, `MODEL-018`).
-const BESIDE: f64 = 0.005;
+const STRIP: f64 = 0.005;
+
+/// Where roof wider than [`STRIP`] is looked for, m: a micrometre past it, so
+/// that a strip as wide as it is none whatever the last digits of its
+/// corners, which turning and a far place leave.
+const BESIDE: f64 = STRIP + 1e-6;
 
 /// How far outside a side the roof under its own line is read, m: the roof is
 /// cut out up to the side, so on the line itself only its outline lies. A
@@ -221,6 +232,7 @@ fn faces_near(geos: &[crate::result::RoofGeometry], fp: &[Point2]) -> Vec<PlanFa
 }
 
 /// One side's wall of a shaft.
+#[derive(Default)]
 struct SideWall {
     /// Its area from the roof under the side up to the base, m².
     area: f64,
@@ -228,26 +240,58 @@ struct SideWall {
     highest: f64,
 }
 
+impl SideWall {
+    /// The piece `from` to `to` along the side over the highest of `faces`,
+    /// over the ground without one; `at` gives the plan point that far along
+    /// the side and before it.
+    fn add(
+        &mut self,
+        faces: &[&PlanFace],
+        (from, to): (f64, f64),
+        base: f64,
+        at: &impl Fn(f64, f64) -> Point2,
+    ) {
+        // Under several faces the highest counts, which may change on the
+        // way: steps of at most 5 cm, as one plane needs only one.
+        let steps = if faces.len() > 1 {
+            (((to - from) / 0.05).ceil() as usize).clamp(1, 400)
+        } else {
+            1
+        };
+        let roof = |k: usize| {
+            let s = from + (to - from) * k as f64 / steps as f64;
+            highest(faces, at(s, 0.0)).unwrap_or(0.0)
+        };
+        let mut z0 = roof(0);
+        self.highest = self.highest.max(z0);
+        for k in 1..=steps {
+            let z1 = roof(k);
+            self.highest = self.highest.max(z1);
+            self.area += (to - from) / steps as f64 * mean_above(base - z0, base - z1);
+            z0 = z1;
+        }
+    }
+}
+
 /// The wall of the shaft's side `a` to `b`, `out` its outward normal, up to
 /// `base` (`GEO-015`): from the roof under the side's own line, from the
 /// ground where there is none. The side is cut where the outlines of the
-/// faces meet its own line, at any angle; between two cuts the same faces
-/// lie under it. Roof that nowhere goes on for `BESIDE` before the side,
-/// from one edge of the roof to the next, is none.
+/// faces meet its own line, at any angle, and where they cross the line
+/// `BESIDE` before it; between two cuts the same faces lie under and before
+/// it. A roof that goes on for no more than `STRIP` before the side is none,
+/// and the side stands on what lies past it.
 fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -> SideWall {
     let len = a.distance(b);
-    let mut wall = SideWall {
-        area: 0.0,
-        highest: 0.0,
-    };
+    let mut wall = SideWall::default();
     if !(len > 1e-9) {
         return wall;
     }
     let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
     let at = |s: f64, d: f64| Point2::new(a.x + u.x * s + out.x * d, a.y + u.y * s + out.y * d);
-    // Where the outlines meet the side, and where they cross the line
-    // `BESIDE` before it, m along the side.
-    let (mut cuts, mut before) = (vec![0.0, len], Vec::new());
+    // The cuts, m along the side, and the wedges: from where an outline that
+    // comes to the side at an angle is `BESIDE` before it to where it meets
+    // it. The roof in a wedge narrows to nothing and is no strip.
+    let (mut cuts, mut wedges) = (vec![0.0, len], Vec::new());
     for f in faces {
         crate::work::tick(f.plan.len());
         for i in 0..f.plan.len() {
@@ -256,87 +300,64 @@ fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -
                 (x * u.x + y * u.y, x * out.x + y * out.y)
             };
             let (p, q) = (local(f.plan[i]), local(f.plan[(i + 1) % f.plan.len()]));
-            let cross = |d: f64| p.0 + (d - p.1) * (q.0 - p.0) / (q.1 - p.1);
-            if (p.1 > ON_SIDE) != (q.1 > ON_SIDE) {
-                // An outline cut off at the side may end a hair before it:
-                // never past its own end.
-                let s = cross(0.0).clamp(p.0.min(q.0), p.0.max(q.0));
-                if s > 0.0 && s < len {
-                    cuts.push(s);
-                }
+            // Where the edge is `d` before the side; an edge that ends short
+            // of it, at its end.
+            let cross = |d: f64| {
+                let s = p.0 + (d - p.1) * (q.0 - p.0) / (q.1 - p.1);
+                s.clamp(p.0.min(q.0), p.0.max(q.0))
+            };
+            let inside = |s: f64| s > 0.0 && s < len;
+            let meets = (p.1 > ON_SIDE) != (q.1 > ON_SIDE);
+            if meets && inside(cross(0.0)) {
+                cuts.push(cross(0.0));
             }
-            if (p.1 > BESIDE) != (q.1 > BESIDE) {
-                let s = cross(BESIDE);
-                if s > 0.0 && s < len {
-                    before.push(s);
-                }
+            if (p.1 > BESIDE) != (q.1 > BESIDE) && inside(cross(BESIDE)) {
+                let (s, e) = (cross(BESIDE), cross(0.0));
+                cuts.push(s);
+                wedges.push((s.min(e), s.max(e)));
             }
         }
     }
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|x, y| *x - *y <= 1e-9);
-    before.sort_by(f64::total_cmp);
-    // The stretches with the faces under them; those without, and roof too
-    // narrow, from the ground.
-    let stretches: Vec<(f64, f64, Vec<&PlanFace>)> = cuts
-        .windows(2)
-        .map(|w| {
-            let here = faces_at(faces, at((w[0] + w[1]) / 2.0, ON_SIDE));
-            (w[0], w[1], here)
-        })
-        .collect();
-    for run in stretches.chunk_by(|x, y| x.2.is_empty() == y.2.is_empty()) {
-        let (Some(first), Some(last)) = (run.first(), run.last()) else {
-            continue;
+    for w in cuts.windows(2) {
+        let (from, to) = (w[0], w[1]);
+        let mid = (from + to) / 2.0;
+        let under = faces_at(faces, at(mid, ON_SIDE));
+        let past = if under.is_empty() {
+            // No roof under the side: nothing before it counts.
+            Vec::new()
+        } else {
+            faces_at(faces, at(mid, BESIDE))
         };
-        let roofed = !first.2.is_empty() && goes_on(faces, &before, (first.0, last.1), &at);
-        for (from, to, here) in run {
-            if !roofed {
-                wall.area += (to - from) * base.max(0.0);
-                continue;
-            }
-            // Under several faces the highest counts, which may change on
-            // the way: steps of at most 5 cm, as one plane needs only one.
-            let steps = if here.len() > 1 {
-                (((to - from) / 0.05).ceil() as usize).clamp(1, 400)
-            } else {
-                1
-            };
-            let roof = |k: usize| {
-                let s = from + (to - from) * k as f64 / steps as f64;
-                highest(here, at(s, 0.0)).unwrap_or(0.0)
-            };
-            let mut z0 = roof(0);
-            wall.highest = wall.highest.max(z0);
-            for k in 1..=steps {
-                let z1 = roof(k);
-                wall.highest = wall.highest.max(z1);
-                wall.area += (to - from) / steps as f64 * mean_above(base - z0, base - z1);
-                z0 = z1;
-            }
-        }
+        let ends = [from, to].map(|s| (at(s, 0.0), at(s, BESIDE)));
+        let wedge = wedges.iter().any(|&(s, e)| mid > s && mid < e);
+        let counted: Vec<&PlanFace> = (under.iter().copied())
+            .filter(|f| wedge || goes_on(f, &past, &ends))
+            .collect();
+        let on = if counted.is_empty() { &past } else { &counted };
+        wall.add(on, (from, to), base, &at);
     }
     wall
 }
 
-/// Whether the roof goes on for `BESIDE` before a side somewhere between
-/// `from` and `to` along it; `before` is where the outlines of `faces` cross
-/// the line that far before it, in order.
-fn goes_on(
-    faces: &[PlanFace],
-    before: &[f64],
-    (from, to): (f64, f64),
-    at: &impl Fn(f64, f64) -> Point2,
-) -> bool {
-    let inner = before.iter().copied().filter(|&s| s > from && s < to);
-    let mut prev = from;
-    for s in inner.chain([to]) {
-        if s - prev > 1e-9 && !faces_at(faces, at((prev + s) / 2.0, BESIDE)).is_empty() {
-            return true;
-        }
-        prev = s;
-    }
-    false
+/// Whether the roof of face `f` goes on from a side to `BESIDE` before it,
+/// where the faces `past` lie: the highest of them there, the one that is
+/// seen (the faces of a house run on under its dormers), is `f`, or so near in
+/// height that the one runs on in the other (a ridge, valley or pitch break in
+/// between) and there is no step. `ends` are the two ends of the piece asked
+/// about, on the side and before it.
+fn goes_on(f: &PlanFace, past: &[&PlanFace], ends: &[(Point2, Point2); 2]) -> bool {
+    ends.iter().all(|&(p, q)| {
+        let top = past
+            .iter()
+            .filter(|g| g.height(q).is_finite())
+            .max_by(|a, b| a.height(q).total_cmp(&b.height(q)));
+        top.is_some_and(|g| {
+            let reach = STRIP + BESIDE * (f.slope() + g.slope());
+            std::ptr::eq(*g, f) || (f.height(p) - g.height(q)).abs() <= reach
+        })
+    })
 }
 
 /// The mean of a height that runs straight from `h0` to `h1`, its part below
@@ -370,16 +391,22 @@ pub fn shaft(t: &Tower, project: &crate::Project, geos: &[crate::result::RoofGeo
     let mut below = false;
     let mut bottom = Vec::with_capacity(n);
     for (i, &p) in fp.iter().enumerate() {
-        // Out from both sides that meet here: the roof at the corner, if it
-        // goes on for `BESIDE`, as under a side (`side_wall`).
+        // Out from both sides that meet here: the roof at the corner that
+        // goes on, else what lies past it, as under a side (`side_wall`).
         let (u, v) = (out[(i + n - 1) % n], out[i]);
         let k = 1.0 / (1.0 + u.x * v.x + u.y * v.y).max(0.1);
-        let at = |d: f64| {
-            let q = Point2::new(p.x + d * k * (u.x + v.x), p.y + d * k * (u.y + v.y));
-            faces_at(&faces, q)
+        let at = |d: f64| Point2::new(p.x + d * k * (u.x + v.x), p.y + d * k * (u.y + v.y));
+        let under = faces_at(&faces, at(ON_SIDE));
+        let past = if under.is_empty() {
+            Vec::new()
+        } else {
+            faces_at(&faces, at(BESIDE))
         };
-        let roof = (!at(BESIDE).is_empty()).then(|| at(ON_SIDE));
-        let z = match roof.and_then(|here| highest(&here, p)) {
+        let ends = [(p, at(BESIDE)); 2];
+        let counted: Vec<&PlanFace> = (under.iter().copied())
+            .filter(|f| goes_on(f, &past, &ends))
+            .collect();
+        let z = match highest(if counted.is_empty() { &past } else { &counted }, p) {
             Some(z) => {
                 on_roof = true;
                 z
