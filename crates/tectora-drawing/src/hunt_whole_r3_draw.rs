@@ -2,7 +2,9 @@
 //! `2026-12-31-whole-mcp`.
 
 use super::*;
-use crate::r3_corpus::{Sheet, every_style, sheets, turned, verified_sheets};
+use crate::r3_corpus::{
+    Sheet, every_style, random_sheets, sheets, told_sheets, turned, verified_sheets,
+};
 
 /// The chains of a sheet, each from its smaller end as a text, sorted.
 fn sorted(chains: impl IntoIterator<Item = Vec<f64>>) -> Vec<Vec<f64>> {
@@ -470,6 +472,96 @@ fn a_written_number_decides_between_two_readings() {
         spans(&[("3100", 125.0), ("7000", 185.0)]),
         [[25.0, 25.0, 70.0]]
     );
+}
+
+/// What is wrong with a sheet whose dimensions all have their numbers: each
+/// is read, none is said to be without a number, and nothing else is without
+/// a flag.
+fn untold(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
+    let found = c.dimensions(None);
+    let sure = found.iter().filter(|c| !c.no_text);
+    let (got, want) = (sorted(sure.map(lengths)), sorted(s.written.clone()));
+    (got != want).then(|| format!("{name}\n  drawn {want:?}\n  read  {got:?}"))
+}
+
+/// Column axes through the chains, numbers as near to the next line as to
+/// their own, extension lines that end on the outermost of a stack, ribs and
+/// the labels of roof windows.
+#[test]
+fn chains_that_only_their_numbers_tell_are_read() {
+    let mut wrong = Vec::new();
+    for (name, s) in told_sheets() {
+        let c = s.content();
+        wrong.extend(untold(&name, &s, &c));
+        for deg in [1.0, 20.0, 90.0, 180.0] {
+            let c = turned_round(&c, deg, false);
+            wrong.extend(untold(&name, &s, &c).map(|w| format!("{deg} {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong.join("\n"));
+}
+
+/// Whatever pens, axes, distances, text heights and sides a sheet has: every
+/// chain with its numbers is read.
+#[test]
+fn every_chain_with_its_numbers_is_read() {
+    let mut wrong = Vec::new();
+    for (i, (name, s)) in random_sheets(400).into_iter().enumerate() {
+        let c = turned_round(&s.content(), [0.0, 0.0, 90.0, 20.0][i % 4], false);
+        wrong.extend(untold(&name, &s, &c));
+    }
+    assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong.join("\n"));
+}
+
+/// The ribs of a roof have no number, also where no chain of the sheet has
+/// one; a page number and the like do not say that.
+#[test]
+fn a_page_with_numbers_tells_lines_without_one() {
+    let ribs = |numbers: &[&str]| {
+        let mut s = drawn(
+            (0..12)
+                .map(|i| {
+                    let x = 100.0 + 6.0 * f64::from(i);
+                    line([x, 100.0], [x, 124.0], 0.18)
+                })
+                .collect(),
+        );
+        for y in [100.0, 124.0] {
+            s.segments.push(line([90.0, y], [180.0, y], 0.13));
+        }
+        s.numbers = (numbers.iter().enumerate())
+            .map(|(i, t)| TextItem {
+                text: (*t).into(),
+                at: [300.0, 20.0 * i as f64],
+                size: 2.5,
+                angle_deg: 0.0,
+                end: [306.0, 20.0 * i as f64],
+            })
+            .collect();
+        s.find_dimensions(None)
+    };
+    for (numbers, no_text) in [
+        (&["1", "2", "7", "2027"][..], false),
+        (&["12000", "5000", "7000"][..], true),
+    ] {
+        let found = ribs(numbers);
+        assert!(!found.chains.is_empty() && !found.numbers, "{found:?}");
+        assert!(
+            found.chains.iter().all(|c| c.no_text == no_text),
+            "{found:?}"
+        );
+    }
+}
+
+/// `1e9` is no number of PDF: the page was not read at all ("it has no
+/// pages").
+#[test]
+fn a_unit_that_is_no_number_counts_as_one() {
+    for unit in ["1e9", "abc", "--2", "1.2.3"] {
+        let d = Drawing::open(a4("72 72 m 288 72 l S", &format!("/UserUnit {unit}")));
+        let info = d.expect("a pdf").page_info(0).expect("a page");
+        assert_eq!(info.paper.as_deref(), Some("A4"), "{unit}");
+    }
 }
 
 /// Lines that are marked as a dimension is, but have no number while others
