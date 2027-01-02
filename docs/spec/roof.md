@@ -632,7 +632,10 @@ the log, never shown.
 **The other buildings.** Every other building keeps its roof, calculated and
 joined as if the left-out one were not there. Every chimney, opening and
 window stays in the job; one that stands only over a left-out building is
-not judged. Buildings apart from each other (the boxes round what each
+not judged. The object counts of a calculation (`calc`, the Results panel) count
+an object as on the roof only where it stands on a calculated face: one over or
+nearest to a building without a roof, and every one in a job without a building,
+counts as off the roof and is listed so, without a warning. Buildings apart from each other (the boxes round what each
 covers in plan, walls, roof and dormers, are more than 1 cm apart) are
 calculated apart, so a refusal on one never reaches the other. Of buildings
 that touch and are refused only together, those at fault are left out where
@@ -679,6 +682,10 @@ whichever run reaches it, and no run starts anew with a bound of its own.
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_box_of_four_gables_is_left_out_and_the_other_building_keeps_the_own_roof`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_left_out_building_that_touches_or_overlaps_a_kept_one_leaves_it_as_if_absent`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::a_dormer_of_a_left_out_building_is_left_out_with_it`
+- Oracle: `crates/tectora-core/tests/object_counts.rs::no_object_is_on_the_roof_of_a_job_without_a_building`
+- Oracle: `crates/tectora-core/tests/object_counts.rs::no_object_is_on_the_roof_of_a_building_that_has_none`
+- Oracle: `crates/tectora-core/tests/object_counts.rs::objects_over_a_building_without_a_roof_are_off_it_beside_a_sound_one`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::calc_counts_no_object_on_a_roof_that_is_not_there`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::of_three_buildings_with_one_left_out_the_other_two_stay_joined_with_each_other`
 - Oracle: `crates/tectora-core/tests/own_left_out.rs::leaving_a_building_out_counts_every_run_against_one_bound`
 

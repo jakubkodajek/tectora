@@ -33,7 +33,7 @@ use crate::result::RoofGeometry;
 pub(crate) use eave_outline::eave_outline;
 pub use gap::Gap;
 use joined::generate_joined;
-pub(crate) use left_out::generate_or_say_why;
+pub(crate) use left_out::{dormers_of, generate_or_say_why};
 use lines::whole_and_drawn;
 use one_plane::wings_in_the_house_plane;
 pub(crate) use straight::straighten;
