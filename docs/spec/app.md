@@ -698,7 +698,8 @@ no shift: a new wall lies between the same two corners as an old one with the
 building on the same side, or an old corner is still a corner of the same kind.
 Corners are of the same kind where the wall that ends there and the wall that
 starts there both run the same ways (within 2.5 degrees), both outlines taken the
-same way round, whichever way they are given. This only rules a shift out; which
+same way round, whichever way they are given; a corner is where it was within 1 cm
+(corners written to centimetres). This only rules a shift out; which
 old wall each new one is, the list below says. (A building moved by just its own
 width has old corners and a wall between two of them too, but of another kind and
 on its other side.) Otherwise the building was moved by the shift that puts the
@@ -717,26 +718,46 @@ gets another count of them, the call is refused and nothing is saved. The window
 chimneys and other objects stay where they are, as after `set_outline` with a move
 alone. Each wall is by the first of these that holds:
 
-1. It has the old corners: nothing changes, direction changes included.
+1. It has the old corners, listed from any of them and either way round: nothing
+   changes, direction changes included. The walls keep their order and numbers,
+   nothing is saved and the log gets no entry.
 2. It has as many corners and is the old outline moved, turned by any angle,
    scaled (evenly, or along the axes of the plan or of its longest wall),
    mirrored, or corrected so that every wall runs as it did within 5 degrees
    once the common turn is taken off: the walls keep their roofs and direction
-   changes in their order in the list, from the first corner that makes it true.
-   Where several do (a rectangle), the outline was given in the order it had and
-   not turned; else the corners lie nearest to the old ones after one move and
-   turn (up to 10 cm), of equal ones that without a turn, then that in the order
-   of the list; else, for one of another size, it stands as it stood if a wall
-   lies along an old one or its middle is near the old one (a quarter of its
-   diagonal). A rectangle turned by exactly 180 degrees is so
-   read as moved: its figures are the same.
+   changes in their order in the list. A building that still stands (above), or
+   whose outline is the same line in the plan, is read in place: it was not
+   turned and not mirrored, only corrected. So a U given as its mirror image
+   where it stands has one leg made shorter and the other longer, whichever
+   corner comes first; the mirror tool mirrors a building. Any other building is
+   the first of these that fits: moved only (2 cm), mirrored (2 cm), turned
+   (10 cm), not turned but of another size, turned and of another size. Where
+   several turns fit alike (a rectangle, a square), it was not turned, else given
+   in the order it had, else turned the least. A rectangle turned by exactly 180
+   degrees is so read as moved: its figures are the same.
 3. Otherwise a new wall is the old one between the same two corners, else the one
-   it lies along (the longest shared piece first), else the one with one of its
-   corners, else the nearest one that runs the same way. An old wall is one new
-   wall: of a wall cut in two the longer piece keeps the roof and the other one
-   is new. Direction changes are dropped.
+   it lies along (within 1 cm, the longest shared piece first), else the one that
+   starts or ends at the same corner (within 1 cm) and turned by less than 60
+   degrees, else the one that stood in its position: between the same walls found
+   before it. A piece of a wall that was cut, and a wall on the line of one that
+   is found, count as found, so what lies between two pieces of one wall is no
+   old wall. In one position as many walls as before, each turned by less than 60
+   degrees, are the old ones in their order; else an old wall is the longest of
+   the new ones that run its way (within 2.5 degrees), by more than 1 cm, so the cheek of a porch or bay does not
+   get the roof of the long wall beside it. Where several old walls are left in
+   one position, a new one is the one of them that is both the longest and the
+   nearest, and only if the building bends the same way at its ends. Where that
+   cannot be told the wall is new; the definition of a wall that is gone goes
+   with it. No definition goes to a wall that runs across or against its old one.
+   An old wall is one new wall: of a wall cut in two in its place the longer piece
+   keeps the roof and the other one is new. Direction changes are dropped.
 4. A wall that is no old one gets the eave most walls of the building have,
-   never a gable, and is named in the answer (`new_walls`).
+   never a gable. Every wall that is no old one is named in the answer
+   (`new_walls`), the shorter piece of a cut wall too where it keeps the
+   definition (`PROD-013`).
+
+`edit::outline::match_walls` also returns which old wall each new one has its
+definition from, by the numbers of the stored building, and none for a new wall.
 
 Open, because the corners alone do not say what was meant:
 
@@ -755,14 +776,22 @@ Open, because the corners alone do not say what was meant:
   (`new_walls`). Where a house is moved and lengthened and a corner is put into a
   wall past which the roof goes on, `roof_continues` can go there; the loss is
   told;
-- an outline given with as many corners as before, one dropped and another put
-  into a wall, can give the shorter piece of the cut wall the roof of the wall
-  before it, a gable included, and not name it, in place and moved alike
-  (against 3 and 4);
+- a wing taken down and a porch, bay or recess added so that as many walls run the
+  same ways in the same order as before is read as the wing made lower and wider
+  (2): its gable goes to the wall in its place in the list, and no wall is named;
+- of a wall that was moved and cut in two, the piece that starts nearer to the
+  old wall's start keeps the roof, be it the shorter one; the other is named
+  (decision D2 of 2027-01-02 wants the longer one, as in 3);
+- a rectangle or a square turned by more than 5 degrees and listed from another
+  corner is read in the order of the list, so its roof may be turned by half or a
+  quarter (decision D5 of 2027-01-02 wants the smallest turn);
+- a rectangle turned and made another size in one call is read in the order of the
+  list;
 - one turned, mirrored or scaled and given other corners in the same call is
   matched by the corners that happen to fit, under a shift or under none;
-- one moved by 1 to 4 mm with a corner changed may give the roof of a straight
-  wall in two pieces to the other piece.
+- one moved and changed in one call, its corners written to centimetres on other
+  millimetres than the stored ones, may have no shift or another one: a shift
+  wants its corners within 2 mm.
 
 A tower stands on a building when its centre lies within the walls or on them, a
 corner included, up to 5 cm beside them and however the building is turned
@@ -925,6 +954,26 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_with_its_roofs`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wing_taken_down_takes_its_gable_with_it`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_recess_under_a_wing_taken_down_gets_no_gable`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_porch_gets_no_wall_of_a_stem_taken_down`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_porch_gets_no_gable_of_a_wing_taken_down`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_porch_in_the_place_of_a_wing_gets_no_gable`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_gable_pushed_out_beside_a_porch_stays_on_the_long_wall`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_bent_in_an_outline_to_the_centimetre_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_u_mirrored_onto_itself_is_read_in_place_from_every_corner`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_u_mirrored_to_another_place_is_read_as_mirrored_from_every_corner`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_first_corner_and_the_way_round_change_nothing`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_outline_sent_again_changes_no_wall`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::every_wall_without_an_old_roof_is_named_and_none_runs_another_way`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_old_wall_of_each_new_one_is_where_its_definition_went`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::both_pieces_of_a_cut_wall_name_the_old_one`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_the_gable_of_a_wing_that_is_gone_to_no_wall`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_keeps_a_gable_pushed_out_off_the_cheek_of_a_porch`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_finds_a_corner_written_to_the_centimetre`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_reads_a_mirrored_u_that_stands_in_place_from_every_corner`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_with_the_same_corners_in_another_order_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_says_that_objects_stay_where_they_are`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved`

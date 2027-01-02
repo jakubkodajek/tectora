@@ -206,6 +206,44 @@ fn a_wing_taken_down_takes_its_gable_with_it() {
     becomes(&old, &back(9.5), &[1], &new, [16.0, 11.74, 50.0]);
 }
 
+/// The wing comes down and the recess lies beside the wall that is left of its
+/// side: the piece past the recess is on its line and is no wall of the wing.
+#[test]
+fn a_recess_under_a_wing_taken_down_gets_no_gable() {
+    let points = [
+        (0.0, 0.0),
+        (18.0, 0.0),
+        (18.0, 8.0),
+        (7.0, 8.0),
+        (7.0, 6.5),
+        (3.0, 6.5),
+        (3.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let old = house(BIG_L, &[1, 4]);
+    let (got, told) = given(&old, &points, &default_wall(&old).unwrap());
+    assert_eq!(listed(&got), listed(&house(&points, &[1])));
+    assert_eq!(told, points[3..7]);
+}
+
+/// The stem of a T comes down and a porch is cut from a corner: the wall behind
+/// stands on both wings, so the porch is no wall of the stem.
+#[test]
+fn a_porch_gets_no_wall_of_a_stem_taken_down() {
+    let points = [
+        (0.0, 0.0),
+        (15.0, 0.0),
+        (15.0, 4.0),
+        (11.0, 4.0),
+        (11.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let (got, told) = given(&unlike(T), &points, &fresh());
+    let pitches: Vec<f64> = got.edges.iter().map(|e| e.pitch_deg).collect();
+    assert_eq!(pitches, [30.0, 31.0, 12.0, 12.0, 36.0, 37.0]);
+    assert_eq!(told, points[2..4]);
+}
+
 /// OUTA-01: the wing comes down and a porch is cut from a corner elsewhere, as
 /// many corners as before.
 #[test]
