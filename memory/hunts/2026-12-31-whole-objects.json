@@ -852,10 +852,10 @@
     "severity": "C",
     "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "GEO-014: the break between two tiers is booked to the tier below that has area (tower::tier_below), also in lines_by_material (tower/job.rs)",
-    "package": "TOW",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Not reproduced: lines_by_material already books the break through tier_below since TOW-02 (d6b85b09); guarded by a_pitch_break_passes_over_a_tier_of_no_size",
+    "package": "",
     "oracle": []
   },
   {
@@ -864,11 +864,13 @@
     "severity": "C",
     "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "A flat top with area has its line row by its own material whatever the tier under it holds",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering"
+    ]
   },
   {
     "id": "EXP-TOW-03",
@@ -876,11 +878,13 @@
     "severity": "C",
     "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "A tier without area gives no row in the areas by pitch",
     "package": "TOW",
-    "oracle": []
+    "oracle": [
+      "a_tier_of_no_size_gives_no_row_by_pitch"
+    ]
   },
   {
     "id": "EXP-WIN-01",
