@@ -667,3 +667,153 @@ fn a_hundred_houses_stay_below_the_bound_on_placing() {
     let pitches = d.texts.iter().filter(|(t, _)| t.ends_with('°')).count();
     assert_eq!(pitches, 400);
 }
+
+/// A gable house 10 x 8 m of 40 degrees without overhang, two slopes of
+/// `40 / cos 40` = 52.216 m².
+fn plain_gable(name: &str) -> Project {
+    let mut p = Project::new(name);
+    p.parts.push(standard_roof(
+        StandardRoof::Gable,
+        10.0,
+        8.0,
+        40.0,
+        3.0,
+        0.0,
+    ));
+    p
+}
+
+/// R3-TEST-09, `GEO-009`: the sheet's total is the job's, hand-drawn faces
+/// and towers in it. House `80 / cos 40` = 104.433, face 3 x 2 = 6, octagon
+/// `8 tan 22.5 · ((2² - 1.5²) √5 + 1.5²)` = 20.423: 130.855 m².
+#[test]
+fn the_sheets_total_has_hand_drawn_faces_and_towers() {
+    let mut p = plain_gable("total");
+    p.manual_faces = serde_json::from_value(serde_json::json!([{ "points": [
+        {"x": 0, "y": -9}, {"x": 3, "y": -9}, {"x": 3, "y": -7}, {"x": 0, "y": -7}],
+        "pitch_deg": 0, "material": 1 }]))
+    .unwrap();
+    p.towers = serde_json::from_value(serde_json::json!([{
+        "center": {"x": 20, "y": 4}, "shape": "polygon", "width": 4, "sides": 8,
+        "base_height": 3, "tiers": [{"rise": 1, "top_width": 3, "material": 1}] }]))
+    .unwrap();
+    let d = assert_between_head_and_foot("total", &plan_sheet(&p, &info()));
+    let totals: Vec<&str> = (d.foot_texts.iter().map(|t| t.0.as_str()))
+        .filter(|t| t.starts_with("A = "))
+        .collect();
+    assert_eq!(totals, ["A = 130,855 m²"]);
+}
+
+/// R3-TEST-17 and 19, `PROD-014`: a window off the roof is drawn between head
+/// and foot too; it takes nothing off, so only the one on the roof, of
+/// 0.78 x 1.18 m, has an area.
+#[test]
+fn a_window_off_the_roof_is_on_the_page_without_an_area() {
+    let mut p = plain_gable("window");
+    p.windows = serde_json::from_value(serde_json::json!([
+        {"x": 20, "y": 20, "width": 0.78, "height": 1.18},
+        {"x": 3, "y": 1, "width": 0.78, "height": 1.18}]))
+    .unwrap();
+    let d = assert_between_head_and_foot("window", &plan_sheet(&p, &info()));
+    let taken: Vec<&str> = (d.texts.iter().map(|t| t.0.as_str()))
+        .filter(|t| t.starts_with('-'))
+        .collect();
+    assert_eq!(taken, ["-0,920m²"]);
+}
+
+/// R3-TEST-17, `PROD-014`: hand-drawn lines outside the roof, a counted one
+/// and a dimension line, lie between head and foot with their lengths.
+#[test]
+fn hand_drawn_lines_outside_the_roof_are_on_the_page() {
+    for (code, y) in [("T", -30.0), ("M", -30.0), ("T", 40.0)] {
+        let mut p = plain_gable("line");
+        p.manual_lines = serde_json::from_value(serde_json::json!([
+            {"a": [0, y, 0], "b": [3, y, 0], "code": code, "material": 1}]))
+        .unwrap();
+        let d = assert_between_head_and_foot(code, &plan_sheet(&p, &info()));
+        assert!(d.texts.iter().any(|t| t.0 == "3,000m"), "{code} at {y}");
+    }
+}
+
+/// R3-TEST-18, `PROD-014`: a label lies inside the margins, and off the
+/// others, whole: its box holds the letters as high as Helvetica's capitals
+/// (0.718 em) and as deep as its descenders (0.207 em, Adobe's AFM), however
+/// it is turned.
+#[test]
+fn a_labels_box_holds_its_letters() {
+    for angle in [0.0, 37.0, 90.0, -60.0] {
+        let (size, at): (f64, [f64; 2]) = (10.0, [300.0, 200.0]);
+        let quad = text_quad(&Shape::Text {
+            at,
+            angle,
+            size,
+            color: INK,
+            bold: false,
+            anchor: 0.5,
+            text: "10,000m".into(),
+        })
+        .unwrap();
+        // Five digits, a comma and an m.
+        let half = (5.0 * 556.0 + 278.0 + 833.0) / 2000.0 * size - 1e-6;
+        let (s, c) = f64::to_radians(angle).sin_cos();
+        for (x, up) in [
+            (-half, 0.718),
+            (half, 0.718),
+            (-half, -0.207),
+            (half, -0.207),
+        ] {
+            let up = up * size;
+            // The page's y points down, the text turns counter-clockwise.
+            let p = [at[0] + x * c - up * s, at[1] - x * s - up * c];
+            let side = |i: usize| {
+                let (a, b) = (quad[i], quad[(i + 1) % 4]);
+                (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+            };
+            let sides: Vec<f64> = (0..4).map(side).collect();
+            assert!(
+                sides.iter().all(|v| *v > 0.0) || sides.iter().all(|v| *v < 0.0),
+                "{angle}: {p:?} outside {quad:?}"
+            );
+        }
+    }
+}
+
+/// R3-TEST-20, `PROD-014`: the scale printed is the one the roof is drawn at:
+/// a front wall of `l` m that is `w` pt long is drawn at 1 : `l` / `w`, a
+/// point being 25.4 / 72 mm, given to the nearest 5.
+#[test]
+fn the_scale_on_the_sheet_is_the_one_it_is_drawn_at() {
+    let (mut up, mut down) = (0, 0);
+    for l in [3.0, 5.0, 8.0, 10.0, 14.0, 23.0, 31.0, 47.0, 80.0] {
+        let p = hips("scale", &[[0.0, 0.0, l, 7.0, 30.0]]);
+        let d = assert_between_head_and_foot("scale", &plan_sheet(&p, &info()));
+        // The walls are drawn first, the front one first of them.
+        let [[x1, y1], [x2, y2]] = d.lines[0];
+        assert_eq!(y1, y2, "the front wall");
+        let n = l * 1000.0 / ((x2 - x1).abs() * 25.4 / 72.0);
+        let nearest = (n / 5.0).round() * 5.0;
+        *(if nearest > n { &mut up } else { &mut down }) += 1;
+        let want = format!("1 : {nearest}");
+        let shown: Vec<&str> = (d.foot_texts.iter().map(|t| t.0.as_str()))
+            .filter(|t| t.starts_with("1 : "))
+            .collect();
+        assert_eq!(shown, [want.as_str()], "{l} m at 1 : {n}");
+    }
+    assert!(up > 1 && down > 1, "rounded up {up}, down {down}");
+}
+
+/// R3-TEST-21: the head names the job's number before its name, and no
+/// number leaves no mark. (Today's output, no rule names the head's text.)
+#[test]
+fn the_sheets_head_has_the_job_number() {
+    let head = |number: &str| {
+        let mut p = plain_gable("head");
+        p.job.number = number.into();
+        match &plan_sheet(&p, &info())[0] {
+            Shape::Text { text, .. } => text.clone(),
+            s => panic!("{s:?}"),
+        }
+    };
+    assert_eq!(head("2027/014"), "2027/014 · head");
+    assert_eq!(head(" "), "head");
+}
