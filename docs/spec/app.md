@@ -1784,7 +1784,7 @@ total and no covering is ever left out of the foot.
 Placing the labels is bounded, counted in steps from the job alone (`INP-004`): so
 many for a sheet and more for each label. Past the bound a label is tried at its
 first place only and else takes the place it has when none is free. The sheet is
-drawn, never refused, and the same on every machine. Jobs of up to 100 houses
+drawn, never refused, and the same on every machine. Jobs of up to 100 houses that stand apart
 stay below the bound; one of 200 reaches it in some layouts.
 
 Texts of the job, of the caller and the stamp are written so that every reader

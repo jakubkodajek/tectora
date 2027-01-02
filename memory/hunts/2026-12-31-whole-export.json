@@ -451,13 +451,13 @@
   "source": "section core, core-report.md",
   "repro": "",
   "decision": "fix",
-  "decision_text": "The notice does not depend on the order of the buildings.",
+  "decision_text": "Round 2 joins the pieces of a line before comparing, which fixed the reopened repro and the three-building case. What is left (28 of 50,000 boxes near a ridge, 74 before) comes from the roof core cutting or bending a valley by about a millimetre by the order of the buildings: section core.",
   "package": "R",
   "oracle": [
    "a_box_in_a_house_counts_no_line_twice_whichever_is_listed_first",
    "the_order_of_the_buildings_changes_no_doubled_line"
   ],
-  "status": "reopened",
+  "status": "no_change",
   "reopened_because": "A hipped box 1 x 1.5 m turned 5 degrees in a 10 x 8 m house: doubled_line 0.0813 m with the house listed first, nothing with the box first (fixed/a/repro/doubled_house_first.tectora); the old build said nothing in either order."
  },
  {
@@ -469,8 +469,12 @@
   "decision": "fix",
   "decision_text": "Every test gets a folder of its own.",
   "package": "R2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "two_overlapping_round_buildings_have_their_list",
+   "a_job_from_over_half_the_bound_has_its_list"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "R2-REV-01",
@@ -481,8 +485,12 @@
   "decision": "fix",
   "decision_text": "lines_by_material_in uses the rule covering_lines uses (PROD-007); tower/job.rs is left to section objects.",
   "package": "R2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_towers_lines_by_material_are_those_of_its_coverings",
+   "calc_gives_no_line_to_a_tier_of_no_size_in_any_field"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "R2-REV-02",
@@ -505,8 +513,11 @@
   "decision": "fix",
   "decision_text": "The placement answer carries on_dormer and the tool descriptions name it; the editor bar text is section ui.",
   "package": "R2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_chimney_on_a_dormer_has_the_dormers_pitch_and_slope_area"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "R2-N5",
@@ -517,8 +528,11 @@
   "decision": "fix",
   "decision_text": "The export has its own sentence for a missing folder in four languages.",
   "package": "R2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_plan_for_a_missing_folder_says_so"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "R2-REV-04",
@@ -527,10 +541,12 @@
   "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
   "repro": "",
   "decision": "fix",
-  "decision_text": "The test covers what the rule says.",
+  "decision_text": "The test covers what the rule says. The verifier found a terrace of 80 houses with overlapping eaves over the bound, so the rule now says houses that stand apart.",
   "package": "R2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_hundred_houses_stay_below_the_bound_on_placing"
+  ],
+  "status": "fixed"
  },
  {
   "id": "R2-N2",
@@ -567,5 +583,17 @@
   "package": "",
   "oracle": [],
   "status": "no_change"
+ },
+ {
+  "id": "DORM-09",
+  "title": "calc reports dormers, chimneys and windows as on_roof in a job with no building",
+  "severity": "C",
+  "source": "section core, via the main thread",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "Taken in on the last day; not fixed in this run.",
+  "package": "R3",
+  "oracle": [],
+  "status": "decided"
  }
 ]
