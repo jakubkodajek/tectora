@@ -640,6 +640,13 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 (`Project::problems`): no write adds one, a stored one opens, stays editable, is
 left out of the figures and makes the job partial.
 
+A new hand-drawn face is refused where its area would count wrong: its outline
+crosses itself, folds back along an edge or lies on one line (`face_crosses`),
+or it covers part of its area twice, walked round twice or with a loop inside
+that turns the same way (`face_overlaps_itself`, `model::covers_twice`). One
+whose parts only touch and turn the same way is taken. A stored one opens and
+stays as it is.
+
 An outline given anew keeps the roof of each wall, whichever corner it starts at
 and whichever way round it goes (`edit::outline`), by the first of these that
 holds:
@@ -692,7 +699,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -715,6 +722,10 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/save_steps.rs`
 - Oracle: `crates/tectora-core/tests/buildable.rs::a_face_becomes_a_building_only_with_walls_a_new_building_takes`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::a_face_becomes_no_building_with_a_pitch_no_new_wall_takes`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::a_face_that_covers_its_area_twice_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::only_a_face_with_area_covered_twice_is_told_apart_from_one_that_touches_itself`
+- Oracle: `crates/tectora-core/tests/check_cases.rs::manual_face_crossing::a_face_touching_or_folding_over_itself_is_refused_and_warned_about`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_obj.rs::other_segments_keep_the_front_wall_of_a_round_dormer`
 - Oracle: `crates/tectora-core/tests/buildable.rs`
 - Oracle: `crates/tectora-core/tests/stored_direction_change.rs`
 - Oracle: `crates/tectora-core/tests/point_walls.rs`
