@@ -25,6 +25,7 @@ mod hunt_whole_p9;
 mod hunt_whole_r2_check;
 mod hunt_whole_r2_core;
 mod hunt_whole_r2_draw;
+mod hunt_whole_r2_final;
 mod hunt_whole_r2_obj;
 mod hunt_whole_r2_text;
 mod hunt_whole_r2_walls;
