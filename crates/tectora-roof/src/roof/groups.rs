@@ -772,7 +772,7 @@ pub(super) fn meet_facing(groups: &mut [Group]) {
             }
             let both = a.overhang + b.overhang;
             let gap = -a.u.left().dot(b.a - a.a);
-            if both <= POINT_EPS || gap <= POINT_EPS || (gap - both).abs() > DRAWN_EPS {
+            if both <= POINT_EPS || gap <= POINT_EPS || !level(gap, both) {
                 continue;
             }
             let len = (a.b - a.a).len();

@@ -150,7 +150,7 @@ An overhang that reaches a facing eave line or the facing wall within
 else in the model. Where the overhangs of a recess's two sides together
 come that close to the distance between the sides, they are put on each
 other (each in its share), so the recess is the same whether they were
-drawn short of each other, on each other or past (by less than
+drawn short of each other, on each other or past (by no more than
 `DRAWN_EPS`), and the closure above decides; for such a roof the plate
 oracle (`MODEL-017`) does not apply. Any two walls with overhangs that
 face each other across open plan (nothing of the outline in the strip
@@ -171,6 +171,16 @@ leave narrower than `DRAWN_EPS` is closed, in every pose (decided
 in one line, a slot from 2e-7 m to 5 mm wide was built as a recess or a
 courtyard, eaves 35.9 or 36.8 where the closed roof has 32). Gate against the roofs before: none of 54,000
 plates and 30,000 mixed roofs changed.
+Exactly 5 mm is within `DRAWN_EPS` whatever the last digits of the corners say
+(`LEVEL_SLACK`), and it is asked of the straightened drawing (`MODEL-026`): an 11 x 8 m
+house, 35 degrees, overhang 0.5 m, with a recess 1.005 m wide and 2 m deep has
+`12 · 9 / cos 35°` = 131.844 m², 42.0 m of eaves and no valley in every pose (decided
+2026-12-31, MATH-R1-01: until then it was so as drawn and, moved or turned, had 46.0 m
+of eaves and 9.46 m of valley). What storing a turned drawing to the millimetre takes
+from such a distance only whole centimetres give back (`MODEL-026`): where the corners
+are on them, and the 5 mm are in the overhangs, the recess is closed there too; where
+the walls themselves stand 1.005 m apart they are stored 1.0044 to 1.0056 m apart, and
+the roof is that of the drawing as stored.
 An overhang of no more than `BESIDE_EPS`, the last decimal of a typed length, is
 none (decided 2026-12-25 by the orchestrator; it is `BESIDE_EPS` of `MODEL-013`
 and no constant of its own: the two sides of a line are
@@ -301,6 +311,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::overhangs_five_millimetres_short_of_each_other_close_a_recess_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`
@@ -1175,7 +1186,7 @@ Every geometric decision of the own core's kernel is made in
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m + `LEVEL_SLACK` | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals, and two that differ by the last one are on this in every pose (decided 2026-12-24, math review own-core-94, MATH-002: on mixed roof 3/21/323 with its first wall at 3.5061 the 9 m seam of its two planes was no line as drawn, 3.615257 m of `WallValley`, and one once turned, 12.615257) |
 | `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); a stored pitch break this near below its eave or half-hip is at it (`MODEL-006`, `MODEL-007`); an eave or an overhang typed to the centimetre is up to half of one off |
-| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, or two planes one, up to a tolerance and this in every pose (`MODEL-008`, `MODEL-012`); a pitch break that is written is below its eave by more than this (`INP-002`) |
+| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, two planes one or two facing overhangs on each other, up to a tolerance and this in every pose (`MODEL-002`, `MODEL-008`, `MODEL-012`); a pitch break that is written is below its eave by more than this (`INP-002`) |
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves, and never to more than `GRID_PART` of the square of the step (`MODEL-026`) |
 | `GRID_PART` | 0.02 | the most a product of two walls may be off a whole number of `g²`, of `g²`: from 50 m of walls on `GRID_EPS` times their length is half of the square of 0.1 mm, and every product would pass (decided 2026-12-30, math review whole-centimetres-r2, MATH-003; `MODEL-026`) |
