@@ -792,6 +792,7 @@ fn verified() -> Vec<(String, Sheet)> {
             );
             d.line([from, 118.0], [to, 118.0], 0.18);
             d.number(&[from, to], 118.0, false);
+            d.written.push(vec![to - from]);
         }
         d.also.extend([vec![30.0], vec![30.0]]);
         add(format!("d_garages{pitch}_{wall}"), d);
@@ -881,6 +882,10 @@ fn verified() -> Vec<(String, Sheet)> {
 pub(crate) fn verified_sheets() -> Vec<(String, Sheet)> {
     let plain = |(name, mut s): (String, Sheet)| {
         s.texts.clear();
+        // Only their numbers tell the dimensions between the walls.
+        if name.starts_with("d_garages") {
+            s.written.clear();
+        }
         // Eight equal spans can be a pattern, and the dimension of an edge in
         // its own pen the side of a box.
         let even = |c: &Vec<f64>| c.len() >= 8;

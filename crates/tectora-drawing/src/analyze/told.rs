@@ -1,9 +1,8 @@
 //! What the numbers written on a sheet tell of its dimensions.
 //!
-//! Each number is of one span of one dimension line. They are given out
-//! together: first to the spans that are read already and as long as the
-//! number says, then, where no such span is left for a number, to two places
-//! on a line near it that lie as far apart. So the number of the next line of
+//! Each number is of one span of one dimension line, as long as it says: one
+//! that is read already, or two places on a line near it that lie as far
+//! apart. They are given out together, so that the number of the next line of
 //! a stack takes no mark off this one, and a line whose marks were not
 //! recognised is read by its numbers.
 
@@ -31,7 +30,9 @@ const SLASH_MM: f64 = 7.0;
 const MOVED_MM: f64 = 10.0;
 /// What it counts, in mm, that a number lies on the side of a line where the
 /// others of the sheet do not.
-const OTHER_SIDE_MM: f64 = 1.0;
+const OTHER_SIDE_MM: f64 = 2.0;
+/// The same for a span that is not read as one.
+const NOT_READ_MM: f64 = 0.5;
 /// Lines looked at for one number at most, the nearest first.
 const MAX_LINES_OF_ONE: usize = 12;
 /// Places looked at on one line for one number at most.
@@ -128,8 +129,7 @@ pub(super) fn with_numbers(
         return HashSet::new();
     }
     let mut sheet = Sheet::new(chains, bare, lines, numbers);
-    sheet.give_read_spans();
-    sheet.give_places();
+    sheet.give();
     let more = sheet.beside_only();
     let (spans, places) = (sheet.given_spans(), sheet.places);
     for c in chains.iter_mut() {
@@ -154,7 +154,6 @@ pub(super) fn with_numbers(
 
 /// The numbers of a sheet and the lines they are beside.
 struct Sheet<'a> {
-    lines: &'a [Segment],
     numbers: &'a [Number],
     /// The places of the chains read, by their line.
     read: HashMap<usize, Vec<f64>>,
@@ -177,7 +176,6 @@ impl<'a> Sheet<'a> {
         let beside = beside(&on, lines, numbers);
         let places = places(&beside, &read, lines);
         let mut sheet = Sheet {
-            lines,
             numbers,
             read,
             beside,
@@ -293,38 +291,67 @@ impl<'a> Sheet<'a> {
         Some((w[0], w[1]))
     }
 
-    fn cost(&self, b: &Beside) -> f64 {
-        let side = b.along && b.above != self.above;
-        b.off + if side { OTHER_SIDE_MM } else { 0.0 }
+    /// The spans number `i` can be of, the likeliest first: on each line near
+    /// it the one that is read, or else two places as far apart as it says.
+    fn fits(&self, i: usize) -> Vec<Fit> {
+        let n = &self.numbers[i];
+        let of_line = |b: &Beside| {
+            if let Some(span) = self.read_span(i, b) {
+                return Some((span, 0.0));
+            }
+            let own = self.read.get(&b.line);
+            let strange = |t: f64| {
+                let known = own.is_some_and(|at| is_near(at, t, SAME_MARK_MM));
+                if known { 0.0 } else { 0.2 }
+            };
+            let pairs = self.pairs(b).into_iter().filter(|_| b.along);
+            pairs
+                .filter(|(from, to)| self.scales.agree(n, to - from))
+                .map(|(from, to)| {
+                    let centre = ((from + to) / 2.0 - b.t).abs();
+                    let off = self.scales.error(n, to - from) + 0.1 * centre;
+                    ((from, to), NOT_READ_MM + off + strange(from) + strange(to))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+        };
+        let fits = self.beside[i].iter().filter_map(|b| {
+            let ((from, to), more) = of_line(b)?;
+            let side = b.along && b.above != self.above;
+            Some(Fit {
+                number: i,
+                line: b.line,
+                from,
+                to,
+                cost: b.off + more + if side { OTHER_SIDE_MM } else { 0.0 },
+            })
+        });
+        let mut fits: Vec<Fit> = fits.collect();
+        fits.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+        fits
     }
 
-    /// Gives as many numbers as it can a span that is read, each the nearest:
-    /// a number goes to another span where one that has only this one needs it.
-    fn give_read_spans(&mut self) {
-        let fits: Vec<Vec<Fit>> = (self.beside.iter().enumerate())
-            .map(|(i, beside)| {
-                let fits = beside.iter().filter_map(|b| {
-                    let (from, to) = self.read_span(i, b)?;
-                    Some(Fit {
-                        number: i,
-                        line: b.line,
-                        from,
-                        to,
-                        cost: self.cost(b),
-                    })
-                });
-                let mut fits: Vec<Fit> = fits.collect();
-                fits.sort_by(|a, b| a.cost.total_cmp(&b.cost));
-                fits
-            })
-            .collect();
+    /// Gives each number its span, the likeliest first, and no two numbers
+    /// spans that overlap. A number goes to another of its spans where one
+    /// that has only this one needs it.
+    fn give(&mut self) {
+        let fits: Vec<Vec<Fit>> = (0..self.numbers.len()).map(|i| self.fits(i)).collect();
         let mut order: Vec<&Fit> = fits.iter().flatten().collect();
-        order.sort_by(|a, b| a.cost.total_cmp(&b.cost));
-        let key = |f: &Fit| (f.line, (f.from * 1000.0) as i64);
-        let mut owner: HashMap<(usize, i64), usize> = HashMap::new();
+        order.sort_by(|a, b| {
+            let shorter = || (a.to - a.from).total_cmp(&(b.to - b.from));
+            a.cost.total_cmp(&b.cost).then_with(shorter)
+        });
+        type Key = (usize, i64, i64);
+        let key = |f: &Fit| -> Key { (f.line, (f.from * 2.0) as i64, (f.to * 2.0) as i64) };
+        let mut owner: HashMap<Key, usize> = HashMap::new();
+        let mut on_line: HashMap<usize, Vec<Fit>> = HashMap::new();
+        let is_free = |on_line: &HashMap<usize, Vec<Fit>>, f: &Fit| {
+            let apart = |s: &Fit| f.to <= s.from + SAME_MARK_MM || f.from >= s.to - SAME_MARK_MM;
+            on_line.get(&f.line).is_none_or(|all| all.iter().all(apart))
+        };
         for f in order {
-            if self.given[f.number].is_none() && !owner.contains_key(&key(f)) {
+            if self.given[f.number].is_none() && is_free(&on_line, f) {
                 owner.insert(key(f), f.number);
+                on_line.entry(f.line).or_default().push(*f);
                 self.given[f.number] = Some(*f);
             }
         }
@@ -333,7 +360,7 @@ impl<'a> Sheet<'a> {
                 continue;
             }
             // A way from span to span to a free one, the shortest first.
-            let mut from: HashMap<(usize, i64), (usize, Fit)> = HashMap::new();
+            let mut from: HashMap<Key, (usize, Fit)> = HashMap::new();
             let mut next = std::collections::VecDeque::from([i]);
             let mut free = None;
             'search: while let Some(n) = next.pop_front() {
@@ -342,12 +369,12 @@ impl<'a> Sheet<'a> {
                         continue;
                     }
                     from.insert(key(f), (n, *f));
-                    match owner.get(&key(f)) {
-                        Some(&o) => next.push_back(o),
-                        None => {
-                            free = Some(key(f));
-                            break 'search;
-                        }
+                    if let Some(&o) = owner.get(&key(f)) {
+                        next.push_back(o);
+                    } else if is_free(&on_line, f) {
+                        on_line.entry(f.line).or_default().push(*f);
+                        free = Some(key(f));
+                        break 'search;
                     }
                 }
             }
@@ -356,58 +383,6 @@ impl<'a> Sheet<'a> {
                 free = self.given[n].map(|was| key(&was));
                 owner.insert(k, n);
                 self.given[n] = Some(f);
-            }
-        }
-    }
-
-    /// Gives the numbers left over two places that lie as far apart as they
-    /// say, where no number given already says otherwise: the shortest first,
-    /// then the nearest.
-    fn give_places(&mut self) {
-        let mut fits: Vec<Fit> = Vec::new();
-        for (i, beside) in self.beside.iter().enumerate() {
-            if self.given[i].is_some() {
-                continue;
-            }
-            let n = &self.numbers[i];
-            for b in beside.iter().filter(|b| b.along) {
-                let own = self.read.get(&b.line);
-                let strange = |t: f64| {
-                    let known = own.is_some_and(|at| is_near(at, t, SAME_MARK_MM));
-                    if known { 0.0 } else { 0.2 }
-                };
-                let pairs = self.pairs(b).into_iter();
-                let best = pairs
-                    .filter(|(from, to)| self.scales.agree(n, to - from))
-                    .map(|(from, to)| {
-                        let centre = ((from + to) / 2.0 - b.t).abs();
-                        let off = self.scales.error(n, to - from);
-                        (off + 0.1 * centre + strange(from) + strange(to), from, to)
-                    })
-                    .min_by(|a, b| a.0.total_cmp(&b.0));
-                if let Some((off, from, to)) = best {
-                    fits.push(Fit {
-                        number: i,
-                        line: b.line,
-                        from,
-                        to,
-                        cost: self.cost(b) + off,
-                    });
-                }
-            }
-        }
-        let mut given: HashMap<usize, Vec<(f64, f64)>> = self.given_spans();
-        let length = |f: &Fit| ((f.to - f.from) * 2.0).round();
-        fits.sort_by(|a, b| {
-            let by_length = length(a).total_cmp(&length(b));
-            by_length.then(a.cost.total_cmp(&b.cost))
-        });
-        for f in fits {
-            let here = given.entry(f.line).or_default();
-            let apart = |s: &(f64, f64)| f.to <= s.0 + SAME_MARK_MM || f.from >= s.1 - SAME_MARK_MM;
-            if self.given[f.number].is_none() && here.iter().all(apart) {
-                here.push((f.from, f.to));
-                self.given[f.number] = Some(f);
             }
         }
     }
