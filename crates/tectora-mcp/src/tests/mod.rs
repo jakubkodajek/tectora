@@ -39,6 +39,7 @@ mod object_edits;
 mod object_pairs;
 mod object_shapes;
 mod object_values;
+mod outline_moved;
 mod own_consumers;
 mod parity;
 mod parity_values;

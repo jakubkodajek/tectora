@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::edit::outline::shared;
+use crate::edit::outline::{moved_onto, shared};
 use crate::geom::Point2;
 use crate::model::{EdgeDef, Project, RoofPart};
 
@@ -324,6 +324,19 @@ fn middle(part: &RoofPart) -> Point2 {
 }
 
 pub fn diff(before: &Project, after: &Project) -> Vec<Change> {
+    diff_parts(before, after, None)
+}
+
+/// [`diff`] after building `part` was given its outline anew (`set_outline`):
+/// where it was moved, the changes of `roof_continues` are told as if it had
+/// been changed in place and then moved (`INP-007`). Only for that edit: the
+/// corners alone do not say that a building was moved.
+pub fn diff_outline(before: &Project, after: &Project, part: usize) -> Vec<Change> {
+    diff_parts(before, after, Some(part))
+}
+
+/// [`diff`]; the outline of building `anew` was given anew.
+fn diff_parts(before: &Project, after: &Project, anew: Option<usize>) -> Vec<Change> {
     let mut out = Vec::new();
     let m = |field: &str, a: Value, b: Value| change(ChangeKind::Modified, field, None, None, a, b);
     if before.name != after.name {
@@ -426,7 +439,21 @@ pub fn diff(before: &Project, after: &Project) -> Vec<Change> {
     diff_items("tower", &before.towers, &after.towers, &mut out);
     let n = before.parts.len().min(after.parts.len());
     for i in 0..n {
-        diff_part(i, &before.parts[i], &after.parts[i], &mut out);
+        let (a, b) = (&before.parts[i], &after.parts[i]);
+        let from = out.len();
+        diff_part(i, a, b, &mut out);
+        if anew == Some(i)
+            && a.edges.len() != b.edges.len()
+            && let Some(moved) = moved_onto(a, b)
+        {
+            // The corners it stood on are not those of its walls (`PROD-013`).
+            let of_flag = |c: &Change| c.field == "roof_continues";
+            let mut told = out.split_off(from);
+            told.retain(|c| !of_flag(c));
+            out.append(&mut told);
+            diff_part(i, &moved, b, &mut told);
+            out.extend(told.into_iter().filter(of_flag));
+        }
     }
     for (i, p) in after.parts.iter().enumerate().skip(n) {
         out.push(change(

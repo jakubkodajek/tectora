@@ -1,0 +1,115 @@
+[
+ {
+  "id": "SHIFT-01",
+  "title": "The first shift rule read a building changed in place as moved, so walls that stood got other walls' roofs",
+  "severity": "A",
+  "source": "code review CODE-001 and verifier N1 of the first fix",
+  "repro": "target/review/outline-shift/tests/inplace.py",
+  "decision": "fix",
+  "decision_text": "R1 and R7: a building that keeps a wall between its two corners, or a corner of the same kind, stands and is matched as on main.",
+  "package": "outline-shift",
+  "oracle": [
+   "a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move",
+   "a_wall_that_keeps_its_two_corners_keeps_its_roof",
+   "a_z_changed_in_place_keeps_the_wall_that_stands_and_its_gables"
+  ],
+  "status": "verified",
+  "closed_by": "INP-007; e525d784",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02 (target/work/outline-shift/verify3): inplace.py and ew.py as main; 102,824 in-place sweep cases with something kept identical to main"
+ },
+ {
+  "id": "SHIFT-02",
+  "title": "diff took the shift vote for every edit and told roof_continues changes that did not happen",
+  "severity": "A",
+  "source": "code review CODE-002 of the first fix",
+  "repro": "target/review/outline-shift/tests/ew.py",
+  "decision": "fix",
+  "decision_text": "R3: only the answer of set_outline uses the shift (diff_outline); every other change list compares the corners as on main.",
+  "package": "outline-shift",
+  "oracle": [
+   "an_edit_of_the_walls_tells_only_the_flags_it_changes",
+   "the_change_list_of_walls_changed_in_place_tells_no_flag_that_stayed",
+   "walls_shifted_with_a_corner_deleted_tell_no_flag_that_stayed"
+  ],
+  "status": "verified",
+  "closed_by": "INP-007; e525d784",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02 (target/work/outline-shift/verify3): 538 random MCP edits on two-building jobs byte-identical to main"
+ },
+ {
+  "id": "SHIFT-03",
+  "title": "Of shifts with equal votes the wrong one put roof_continues of a T on another wall",
+  "severity": "A",
+  "source": "verifier N2 of the first fix",
+  "repro": "target/work/outline-shift/verify/tee2.py",
+  "decision": "fix",
+  "decision_text": "R2 and R6: the shift lands the most corners on corners of the same kind, of as many the shortest.",
+  "package": "outline-shift",
+  "oracle": [
+   "of_two_moves_that_land_as_many_corners_the_shorter_counts",
+   "a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move"
+  ],
+  "status": "verified",
+  "closed_by": "INP-007; e525d784, 11c8aba5",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02 (target/work/outline-shift/verify3): tee2.py case C stays on the west gable"
+ },
+ {
+  "id": "SHIFT-04",
+  "title": "A plain gable house moved, made longer and given or losing a corner in one call lost a gable that main kept",
+  "severity": "A",
+  "source": "code review CODE-003 and verifier defect 1 of fix round 1",
+  "repro": "target/work/outline-shift/verify2/mine.py",
+  "decision": "fix",
+  "decision_text": "R6: a corner lands only on a corner whose two walls run the same ways.",
+  "package": "outline-shift",
+  "oracle": [
+   "a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables",
+   "a_gable_house_moved_lengthened_and_given_a_corner_keeps_both_gables",
+   "a_gable_house_moved_and_lengthened_continues_past_its_east_gable",
+   "a_house_moved_far_and_made_longer_keeps_every_wall_its_own_roof"
+  ],
+  "status": "verified",
+  "closed_by": "INP-007; 11c8aba5",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02 (target/work/outline-shift/verify3): mine.py M1, M1c, M1d and tie.py as main; the 7 tests fail on e525d784"
+ },
+ {
+  "id": "SHIFT-05",
+  "title": "A house changed in place so that no wall keeps both corners was read as moved",
+  "severity": "A",
+  "source": "verifier P1 of fix round 1",
+  "repro": "target/work/outline-shift/verify2/mine.py",
+  "decision": "fix",
+  "decision_text": "R7: a building that keeps a corner of the same kind stands. What is left (neither a wall nor such a corner stays: 273 of 9,256 sweep cases worse than main, 243 better) is listed as open in INP-007.",
+  "package": "outline-shift",
+  "oracle": [
+   "a_z_enlarged_in_place_with_a_corner_put_in_keeps_its_gables",
+   "a_gable_house_lengthened_in_place_with_a_porch_cut_out_keeps_both_gables"
+  ],
+  "status": "verified",
+  "closed_by": "INP-007; 11c8aba5",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02 (target/work/outline-shift/verify3): PARTLY, the reported cases P1 and P2 as main; the rest of the class is open in INP-007 (target/work/outline-shift/verify3/res.py)"
+ },
+ {
+  "id": "SHIFT-06",
+  "title": "A house moved with one corner dropped and another put in (as many corners as before) can turn a piece of a cut eave into a gable that new_walls does not name",
+  "severity": "A",
+  "source": "verifier NEW-1 of fix round 2",
+  "repro": "target/work/outline-shift/verify3/own.py",
+  "decision": "owner",
+  "decision_text": "Not fixed. The step of wall_by_wall that lets left-over walls follow the one before them (equal corner count) does it in place on main too, against items 3 and 4 of INP-007; the shift now carries it over to the moved call, where main was right more often (rectangles: 164 of 1,262 worse than main, 68 better). Listed as open in INP-007; the fix belongs to the in-place matching.",
+  "package": "outline-shift",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "SHIFT-07",
+  "title": "A gable house moved, made longer and with a porch cut from a corner in one call can give the gable to the short porch wall",
+  "severity": "A",
+  "source": "verifier R-A of fix round 2",
+  "repro": "target/work/outline-shift/verify3/own.py",
+  "decision": "owner",
+  "decision_text": "Not fixed: another shift lands more corners than the true one and the corners alone do not say which was meant (1,379 such rectangles: 191 worse than main, 354 better). new_walls names the wall that lost its roof. Listed as open in INP-007.",
+  "package": "outline-shift",
+  "oracle": [],
+  "status": "owner"
+ }
+]
