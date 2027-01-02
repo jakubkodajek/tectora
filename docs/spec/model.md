@@ -254,7 +254,16 @@ its two walls meet, with a slant at a joint in line and, turned by 30 degrees an
 stored to the millimetre, 295.11 m² and 4822.93 m for the first house. The flat
 roof takes the outline from the kernel, by way of `own::eave_outline`: where the
 walls do cross or touch there is none, and each corner is where the lines of its
-two walls, moved out, meet, with the same step at a joint in line.) Overhangs
+two walls, moved out, meet, with the same step at a joint in line.) The outline is
+asked for alone (`tectora_roof::eaves`), so a flat roof depends neither on whether
+the pitched roof on its walls comes out nor on the work that one takes. Any other
+walls without an outline have no flat roof and carry the error a pitched one would
+(decided 2026-12-31, FLAT-R1-01 and REV2-02: nine walls in a zigzag whose pitched
+roof is refused had 45.08 m² and 69.89 m of eave for 53.85 m² and 41.15 m, and four
+buildings of 500 walls each, 25,094.94 m², were too complex). Corners of the
+outline within `POINT_EPS` of each other are one, and the pieces of an eave in one
+straight line are one line (`MODEL-013`), so the count of the lines does not depend
+on the pose either (decided 2026-12-31, REV2-01). Overhangs
 that meet close on a flat roof as on a pitched one, so no plan is counted twice:
 a 10 x 10 m house round a courtyard of 4 x 4 m drawn with a slit 0.5 m wide, with
 0.5 m of overhang, has `11·11 - 3·3` = 112 m² and `4·11 + 4·3` = 56 m of eave
@@ -280,6 +289,11 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_closed_recess_without_right_angles_has_its_figures_in_every_turn`
 - Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_whose_pitched_roof_is_refused_has_its_eave_outline`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::flat_roofs_of_zigzag_walls_have_their_plan_whether_or_not_a_pitched_roof_comes_out`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_without_an_eave_outline_says_so_as_a_pitched_one_does`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_job_at_the_limits_of_its_walls_calculates`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::the_eave_round_a_courtyard_has_the_same_lines_in_every_turn`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
