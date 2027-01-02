@@ -125,7 +125,7 @@ fn turned(mut part: RoofPart, deg: f64, x: f64, y: f64) -> RoofPart {
 
 /// A house 10 x 8 m of 40 degrees without overhang.
 fn bare_house() -> RoofPart {
-    let wall = |k: usize| (if k % 2 == 0 { 40.0 } else { G }, 3.0, 0.0);
+    let wall = |k: usize| (if k.is_multiple_of(2) { 40.0 } else { G }, 3.0, 0.0);
     block("House", 0.0, 0.0, 10.0, 8.0, [0, 1, 2, 3].map(wall))
 }
 
