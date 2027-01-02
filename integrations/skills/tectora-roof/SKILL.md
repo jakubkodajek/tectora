@@ -215,6 +215,11 @@ app, restart the AI app, and try again.
    A floor plan draws no ridges, hips or valleys, so a
    `roof_line_on_drawing` or `roof_lines_on_drawing` warning against one
    is no fault.
+   `walls_on_roof_edge` means that the walls lie on the plan's outer line,
+   which is the roof edge, and have an overhang besides: you probably
+   entered the walls at the roof edge, and the roof is bigger by the
+   overhang. Move them in by it. `file_truncated` means the PDF is cut off:
+   ask the user for the whole file.
    When the pitch and the eave height are read from the drawing and agree
    with the outline, a ridge label up to about 0.25 m above the calculated
    ridge is the top of the covering (ridge tiles), not a roof error: leave
