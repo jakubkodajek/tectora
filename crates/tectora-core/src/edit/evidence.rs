@@ -73,6 +73,41 @@ pub struct ReadingInput {
     pub note: String,
 }
 
+/// The places of a reading its kind does not read: named to the client and
+/// not stored (PAR-010). `part` of an area by pitch is one: that figure is
+/// the whole job's.
+pub fn unread_places(kind: ReadingKind) -> &'static [&'static str] {
+    match kind {
+        ReadingKind::AreaByPitch => &["part", "wall"],
+        ReadingKind::EaveHeight
+        | ReadingKind::Pitch
+        | ReadingKind::Overhang
+        | ReadingKind::WallLength => &["pitch_deg"],
+        ReadingKind::RoofArea
+        | ReadingKind::PlanArea
+        | ReadingKind::RidgeHeight
+        | ReadingKind::ExtentX
+        | ReadingKind::ExtentY => &["wall", "pitch_deg"],
+    }
+}
+
+impl ReadingInput {
+    /// The reading without the places its kind does not read
+    /// ([`unread_places`]): a building that is not compared is not shown as
+    /// if it were.
+    fn read_places(&self) -> ReadingInput {
+        let mut r = self.clone();
+        for place in unread_places(r.kind) {
+            match *place {
+                "part" => r.part = None,
+                "wall" => r.wall = None,
+                _ => r.pitch_deg = None,
+            }
+        }
+        r
+    }
+}
+
 /// The whole evidence as `set_evidence` takes it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct EvidenceInput {
@@ -224,6 +259,7 @@ pub fn set_evidence(project: &mut Project, input: &EvidenceInput) -> Result<(), 
     let mut readings = Vec::with_capacity(input.readings.len());
     for (i, r) in input.readings.iter().enumerate() {
         check_reading(project, i, r, sheets.len())?;
+        let r = &r.read_places();
         let id = match r.id {
             Some(id) => {
                 next = next.max(u64::from(id) + 1);

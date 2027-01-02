@@ -3,10 +3,10 @@
 
 use serde_json::{Value, json};
 use tectora_core::Project;
-use tectora_core::diff::diff;
+use tectora_core::diff::{Change, diff, diff_outline};
 use tectora_core::examples::EXAMPLES;
 use tectora_core::roof::RoofGeometry;
-use tectora_core::settings::Settings;
+use tectora_core::settings::{Settings, env_projects_dir};
 use tectora_core::store::{CheckedSave, LiveStatus, Store, StoreError, now_ms};
 
 use crate::args::{arg_str, given, schema_mismatch, unknown_keys};
@@ -88,8 +88,16 @@ fn check_job(before: Option<&Project>, after: &Project) -> Result<(), String> {
         .map_err(|(code, detail)| format!("{code}: {detail}"))
 }
 
+/// The settings that name the jobs folder, and why they name none: a settings
+/// file that cannot be read says nothing of it where `TECTORA_PROJECTS_DIR`
+/// does, which wins over the setting.
+fn folder_settings() -> (Settings, Option<String>) {
+    let (settings, error) = Settings::load_checked();
+    (settings, error.filter(|_| env_projects_dir().is_none()))
+}
+
 /// One folder, also when spelled differently (a relative path, a link).
-fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool {
+pub(crate) fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
 }
 
@@ -138,7 +146,7 @@ impl Server {
     /// yet): the library tools then say why, the settings, the guide and
     /// the bug reports answer (ERR-101, 2026-12-13 r2).
     pub fn from_settings() -> Self {
-        let (settings, error) = Settings::load_checked();
+        let (settings, error) = folder_settings();
         let want = settings.projects_dir();
         // A settings file that cannot be read names no folder: none is
         // opened (never the built-in one) until it reads again (ERR-102).
@@ -189,7 +197,7 @@ impl Server {
         if !self.follow_settings {
             return Ok(());
         }
-        let (settings, error) = Settings::load_checked();
+        let (settings, error) = folder_settings();
         if let Some(e) = error {
             return Err(self.settings_unreadable(&e));
         }
@@ -317,7 +325,7 @@ impl Server {
         if self.in_preview_folder() {
             return SAVED_VISIBLE.to_string();
         }
-        let (settings, error) = Settings::load_checked();
+        let (settings, error) = folder_settings();
         if let Some(e) = error {
             return format!(
                 "Saved in the jobs folder {}. The Tectora settings file cannot be read now ({e}), so it is not known whether the app shows this folder; tell the user where the job is.",
@@ -679,17 +687,35 @@ impl Server {
         project: &Project,
         summary: &str,
     ) -> ToolResult {
-        project.check_limits()?;
-        // A job text or name this write sets is one line of plain text
-        // (ARCH-104, ARCH-202); one the job already had stays editable
-        // around it (TEST-206).
-        tectora_core::edit::check_texts_change(before, project)?;
-        // No job without figures past the draft, as the app's save (DATA-006).
-        check_job(before, project)?;
-        // The wall rules (audit r25 design a), nothing that cannot be a roof
-        // (INP-007), and for the objects: no window of no size or larger than
-        // its face (HUNTC-003), none put off the roof or on another one.
-        let skipped_check = self.check_written(before, project)?;
+        self.commit_told(id, before, project, summary, diff)
+    }
+
+    /// [`Server::commit`] of a building `part` whose outline was given anew:
+    /// its changes are told where it stands now (`INP-007`). `part` is that
+    /// building in the saved job too: a merge keeps the numbers of the buildings,
+    /// as it refuses a list another writer made longer or shorter, and where the
+    /// outline has another count of walls also any other walls in its place.
+    pub(crate) fn commit_outline(
+        &self,
+        id: &str,
+        before: &Project,
+        project: &Project,
+        part: usize,
+        summary: &str,
+    ) -> ToolResult {
+        let told = |a: &Project, b: &Project| diff_outline(a, b, part);
+        self.commit_told(Some(id), Some(before), project, summary, told)
+    }
+
+    fn commit_told(
+        &self,
+        id: Option<&str>,
+        before: Option<&Project>,
+        project: &Project,
+        summary: &str,
+        told: impl Fn(&Project, &Project) -> Vec<Change>,
+    ) -> ToolResult {
+        let skipped_check = self.check_write(before, project)?;
         if let (Some(id), Some(b)) = (id, before)
             && b == project
         {
@@ -706,12 +732,10 @@ impl Server {
         let (id, before, project, review_not_written) = match (id, before) {
             (Some(id), Some(before)) => self.save_merged(id, before, project, summary)?,
             _ => {
-                let (id, not_written) = self.store.save_as_reported(
-                    id.map(str::to_string),
-                    project,
-                    &self.client,
-                    summary,
-                )?;
+                let (id, not_written) = self
+                    .store
+                    .save_as_reported(id.map(str::to_string), project, &self.client, summary)
+                    .map_err(crate::present::coded)?;
                 (id, before.cloned(), project.clone(), not_written)
             }
         };
@@ -726,7 +750,7 @@ impl Server {
         );
         let changes = before
             .as_ref()
-            .map(|b| diff(b, project))
+            .map(|b| told(b, project))
             .unwrap_or_default();
         let mut out = json!({
             "id": id,
@@ -806,6 +830,28 @@ impl Server {
             );
         }
         Ok(out)
+    }
+
+    /// Every check of a write from `before` to `project` that needs no save:
+    /// what [`Server::commit`] would refuse, for a tool that says so before
+    /// it writes (`roof_helper` without `apply`). `Ok(true)` when the object
+    /// rules were skipped.
+    pub(crate) fn check_write(
+        &self,
+        before: Option<&Project>,
+        project: &Project,
+    ) -> Result<bool, String> {
+        project.check_limits()?;
+        // A job text or name this write sets is one line of plain text
+        // (ARCH-104, ARCH-202); one the job already had stays editable
+        // around it (TEST-206).
+        tectora_core::edit::check_texts_change(before, project)?;
+        // No job without figures past the draft, as the app's save (DATA-006).
+        check_job(before, project)?;
+        // The wall rules (audit r25 design a), nothing that cannot be a roof
+        // (INP-007), and for the objects: no window of no size or larger than
+        // its face (HUNTC-003), none put off the roof or on another one.
+        self.check_written(before, project)
     }
 
     /// [`tectora_core::edit::check_written`] of a write from `before` to
@@ -916,11 +962,9 @@ impl Server {
                          change was made, and nothing was saved. Do not create it again \
                          unless the user asks; call list_projects to see the ids"
                     ),
-                    // A check began while this change was made (ADR 0011).
-                    e @ (StoreError::CheckOpen { .. } | StoreError::FixRoundsUsed(_)) => {
-                        crate::present::coded(e)
-                    }
-                    e => e.to_string(),
+                    // Also where a check began while this change was made
+                    // (ADR 0011).
+                    e => crate::present::coded(e),
                 })?;
             match saved {
                 CheckedSave::Saved {

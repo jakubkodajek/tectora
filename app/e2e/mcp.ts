@@ -16,6 +16,9 @@ export class Mcp {
   private constructor(readonly client: string) {
     const env: NodeJS.ProcessEnv = { ...process.env, TECTORA_CONFIG_DIR: CONFIG_DIR };
     delete env.TECTORA_PROJECTS_DIR;
+    // The app under test is the browser preview on this library (ARCH-102):
+    // without this the server cannot know that the app shows its folder.
+    env.TECTORA_PREVIEW_LIBRARY = LIBRARY_DIR;
     this.proc = spawn(TECTORA_BIN, ["mcp", "--dir", LIBRARY_DIR], { env });
     createInterface({ input: this.proc.stdout }).on("line", (line) => {
       if (!line.trim()) return;

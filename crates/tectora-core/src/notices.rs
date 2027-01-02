@@ -79,7 +79,7 @@ pub struct InputNotice {
 
 /// As the editor's `isGable`: a wall entered as a gable (90°).
 fn gable(e: &EdgeDef) -> bool {
-    (e.pitch_deg - 90.0).abs() <= 0.001
+    e.is_gable()
 }
 
 fn marker(e: &EdgeDef) -> bool {
@@ -109,7 +109,8 @@ fn steep(e: &EdgeDef) -> Option<(f64, Option<usize>)> {
     (first.map(|p| (p, None)).into_iter().chain(breaks))
         .filter(|(p, brk)| {
             let half_hip = brk.is_none() && gable(e);
-            unusual(*p, UNUSUAL_PITCH_DEG) && (half_hip || (p - 90.0).abs() > 0.001)
+            unusual(*p, UNUSUAL_PITCH_DEG)
+                && (half_hip || (p - 90.0).abs() > 90.0 - crate::model::GABLE_PITCH_DEG)
         })
         .reduce(|a, b| if b.0 > a.0 { b } else { a })
 }

@@ -17,10 +17,10 @@ use tectora_core::settings::Settings;
 
 use crate::Server;
 use crate::args::{
-    NOT_OF_A_GABLE, apply_edge_fields, apply_edge_fields_with, arc_segments, arg, arg_f64,
-    arg_f64_in, arg_str, at_item, default_edge, edge_index, edge_indices, given, height_range,
-    not_used, not_used_into, opt, overhang_range, parse_part, parse_points, part_arg, part_index,
-    pitch_range, point, req, req_f64, req_f64_in, side_range, unused_by_gable,
+    DefaultsUsed, NOT_OF_A_GABLE, apply_edge_fields, apply_edge_fields_with, arc_segments, arg,
+    arg_f64, arg_f64_in, arg_str, at_item, default_edge, edge_index, edge_indices, given,
+    height_range, not_used, not_used_into, opt, overhang_range, parse_part, parse_points, part_arg,
+    part_index, pitch_range, point, req, req_f64, req_f64_in, side_range, unused_by_gable,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -49,7 +49,7 @@ pub(crate) fn set_outline_tool() -> Value {
     let part_schema = part_schema();
     json!({
         "name": "set_outline",
-        "description": "Replace the footprint points of a part. Each wall keeps its roof definition, and a stored direction change (`direction_change` in get_project) its corner, from whichever corner and whichever way round `points` starts, when the outline is the old one moved, turned, scaled, mirrored or corrected a little; the same corners change nothing. A rectangle turned by exactly 180° cannot be told from one that was moved: turn a building with `transform_part`. Any other outline (corners added or left out, walls in new directions) keeps the definition of each wall it still has: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way; stored direction changes are dropped and cannot be set again. A wall that is no old one is listed in the answer's `new_walls` (edge indices) and gets the building's most common eave, never a gable, or `defaults`: set its roof with `update_edges`. A wall keeps `roof_continues` only where all the old walls it is made of had it; a corner put into such a wall leaves both pieces as they were, with it. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
+        "description": "Replace the footprint points of a part. Each wall keeps its roof definition, and a stored direction change (`direction_change` in get_project) its corner, from whichever corner and whichever way round `points` starts, when the outline is the old one moved, turned, scaled, mirrored or corrected a little; the same corners change nothing. A rectangle turned by exactly 180° cannot be told from one that was moved: turn a building with `transform_part`. Any other outline (corners added or left out, walls in new directions) keeps the definition of each wall it still has: the one between the same two corners, along the same line, from one of its corners, or the nearest that runs the same way (an outline in which no wall keeps both its corners and no corner stays where it was is taken as moved where a move puts at least two old corners on new ones with walls in the same directions, and matched as if changed in place and then moved; turn, mirror or scale it in a call of its own); stored direction changes are dropped and cannot be set again. A wall that is no old one is listed in the answer's `new_walls` (edge indices) and gets the building's most common eave, never a gable, or `defaults`: set its roof with `update_edges`. A wall keeps `roof_continues` only where all the old walls it is made of had it; a corner put into such a wall leaves both pieces as they were, with it. Towers of the part left standing on no building are deleted with the old outline (`removed_with_outline`).",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "part": { "type": "integer" },
@@ -396,6 +396,18 @@ impl Server {
         // Each wall that is an old one keeps its definitions, whatever corner
         // the outline starts from (INP-007).
         let mut new_walls = keep_walls(&old, &mut part, &template);
+        // Values of no wall of the building and not given either: all of a
+        // building without walls, the pitch of a new eave beside gables only.
+        let mut used = DefaultsUsed::default();
+        let sent = given(args, "defaults").unwrap_or(&Value::Null);
+        for e in new_walls.iter().filter_map(|&i| part.edges.get(i)) {
+            if old.edges.is_empty() {
+                used.wall(e, &[sent]);
+            } else if default_wall(&old).is_none() {
+                let kept = json!({ "eave_height": true, "overhang": true });
+                used.wall(e, &[sent, &kept]);
+            }
+        }
         if old.edges.is_empty() {
             new_walls.clear();
         }
@@ -412,7 +424,8 @@ impl Server {
         // Towers left standing on no building go with the old
         // outline (audit r2 UX-003).
         let gone = tectora_core::edit::transform::replace_part(&mut p, pi, part)?;
-        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        let summary = arg_str(args, "summary")?;
+        let mut out = self.commit_outline(&id, &before, &p, pi, summary)?;
         if let Some(o) = out.as_object_mut() {
             if !gone.is_empty() {
                 o.insert("removed_with_outline".into(), json!({ "towers": gone }));
@@ -422,16 +435,19 @@ impl Server {
             }
         }
         not_used_into(&mut out, &unused, by);
+        used.into_answer(&mut out);
         Ok(out)
     }
 
     pub(crate) fn add_part(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let (part, unused) = parse_part(arg(args, "part")?, p.parts.len(), "part")?;
-        p.parts.push(part);
+        let mut used = DefaultsUsed::default();
+        let parsed = parse_part(arg(args, "part")?, p.parts.len(), "part", &mut used)?;
+        p.parts.push(parsed.part);
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
-        not_used_into(&mut out, &unused, "a gable");
+        not_used_into(&mut out, &parsed.unused, "a gable");
+        used.into_answer(&mut out);
         Ok(out)
     }
 

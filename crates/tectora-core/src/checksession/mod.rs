@@ -123,9 +123,10 @@ pub const MAX_STORED_ROOF_CHECKS: usize = 2;
 /// | events (actor 256, summary 640) | 76 | 1 050 | 80 000 |
 /// | Revert all records (8 ranges each) | 4 | 700 | 2 800 |
 /// | confirmed unsure readings (text 128) | 500 | 400 | 200 000 |
+/// | digests of the findings' targets | 200 | 36 | 7 200 |
 ///
-/// Measured 1 927 278 bytes, 91.9 % of the 2 MiB (2 097 152 bytes); the
-/// test fails above 92 %.
+/// Measured 1 927 278 bytes without the last row, 91.9 % of the 2 MiB
+/// (2 097 152 bytes); the test fails above 92 %. The digests add 0.4 %.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextLimit {
     pub chars: usize,
@@ -334,6 +335,12 @@ pub struct CheckFile {
     /// longer reads `passed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleared_pass: Option<u32>,
+    /// Per finding id the digest of everything it pointed at when it was
+    /// found ([`FindingTarget::digest`]); beside the findings, so an older
+    /// Tectora reads them as before. None for a finding of an older file:
+    /// its snapshot alone is compared.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub target_digests: std::collections::BTreeMap<u32, String>,
 }
 
 /// Most id ranges a Revert all's undo keeps ([`RevertUndo::findings`]).
@@ -394,6 +401,7 @@ impl Default for CheckFile {
             undo_unrestored: false,
             job_created_ms: None,
             cleared_pass: None,
+            target_digests: Default::default(),
         }
     }
 }
@@ -1008,6 +1016,7 @@ impl CheckFile {
             || self.findings.len() > MAX_FINDINGS_KEPT
             || self.unsure_confirmed.len() > MAX_READINGS
             || self.events.len() > MAX_EVENTS_READ
+            || self.target_digests.len() > MAX_FINDINGS_KEPT
         {
             return Some("too many entries".into());
         }
@@ -1015,6 +1024,10 @@ impl CheckFile {
         checks.extend(self.open.as_ref());
         if checks.iter().filter(|o| o.roof_check.is_some()).count() > MAX_STORED_ROOF_CHECKS {
             return Some("too many stored roof checks".into());
+        }
+        let digest = |d: &String| d.len() == 16 && d.bytes().all(|b| b.is_ascii_hexdigit());
+        if !self.target_digests.values().all(digest) {
+            return Some("a digest of a finding's target is not one".into());
         }
         // fix-b1 K3: every number and id once (the app keys by them).
         let mut seqs: Vec<u32> = checks.iter().map(|o| o.seq).collect();
@@ -1188,6 +1201,10 @@ impl CheckFile {
         let mut ids: Vec<u32> = self.findings.iter().map(|f| f.id).collect();
         ids.sort_unstable();
         ids.dedup();
+        self.target_digests = std::mem::take(&mut self.target_digests)
+            .into_iter()
+            .filter_map(|(id, d)| Some((ids.binary_search(&id).ok()? as u32 + 1, d)))
+            .collect();
         for f in &mut self.findings {
             f.check = seq_of(f.check);
             f.id = ids.binary_search(&f.id).map_or(0, |i| i as u32 + 1);
