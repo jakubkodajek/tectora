@@ -8,6 +8,7 @@ use std::f64::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
 
+use super::follow::{WallMap, follow_walls};
 use super::{arcs, round_to};
 use crate::geom::Point2;
 use crate::model::{
@@ -415,7 +416,8 @@ pub fn delete_parts(project: &mut Project, parts: &[usize]) -> Result<Removal, S
 /// their indices before the delete, any order; an index that does not
 /// exist is ignored, a part that does not exist is an error and changes
 /// nothing): the one removal of the editor's "Delete building" and MCP
-/// `delete_items`. Calculates nothing.
+/// `delete_items`. The readings of the buildings go too, those of the others
+/// stay with theirs ([`super::follow`]). Calculates nothing.
 pub fn apply_removal(project: &mut Project, parts: &[usize], gone: &Removal) -> Result<(), String> {
     if let Some(p) = parts.iter().find(|&&p| p >= project.parts.len()) {
         return Err(format!("part {p} does not exist"));
@@ -430,6 +432,7 @@ pub fn apply_removal(project: &mut Project, parts: &[usize], gone: &Removal) -> 
             }
         }
     }
+    super::follow::parts_deleted(project, parts, project.parts.len());
     drop(&mut project.parts, parts);
     drop(&mut project.towers, &gone.towers);
     drop(&mut project.dormers, &gone.dormers);
@@ -788,19 +791,45 @@ pub fn put_in_place_of(new: &mut RoofPart, old: &RoofPart) {
 /// Replaces building `part` by `new`; the towers that stood on the old
 /// building and stand on no building now are removed with it (audit r2
 /// UX-003). The editor's "Replace the selected building" and MCP's
-/// standard roof with `replace_part` and `set_outline` go through it (the
-/// walls of the latter: [`super::outline::keep_walls`]).
+/// standard roof with `replace_part` go through it. All walls are new, so the
+/// readings of the old ones go ([`super::follow`]).
 /// Returns the indices the removed towers had.
 pub fn replace_part(
     project: &mut Project,
     part: usize,
     new: RoofPart,
 ) -> Result<Vec<usize>, String> {
+    let (gone, _) = put_part(project, part, new)?;
+    super::follow::walls_replaced(project, part);
+    Ok(gone)
+}
+
+/// [`replace_part`] by the same building with another outline (MCP
+/// `set_outline`; its walls: [`super::outline::match_walls`]): the readings of
+/// its walls follow `walls`.
+pub fn replace_outline(
+    project: &mut Project,
+    part: usize,
+    new: RoofPart,
+    walls: &WallMap,
+) -> Result<Vec<usize>, String> {
+    let (gone, old) = put_part(project, part, new)?;
+    follow_walls(project, part, &old, walls);
+    Ok(gone)
+}
+
+/// Puts `new` in the place of building `part`; returns the towers that went
+/// and the old building.
+fn put_part(
+    project: &mut Project,
+    part: usize,
+    new: RoofPart,
+) -> Result<(Vec<usize>, RoofPart), String> {
     let Some(slot) = project.parts.get_mut(part) else {
         return Err(format!("part {part} does not exist"));
     };
     let old = std::mem::replace(slot, new);
-    Ok(drop_towers_left(project, &old))
+    Ok((drop_towers_left(project, &old), old))
 }
 
 /// Removes the towers that stood on `old` and stand on no
@@ -1028,6 +1057,9 @@ pub fn transform_part_along(
     if copies == 0 {
         let m1 = Power(m, 1);
         project.parts[pi] = map_part(&part, m1, part.name.clone());
+        if m.flips() {
+            follow_walls(project, pi, &part, &WallMap::mirrored(part.edges.len()));
+        }
         for &i in &dormers {
             project.dormers[i] = map_dormer(&project.dormers[i], m1);
         }

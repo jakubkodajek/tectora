@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 use tectora_core::edit::dormers;
 use tectora_core::edit::dormers::{DormerKind, DormerParams, SectionTarget};
+use tectora_core::edit::follow::Why;
 use tectora_core::edit::openings::{OpeningBox, opening_box, reshape_opening};
 use tectora_core::edit::probe::{
     calculated_lines, check_rect, face_on_roof, host_height_at, line_end_at, line_ends_at,
@@ -28,7 +29,7 @@ use crate::args::{
     object_side_range, opt, overhang_range, pitch_range, place_range, point, point_in, req,
     req_f64_in, require, shown, text_arg, turn_range, whole_arg, window_range,
 };
-use crate::present::round;
+use crate::present::{readings_told_into, round};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -1159,7 +1160,9 @@ impl Server {
         if !tectora_core::edit::clear_roof(&mut p) {
             return Err("the job has nothing drawn to clear".into());
         }
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        readings_told_into(&mut out, &before, &p, |_| Why::BuildingDeleted);
+        Ok(out)
     }
 
     pub(crate) fn transform_items(&self, args: &Value) -> ToolResult {
@@ -1728,6 +1731,7 @@ impl Server {
         take(&mut p.manual_lines, gone.get("manual_line"));
         take(&mut p.manual_faces, gone.get("manual_face"));
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        readings_told_into(&mut out, &before, &p, |_| Why::BuildingDeleted);
         no_value_into(&mut out, items.is_empty());
         if let Some(o) = out
             .as_object_mut()

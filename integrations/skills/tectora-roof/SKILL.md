@@ -207,7 +207,10 @@ app, restart the AI app, and try again.
    overhangs are unequal, as the guide's step 2 says)) and every figure the drawing
    prints (area per pitch, plan area, ridge and eave heights, overall
    dimensions, pitches, overhangs), each value you could not read or had to
-   assume with `unsure: true` and a `note`. With only a floor plan and a
+   assume with `unsure: true` and a `note`. Readings follow their walls through
+   later edits; an answer's `readings_dropped` names those whose wall or
+   building is gone (record them anew if the drawing still gives them),
+   `readings_moved` those with another number now. With only a floor plan and a
    section, its sheet is a `plan`, never a `roof_plan`: the check then ends
    `incomplete`, and you tell the user why. `extent_x`, `extent_y` and
    `wall_length` are measured on the wall lines, not along the roof edge:

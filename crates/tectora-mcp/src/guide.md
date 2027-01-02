@@ -1596,7 +1596,11 @@ Call `tectora_guide` with `step` before each step for its full text.
    deduct them), while `roof_area` and `area_by_pitch` are net of them,
    as `calc` gives them.
    Record evidence after the geometry is final: readings point at parts and
-   walls by index. (b) `check_roof` with the job `id`: it compares every
+   walls by index. An edit that gives walls or buildings other numbers takes
+   the readings along and names them by `id`: `readings_moved` (`from`, `to`)
+   and `readings_dropped` (`reason`: the wall or building is gone or replaced,
+   or the wall was cut and no wall has the length that was read; record it
+   anew if the drawing still gives it). (b) `check_roof` with the job `id`: it compares every
    reading with the calculation (`evidence_reading`: `expected` is your
    value, `actual` the calculation's, `difference` = actual − expected),
    measures the walls and the ridges, hips and valleys against the drawn

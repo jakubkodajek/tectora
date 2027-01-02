@@ -9,6 +9,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::edit::follow::WallMap;
 use crate::edit::onroof::Misplaced;
 use crate::{Project, snapshot};
 
@@ -1436,8 +1437,54 @@ pub enum ArcEdit {
     },
 }
 
-/// Applies `edit` to part `part`; `refused` with the reason when the arc
-/// does not fit or the outline would cross itself.
+impl ArcEdit {
+    /// Applies it to `p`; returns where its walls went. Refused with the
+    /// reason and its code; the building may be changed then.
+    pub fn apply(self, p: &mut crate::model::RoofPart) -> Result<WallMap, String> {
+        use crate::edit::arcs;
+        let n = p.edges.len();
+        match self {
+            ArcEdit::RoundCorner {
+                index,
+                radius,
+                segments,
+            } => arcs::round_corner(p, index, radius, segments)
+                .map(|walls| WallMap::added(n, index, walls)),
+            ArcEdit::BendWall {
+                index,
+                bulge,
+                segments,
+            } => arcs::bend_wall(p, index, bulge, segments)
+                .map(|walls| WallMap::cut(n, index, walls)),
+            ArcEdit::StraightenArc { index } => {
+                let map = arcs::walls_straightened(p, index);
+                arcs::straighten(p, index).map(|_| map)
+            }
+            ArcEdit::ReshapeArc {
+                index,
+                bulge,
+                segments,
+            } => {
+                let map = arcs::walls_straightened(p, index);
+                let (chord, walls) = arcs::reshape(p, index, bulge, segments)?;
+                Ok(map.then(&WallMap::cut(p.edges.len() + 1 - walls, chord, walls)))
+            }
+            ArcEdit::ChangeCornerRadius {
+                index,
+                radius,
+                segments,
+            } => {
+                let map = arcs::walls_straightened(p, index);
+                let (corner, walls) = arcs::change_corner_radius(p, index, radius, segments)?;
+                Ok(map.then(&WallMap::added(p.edges.len() - walls, corner, walls)))
+            }
+        }
+    }
+}
+
+/// Applies `edit` to part `part`, the readings of its walls with them
+/// (`edit::follow`); `refused` with the reason when the arc does not fit or
+/// the outline would cross itself.
 pub fn arc_edit(project: &Project, part: usize, edit: ArcEdit) -> Result<Project, CommandError> {
     check_input(project)?;
     let mut next = project.clone();
@@ -1448,31 +1495,9 @@ pub fn arc_edit(project: &Project, part: usize, edit: ArcEdit) -> Result<Project
                 crate::edit::arcs::ARC_NO_PART
             ));
         };
-        match edit {
-            ArcEdit::RoundCorner {
-                index,
-                radius,
-                segments,
-            } => crate::edit::arcs::round_corner(p, index, radius, segments),
-            ArcEdit::BendWall {
-                index,
-                bulge,
-                segments,
-            } => crate::edit::arcs::bend_wall(p, index, bulge, segments),
-            ArcEdit::StraightenArc { index } => crate::edit::arcs::straighten(p, index),
-            ArcEdit::ReshapeArc {
-                index,
-                bulge,
-                segments,
-            } => crate::edit::arcs::reshape(p, index, bulge, segments).map(|(_, n)| n),
-            ArcEdit::ChangeCornerRadius {
-                index,
-                radius,
-                segments,
-            } => {
-                crate::edit::arcs::change_corner_radius(p, index, radius, segments).map(|(_, n)| n)
-            }
-        }
+        let walls = edit.apply(p)?;
+        crate::edit::follow::follow_walls(&mut next, part, &project.parts[part], &walls);
+        Ok(())
     })
     .map_err(CommandError::internal)?;
     done.map_err(refused)?;

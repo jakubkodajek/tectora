@@ -13,6 +13,7 @@
 
 use std::f64::consts::PI;
 
+use super::follow::WallMap;
 use super::round_to;
 use crate::geom::Point2;
 use crate::model::{EdgeDef, RoofPart};
@@ -657,10 +658,7 @@ pub fn straighten(part: &mut RoofPart, wall: usize) -> Result<usize, String> {
         return Err(format!("wall {wall} is no part of an arc ({ARC_NONE})"));
     };
     let corner = rounded_corner(part, &run);
-    // A rounded corner loses all its walls, the wall after it starting at
-    // the corner; any other arc keeps its first wall as the chord.
-    let from = usize::from(corner.is_none());
-    let gone: Vec<usize> = (from..run.walls).map(|k| (run.start + k) % n).collect();
+    let gone = straightened_away(n, &run, corner.is_some());
     let kept = run.start - gone.iter().filter(|&&k| k < run.start).count();
     let mut k = 0;
     part.edges.retain(|_| {
@@ -676,6 +674,26 @@ pub fn straighten(part: &mut RoofPart, wall: usize) -> Result<usize, String> {
         e.source = None;
     }
     Ok(kept)
+}
+
+/// The walls of a building of `n` that go when the arc `run` is made straight.
+/// A rounded corner loses all its walls, the wall after it starting at the
+/// corner; any other arc keeps its first wall as the chord.
+fn straightened_away(n: usize, run: &ArcRun, corner: bool) -> Vec<usize> {
+    let from = usize::from(!corner);
+    (from..run.walls).map(|k| (run.start + k) % n).collect()
+}
+
+/// Where the walls of `part` go when the arc that wall `wall` belongs to is
+/// made straight ([`straighten`]); they stay where it is no part of one. Asked
+/// before the edit.
+pub fn walls_straightened(part: &RoofPart, wall: usize) -> WallMap {
+    let n = part.edges.len();
+    let gone = arc_run(part, wall).map(|run| {
+        let corner = rounded_corner(part, &run).is_some();
+        straightened_away(n, &run, corner)
+    });
+    WallMap::without(n, &gone.unwrap_or_default())
 }
 
 /// "Change the radius" of a rounded corner: the corner wall `wall`'s arc
