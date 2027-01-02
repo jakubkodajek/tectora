@@ -491,6 +491,36 @@ fn a_wall_askew_that_stands_keeps_its_roof_beside_a_longer_one_that_is_gone() {
     assert_eq!(told, points[1..2]);
 }
 
+/// R2-CODE-001: a house with a bay whose end is a gable made deeper up to
+/// about that end: the bay is gone, and its 3 m gable is not the back wall of
+/// 12 m, wherever that comes to lie.
+#[test]
+fn a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long() {
+    let old = house(
+        &[
+            (0.0, 0.0),
+            (12.0, 0.0),
+            (12.0, 8.0),
+            (8.0, 8.0),
+            (8.0, 9.0),
+            (5.0, 9.0),
+            (5.0, 8.0),
+            (0.0, 8.0),
+        ],
+        &[4],
+    );
+    let mut bad = Vec::new();
+    for cm in 885..=925 {
+        let y = f64::from(cm) / 100.0;
+        let points = [(0.0, 0.0), (12.0, 0.0), (12.0, y), (0.0, y)];
+        let (got, told) = given(&old, &points, &default_wall(&old).unwrap());
+        if listed(&got) != listed(&house(&points, &[])) || told != points[2..3] {
+            bad.push((y, told));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
 // ------------------------- D4: neither the first corner nor the way round
 
 /// OUTA-05: a U given as its mirror image in its own place. Its south side
@@ -921,39 +951,72 @@ fn of_two_pieces_of_a_continuing_gable_the_shorter_is_named() {
 }
 
 /// An old wall is one new wall: of several that have its definition all but one
-/// are in `new_walls`. Every wall is a gable past which the roof goes on, so
-/// pieces of a wall keep its definition.
+/// are in `new_walls`, and that one is not. Every wall is a gable past which
+/// the roof goes on, or one of them alone, so pieces keep the definition.
 #[test]
 fn no_old_wall_is_two_new_ones() {
-    let mut bad = Vec::new();
     let mut cases = changed();
-    // As many corners as before, in the same place: a joint moved along.
     for (name, shape) in shapes() {
         for k in 0..shape.len() {
+            // As many corners as before, in the same place: a joint moved.
             let joint = |share: f64| with(shape, k, &[(share, 0.0)]);
-            cases.push((
-                format!("{name}, a joint in wall {k} moved"),
-                unlike(&joint(0.7)),
-                joint(0.3),
-            ));
+            let what = format!("{name}, a joint in wall {k} moved");
+            cases.push((what, unlike(&joint(0.7)), joint(0.3)));
+            // A bay comes down and a joint is put where it stood, or beside.
+            let bay = with(shape, k, &[(0.4, 0.0), (0.4, 1.0), (0.6, 1.0), (0.6, 0.0)]);
+            for share in [0.2, 0.4, 0.5, 0.6, 0.8] {
+                let what = format!("{name}, a bay of wall {k} gone, a joint at {share}");
+                cases.push((what, unlike(&bay), joint(share)));
+            }
         }
     }
-    for (what, mut old, points) in cases {
-        for e in &mut old.edges {
-            e.pitch_deg = 90.0;
-            e.roof_continues = true;
-        }
-        for first in 0..2 {
-            let mut new = anew(&from_corner(&points, first, first == 1), &fresh());
-            let found = match_walls(&old, &mut new, &fresh());
-            for j in 0..old.edges.len() {
-                let are = (0..found.from.len())
-                    .filter(|k| found.from[*k] == Some(j) && !found.new_walls.contains(k));
-                if are.count() > 1 {
-                    bad.push(format!("{what}: {found:?}"));
+    let mut bad = Vec::new();
+    for (what, old, points) in cases {
+        for alone in 0..=old.edges.len() {
+            let mut old = old.clone();
+            let all = alone == old.edges.len();
+            for (i, e) in old.edges.iter_mut().enumerate() {
+                if all || i == alone {
+                    e.pitch_deg = 90.0;
+                    e.roof_continues = true;
+                }
+            }
+            for first in 0..2 {
+                let mut new = anew(&from_corner(&points, first, first == 1), &fresh());
+                let found = match_walls(&old, &mut new, &fresh());
+                for j in 0..old.edges.len() {
+                    let all = (0..found.from.len()).filter(|&k| found.from[k] == Some(j));
+                    let (new, is): (Vec<usize>, Vec<usize>) =
+                        all.partition(|k| found.new_walls.contains(k));
+                    if is.len() > 1 || (is.is_empty() && !new.is_empty()) {
+                        bad.push(format!("{what}: {found:?}"));
+                    }
                 }
             }
         }
     }
     assert!(bad.is_empty(), "{}: {bad:#?}", bad.len());
+}
+
+/// R2-CODE-002: the bay of a house comes down and a corner is put into the wall
+/// past which the roof goes on. The longer piece is the wall and is not named.
+#[test]
+fn the_piece_that_is_the_old_wall_is_not_named() {
+    let mut old = unlike(&[
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 3.0),
+        (11.0, 3.0),
+        (11.0, 5.0),
+        (10.0, 5.0),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ]);
+    old.edges[6].pitch_deg = 90.0;
+    old.edges[6].roof_continues = true;
+    let points = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (6.0, 8.0), (0.0, 8.0)];
+    let mut new = anew(&points, &fresh());
+    let found = match_walls(&old, &mut new, &fresh());
+    assert_eq!(found.from[2..4], [Some(6), Some(6)], "{found:?}");
+    assert_eq!(found.new_walls, [2], "{found:?}");
 }
