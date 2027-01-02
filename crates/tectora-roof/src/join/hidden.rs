@@ -188,6 +188,10 @@ fn passes<'p>(others: impl Iterator<Item = &'p Part>, l: &Line, s: f64, t: f64) 
     cuts
 }
 
+/// A stretch of a line, from and to, with the name it has where one of its two
+/// planes ends on something there, and the face that is left.
+pub(super) type NamedStretch = (f64, f64, Option<(LineKind, usize)>);
+
 /// The stretch `s` to `t` of a line `l` between two planes of building `a`, in
 /// pieces, each with its name where a wall of a higher building stands on it and
 /// the face of `mine` that is left and ends there: the wall lies on the line or
@@ -202,7 +206,7 @@ pub(super) fn ends_on_a_wall(
     l: &Line,
     s: f64,
     t: f64,
-) -> Vec<(f64, f64, Option<(LineKind, usize)>)> {
+) -> Vec<NamedStretch> {
     let whole = vec![(s, t, None)];
     let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
     let d = p1 - p0;
@@ -238,7 +242,7 @@ pub(super) fn ends_on_a_wall(
     }
     let level = flat(l.b[2] - l.a[2], d.len());
     let cuts = passes(near.iter().map(|(pb, _)| *pb), l, s, t);
-    let mut out: Vec<(f64, f64, Option<(LineKind, usize)>)> = Vec::new();
+    let mut out: Vec<NamedStretch> = Vec::new();
     for w in cuts.windows(2) {
         crate::work::tick(near.iter().map(|(pb, _)| pb.faces.len()).sum());
         let (from, to) = (w[0], w[1]);

@@ -10,7 +10,7 @@ use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::roof::{Line, LineKind};
 
 use super::cut::Named;
-use super::hidden::face_beside;
+use super::hidden::{NamedStretch, face_beside};
 use super::pairs::hull;
 use super::prepare::Part;
 use super::{Block, BlockKind, Building, JoinedLine, PIECE_EPS, Piece};
@@ -749,7 +749,7 @@ pub(super) fn against_a_block(
     l: &Line,
     s: f64,
     t: f64,
-) -> Vec<(f64, f64, Option<(LineKind, usize)>)> {
+) -> Vec<NamedStretch> {
     let whole = vec![(s, t, None)];
     if !matches!(
         l.kind,
