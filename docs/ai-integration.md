@@ -100,7 +100,7 @@ programs; Codex in the ChatGPT desktop app can.
 | `set_openings`, `set_manual`, `face_to_part`, `set_roof_options` | Windows, chimneys, openings (a window larger than its face, and a window, chimney or opening put even partly off the roof, is refused on every write, not only here; a hand-drawn face pitch is 0 to 89.9, its corners go in order around it (an outline that crosses, touches or folds back over itself is refused), a typed line length 0 or more); hand-drawn lines and faces, which calculate no roof (notices `manual_only`: faces and no building, `PROD-011`; `manual_line_material`: lines round a face of another covering, `PROD-012`), a face turned into a building; flat roof, material names |
 | `update_opening` | Position, width, depth, rotation and top of one chimney or roof opening (any shape, stretched in its box along the first side), or position and size of one roof window (the object bar) |
 | `transform_items` | Move, rotate, copy or align to the nearest wall single dormers, chimneys, windows, openings, hand-drawn lines and faces, and towers (the plan's drag and right-click menu) |
-| `add_object` | Add one chimney, roof window or opening at a plan point with the editor's defaults, along the nearest eave wall (the editor's click to place) |
+| `add_object` | Add one chimney, roof window or opening at a plan point with the editor's defaults, along the eave of the roof face under it (off the roof along the nearest eave wall; the editor's click to place) |
 | `roof_at` | The roof's height and pitch at plan points (null off the roof and inside a tower's shaft) |
 | `place_item` | Put one dormer, chimney, window or opening at distances on its roof face: from the eave (along the slope) and from the left or right side edge, as the editor's position fields and plan dimensions show them |
 | `roof_helper` | Calculation helpers (triangle, two parallels, point in space, merge, hip/valley, build-up, round roof), preview or apply |
@@ -116,7 +116,7 @@ programs; Codex in the ChatGPT desktop app can.
 | `get_settings`, `update_settings` | App settings shared with the Settings screen: jobs folder, drawings inbox folder, language, theme, defaults for new roofs, follow mode |
 | `set_evidence`, `check_roof` | The roof check: `set_evidence` records in the job what the AI read from the drawings (sheets with role, page, scale and origin; readings of roof and plan area, area by pitch, ridge and eave height, pitch, overhang, wall length and extents, each with the sheet it came from, `unsure` and a `note`); `check_roof` (read-only) answers one list of items in the groups calculation, evidence, drawing and process, each `ok`, `cannot_check` or `warning`, with the worst as the answer's `status` (see "Roof check" below) |
 | `start_check`, `report_finding`, `finish_check`, `cancel_check`, `get_check` | The independent check by a checker with a fresh context, usually the builder's subagent (see "Independent check" below): `start_check` opens a check of a job (optional `mode`: `subagent`, `same_chat`, `other_chat`) and returns its `check_id` and the checker's brief; `report_finding` records a finding with what it points at; `finish_check` closes the check with the answers to a fixed checklist (refused until every item is answered, the scale measured, the objects counted and every reading re-read); `cancel_check` ends a check the user says was abandoned; `get_check` (read-only) shows the state, the findings and the rounds, never the `check_id` |
-| `list_drawings`, `drawing_info`, `view_drawing`, `drawing_dimensions`, `trace_outline`, `drawing_lines`, `measure_drawing` | Technical drawings (PDF in the drawings inbox or attached to a job): page size and kind, rendered pages and crops with a sheet-mm grid, every dimension chain with its drawn length, an outline snapped to the drawn corners and returned in metres, the exact vector lines and the text-layer labels (filtered, e.g. every height label), measuring between two points against a dimension the AI read, and the calculated roof drawn over the plan (`view_drawing` `overlay`; refused as `no_roof_to_draw` for a job without a building or walls) to check it |
+| `list_drawings`, `drawing_info`, `view_drawing`, `drawing_dimensions`, `trace_outline`, `drawing_lines`, `measure_drawing` | Technical drawings (PDF in the drawings inbox or attached to a job): page size and kind, rendered pages and crops with a sheet-mm grid, the dimension chains found with their drawn lengths (and how many dimension-like lines were left out), an outline snapped to the drawn corners and returned in metres, the exact vector lines and the text-layer labels (filtered, e.g. every height label), measuring between two points against a dimension the AI read, and the calculated roof drawn over the plan (`view_drawing` `overlay`; refused as `no_roof_to_draw` for a job without a building or walls) to check it |
 
 Every write requires a `summary` sentence for the user. The drawing tools only
 read; they are implemented in `crates/tectora-drawing` (pure Rust, `hayro`
@@ -125,7 +125,11 @@ PDF renderer).
 **Arguments.** Every call is checked against the tool's published
 `inputSchema` before it runs: an unknown key, a value of the wrong type and
 a value outside an `enum` are refused and nothing is saved (number ranges
-are checked by each tool, with its own reason). A write to a job past the
+are checked by each tool, with its own reason). `null` for an optional
+argument means left out, except where the tool documents it as clearing the
+value; `1.0` is a whole number; a missing required argument is refused; an
+argument the chosen shape or kind does not use is named in the answer's
+`not_used`. A refusal is a sentence; some carry a code. A write to a job past the
 draft whose figures then differ from its stored result says so in its
 `note` and returns `stored_result.differences`. A stored result an older
 Tectora took is recalculated only when the user opens an offer job in the

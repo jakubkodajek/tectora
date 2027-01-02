@@ -31,6 +31,9 @@ var VERSION = 1;
 var MAX_ZIP_BYTES = 20 * 1024 * 1024;
 var MAX_B64_CHARS = Math.ceil(MAX_ZIP_BYTES / 3) * 4 + 1024;
 var MAX_DESCRIPTION = 5000;
+// What the draft in a Drive file's description keeps of it, the mark included.
+var MAX_DRAFT_DESCRIPTION = 2000;
+var CUT_MARK = ' […cut here; the whole text is in the report file]';
 var MAX_FIELD = 200;
 var PER_MINUTE = 10;
 // How long GitHub's "the repository is private" is trusted, seconds.
@@ -113,6 +116,8 @@ function handle_(e) {
   if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 3 || bytes[3] !== 4) {
     return fail_('bad_request');
   }
+  // Fewer bytes than the app read from its file: some were lost on the way.
+  if (typeof body.size === 'number' && bytes.length < body.size) return fail_('bad_request');
 
   var lock = LockService.getScriptLock();
   try {
@@ -156,6 +161,8 @@ function store_(props, body, bytes) {
   // its own file, found by the whole id and not by the short name.
   var file = findReport_(props, folder, [shortName, fullName], id);
   var driveName = shortName;
+  // Whether the file holds what the sweep needs to open the issue later.
+  var kept = false;
   if (file) {
     var state = parseDescription_(file.getDescription() || '');
     var stored = props.getProperty('U_' + id);
@@ -167,6 +174,7 @@ function store_(props, body, bytes) {
       return { ok: true, duplicate: true, file_id: file.getId(), issue_url: stored };
     }
     // The file is there but its issue is not: carry on from the file.
+    kept = state.id === id && !!(state.draft && state.draft.meta);
   } else {
     var limited = limits_(props, bytes.length);
     if (limited) return limited;
@@ -178,6 +186,7 @@ function store_(props, body, bytes) {
     countUpload_(props, bytes.length);
     try {
       file.setDescription(describe_('pending', id, 0, draft_(id, meta)));
+      kept = true;
     } catch (err) {
       console.error('description failed: ' + (err && err.message ? err.message : err));
     }
@@ -190,7 +199,13 @@ function store_(props, body, bytes) {
     console.error('issue failed: ' + (err && err.message ? err.message : err));
     result = { url: null, error: 'exception' };
   }
-  recordIssue_(props, file, id, result, triesAfter_(result, 0), draft_(id, meta));
+  if (recordIssue_(props, file, id, result, triesAfter_(result, 0), draft_(id, meta))) kept = true;
+  if (!result.url && !kept) {
+    // No issue and nothing for the sweep to open it from: not ok, so the app
+    // keeps the report and sends it again; F_<id> then finds this file.
+    console.error('report ' + id + ': neither the issue nor its draft could be kept');
+    return fail_('server');
+  }
   return { ok: true, file_id: file.getId(), issue_url: result.url };
 }
 
@@ -212,6 +227,7 @@ function findReport_(props, folder, names, id) {
  * Writes what became of the issue on the Drive file. The address is kept in
  * a Script Property first, so a failing write cannot lead to a second issue:
  * the sweep finds the address there and only repeats the write.
+ * Answers whether the file's description was written.
  */
 function recordIssue_(props, file, id, result, tries, draft) {
   try {
@@ -226,8 +242,10 @@ function recordIssue_(props, file, id, result, tries, draft) {
       var down = result.error === 'exception' || (parseInt(result.error, 10) >= 500);
       file.setDescription(describe_(down ? 'pending' : 'error:' + result.error, id, tries, draft));
     }
+    return true;
   } catch (err) {
     console.error('recording the issue failed: ' + (err && err.message ? err.message : err));
+    return false;
   }
 }
 
@@ -274,7 +292,7 @@ function parseDescription_(d) {
 function draft_(id, meta) {
   var small = {};
   for (var k in meta) small[k] = meta[k];
-  small.description = String(small.description || '').slice(0, 2000);
+  small.description = cut_(String(small.description || ''), MAX_DRAFT_DESCRIPTION);
   return { id: id, meta: small };
 }
 
@@ -344,6 +362,13 @@ function clean_(value, max, multiline) {
   return s.slice(0, max);
 }
 
+/** At most `max` characters; a text that is cut ends with the mark that says so. */
+function cut_(s, max) {
+  if (s.length <= max) return s;
+  // Not between the two halves of an emoji.
+  return s.slice(0, max - CUT_MARK.length).replace(/[\uD800-\uDBFF]$/, '') + CUT_MARK;
+}
+
 /** The fields the issue shows, each cleaned and capped again. */
 function cleanMeta_(meta) {
   var out = {};
@@ -351,7 +376,7 @@ function cleanMeta_(meta) {
   // taken: they stay in the ZIP and never reach the issue.
   var text = ['app_version', 'engine_version', 'os', 'os_version', 'arch', 'locale', 'source',
     'reporter', 'screen', 'job_status', 'calculation_error_code', 'install'];
-  out.description = clean_(meta.description, MAX_DESCRIPTION, true);
+  out.description = cut_(clean_(meta.description, Infinity, true), MAX_DESCRIPTION);
   for (var i = 0; i < text.length; i++) {
     if (typeof meta[text[i]] === 'string') out[text[i]] = clean_(meta[text[i]], MAX_FIELD, false);
   }
@@ -551,7 +576,8 @@ function postIssue_(repo, token, payload) {
 /**
  * Daily: opens the issue for every report that has none (GitHub was down,
  * the token had expired: `issue: pending` or `issue: error:<status>`). A
- * report that failed SWEEP_MAX_TRIES times is left alone. It stops before
+ * report that failed SWEEP_MAX_TRIES times is left alone. One whose draft
+ * could not be written is named in the log: the app sends it again. It stops before
  * the script's own time limit and logs what it did. Installed by setup().
  */
 function sweep() {
@@ -567,6 +593,7 @@ function sweep() {
   var opened = 0;
   var failed = 0;
   var skipped = 0;
+  var undrafted = 0;
   var stopped = false;
   try {
     // A public (or unknown) repository: no issue for anyone, nothing is
@@ -580,6 +607,12 @@ function sweep() {
         return;
       }
     }
+    // The reports whose file is noted by its id (F_<report id>), by file id.
+    var noted = {};
+    var all = props.getProperties();
+    for (var k in all) {
+      if (k.indexOf('F_') === 0) noted[all[k]] = k.slice(2);
+    }
     var files = DriveApp.getFolderById(props.getProperty('FOLDER_ID')).getFiles();
     while (files.hasNext() && opened < SWEEP_LIMIT) {
       if (Date.now() > deadline) {
@@ -588,7 +621,19 @@ function sweep() {
       }
       var f = files.next();
       var d = parseDescription_(f.getDescription() || '');
-      if (!d.id || !ID_PATTERN.test(d.id)) continue;
+      if (!d.id || !ID_PATTERN.test(d.id)) {
+        var lost = noted[f.getId()];
+        if (!lost) continue; // not a report
+        var address = props.getProperty('U_' + lost);
+        if (address) {
+          recordIssue_(props, f, lost, { url: address }, 0, null);
+          opened++;
+        } else {
+          console.error('sweep: report ' + lost + ' (' + f.getName() + ') has no issue and no draft to open it from: the app sends it again, else open the issue by hand');
+          undrafted++;
+        }
+        continue;
+      }
       if (d.issue !== 'pending' && d.issue.indexOf('error:') !== 0) continue;
       var stored = props.getProperty('U_' + d.id);
       if (stored) {
@@ -617,7 +662,7 @@ function sweep() {
   } finally {
     lock.releaseLock();
   }
-  console.log('sweep: opened ' + opened + ', failed ' + failed + ', skipped ' + skipped + (stopped ? ', stopped at the time bound' : ''));
+  console.log('sweep: opened ' + opened + ', failed ' + failed + ', skipped ' + skipped + (undrafted ? ', without a draft ' + undrafted : '') + (stopped ? ', stopped at the time bound' : ''));
 }
 
 /**

@@ -189,15 +189,16 @@ pub(super) fn continued_in(mut lines: Vec<Line>) -> Vec<Line> {
 /// named.
 pub(super) fn without_overhang(groups: &[Group], w: &Roof, outside: &[Poly]) -> Vec<usize> {
     let carries = carried(groups, w);
-    let bare = |g: &Group| {
-        let left = front_left(g, outside);
+    let bare = |i: usize| {
+        let left = front_left(groups, i, outside);
         left.iter().map(area).sum::<f64>() > BARE_EPS
     };
     let mut out: Vec<usize> = groups
         .iter()
         .zip(&carries)
-        .filter(|(g, c)| g.eave_wall && g.overhang > POINT_EPS && c.is_empty() && bare(g))
-        .map(|(g, _)| w.lead.get(g.lead).copied().unwrap_or(g.lead))
+        .enumerate()
+        .filter(|(i, (g, c))| g.eave_wall && g.overhang > POINT_EPS && c.is_empty() && bare(*i))
+        .map(|(_, (g, _))| w.lead.get(g.lead).copied().unwrap_or(g.lead))
         .collect();
     out.sort_unstable();
     out.dedup();

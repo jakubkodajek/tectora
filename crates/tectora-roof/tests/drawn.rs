@@ -122,16 +122,51 @@ fn an_outline_drawn_exactly_is_left_alone() {
 
 /// Nothing says of a general outline that its walls are meant along each
 /// other, even where two of them nearly are: a quadrilateral whose front
-/// and back are 3 mm off parallel over 10 m, and stars of many corners.
+/// and back are 3 mm off parallel over 10 m, and stars of many corners. But for
+/// a joint: a corner no farther than `JOINT_REACH` from the line between its
+/// neighbours goes onto that line, and no other corner moves.
 #[test]
 fn a_general_outline_is_left_alone() {
     let four = [(0.0, 0.0), (10.0, 0.0), (11.3, 6.003), (0.7, 6.0)];
     assert!(straightened(&[points(&four)]).is_none());
     let mut rng = Rng(7);
+    let reach = 1e-3 * std::f64::consts::SQRT_2 + 1e-9;
+    let mut alone = 0;
     for case in 0..500 {
         let pts = star(&mut rng);
-        assert!(straightened(&[points(&pts)]).is_none(), "{case}: {pts:?}");
+        let drawn = points(&pts);
+        let n = drawn.len();
+        let beside_it = |k: usize| (drawn[(k + n - 1) % n], drawn[(k + 1) % n]);
+        let joints: Vec<usize> = (0..n)
+            .filter(|&k| {
+                let (a, b) = beside_it(k);
+                let between = (drawn[k] - a).dot(b - a) > 0.0 && (b - drawn[k]).dot(b - a) > 0.0;
+                between && beside(a, b, drawn[k]) <= reach
+            })
+            .collect();
+        let out = straightened(std::slice::from_ref(&drawn));
+        if joints.is_empty() {
+            assert!(out.is_none(), "{case}: {pts:?}");
+            alone += 1;
+            continue;
+        }
+        println!("star {case}: joints {joints:?}");
+        assert_eq!(joints.len(), 1, "{case}: {pts:?}");
+        let out = out.unwrap_or_else(|| panic!("{case}: the joint stays: {pts:?}"));
+        for k in 0..n {
+            if joints.contains(&k) {
+                let (a, b) = beside_it(k);
+                let off = beside(a, b, out[0][k]);
+                assert!(off < 1e-12, "{case}: joint {k} is {off} off");
+                let went = (out[0][k] - drawn[k]).len();
+                assert!(went <= reach, "{case}: joint {k} went {went}");
+            } else {
+                let went = (out[0][k] - drawn[k]).len();
+                assert!(went < 1e-12, "{case}: corner {k} went {went}");
+            }
+        }
     }
+    assert!(alone >= 490, "only {alone} of 500 have no joint");
 }
 
 /// Drawn along the axes, a corner 2 mm out of the front is rounding and

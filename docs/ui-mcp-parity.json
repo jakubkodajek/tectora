@@ -81,7 +81,7 @@
     "tower_preview": { "mcp": ["set_tower", "calc", "line_details"], "note": "the dialog's section and areas before OK; an AI sets the tower and reads calc's towers" },
     "arc_edit": { "mcp": ["edit_walls"], "note": "round_corner, bend_wall, straighten_arc, reshape_arc, change_corner_radius" },
     "delete_part": { "mcp": ["delete_items"], "note": "the towers on the part and the dormers, chimneys, windows and openings on its roof go with it (removed_with_parts; judged by the plan where the roof could not be calculated)" },
-    "replace_part": { "mcp": ["create_standard_roof"], "note": "with replace_part" },
+    "replace_part": { "mcp": ["add_shape_part"], "note": "with replace_part" },
     "check_save": { "mcp": ["update_edges", "edit_walls", "transform_part", "set_openings"], "note": "asks whether the user's unsaved edits, merged onto an AI's write, may be saved; every MCP write is judged by the same rules (core edit::check_written), one edit at a time" },
     "check_wall_rules": { "mcp": ["update_edges", "roof_helper", "edit_walls", "transform_part"], "note": "every MCP write refuses a wall rule the write newly breaks with the same reason (core edit::wallrules), also on a job merged with the app's save" },
     "object_off_roof": { "mcp": ["update_opening", "set_openings", "add_object", "place_item", "transform_items", "set_tower", "add_dormer"], "note": "every MCP write refuses an object put off the roof or on another object with the same reason (core edit::onroof, edit::overlap)" },

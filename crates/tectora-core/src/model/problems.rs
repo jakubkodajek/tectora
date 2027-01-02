@@ -411,51 +411,10 @@ pub fn crossing_edges(points: &[Point2]) -> Vec<usize> {
 /// [`crossing_edges`]'. Repeated consecutive corners (a double click) are
 /// ignored; a loop that is not finite is not checked.
 pub fn folded_loop(points: &[Point2]) -> bool {
-    const TOL: f64 = 1e-3;
-    if !points.iter().all(|&p| finite_point(p)) {
+    const TOL: f64 = TOUCH;
+    let Some(loop_pts) = with_touches(points) else {
         return false;
-    }
-    // Consecutive corners closer than the tolerance are one corner.
-    let mut pts: Vec<Point2> = Vec::with_capacity(points.len());
-    for &p in points {
-        if pts.last().is_none_or(|q: &Point2| q.distance(p) >= TOL) {
-            pts.push(p);
-        }
-    }
-    while pts.len() > 1 && pts[0].distance(pts[pts.len() - 1]) < TOL {
-        pts.pop();
-    }
-    if pts.len() < 3 {
-        return false;
-    }
-    // A corner lying on another edge (not at its ends) becomes a corner of
-    // that edge too, so every touch is a repeated corner.
-    let n = pts.len();
-    let mut loop_pts: Vec<Point2> = Vec::with_capacity(n * 2);
-    for i in 0..n {
-        let (a, b) = (pts[i], pts[(i + 1) % n]);
-        loop_pts.push(a);
-        let len2 = (b.x - a.x).powi(2) + (b.y - a.y).powi(2);
-        if len2 <= 0.0 {
-            continue;
-        }
-        let mut on: Vec<(f64, Point2)> = Vec::new();
-        for (k, &c) in pts.iter().enumerate() {
-            if k == i || k == (i + 1) % n || c.distance(a) < TOL || c.distance(b) < TOL {
-                continue;
-            }
-            let t = ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / len2;
-            if !(0.0..=1.0).contains(&t) {
-                continue;
-            }
-            let foot = Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
-            if foot.distance(c) < TOL {
-                on.push((t, c));
-            }
-        }
-        on.sort_by(|x, y| x.0.total_cmp(&y.0));
-        loop_pts.extend(on.into_iter().map(|(_, c)| c));
-    }
+    };
     let signed = |l: &[Point2]| -> f64 {
         (0..l.len())
             .map(|i| {
@@ -501,6 +460,102 @@ pub fn folded_loop(points: &[Point2]) -> bool {
         }
     }
     false
+}
+
+/// How near a corner of a hand-drawn face touches another corner or an edge
+/// of it, m.
+const TOUCH: f64 = 1e-3;
+
+/// The closed point loop `points` with every corner that lies within
+/// [`TOUCH`] of another edge put into that edge, so that every touch is a
+/// repeated corner; repeated consecutive corners are one. `None` for a loop
+/// that is not finite or has fewer than 3 corners.
+fn with_touches(points: &[Point2]) -> Option<Vec<Point2>> {
+    const TOL: f64 = TOUCH;
+    if !points.iter().all(|&p| finite_point(p)) {
+        return None;
+    }
+    // Consecutive corners closer than the tolerance are one corner.
+    let mut pts: Vec<Point2> = Vec::with_capacity(points.len());
+    for &p in points {
+        if pts.last().is_none_or(|q: &Point2| q.distance(p) >= TOL) {
+            pts.push(p);
+        }
+    }
+    while pts.len() > 1 && pts[0].distance(pts[pts.len() - 1]) < TOL {
+        pts.pop();
+    }
+    if pts.len() < 3 {
+        return None;
+    }
+    // A corner lying on another edge (not at its ends) becomes a corner of
+    // that edge too, so every touch is a repeated corner.
+    let n = pts.len();
+    let mut loop_pts: Vec<Point2> = Vec::with_capacity(n * 2);
+    for i in 0..n {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        loop_pts.push(a);
+        let len2 = (b.x - a.x).powi(2) + (b.y - a.y).powi(2);
+        if len2 <= 0.0 {
+            continue;
+        }
+        let mut on: Vec<(f64, Point2)> = Vec::new();
+        for (k, &c) in pts.iter().enumerate() {
+            if k == i || k == (i + 1) % n || c.distance(a) < TOL || c.distance(b) < TOL {
+                continue;
+            }
+            let t = ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / len2;
+            if !(0.0..=1.0).contains(&t) {
+                continue;
+            }
+            let foot = Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+            if foot.distance(c) < TOL {
+                on.push((t, c));
+            }
+        }
+        on.sort_by(|x, y| x.0.total_cmp(&y.0));
+        loop_pts.extend(on.into_iter().map(|(_, c)| c));
+    }
+    Some(loop_pts)
+}
+
+/// Whether the closed point loop `points` (a hand-drawn roof face) runs
+/// round some of its area more than once, which the shoelace then counts as
+/// often: the outline walked twice, or a loop inside it that turns the same
+/// way. Decided by the winding number beside the middle of every edge, cut
+/// where the loop touches itself. For a loop that neither crosses nor folds
+/// over itself ([`crossing_edges`], [`folded_loop`]); a loop that is not
+/// finite is not checked.
+pub fn covers_twice(points: &[Point2]) -> bool {
+    /// Beside an edge, past the tolerance of a touch, m.
+    const BESIDE: f64 = 2.0 * TOUCH;
+    let Some(l) = with_touches(points) else {
+        return false;
+    };
+    let edge = |i: usize| (l[i], l[(i + 1) % l.len()]);
+    let winding = |p: Point2| -> i32 {
+        (0..l.len())
+            .map(|i| {
+                let (a, b) = edge(i);
+                let left = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y) > 0.0;
+                match (a.y <= p.y, b.y <= p.y) {
+                    (true, false) if left => 1,
+                    (false, true) if !left => -1,
+                    _ => 0,
+                }
+            })
+            .sum()
+    };
+    (0..l.len()).any(|i| {
+        let (a, b) = edge(i);
+        let len = a.distance(b);
+        let (nx, ny) = ((a.y - b.y) / len * BESIDE, (b.x - a.x) / len * BESIDE);
+        let (x, y) = ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        len > 0.0
+            && [1.0, -1.0]
+                .into_iter()
+                .any(|s| winding(Point2::new(x + s * nx, y + s * ny)).abs() > 1)
+    })
 }
 
 /// Corners of an outline this near one after the other are one corner, m:

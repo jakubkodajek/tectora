@@ -38,7 +38,7 @@ pub use join::{
 pub use predicates::V2;
 pub use profile::{Knot, Profile};
 pub use refusal::Refusal;
-pub use roof::{Face, Line, LineKind, Roof, RoofError, Upright, Wall, meets_itself, roof};
+pub use roof::{Face, Line, LineKind, Roof, RoofError, Upright, Wall, eaves, meets_itself, roof};
 
 /// Hooks for the kernel's tests: the roof along a chosen construction and
 /// the pieces of the direct construction outside the walls (`MODEL-017`).

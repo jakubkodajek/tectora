@@ -45,9 +45,15 @@ pub struct ObjectFacts {
     /// Plan area the object covers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_area: Option<f64>,
-    /// The same area on the slope of its face: what the roof loses.
+    /// The same area on the slope of the face it stands on (a dormer's own
+    /// roof for a chimney or opening there): what the roof loses.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slope_area: Option<f64>,
+    /// Chimneys and roof openings: it stands on a dormer's own roof, whose
+    /// `slope_area` and pitch it has. `face` and the distances stay those of
+    /// the building's face the dormer stands on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_dormer: bool,
     /// Chimneys only: how far the top stands above the roof.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub above_roof: Option<AboveRoof>,
@@ -159,6 +165,27 @@ pub fn default_top(geos: &[RoofGeometry], corners: &[Point2]) -> Option<f64> {
     Some(if above < 0.1 { top - above + 0.1 } else { top })
 }
 
+/// The dormer's roof face a chimney or an opening of outline `corners` stands
+/// on: the one seen from above at its middle, as an object belongs to the
+/// face under its middle elsewhere (`edit::position`). `None` where that is
+/// the building's own roof.
+pub(super) fn dormer_face<'a>(
+    built: &'a [RoofGeometry],
+    corners: &[Point2],
+) -> Option<&'a crate::result::RoofFace> {
+    if corners.len() < 3 {
+        return None;
+    }
+    let n = corners.len() as f64;
+    let mid = Point2::new(
+        corners.iter().map(|p| p.x).sum::<f64>() / n,
+        corners.iter().map(|p| p.y).sum::<f64>() / n,
+    );
+    crate::work::tick(built.iter().map(|g| g.faces.len()).sum());
+    // A dormer's faces belong to no wall of the building.
+    super::probe::top_face_at(built, mid).filter(|f| f.edge == usize::MAX)
+}
+
 fn facts_of(
     project: &Project,
     (bare, built): (&[RoofGeometry], &[RoofGeometry]),
@@ -180,13 +207,22 @@ fn facts_of(
         "pitch_break"
     };
     let cos = pl.pitch_deg.to_radians().cos();
-    let on_slope = |plan: f64| finite(if cos > 1e-9 { plan / cos } else { plan });
+    // The area `corners` cover, in plan and on the slope of the roof they
+    // stand on, and whether that is a dormer's.
+    let areas = |corners: &[Point2]| {
+        let plan = plan_area(corners);
+        let dormer = dormer_face(built, corners);
+        let cos = dormer.map_or(cos, |f| f.pitch_deg.to_radians().cos());
+        let slope = if cos > 1e-9 { plan / cos } else { plan };
+        (finite(plan), finite(slope), dormer.is_some())
+    };
     let mut f = ObjectFacts {
         part: pl.part,
         face,
         measured_from,
         plan_area: None,
         slope_area: None,
+        on_dormer: false,
         above_roof: None,
         top_below_roof: false,
         outline: Vec::new(),
@@ -195,18 +231,14 @@ fn facts_of(
     match it.kind {
         ItemKind::Chimney => {
             let c = project.chimneys.get(it.index)?;
-            let a = plan_area(&c.corners);
-            f.plan_area = finite(a);
-            f.slope_area = on_slope(a);
+            (f.plan_area, f.slope_area, f.on_dormer) = areas(&c.corners);
             f.above_roof = above_roof(built, &c.corners, c.height);
             f.top_below_roof = f.above_roof.is_some_and(|h| h.upper <= 0.0);
             f.frame = opening_box(&c.corners);
         }
         ItemKind::RoofOpening => {
             let o = project.roof_openings.get(it.index)?;
-            let a = plan_area(&o.corners);
-            f.plan_area = finite(a);
-            f.slope_area = on_slope(a);
+            (f.plan_area, f.slope_area, f.on_dormer) = areas(&o.corners);
             f.frame = opening_box(&o.corners);
         }
         ItemKind::Window => {

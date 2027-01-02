@@ -3,7 +3,8 @@
 //! chimneys and roof openings are calculated. Measured in DACAD DE.exe
 //! 2026-10-29 (cases FD1, FD2): the face is the outline moved out by each
 //! wall's overhang, every edge of it is an eave (T), a chimney is a hole
-//! with all four sides as front abutments (WV).
+//! with all four sides as front abutments (WV). That outline is the eave
+//! outline of the pitched roof on the same walls (`MODEL-002`).
 //!
 //! Objects are cut as on a pitched roof (`MODEL-019`): what lies past the
 //! outline takes nothing off, and what two of them share is taken off once.
@@ -13,9 +14,12 @@ use geo::{Area, MultiPolygon};
 use crate::check::{boxes_apart, clip, plan_box};
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofPart, RoofWindow};
-use crate::own::DRAWN_EPS;
+use crate::own::{DRAWN_EPS, OwnError, PARALLEL_EPS, POINT_EPS, WindowPlan};
 use crate::planar::{near_boundary, to_geo, window_outline};
-use crate::result::{LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, WindowCut};
+use crate::result::{
+    CalcError, CalcErrorKind, LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine,
+    WindowCut,
+};
 
 /// The flat roof of every part (same order as `project.parts`).
 pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
@@ -26,9 +30,92 @@ pub fn generate_project(project: &Project) -> Vec<RoofGeometry> {
         .chain(project.roof_openings.iter().map(|c| (c, OpeningKind::Hole)))
         .filter_map(|(c, kind)| Hole::of(c, kind))
         .collect();
-    (project.parts.iter())
-        .map(|p| part(p, &holes, &project.windows))
-        .collect()
+    // The walls on common lines, as those of a pitched roof (`MODEL-026`).
+    let walls = crate::own::straighten(project).job;
+    let mut refused: Vec<(usize, OwnError)> = Vec::new();
+    let outlines: Vec<Vec<Point2>> = (walls.parts.iter().enumerate())
+        .map(|(k, p)| {
+            eave_outline(p).unwrap_or_else(|e| {
+                // Walls that are no valid job are told as that, as of a
+                // pitched roof.
+                if sound(p) {
+                    refused.push((k, e));
+                }
+                Vec::new()
+            })
+        })
+        .collect();
+    let mut windows: Vec<Vec<usize>> = vec![Vec::new(); outlines.len()];
+    for (i, w) in project.windows.iter().enumerate() {
+        roofs_of(w, &outlines)
+            .into_iter()
+            .for_each(|k| windows[k].push(i));
+    }
+    let mut geos: Vec<RoofGeometry> = (walls.parts.iter().zip(&outlines).zip(&windows))
+        .map(|((p, poly), its)| {
+            let its = its.iter().map(|&i| (i, &project.windows[i]));
+            part(p, poly, &holes, its)
+        })
+        .collect();
+    for (k, e) in &refused {
+        // With one building there is no other to tell it from.
+        let same =
+            |(j, o): &(usize, OwnError)| (geos.len() > 1 && o.reason() == e.reason()).then_some(*j);
+        let parts = refused.iter().filter_map(same).collect();
+        geos[*k].error = Some(CalcError {
+            kind: CalcErrorKind::NotCovered,
+            code: None,
+            message_id: None,
+            message: e.to_string(),
+            parts,
+            edges: Vec::new(),
+            towers: Vec::new(),
+            reason: Some(e.reason()),
+        });
+    }
+    geos
+}
+
+/// Whether the building `part` is a valid job by itself.
+fn sound(part: &RoofPart) -> bool {
+    let mut alone = Project::new("");
+    alone.parts.push(part.clone());
+    alone.validate().is_ok()
+}
+
+/// The roofs among `outlines` the window `w` is taken off: each that its corner
+/// lies well within (buildings on each other each have their own roof), else the
+/// one it stands on at the edge, by the distances of `MODEL-019`. Of roofs it is
+/// as near to that is the one most of it lies on.
+fn roofs_of(w: &RoofWindow, outlines: &[Vec<Point2>]) -> Vec<usize> {
+    let at = Point2::new(w.x, w.y);
+    if !(w.width > 0.0 && w.height > 0.0) {
+        return Vec::new();
+    }
+    crate::work::tick(outlines.iter().map(Vec::len).sum());
+    let well_within =
+        |poly: &[Point2]| inside(poly, at) && !near_boundary(poly, at, WindowPlan::ON_LINE);
+    let all = (0..outlines.len()).filter(|&k| outlines[k].len() >= 3);
+    let within: Vec<usize> = (all.clone().filter(|&k| well_within(&outlines[k]))).collect();
+    if !within.is_empty() {
+        return within;
+    }
+    let laid = shape(&window_outline(&[], w));
+    for reach in [WindowPlan::ON_LINE, WindowPlan::REACH + POINT_EPS] {
+        let held = (all.clone())
+            .filter(|&k| near_boundary(&outlines[k], at, reach))
+            .map(|k| {
+                let on = clip::intersection(&laid, &shape(&outlines[k])).unsigned_area();
+                (k, on)
+            });
+        let most = held
+            .filter(|(_, on)| *on > SAME_AREA)
+            .reduce(|a, b| if b.1 > a.1 + SAME_AREA { b } else { a });
+        if let Some((k, _)) = most {
+            return vec![k];
+        }
+    }
+    Vec::new()
 }
 
 /// Areas closer than this are one, m²: the clipper puts corners on a grid.
@@ -74,39 +161,120 @@ fn area_of(m: &MultiPolygon<f64>, whole: f64) -> f64 {
     }
 }
 
-/// The outline moved out by each wall's overhang; zero-length walls (direction
-/// markers) are left out.
-fn overhang_outline(part: &RoofPart) -> Vec<Point2> {
+/// The outline moved out by the overhangs, counter-clockwise: the eave outline
+/// the kernel gives the pitched roof on these walls (`MODEL-002`), `part` with
+/// its walls on common lines (`MODEL-026`). Zero-length walls (direction
+/// markers) are left out. A courtyard the overhangs close is joined to the
+/// outline by a cut without width, there and back ([`is_cut`]).
+fn eave_outline(part: &RoofPart) -> Result<Vec<Point2>, OwnError> {
+    let Some(loops) = crate::own::eave_outline(part)? else {
+        return Ok(whole_sides(corner_by_corner(part)));
+    };
+    let mut loops = loops.into_iter().map(whole_sides);
+    let mut ring = loops.next().unwrap_or_default();
+    // It starts where the drawing does.
+    if let Some(first) = part.edges.first().map(|e| e.start) {
+        let at = nearest(&ring, first);
+        ring.rotate_left(at);
+    }
+    for mut yard in loops {
+        crate::work::tick(ring.len() * yard.len());
+        let ends = (yard.iter().enumerate())
+            .map(|(k, &q)| (nearest(&ring, q), k))
+            .min_by(|a, b| {
+                let len = |&(i, k): &(usize, usize)| ring[i].distance(yard[k]);
+                len(a).total_cmp(&len(b))
+            });
+        let Some((at, k)) = ends else { continue };
+        yard.rotate_left(k);
+        yard.extend([yard[0], ring[at]]);
+        ring.splice(at + 1..at + 1, yard);
+    }
+    Ok(ring)
+}
+
+/// The closed `ring` with every straight side of it one side (`MODEL-013`):
+/// without the corners within `POINT_EPS` of the one before, and without those
+/// that near to the line from the one before to the one after, between the two.
+fn whole_sides(mut ring: Vec<Point2>) -> Vec<Point2> {
+    loop {
+        let n = ring.len();
+        crate::work::tick(n);
+        let mut kept: Vec<Point2> = Vec::with_capacity(n);
+        for (i, &q) in ring.iter().enumerate() {
+            let before = kept.last().copied().unwrap_or(ring[n - 1]);
+            let after = ring[(i + 1) % n];
+            if !passed_by(before, q, after) {
+                kept.push(q);
+            }
+        }
+        if kept.len() == n || kept.len() < 3 {
+            return ring;
+        }
+        ring = kept;
+    }
+}
+
+/// Whether the side from `a` to `b` goes on through `q`, or `q` is `a`.
+fn passed_by(a: Point2, q: Point2, b: Point2) -> bool {
+    if a.distance(q) <= POINT_EPS {
+        return true;
+    }
+    let len = a.distance(b);
+    let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
+    let (x, y) = (q.x - a.x, q.y - a.y);
+    let along = x * u.x + y * u.y;
+    len > POINT_EPS && (x * u.y - y * u.x).abs() <= POINT_EPS && along > 0.0 && along < len
+}
+
+/// The corner of `ring` nearest to `q`.
+fn nearest(ring: &[Point2], q: Point2) -> usize {
+    let off = |i: &usize| ring[*i].distance(q);
+    (0..ring.len())
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .unwrap_or(0)
+}
+
+/// Whether the side of `ring` from its corner `i` is a cut to a courtyard, no
+/// eave: the ring comes back along it.
+fn is_cut(ring: &[Point2], i: usize) -> bool {
+    let n = ring.len();
+    let (a, b) = (ring[i], ring[(i + 1) % n]);
+    crate::work::tick(n);
+    (0..n).any(|k| ring[k] == b && ring[(k + 1) % n] == a)
+}
+
+/// The outline of walls the kernel does not take (some cross or touch each
+/// other, which a flat roof does not refuse): each corner where the lines of
+/// its two walls, moved out, meet; a step where they run in one direction.
+fn corner_by_corner(part: &RoofPart) -> Vec<Point2> {
     let mut p = part.clone();
     p.normalize_ccw();
-    let n = p.edges.len();
-    // Each wall as a line moved out (to the right of a counter-clockwise wall).
-    let lines: Vec<(Point2, Point2)> = (0..n)
-        .filter_map(|i| {
-            let a = p.edges[i].start;
-            let b = p.edges[(i + 1) % n].start;
-            let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt();
-            (len > 1e-9).then(|| {
-                let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
-                let ov = p.edges[i].overhang;
-                (Point2::new(a.x + u.y * ov, a.y - u.x * ov), u)
-            })
+    let ends = p.edges.iter().skip(1).chain(p.edges.first());
+    // Each wall by a point, its direction and its overhang.
+    let walls: Vec<(Point2, Point2, f64)> = (p.edges.iter().zip(ends))
+        .filter_map(|(e, next)| {
+            let (a, b) = (e.start, next.start);
+            let len = a.distance(b);
+            let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
+            (len > 1e-9).then_some((a, u, e.overhang))
         })
         .collect();
-    let m = lines.len();
-    (0..m)
-        .map(|i| {
-            let (p0, u0) = lines[(i + m - 1) % m];
-            let (p1, u1) = lines[i];
-            let den = u0.x * u1.y - u0.y * u1.x;
-            if den.abs() < 1e-12 {
-                // Collinear walls: the corner stays on the later wall's line.
-                return p1;
-            }
-            let t = ((p1.x - p0.x) * u1.y - (p1.y - p0.y) * u1.x) / den;
-            Point2::new(p0.x + u0.x * t, p0.y + u0.y * t)
-        })
-        .collect()
+    let out_by = |a: Point2, u: Point2, by: f64| Point2::new(a.x + u.y * by, a.y - u.x * by);
+    let mut out = Vec::with_capacity(walls.len());
+    for (i, &(a, u, over)) in walls.iter().enumerate() {
+        let (_, v, before) = walls[(i + walls.len() - 1) % walls.len()];
+        let (p, q) = (out_by(a, v, before), out_by(a, u, over));
+        let turn = v.x * u.y - v.y * u.x;
+        if turn.abs() <= PARALLEL_EPS {
+            out.push(p);
+            out.push(q);
+        } else {
+            let s = ((q.x - p.x) * u.y - (q.y - p.y) * u.x) / turn;
+            out.push(Point2::new(p.x + v.x * s, p.y + v.y * s));
+        }
+    }
+    out
 }
 
 fn inside(poly: &[Point2], q: Point2) -> bool {
@@ -121,22 +289,19 @@ fn inside(poly: &[Point2], q: Point2) -> bool {
     c
 }
 
-/// Whether the flat roof of `part` takes something off for an object with
-/// these corners: some of its plan lies within the outline (a window is given
-/// by its one corner, which has to).
-pub(crate) fn takes(part: &RoofPart, corners: &[Point2]) -> bool {
-    let poly = overhang_outline(part);
-    if poly.len() < 3 {
+/// Whether the flat roof `geo` takes something off for a chimney or an opening
+/// with these corners: some of its plan lies within the outline.
+pub(crate) fn takes(geo: &RoofGeometry, corners: &[Point2]) -> bool {
+    let Some(face) = geo.faces.first() else {
         return false;
-    }
-    match corners {
-        [] => false,
-        [q] => inside(&poly, *q),
-        _ => {
-            !boxes_apart(&bounds(corners), &bounds(&poly))
-                && clip::intersection(&shape(corners), &shape(&poly)).unsigned_area() > SAME_AREA
-        }
-    }
+    };
+    let poly: Vec<Point2> = face
+        .polygon
+        .iter()
+        .map(|q| Point2::new(q[0], q[1]))
+        .collect();
+    !boxes_apart(&bounds(corners), &bounds(&poly))
+        && clip::intersection(&shape(corners), &shape(&poly)).unsigned_area() > SAME_AREA
 }
 
 /// What a hole takes off one roof.
@@ -275,20 +440,26 @@ fn sides_on_roof(blocks: &MultiPolygon<f64>, poly: &[Point2]) -> Vec<(Point2, Po
     out
 }
 
-fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry {
+/// The flat roof of `part` with the outline `poly`, less the `holes` on it and
+/// its own `windows`, each with its number in the job.
+fn part<'a>(
+    part: &RoofPart,
+    poly: &[Point2],
+    holes: &[Hole],
+    windows: impl Iterator<Item = (usize, &'a RoofWindow)>,
+) -> RoofGeometry {
     let z = part
         .edges
         .iter()
         .map(|e| e.eave_height)
         .fold(f64::NEG_INFINITY, f64::max);
-    let poly = overhang_outline(part);
     let mut geo = RoofGeometry::default();
     if poly.len() < 3 || !z.is_finite() {
         return geo;
     }
     let p3 = |p: Point2| [p.x, p.y, z];
     let n = poly.len();
-    for i in 0..n {
+    for i in (0..n).filter(|&i| !is_cut(poly, i)) {
         geo.lines.push(RoofLine {
             kind: LineKind::Eave,
             a: p3(poly[i]),
@@ -296,9 +467,9 @@ fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry
             side: None,
         });
     }
-    let (roof, roof_at) = (shape(&poly), bounds(&poly));
+    let (roof, roof_at) = (shape(poly), bounds(poly));
     // What the roof still has: no object takes more (`GEO-005`).
-    let gross = signed_area(&poly).abs();
+    let gross = signed_area(poly).abs();
     let mut deducted = 0.0;
     let left = |deducted: f64| (gross - deducted).max(0.0);
     let mut cuts: Vec<Cut> = Vec::new();
@@ -320,7 +491,7 @@ fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry
         taken_by_holes.add(lying.clone(), hole.at);
         cuts.push(Cut { hole, lying });
     }
-    for (a, b) in chimney_sides(&cuts, &poly) {
+    for (a, b) in chimney_sides(&cuts, poly) {
         geo.lines.push(RoofLine {
             kind: LineKind::AbutmentFront,
             a: p3(a),
@@ -328,12 +499,7 @@ fn part(part: &RoofPart, holes: &[Hole], windows: &[RoofWindow]) -> RoofGeometry
             side: None,
         });
     }
-    crate::work::tick(windows.len());
-    for (window, w) in windows.iter().enumerate() {
-        let sized = w.width > 0.0 && w.height > 0.0;
-        if !sized || !inside(&poly, Point2::new(w.x, w.y)) {
-            continue;
-        }
+    for (window, w) in windows {
         let whole = w.width * w.height;
         let outline = window_outline(&[], w);
         let lying = clip::intersection(&shape(&outline), &roof);

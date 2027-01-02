@@ -45,6 +45,9 @@ struct End<'a> {
     /// Whether the wall's own plane is no roof (`passed_walls`): its band is
     /// then of the planes that pass along it.
     passed: bool,
+    /// Whether the wall is a half-hip whose plane lies wholly in its overhang:
+    /// the faces on its wall line are over the band beside its own.
+    tip: bool,
 }
 
 impl End<'_> {
@@ -89,6 +92,16 @@ impl End<'_> {
         }
     }
 
+    /// How long the piece `x` lies at the end, square to the wall.
+    fn along(&self, x: &Poly) -> f64 {
+        let at: Vec<f64> = (self.before(x).iter().chain(&self.beyond(x)))
+            .filter(|(p, _)| self.past(*p).abs() <= POINT_EPS_X16)
+            .map(|(p, _)| self.f.d(*p))
+            .collect();
+        let far = |f: fn(f64, f64) -> f64, from| at.iter().copied().fold(from, f);
+        (far(f64::max, f64::NEG_INFINITY) - far(f64::min, f64::INFINITY)).max(0.0)
+    }
+
     /// Whether `pl` is one of the planes over the band in front of its wall.
     fn of_band(&self, pl: &Plane) -> bool {
         self.over
@@ -130,12 +143,14 @@ type Under<'a> = (&'a Plane, &'a Poly, (f64, f64));
 /// stands behind the wall itself it goes on in front of the wall too, and
 /// the pieces `outside` there end where it is lower. Where one of these
 /// planes adjoins the next behind the wall line in a valley the definition
-/// leaves the roof undecided (`doubt`).
+/// leaves the roof undecided (`doubt`). So it does in front of a gable of `open`,
+/// where a line that bounds its faces runs in from its end, unless a half-hip
+/// wholly in its overhang is carried past that end and roofs what lies beyond.
 pub(super) fn carry_cells(
     groups: &[Group],
     w: &Roof,
     runs: &[usize],
-    (passed, caught): (&[bool], &[Vec<usize>]),
+    (passed, caught, open): (&[bool], &[Vec<usize>], &[usize]),
     outside: &mut [Cell],
     doubt: Doubt,
 ) -> Result<Vec<Cell>, RoofError> {
@@ -149,6 +164,10 @@ pub(super) fn carry_cells(
     let below = below_faces(groups, w)?;
     let mut out: Vec<Cell> = Vec::new();
     let mut in_front: Vec<(usize, Plane, Vec<Poly>)> = Vec::new();
+    // The half-hips wholly in their overhangs that are carried past an end.
+    let mut carried_past: Vec<usize> = Vec::new();
+    // Whether one is not, and the planes over it should be as over a gable.
+    let mut as_a_gable = false;
     for i in 0..m {
         let g = &groups[i];
         if g.overhang <= POINT_EPS {
@@ -162,22 +181,56 @@ pub(super) fn carry_cells(
             over.extend((convex(g, &groups[k]) && k != h).then_some(k));
             over.extend(&caught[i]);
         }
+        // Over the band of a half-hip whose plane comes to its wall line nowhere
+        // are the faces on that line too, which go on in front of it.
+        let in_overhang =
+            !g.eave_wall && planed(g) && !passed[i] && !on_its_line(&frames[i], &bs[i], &below);
+        let mut all = over.clone();
+        if in_overhang {
+            let chains = chains_on(groups, &frames, w, i)?;
+            for c in chains.iter().filter(|c| c.hi - c.lo > DRAWN_EPS) {
+                if !all.contains(&c.o) {
+                    all.push(c.o);
+                }
+            }
+        }
         for at_end in [false, true] {
             if (at_end && convex(g, &groups[k])) || (!at_end && convex(&groups[h], g)) {
                 continue;
             }
-            let end = End {
+            let end_of = |tip: bool| End {
                 i,
                 at_end,
                 f: &frames[i],
                 groups,
                 frames: &frames,
                 bs: &bs,
-                over: over.clone(),
+                over: if tip { all.clone() } else { over.clone() },
                 passed: passed[i],
+                tip,
             };
+            let (mut end, mut behind) = (end_of(in_overhang), Vec::new());
             let sides = sides_on_line(&end, &below);
-            let behind = stretches(&end, w, &below, &sides);
+            if in_overhang {
+                // Only with its own plane at the end. Where the planes beside come
+                // between, the end is a gable's: where the eave round its outside
+                // corner is above the wall beside they go on over that wall's roof,
+                // which is not built here.
+                behind = stretches(&end, w, &below, &sides);
+                let on = surfaces(&end, &behind);
+                let eave = |o: usize| groups[o].profile.first_knot().unwrap_or(f64::NAN);
+                let (beside, round) = if at_end { (k, h) } else { (h, k) };
+                let mut own = on.iter().filter(|x| x.0 == i).flat_map(|x| &x.2);
+                if own.any(|x| end.along(x) > DRAWN_EPS) {
+                    carried_past.push(i);
+                } else {
+                    as_a_gable |= over.contains(&round) && lower(eave(beside), eave(round));
+                    end = end_of(false);
+                }
+            }
+            if !end.tip {
+                behind = stretches(&end, w, &below, &sides);
+            }
             if behind.is_empty() {
                 continue;
             }
@@ -204,6 +257,17 @@ pub(super) fn carry_cells(
                         }
                     }
                     before.retain(|x| area(x) > POINT_EPS_SQ);
+                } else if end.tip {
+                    // Of the planes a half-hip has in front of it there is more
+                    // only where the faces on its wall line leave it open.
+                    before.extend(base.iter().map(|x| end.before(x)));
+                    let there =
+                        |c: &&Cell| c.kind == Kind::Gable || c.kind == Kind::Front && c.g == i;
+                    for x in outside.iter().filter(there).flat_map(|c| &c.pieces) {
+                        crate::work::tick(before.len());
+                        before = before.iter().flat_map(|y| cut_out(y, x)).collect();
+                    }
+                    before.retain(|x| area(x) > POINT_EPS_SQ);
                 }
                 let mut base: Vec<Poly> = base.iter().map(|x| end.beyond(x)).collect();
                 base.retain(|x| area(x) > POINT_EPS_SQ);
@@ -216,7 +280,7 @@ pub(super) fn carry_cells(
                     }
                 }
                 let mut pieces = over_lower_roof(base, &band.plane, &near)?;
-                if !before.is_empty() {
+                if !before.is_empty() && !end.over.contains(&o) {
                     in_front.push((i, band.plane, before.clone()));
                 }
                 pieces.extend(before);
@@ -243,6 +307,24 @@ pub(super) fn carry_cells(
             }
         }
     }
+    let bare = |i: usize| {
+        let before = |c: &&Cell| c.kind == Kind::Gable || c.kind == Kind::Front && c.g == i;
+        let all = outside.iter().filter(before).chain(&out);
+        let roofed: Vec<Poly> = all.flat_map(|c| c.pieces.iter().cloned()).collect();
+        wide(&front_left(groups, i, &roofed))
+    };
+    let undecided = |&i: &usize| as_a_gable || !carried_past.contains(&i) || bare(i);
+    doubt.known((open.iter().any(undecided)).then_some(Refusal::GableUndecided))?;
+    for c in outside.iter_mut() {
+        // What is in front of such a half-hip lies in the overhang of a wall with
+        // the half-hip's height for its eave: what has a lower one runs under it.
+        if let Some(i) = c
+            .into
+            .filter(|i| c.kind == Kind::Gable && carried_past.contains(i))
+        {
+            c.over_e = groups[i].profile.first_knot().unwrap_or(f64::NAN);
+        }
+    }
     // In front of the wall the lower of the two planes is the roof, as round
     // an outside corner (`cells`): the pieces there of the wall and of its
     // neighbours end where the plane beside goes on.
@@ -257,6 +339,19 @@ pub(super) fn carry_cells(
         }
     }
     Ok(out)
+}
+
+/// Whether one of the planes `own` of the wall of frame `f` has a side on its wall
+/// line longer than `DRAWN_EPS`.
+fn on_its_line(f: &Frame, own: &[Band], below: &[(Plane, Poly, f64, usize)]) -> bool {
+    crate::work::tick(below.len());
+    below.iter().any(|(pl, t, _, _)| {
+        own.iter().any(|b| one_as_drawn(pl, &b.plane))
+            && side_on_line(f, t).is_some_and(|(p, q)| {
+                let (a, b) = (f.s(p), f.s(q));
+                a.max(b).min(f.len) - a.min(b).max(0.0) > DRAWN_EPS
+            })
+    })
 }
 
 /// The roof under the band past `end`: the faces of the walls' roof `below`
@@ -511,7 +606,12 @@ fn stretches(
     // no roof from a plane that passes along the wall behind it.
     let starts = |x: &Side| match end.passed {
         true => passes(f, &x.planes[0].0) && x.hi.min(0.0) - x.lo > DRAWN_EPS,
-        false => end.of_band(&x.planes[0].0) && (x.own || x.hi - x.lo.max(0.0) > POINT_EPS_X16),
+        false => {
+            end.of_band(&x.planes[0].0)
+                && (x.own
+                    || x.hi - x.lo.max(0.0) > POINT_EPS_X16
+                    || end.tip && x.hi.min(0.0) - x.lo > DRAWN_EPS)
+        }
     };
     for k in (0..faces.len()).filter(|&k| starts(&faces[k])) {
         // A stretch the one before it goes on to is part of it.

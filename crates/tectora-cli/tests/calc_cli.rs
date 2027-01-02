@@ -481,3 +481,63 @@ fn an_edge_where_the_roof_continues_is_given_apart() {
     assert!((total - 10.44).abs() < 0.011, "{r}");
     assert_eq!(q["roof_area"], whole["quantities"]["roof_area"]);
 }
+
+/// CLI-02: what the calculation leaves out is no roof (`DATA-006`). Exit 1
+/// where nothing in the job calculates, 2 where a part of it does.
+#[test]
+fn a_job_of_left_out_items_alone_is_not_calculated() {
+    let tower = |width: f64| {
+        json!([{ "center": {"x": 40, "y": 5}, "shape": "rectangle", "width": width,
+            "base_height": 5, "tiers": [{ "rise": 2, "top_width": 0 }] }])
+    };
+    let with = |mut p: Value, key: &str, items: Value| {
+        p[key] = items;
+        p
+    };
+    let empty = || json!({ "name": "Job", "parts": [] });
+    let mut crossed = rect(0.0, 10.0);
+    crossed["parts"][0]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .swap(1, 2);
+    let square = json!([{
+        "points": [{"x": 0, "y": 0}, {"x": 6, "y": 0}, {"x": 6, "y": 4}, {"x": 0, "y": 4}],
+        "pitch_deg": 90
+    }]);
+    let cases = [
+        ("tower-out", with(empty(), "towers", tower(0.0)), 1, "none"),
+        (
+            "tower-good",
+            with(empty(), "towers", tower(2.0)),
+            0,
+            "complete",
+        ),
+        ("crossed", crossed.clone(), 1, "none"),
+        (
+            "crossed-tower-out",
+            with(crossed, "towers", tower(0.0)),
+            1,
+            "none",
+        ),
+        (
+            "house-tower-out",
+            with(rect(0.0, 10.0), "towers", tower(0.0)),
+            2,
+            "partial",
+        ),
+        (
+            "face-90",
+            with(empty(), "manual_faces", square),
+            2,
+            "partial",
+        ),
+    ];
+    for (name, p, exit, state) in cases {
+        let (code, r) = calc_status(&job(name, &p));
+        assert_eq!(code, Some(exit), "{name}: {r}");
+        assert_eq!(r["roof_state"], state, "{name}: {r}");
+        assert_eq!(r["ok"], exit != 1, "{name}: {r}");
+        assert_eq!(r["error"].is_string(), exit == 1, "{name}: {r}");
+        assert_eq!(r["problems"].is_array(), exit != 0, "{name}: {r}");
+    }
+}

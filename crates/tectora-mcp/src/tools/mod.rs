@@ -41,6 +41,7 @@ pub(crate) fn edge_props() -> Value {
         "material": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 255,
             "description": "Roof material of the wall's faces, by number: 1 tiles (default), 2 sheet metal, 3 stone, 4 slate, 5 solar panels. Splits the roof area by material."
         },
         "breaks": {

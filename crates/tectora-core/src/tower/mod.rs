@@ -352,7 +352,24 @@ impl TowerResult {
             .iter()
             .filter(|t| t.kind == TierKind::Wall)
             .map(|t| t.area)
-            .sum()
+            .sum::<f64>()
+            // The sum of no terms is -0.0.
+            + 0.0
+    }
+
+    /// The same roof with the area of every tier and of the flat top as it is
+    /// rounded for display (`GEO-009`).
+    pub(crate) fn settled(&self) -> Self {
+        let mut out = self.clone();
+        (out.tiers.iter_mut())
+            .flat_map(|t| {
+                [&mut t.area]
+                    .into_iter()
+                    .chain(t.depth_sides.as_mut().map(|d| &mut d.area))
+            })
+            .chain(out.cap.as_mut().map(|c| &mut c.area))
+            .for_each(|area| *area = crate::quantities::settled_area(*area));
+        out
     }
 }
 

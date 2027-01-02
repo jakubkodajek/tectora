@@ -10,6 +10,7 @@
 
 mod continues;
 mod dormer;
+mod eave_outline;
 mod far;
 mod gap;
 mod joined;
@@ -29,6 +30,7 @@ use crate::check::{RoofWarning, WarningKind};
 use crate::model::{Dormer, EdgeDef, Project};
 use crate::result::RoofGeometry;
 
+pub(crate) use eave_outline::eave_outline;
 pub use gap::Gap;
 use joined::generate_joined;
 pub(crate) use left_out::generate_or_say_why;
@@ -66,6 +68,8 @@ pub(super) struct OffRoof(pub(super) Vec<usize>);
 /// A pitch this close to 90° is a gable, as [`EdgeDef::is_gable`] reads it
 /// (MODEL-005).
 const GABLE_EPS: f64 = 90.0 - crate::model::GABLE_PITCH_DEG;
+/// How near the pieces of one line lie to it (MODEL-025).
+pub(crate) use tectora_roof::PIECE_EPS;
 use tectora_roof::dormer_ends::{ALONG_EPS, CROSS_EPS, MARKER_EPS, NOISE_EPS};
 /// How wide two objects' common plan is before they claim one place
 /// (`INP-005`), as two points this near are one as drawn (MODEL-002).
@@ -73,6 +77,13 @@ pub(crate) use tectora_roof::predicates::DRAWN_EPS;
 /// What the last digits of a drawing add to a limit that is met exactly
 /// (MODEL-013).
 pub(crate) use tectora_roof::predicates::LEVEL_SLACK;
+/// How near to a roof's edge a window stands on it, and two directions and two
+/// points that are one (MODEL-013, MODEL-019), for what is decided outside the core
+/// as the core decides it.
+pub(crate) use tectora_roof::{
+    WindowPlan,
+    predicates::{PARALLEL_EPS, POINT_EPS},
+};
 /// A side of what is kept of a dormer's roof lies on a side of the plan it
 /// is kept in; a wall's corner is the corner a dormer's wall names; a
 /// corner of a footprint is put back on a corner this near (m, MODEL-013).
@@ -98,6 +109,11 @@ pub fn covers(project: &Project) -> Result<(), OwnError> {
 pub fn generate_project(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
     covers(project)?;
     let straight = straighten(project).job;
+    // Asked before the merge, which may lower an eave under 0 itself
+    // ([`sound_as_drawn`]); the pipeline has left such a building out.
+    if (straight.parts.iter().flat_map(|p| &p.edges)).any(|e| e.eave_height < 0.0) {
+        return Err(OwnError::NotCovered(Gap::NotValid));
+    }
     let (mut meant, notices) = wings_in_the_house_plane(&straight);
     // A tower's shaft is cut out like a chimney, and a tower with a
     // problem of its own is no input for the roof (MODEL-019).
@@ -159,9 +175,26 @@ fn generate_without_towers(project: &Project) -> Result<Vec<RoofGeometry>, OwnEr
     Ok(geos)
 }
 
+/// Whether `project`, its wings in the house's plane, has no problem but an
+/// eave [`wings_in_the_house_plane`] put under 0: it lowers one by less than
+/// [`crate::check::MERGE_TOL`], and the building was drawn with it at 0 or
+/// above (MODEL-027).
+fn sound_as_drawn(project: &Project) -> bool {
+    let lowered = |e: &EdgeDef| e.eave_height < 0.0 && e.eave_height > -crate::check::MERGE_TOL;
+    if !project.parts.iter().any(|p| p.edges.iter().any(lowered)) {
+        return project.roofs_sound();
+    }
+    let mut drawn = project.clone();
+    let edges = drawn.parts.iter_mut().flat_map(|p| &mut p.edges);
+    for e in edges.filter(|e| lowered(e)) {
+        e.eave_height = 0.0;
+    }
+    drawn.roofs_sound()
+}
+
 /// [`generate_without_towers`] inside the work bound.
 fn generate_metered(project: &Project) -> Result<Vec<RoofGeometry>, OwnError> {
-    if !project.roofs_sound() {
+    if !sound_as_drawn(project) {
         return Err(OwnError::NotCovered(Gap::NotValid));
     }
     if let Some(rooms) = rooms::parted(project) {

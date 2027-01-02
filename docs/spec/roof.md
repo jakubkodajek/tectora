@@ -244,7 +244,24 @@ shown as 3.49 and 12.69 beside steps that gave 3.50 and 12.70). A total is
 the sum of its lengths as calculated and is put on half a centimetre so only
 once, as a whole; the breakdown shows the same total and each length by itself
 (math review own-core-87, MATH-005: 1.505 m less 1.8 nm in two lines was 1.50
-in the results and 1.51 in the breakdown).
+in the results and 1.51 in the breakdown). The tiles' line rows on a roof of
+several coverings (`PROD-007`) are sums of the exact lengths too, not of the
+price list's, which are printed to five decimals first (hunt 2026-12-31,
+MATH-01: the tiles' ridge was 3.49 m beside 3.50 m of sheet metal).
+
+An area shown with two decimals is settled the same way: one on half a
+hundredth of a square metre but for the noise of the calculation (1e-9 of it)
+is on it and is rounded away from zero, in the roof area, the areas by covering
+and by pitch, the areas of the breakdown and the stored result, the area of
+each face, tower tier, flat top and opening in the results, on the plan, in the
+dialogs and over MCP, each once, as a whole (hunt 2026-12-31, MATH-03: a flat
+roof of 3.5 x 4.33 m was 15.16 m² and, moved by 3.3 and 7.1 m, 15.15; an
+offer's stored result was told as changed by the move). An area further from
+the half than that stays as calculated; further than about 10 km from the
+drawing's origin the coordinates themselves are coarser than the bound. An area
+over 100,000 m² is left as calculated: there the noise bound would reach areas
+on no half. The text list prints areas to three decimals and is not touched by
+this.
 
 One exception, decided: the price-sheet list export books a roof window at
 its whole size, width x height, on the face it lies on, also where the
@@ -327,6 +344,18 @@ list is the one it was before a window was cut to the roof there (decided
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::displayed_steps_recompute`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_length_on_half_a_centimetre_is_rounded_away_from_zero_whatever_its_noise`
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_sum_of_lines_is_rounded_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::the_tiles_line_rows_are_rounded_as_every_other_row`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::the_tiles_rows_of_houses_on_a_5_mm_grid_are_the_closed_forms`
+- Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_rounds_the_tiles_line_rows_as_the_others`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_area_on_half_a_hundredth_is_rounded_up_in_every_position`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_moved_pyramid_keeps_its_stored_areas`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_face_with_a_chimney_adds_up_to_its_half_hundredth`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_area_beside_a_half_is_not_moved`
+- Oracle: `crates/tectora-core/src/quantities.rs::an_area_past_the_noise_bounds_reach_is_left_alone`
+- Oracle: `crates/tectora-core/src/quantities.rs::an_area_is_settled_within_the_noise_bound_and_no_further`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::the_plan_and_the_dialogs_show_the_area_of_the_results`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_opening_on_half_a_hundredth_is_rounded_up_in_every_position`
+- Oracle: `crates/tectora-mcp/src/tests/towers_and_arcs.rs::calc_gives_an_area_on_half_a_hundredth_as_the_app`
 
 ### GEO-010 A suspicious roof is flagged, never silently shown as sound
 
@@ -336,17 +365,37 @@ disagrees with its polygons carries the matching warning
 the user something false is a defect as much as a missing one. This is the
 rule for what the core's own check (`MODEL-014`) lets through.
 
+`doubled_line` tells what is counted twice: two roof lines of joined roofs
+that run beside each other, up to 2.5 cm apart, for more than 5 cm. Two lines
+that meet at an angle (from a sine of 0.1, about 6 degrees) are two lines,
+however near they are at the size of a small box: a valley and the hip beside
+it. It is the same whichever building stands first in the job and however a line
+is cut into pieces: whole lines are compared, the pieces of one code on one
+straight line between the same two planes being one line where each goes on from
+the one before it (one lying over another is its double), and the angle is that
+between the whole lines; the length told is that of their pieces beside each
+other. A line between two roofs is booked to one of them by the order of the
+buildings, so the warning is told on the buildings whose faces the two lines
+bound or lie in. Where the core itself gives another roof in another order (a
+line more, or a longer one), the warning follows the roof there is.
+
 - Status: partial (single buildings are enforced; `AreaMismatch` is off for
   joined roofs and `hidden_under_neighbour` over-reports: audit 2026-12-13
   MATH-001, MATH-104)
 - Kind: invariant
-- Source: owner decision 2026-11-02
+- Source: owner decision 2026-11-02; orchestrator decision 2026-12-31 (`doubled_line` in any order of the buildings and of whole lines, CORE-MATH-R1-05)
 - Oracle: `crates/tectora-core/tests/invariants.rs::roofs_leaving_their_outline_are_flagged`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_corner_outside_the_eave_outline_is_named_with_its_distance`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_face_given_twice_is_named_with_the_plan_it_doubles`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::an_area_that_is_not_the_faces_is_named_with_its_share`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_lying_on_another_line_is_named_with_its_length`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_two_buildings_both_report_is_named_on_both`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::a_box_in_a_house_counts_no_line_twice_whichever_is_listed_first`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::the_order_of_the_buildings_changes_no_doubled_line`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::a_valley_cut_into_pieces_doubles_no_line`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::a_doubled_line_within_a_face_is_told_on_that_building_in_any_order`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::a_line_beside_another_is_told_in_any_order`
+- Oracle: `crates/tectora-core/tests/doubled_line_order.rs::the_order_changes_no_doubled_line_of_a_turned_box`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::plan_without_a_roof_is_named_with_its_area`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::roof_under_the_neighbours_roof_is_named_with_its_area`
 - Oracle: `crates/tectora-core/tests/check_doctored.rs::a_line_total_below_zero_is_named_with_its_code`
@@ -691,3 +740,58 @@ that by 24 m² or by 4 m.
 - Oracle: `crates/tectora-core/tests/norm_totals.rs::hand_drawn_faces_and_lines_count_under_every_norm`
 - Oracle: `crates/tectora-core/tests/norm_totals.rs::a_norm_total_differs_from_the_plain_one_by_the_small_deductions_only`
 - Oracle: `crates/tectora-core/src/export/mod.rs::a_roof_window_is_listed_and_deducted_as_dacad_lists_it`
+
+### GEO-014 A pitch break of a tower lies where its profile turns
+
+A tower's roof is a stack of tiers. A pitch break (`c`) is listed on the ring
+where two roof tiers meet, as long as that ring, when one of these holds:
+
+- the pitches of the two chords (from the bottom to the top of each tier) differ
+  by more than 0.5 degrees, or the tier below has no area,
+- the direction of the profile at the top of the lower tier and at the bottom of
+  the upper one differ by more than 0.5 degrees. The direction of a straight
+  tier is its chord, 0 degrees level inward, 90 upright, 180 level outward. An
+  arc of chord `l` and bulge `b` leaves its chord by 2 atan(2b / l) at both
+  ends: outward it starts steeper and ends flatter by that much.
+
+The first condition lists a break also where two arcs run on in each other
+smoothly with chords of two pitches (a dome entered as two tiers): it is taken
+as a seam of the covering. The pitches are those of the sides at half the
+`width`. Where a roof tier meets a vertical one there is no pitch break but an
+eave (`T`) or a top edge (`P`), and the edge of a flat top is a pitch break of
+its own.
+
+A pitch break between two tiers counts for the covering of both. A tier that
+neither rises nor changes the width has no size and is no neighbour: the break
+belongs to the nearest tier below it that has one (`tower::tier_below`) and to
+that tier's covering.
+
+- Status: enforced
+- Kind: closed-form
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_kink_beside_a_curved_tier_is_a_pitch_break`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::the_fold_of_a_flat_ledge_is_a_pitch_break`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/src/tower/mod.rs::a_spherical_zone_of_an_onion_matches_archimedes`
+
+### GEO-015 A tower's shaft is clad from the roof under its own sides
+
+The cladding of a tower's shaft (`shaft.wall_area`) is, side by side, the area
+between the roof under that side's own line and the tower's base height. Where
+no roof lies under the line, beyond an eave or a verge, it is measured from the
+ground (height 0). A side that crosses an eave, a verge, a ridge or a step is
+cut there. Where several faces lie under a side the highest counts, and roof
+above the base height takes nothing off.
+
+The roof under a side is the one that meets it from outside, since the shaft
+itself is cut out of the roof (`MODEL-019`). A strip of roof narrower than 5 mm
+is none (`MODEL-018`), so a side on the eave line, with the shaft inside, is
+clad from the ground; a side with roof before it, however near the eave or the
+ridge, is clad from that roof. The area is part of no roof total and of no list.
+
+- Status: enforced
+- Kind: closed-form
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01); plane geometry
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_is_clad_from_the_roof_under_its_own_line`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding`

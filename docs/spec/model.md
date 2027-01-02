@@ -150,7 +150,7 @@ An overhang that reaches a facing eave line or the facing wall within
 else in the model. Where the overhangs of a recess's two sides together
 come that close to the distance between the sides, they are put on each
 other (each in its share), so the recess is the same whether they were
-drawn short of each other, on each other or past (by less than
+drawn short of each other, on each other or past (by no more than
 `DRAWN_EPS`), and the closure above decides; for such a roof the plate
 oracle (`MODEL-017`) does not apply. Any two walls with overhangs that
 face each other across open plan (nothing of the outline in the strip
@@ -171,6 +171,16 @@ leave narrower than `DRAWN_EPS` is closed, in every pose (decided
 in one line, a slot from 2e-7 m to 5 mm wide was built as a recess or a
 courtyard, eaves 35.9 or 36.8 where the closed roof has 32). Gate against the roofs before: none of 54,000
 plates and 30,000 mixed roofs changed.
+Exactly 5 mm is within `DRAWN_EPS` whatever the last digits of the corners say
+(`LEVEL_SLACK`), and it is asked of the straightened drawing (`MODEL-026`): an 11 x 8 m
+house, 35 degrees, overhang 0.5 m, with a recess 1.005 m wide and 2 m deep has
+`12 · 9 / cos 35°` = 131.844 m², 42.0 m of eaves and no valley in every pose (decided
+2026-12-31, MATH-R1-01: until then it was so as drawn and, moved or turned, had 46.0 m
+of eaves and 9.46 m of valley). What storing a turned drawing to the millimetre takes
+from such a distance only whole centimetres give back (`MODEL-026`): where the corners
+are on them, and the 5 mm are in the overhangs, the recess is closed there too; where
+the walls themselves stand 1.005 m apart they are stored 1.0044 to 1.0056 m apart, and
+the roof is that of the drawing as stored.
 An overhang of no more than `BESIDE_EPS`, the last decimal of a typed length, is
 none (decided 2026-12-25 by the orchestrator; it is `BESIDE_EPS` of `MODEL-013`
 and no constant of its own: the two sides of a line are
@@ -237,13 +247,63 @@ job), a corner that touches a wall between its ends, and rooms that meet at
 more than one point stay refused. The job is parted before the kernel, which
 itself takes one region only.
 
+The outline of a flat roof (`flat_roof`) is this eave outline too, of the same
+walls on their common lines (`MODEL-026`): its area is what the outline covers,
+and every side of it is an eave (`T`), a step and the sides round a courtyard
+included. At a joint in a straight wall between two overhangs the eave steps, by
+a piece square to the wall as long as the overhangs differ, and never slants. So
+its figures do not depend on the pose (`MODEL-012`), and what lies on it is
+judged by the same outline (`MODEL-019`). A 9 x 6 m house with 0.3 m of overhang,
+0.6 m on the front from the joint at 4 m on, has `9.6·6.6 + 5.3·0.3` = 64.95 m²
+and `2·(9.6 + 6.6) + 2·0.3` = 33.0 m of eave; a 12 x 8 m one with 0.5 m, 0.8 m
+from the joint at 6 m on, `13·9 + 6.5·0.3` = 118.95 m² and 44.6 m. No wall of a
+flat roof stands back: it lies at the highest eave. Walls that cross or touch
+are no outline to the kernel, but a flat roof is not refused for them. (Decided
+2026-12-31, WALLS-01 and WALLS-02: each corner had been where the moved lines of
+its two walls meet, with a slant at a joint in line and, turned by 30 degrees and
+stored to the millimetre, 295.11 m² and 4822.93 m for the first house. The flat
+roof takes the outline from the kernel, by way of `own::eave_outline`: where the
+walls do cross or touch there is none, and each corner is where the lines of its
+two walls, moved out, meet, with the same step at a joint in line.) The outline is
+asked for alone (`tectora_roof::eaves`), so a flat roof depends neither on whether
+the pitched roof on its walls comes out nor on the work that one takes. Any other
+walls without an outline have no flat roof and carry the error a pitched one would
+(decided 2026-12-31, FLAT-R1-01 and REV2-02: nine walls in a zigzag whose pitched
+roof is refused had 45.08 m² and 69.89 m of eave for 53.85 m² and 41.15 m, and four
+buildings of 500 walls each, 25,094.94 m², were too complex). Corners of the
+outline within `POINT_EPS` of each other are one, and the pieces of an eave in one
+straight line are one line (`MODEL-013`), so the count of the lines does not depend
+on the pose either (decided 2026-12-31, REV2-01). Overhangs
+that meet close on a flat roof as on a pitched one, so no plan is counted twice:
+a 10 x 10 m house round a courtyard of 4 x 4 m drawn with a slit 0.5 m wide, with
+0.5 m of overhang, has `11·11 - 3·3` = 112 m² and `4·11 + 4·3` = 56 m of eave
+(decided 2026-12-31, FLAT-R1-01: it had 114 m² and 65 m), and two rooms of 5 x 5
+m that meet at a corner have 71 m² and 44 m. The face of a roof with a courtyard
+is drawn as one ring with a cut without width to the courtyard; the cut is no
+line.
+
 DACAD's core instead keeps each wall upright to its own wall top
 (`DEV-001`); the own core does not follow it.
 
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry; roofing practice (the roof is set out on the eave line); Fable decision 2026-12-14; orchestrator decision 2026-12-19 (an overhang within `DRAWN_EPS` of a facing eave line or wall meets it)
+- Source: plane geometry; roofing practice (the roof is set out on the eave line); Fable decision 2026-12-14; orchestrator decision 2026-12-19 (an overhang within `DRAWN_EPS` of a facing eave line or wall meets it); orchestrator decision 2026-12-31 (the outline of a flat roof)
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mixed_overhangs_are_the_roof_of_the_eave_outline`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::the_eave_of_a_flat_roof_steps_at_a_joint_between_two_overhangs`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_with_a_joint_has_the_same_figures_in_every_pose`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_joint_typed_off_the_line_leaves_a_sane_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_recess_the_overhangs_close_is_closed_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_of_walls_that_touch_steps_at_a_joint_too`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::two_rooms_that_meet_at_a_corner_share_their_overhangs_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_closed_recess_without_right_angles_has_its_figures_in_every_turn`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_whose_pitched_roof_is_refused_has_its_eave_outline`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::flat_roofs_of_zigzag_walls_have_their_plan_whether_or_not_a_pitched_roof_comes_out`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_roof_without_an_eave_outline_says_so_as_a_pitched_one_does`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_flat_job_at_the_limits_of_its_walls_calculates`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::the_eave_round_a_courtyard_has_the_same_lines_in_every_turn`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_recess_whose_overhangs_close_its_mouth_is_roofed_round`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_courtyard_with_a_slanted_wall_is_roofed_round`
 - Oracle: `crates/tectora-core/src/own/tests.rs::an_outline_that_touches_itself_at_one_corner_is_two_rooms_in_every_pose`
@@ -272,6 +332,7 @@ DACAD's core instead keeps each wall upright to its own wall top
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::an_overhang_that_reaches_the_facing_wall_closes_the_notch_within_drawn_eps`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_or_courtyard_narrower_than_drawn_eps_is_closed_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_recess_with_a_jog_or_a_facing_pair_at_its_mouth_closes_within_drawn_eps_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::overhangs_five_millimetres_short_of_each_other_close_a_recess_in_every_pose`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_the_overhangs_close_is_roofed_round`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_courtyard_whose_roof_does_not_come_out_is_refused_by_name`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_courtyard_the_overhangs_close_is_roofed_round_by_the_own_core`
@@ -331,11 +392,25 @@ From the height of a break on, the wall's plane continues at the break's
 pitch from where it has got to. The line at that height is a break line, and
 the parts below and above are two faces.
 
+A break at the wall's eave has no part below it: the wall rises at the break's
+pitch from the eave, without a break line. A stored break below the eave by no more
+than `DRAWN_EPS` (with `LEVEL_SLACK`) is the break at the eave, for everything
+that stands on the wall's profile (a new one is refused, `INP-002`). Taken at its own height
+it would make the band up to the eave rise at the break's pitch and the roof
+above it at the wall's, the two the wrong way round: a house of 10 x 8 m at 40
+degrees with one long wall broken to 60 at the eave has 112.85 m², and had
+104.44 with the break 2 mm lower.
+
 - Status: enforced
 - Kind: closed-form
-- Source: plane geometry
+- Source: plane geometry; orchestrator decision 2026-12-31 (MATH-R1-02)
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_is_the_break_at_the_eave`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_five_millimetres_below_has_its_roof_at_every_eave_height`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::the_breaks_above_a_stored_one_at_the_eave_stay`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_dormer_on_a_wall_with_a_stored_break_at_the_eave_keeps_its_host`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mansard_hip`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::gambrel`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang`
 
 ### MODEL-007 A half-hip is a gable that turns into a plane
 
@@ -348,6 +423,11 @@ the two planes runs in under the other's overhang to the wall. (Until
 2026-12-23 the gable stood upright on its eave line there too, which cut the
 lower roof off; roofs out of the scope of `MODEL-017` or undecided there still
 do, `OPEN-008`.)
+
+A stored pitch break below the half-hip by no more than `DRAWN_EPS` (with
+`LEVEL_SLACK`) is the break at the half-hip, as one at the eave (`MODEL-006`): the
+plane rises at the break's pitch. One farther below starts the plane at its own
+height, with the warning `break_below_half_hip`.
 
 A gable drawn as several walls in one line is one gable. Gables in one line
 with one overhang, next to each other or with only walls between them that
@@ -366,7 +446,10 @@ height. The port gives the same (it writes a half-hip for a gable only).
 - Status: enforced
 - Kind: closed-form
 - Source: plane geometry; Fable decision 2026-12-14 (one gable from several walls)
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_five_millimetres_below_a_half_hip_is_at_it_at_every_height`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::half_hip`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_a_half_hip_in_its_overhang_is_kept`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_wall_of_a_gable_clips_the_whole_gable`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_arm_does_not_clip_the_other`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_half_hip_on_an_eave_wall_means_nothing`
@@ -1017,7 +1100,11 @@ puts the lines of the walls:
 
 A drawing on whole centimetres, turned and stored once to the millimetre, is
 given back whole (`MODEL-026`, whole centimetres): it has the figures it has
-as drawn, to 1e-6. But where storing leaves an outline exactly square and of whole
+as drawn, to 1e-6. A drawing without right angles is not given back whole: it
+stays as stored and changes by what its moved corners change (two of its lines
+that cross at an angle `a` meet up to `1 / sin a` times as far off as they are),
+but a joint in a straight wall of it is one (`MODEL-026`, joints), so it has the
+same codes. But where storing leaves an outline exactly square and of whole
 steps to a micrometre (`SURFACE_EPS`) along each side, it is an exact drawing
 and stays as stored: a corner is then up to `q = √2` µm off, the area up to
 `q · L / cos p` and a line up to `2·√2·q / cos p` (the pyramid C06, stored to
@@ -1049,6 +1136,9 @@ first may change with a millimetre. The port keeps both.
 - Kind: metamorphic
 - Source: first principles (a roof is a rigid body); Segura et al., "A Survey on Metamorphic Testing"; orchestrator decision 2026-12-19 (scaling holds when no drawn difference crosses a tolerance)
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_turned_house_has_the_lines_it_has_as_drawn`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_in_a_straight_wall_adds_no_hip_when_the_house_is_turned`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_between_two_overhangs_is_one_in_every_pose`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_between_two_kinds_of_wall_is_one_in_every_pose`
 - Oracle: `crates/tectora-core/tests/turned_fixtures.rs::every_fixture_turned_and_stored_to_a_millimetre_keeps_its_roof`
 - Oracle: `crates/tectora-core/tests/properties.rs::a_house_on_whole_centimetres_turned_and_stored_keeps_its_figures`
 - Oracle: `crates/tectora-core/tests/properties.rs::a_house_on_whole_millimetres_turned_and_stored_stays_within_its_bounds`
@@ -1118,13 +1208,14 @@ Every geometric decision of the own core's kernel is made in
 | `RIDGE_TURN`, `RIDGE_TURN_SLACK` | 5e-2, 1e-6 | the sine of the angle in plan between a wall and a convex line of its plane: below it to both its walls, which do not meet at a corner, the line is a ridge (`MODEL-010`); the sine of the angle between the eaves of two buildings up to which their faces of one pitch can be one surface (`MODEL-018`); the slack is for the rounding that differs from pose to pose |
 | `FLAT_RISE`, `FLAT_GRADE` | 5e-3 m, 1e-2 | a line is horizontal for its name (`MODEL-010`): half the centimetre walls are drawn to, and below the grade of any line between two roof planes that are not nearly opposite |
 | `SEAM_EPS` | 1e-4 m + `LEVEL_SLACK` | two faces on the two sides of an upright line are one plane (`MODEL-021`); heights and pitches come with four decimals, and two that differ by the last one are on this in every pose (decided 2026-12-24, math review own-core-94, MATH-002: on mixed roof 3/21/323 with its first wall at 3.5061 the 9 m seam of its two planes was no line as drawn, 3.615257 m of `WallValley`, and one once turned, 12.615257) |
-| `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); an eave or an overhang typed to the centimetre is up to half of one off |
-| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, or two planes one, up to a tolerance and this in every pose (`MODEL-008`, `MODEL-012`) |
+| `DRAWN_EPS` | 5e-3 m | an overhang reaches a facing eave line or the facing wall (`MODEL-002`); two parallel faces are one plane as drawn where a line between them is at stake, and the eave line of a wall without length passes the corner of the two eave lines beside it (`MODEL-021`); an eave is lower than another only by more than this (`MODEL-017`); a stored pitch break this near below its eave or half-hip is at it (`MODEL-006`, `MODEL-007`); an eave or an overhang typed to the centimetre is up to half of one off |
+| `LEVEL_SLACK` | 1e-9 m | what the last digits of two typed heights add to their difference, and far more: two eaves are level, two planes one or two facing overhangs on each other, up to a tolerance and this in every pose (`MODEL-002`, `MODEL-008`, `MODEL-012`); a pitch break that is written is below its eave by more than this (`INP-002`) |
 | `EXACT_EPS` | 1e-9 m | what is drawn exactly is where it is meant to this: more than the arithmetic of turning a drawing leaves, and from there on the kernel tells two directions apart (`PARALLEL_EPS`, `MODEL-026`) |
 | `GRID_EPS` | 1e-10 m | the products of the walls say that a drawing lies on a grid turned against its axes, to this times their length: what the arithmetic of moving or turning it leaves, and never to more than `GRID_PART` of the square of the step (`MODEL-026`) |
 | `GRID_PART` | 0.02 | the most a product of two walls may be off a whole number of `g²`, of `g²`: from 50 m of walls on `GRID_EPS` times their length is half of the square of 0.1 mm, and every product would pass (decided 2026-12-30, math review whole-centimetres-r2, MATH-003; `MODEL-026`) |
 | `CM_REACH` | √2 · `DRAWN_EPS` | how far rounding to centimetres moves a corner (`MODEL-026`) |
-| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that |
+| `MM_ALIGNED` | 1.5e-3 m | the ends of every wall of a drawing rounded to millimetres are this near across it (twice 0.71 mm, and the error of the fitted frame, `MODEL-026`); a corner on one line that lies this near a whole centimetre along it is first tried there, and one that goes to none and is this near another wall of its outline stands on that; a window's corner this much nearer to one face than to another lies on the line between them (`MODEL-019`) |
+| `JOINT_REACH` | √2 · 1 mm + `EXACT_EPS` | a corner this near the line through its two neighbours is a joint in a straight wall: `2r` of a drawing stored to the millimetre, which moves each of the three by up to `r` = 0.71 mm; a wall no longer than this says no direction there (`MODEL-026`, joints) |
 | `MEANT_STEP` | 1e-2 m | what is drawn lies on whole numbers of this along its frame: the corners of a drawing that was turned and stored to a millimetre go back to them where all lie within half a step of its grid of them in each direction of that grid (`MODEL-026`) |
 | `FINE_ALIGNED` | 3.75e-3 m | the ends of a wall of a drawing finer than centimetres that lies along its frame are this near across it: `√2` steps of 2.5 mm, the coarsest such grid, and the error of the fitted frame (`MODEL-026`) |
 | `ONE_LINE_STEPS` | 1.1 | two lines of a centimetre drawing are one line when the means of their corners are nearer than so many steps of its grid (`MODEL-026`) |
@@ -1146,6 +1237,7 @@ each for one step it takes outside the kernel:
 
 | name | value | decides |
 | --- | --- | --- |
+| `WindowPlan::REACH` | 2e-2 m | a roof window whose corner lies on no face stands on the one it is this near to (`MODEL-019`): the 2 cm of `INP-006`, `edit::onroof::MIN_WIDTH`; a test holds the two equal |
 | `TOGETHER` | 2e-2 m | buildings whose boxes in plan are this near, or that stand this near once √2 times the two largest overhangs of the two buildings are taken off the distance, are put on common lines together: two corners rounded to centimetres that were one are up to 1.42 cm apart (`MODEL-026`) |
 | `IN_LINE` (`check::planes`) | 1e-2 m + `LEVEL_SLACK` | two walls lie on one line, and two parallel walls are not two planes one before the other (`MODEL-027`): a step of a whole centimetre is on this limit in every pose |
 | `MARKER_EPS` | 1e-7 m | a wall of a dormer, or a record of the wall it was placed on, has no length; a dormer's line crosses a side of the eave outline ahead of its front, and two such crossings are one (`MODEL-020`) |
@@ -1440,7 +1532,24 @@ plane: its profile over `d_i(p) + v_i` from its eave line. The candidates
 over `p` are:
 
 - **Front**: `p` in front of wall `i` itself, `0 ≤ s_i ≤ len_i` and
-  `-v_i ≤ d_i ≤ 0`. Outside the walls the strip is exactly as long as its
+  `-v_i ≤ d_i ≤ 0`, and within the eave lines of its neighbours round outside
+  corners. Round an outside corner wider than a right angle the eave line of
+  the neighbour `k` with the smaller overhang cuts the end off the strip
+  (`d_k ≥ -v_k`), whatever the heights of the two eaves and whether either is a
+  gable: the eave outline ends there (`MODEL-002`), and no plane lies beyond an
+  eave line. So it is with everything in front of wall `i`, a neighbour's Wrap and
+  the faces in front of a gable among them (decided 2026-12-31, ROOF-R1-03: until
+  then the strip had its whole length, and a `12 x 8` house at 35 degrees with the
+  corner `(12,6)-(10,8)` cut off, overhangs 0.5 and 0.3 at the cut, was refused as
+  soon as another wall had a half-hip or an eave 1 cm higher, or, without an
+  overhang at the cut, had two triangles of `0.5² / 2` outside its eave outline; with a
+  half-hip at 4.5 of 45 degrees it has 138.090, 139.534 and 140.375 m² with
+  overhangs of 0, 0.3 and 0.5 at the cut. Of 20,000 random convex houses with cut corners and
+  two eave heights 14,678 had been refused, now 173 are, and 18,835 of the
+  19,036 in the scope have the lowest of their planes over the eave outline,
+  before 2,322). An eave wall raised above the roof, with no plane in it, keeps its
+  whole strip when what has no roof is looked for: where a lower eave line cuts it
+  the roof is refused as before, from `DRAWN_EPS` on (157 of the 173). Otherwise outside the walls the strip is exactly as long as its
   wall: at an inside corner and at a joint in line it ends at the wall's
   end, whatever the neighbour is, and whether or not the neighbour has a
   side in the eave outline. The band carried past a wall's end (above)
@@ -1575,7 +1684,24 @@ a gable across the gable's wall line where the walls' roof carries its
 plane just inside, and a Corner piece to the pieces beside it. Where the
 continued lines of two faces cross inside the Front, or one leaves it
 through an end, the roof is not decided here ("the roof in front of a
-gable is not decided", G4). A face that ends on the wall line of the eave wall
+gable is not decided", G4). A pitch break is kept in the overhang: the same plane
+goes on only as far as its segment of the wall's profile, and where that ends in
+the Front the next segment goes on from there (`MODEL-006`), so a half-hip has its
+eave at `H` also where its break lies in its overhang (`MODEL-007`; decided
+2026-12-31, WALL-R1-01 and -02: until then a house `10 x 8` at 40 degrees with a
+half-hip at 5.0 of 30 degrees and a break at 5.25 to 55 in an overhang of 0.44
+had its eave at 4.632 and 130.211 m² for 129.125 by hand). Where the two lines
+that bound the faces of one wall (two hips, not a hip and the wall's own break line)
+meet on the gable's eave line, within the tolerance of one place (`POINT_EPS`, 16
+of it), they count as lines that cross, in every pose; and where the line that bounds
+the first or the last face runs in from the gable's end, the plane beyond it has
+no side on the wall line and nothing here says how far it goes (but for a half-hip
+carried past that end, below). In both the roof
+is not decided here either, and the sweep's stands, given whole as below (decided
+2026-12-31, WALL-R1-04: a house moved by whole metres had 54.334 or 54.234 m² for
+54.327 by hand, and an L of `12 x 8` with a wing of `8 x 12` the triangle `0.5²/2`
+of its gable's overhang without a face). No part of the plan inside the eave
+outline is left without a face unnamed. A face that ends on the wall line of the eave wall
 round the gable's end goes on to the Front's own end, square to the gable, not
 along that wall line: where the corner is no right angle the line would cut a
 triangle off the overhang that no other plane roofs (until 2026-12-27, R3-WALL-04:
@@ -1621,7 +1747,39 @@ heights, nothing lies under the verge: the wall's plane ends on the gable's eave
 line, with a wall valley there, and the roof is the one a gable upright on its
 eave line gives (h/2026/257, 1548 and 2616: wall valleys of 5.425 / cos 19, 4.7 /
 cos 38 and 4.6 / cos 50, each beside a face with the same eave). The sweeps build
-both.
+both. So it is, inside the walls as in the overhang, where that wall has no
+overhang and the gable is set back behind the wall beyond it by no more than the
+gable's: its eave line reaches that wall's line (decided 2026-12-31, ROOF-R1-01). A
+house of `12 x 14` m, every wall 30 degrees from 3.0 without an overhang, the
+northern 6 m of its west side a gable 0.5 m further back with an overhang of 0.5,
+has 193.990 m², 46 m of eaves, `6 / cos 30°` of verge and 6 m of shed top; with the
+north wall at 50 degrees 207.978 m² and its highest point at `3 + 12 tan 30°` =
+9.928. Until then the roof inside the walls was the one of the gable on its wall
+line, with a ridge at 6.464, and only the strip of the overhang had the other's,
+202.101 m² with a piece of roof 3.5 m above the house.
+Open: where the eave of the wall between is not level with the planes over the gable
+the two sweeps still give one roof inside the walls and another in the overhang
+(in that house 202.445 m² with that eave at 2.8 and 202.101 at 3.5); and where
+the gable is set back by more than its overhang from a wall without one, the plane
+of the wall between still runs under the verge to the gable's wall.
+
+So does a lower roof between two walls of one gable whose end plane comes to the
+gable's eave line before its own ridge closes, but not to the gable's wall (decided
+2026-12-31, ROOF-R1-02). The gable stands on its wall line inside the walls, and
+the lower roof is whole up to it, under the verge; over it the planes over the
+gable go out to the gable's eave line. In the sweep on the eave lines the end
+plane is upright from that line on, as the gable is, and does not go on over it
+(`MODEL-008`). A house of `10 x 8` m with its eaves at 4.0 and its gables' overhang
+0.5, in front of one of them a wing of `5 x 2.6` m with a hipped end and its
+eaves at 3.0, everything else 35 degrees and 0.5, has `(99 + 18.6) / cos 35°` =
+143.563 m², 30.20 m of eaves and 9.10 m of ridge. Until then the end plane lay as a
+band across the whole gable in its overhang only, with an eave of 38.06 m
+together and 143.368 m². Where the end plane comes to the gable's wall too, it goes
+on over the gable inside the walls as in the overhang, one roof, as it does where
+the eaves are level (`MODEL-008`).
+Open: beside a lower roof that runs on past the gable's end, flush with the side of
+the house, the end plane still goes on over the gable in its overhang only (that
+house with the wing `4 x 2.1` m in its corner has 35.13 m of eaves for 27.70).
 
 **A half-hip at an inside corner** (Fable decision 2026-12-23, math review
 own-core-83, GAP-MATH-002). There too the half-hip is an eave wall with eave
@@ -1640,7 +1798,25 @@ roof inside the walls is another too: the plane beside the gable is passed there
 by the next one at the gable's line, which stands further in. On 12572 that
 moves the upright step between the two (`MODEL-008`) by 0.35 m; on 8574 the
 half-hip's plane is over the wall line 4.9 cm after the next plane has passed (a
-step), over the eave line before (a break). 9 of 32 such houses still have the sweeps' roof, 0.21 to
+step), over the eave line before (a break). So it is also where the half-hip's plane comes to
+its wall line nowhere and lies wholly in its overhang (decided 2026-12-31,
+GABLE-R1-01), if it is the roof at the gable's end there, on the square to the wall
+through that end: over the band are then the faces on the gable's wall line beside its
+own plane, each where it is the lowest; where the hip that bounds them runs in from
+that end, the plane beyond it is the one the band goes on to past the end, so the roof
+in front of the gable is decided there; and what is in front of the gable lies in an
+overhang with the eave `H`, so a lower eave runs under it to the wall. An L at 40
+degrees from 3.0, `12 x 9` with a wing of `8 x 11`, a half-hip at 9.8 of 45 degrees in
+the wing's east wall and overhangs of 0.5 has 302.067 m², and with 0.30 and 0.35 in
+front of the half-hip 297.982 and 299.004; until then the overhang over the lower roof
+was lost from 0.33 on without a word (297.12 at 0.35), and with the house 8 m deep the
+roof was refused (296.845). Where the planes beside come between the half-hip's and
+the end, the end is a gable's, and nothing more goes on over the lower roof than
+over a gable. Of 20,000 generated houses 179 more have a roof, 221 another area (211
+of them more) and 10 none any more, whose second roof was short; none has a piece of its
+overhang bare. Open: where the wall line meets a hip inside the gable's own length
+(that L less than 8 m deep) the roof is refused as before. 9 of 32 such houses still
+have the sweeps' roof, 0.21 to
 3.16 m² below this one (`OPEN-008`).
 
 Rules 1 and 2 refer to each other: rule 1 asks for the surfaces over `p`,
@@ -1975,7 +2151,7 @@ outline, or no one outline). In both the sweep's roof is given only whole:
 where a piece of a declared overhang straight in front of a wall, wider than
 `DRAWN_EPS`, lies under none of its faces and the roof does not name that
 wall as taken without its overhang (as `MODEL-024` counts it: not what lies
-beyond the level eave line of a neighbour round an outside corner wider than a
+beyond the eave line of a neighbour round an outside corner wider than a
 right angle, where the eave outline ends), the roof is refused by name ("the roof
 outside the walls leaves a piece of an overhang without roof"; decided
 2026-12-23, OPEN-008: until then such a roof was given short). The back of a
@@ -2162,7 +2338,8 @@ Over a gable the planes from round its outside corners pass, and they rise
 along it. So at its other end, an inside corner, what counts is not their
 eave but how high they are there: an eave wall round that corner whose
 eave is below them comes in under the verge, however its eave compares
-with theirs. Where that wall has no overhang of its own the gable's face
+with theirs (but not a wall level with them that the gable's overhang covers, as
+above). Where that wall has no overhang of its own the gable's face
 goes on from the corner along its wall line, as the cheek between the two
 roofs, and the verge goes on above it over the lower roof. Where it has
 an overhang the two overhangs cross at the corner, and the wall still
@@ -3539,6 +3716,16 @@ below the roof under it and a roof put together that fails that check.
 - Status: enforced
 - Kind: closed-form
 - Source: Fable decision 2026-12-14 (Jakub: the own core is to replace the port in full; tested on every roof at hand); geometry of two planes and a wall, derived in the tests named below; DACAD cases C45, C57, C58, C74, C75 give the same lines and area
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_a_half_hip_in_its_overhang_is_kept`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::hips_that_meet_on_a_gables_eave_line_give_one_roof_in_every_pose`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
+- Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose`
+- Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_half_hips_overhang_goes_on_over_the_lower_roof_at_every_overhang`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_gable_set_back_by_no_more_than_its_overhang_has_one_roof`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_cut_off_below_the_overhangs_that_never_comes_in_does_not_refuse_the_roof`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_lower_roof_runs_under_the_overhang_of_a_higher_eave`
@@ -3868,11 +4055,12 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   `DRAWN_EPS` inside an eave takes that stretch of eave (`MODEL-020`).
   Lines
   that lie on each other, within `SURFACE_EPS`, are one over any length,
-  also over less than `DRAWN_EPS`, of two buildings or of one. Open: an
-  edge of a roof (an eave, a verge) beside a line where another roof ends
-  on it farther than `SURFACE_EPS` from it (an eave beside a wall
-  abutment) is not compared, and both are booked; two eaves side by side
-  within `DRAWN_EPS` are (below).
+  also over less than `DRAWN_EPS`, of two buildings or of one. An edge
+  of a roof (an eave, a verge) is not compared with a line beside it farther than
+  `SURFACE_EPS` off: what lies between it and the wall of another building, a chimney,
+  an opening or a tower's shaft within `DRAWN_EPS` of it is a strip that is no roof,
+  and the edge goes with it (below). Two eaves side by side within `DRAWN_EPS` are
+  one line (below).
   What is drawn farther apart is built as drawn. A strip of roof
   narrower than `DRAWN_EPS` that the join leaves of a face is no roof and
   carries no lines (review own-core-45 GAP-MATH-002 and MATH-003,
@@ -3881,7 +4069,13 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   are above (whole sides, within it at both ends of the stretch they
   share, over more than `DRAWN_EPS`), at least one of them where another
   roof or wall took the face, the face is not built, and the lines on the
-  strip's two sides are one line, the other roof's. A face narrowing to a
+  strip's two sides are one line, the other roof's. So too beside
+  a chimney, an opening or a tower's shaft (`MODEL-019`; decided 2026-12-31, hunt
+  MATH-01): a block whose side lies within `DRAWN_EPS` of an eave, a ridge, a hip, a
+  valley, a break or a verge, of a wall the face ends on or of another block is flush with
+  it. What lies between is not built, whatever bounds it on the other side, and
+  carries no line; a strip beside which the roof goes on in one plane (a house given
+  as two buildings, cut 3 mm from the chimney) is none. A face narrowing to a
   corner of more than a degree is no strip (its two sides meet at an end
   of what they share), and a strip no wider than `PIECE_EPS` is the
   join's rounding, not drawn. Nor is a strip both of whose sides end on
@@ -3953,7 +4147,16 @@ harness job 88500: a level gutter of 0.956 m with a piece 0.35 um long
 at the corner of a valley was a valley as drawn and a gutter moved;
 `join/tests.rs::a_gutter_with_a_piece_at_a_valleys_corner_keeps_its_name`). Where a roof ends on
 another building's wall the line is a wall abutment: `WS` on a slope, level
-at the top of the plane `WV`, level at its bottom `WH`. So is an eave that
+at the top of the plane `WV`, level at its bottom `WH`. It is that along the
+whole of every wall, also where two walls of that building lie on one line and
+from whichever corner its outline starts (`MODEL-012`): the triangles an
+outline is cut into for the join each have an area. Three corners in line (the
+sides at the middle one span no more than `POINT_EPS` times their length
+together) make no triangle, and no triangle's new side passes another corner
+within `POINT_EPS` while the outline can be cut without one (decided 2026-12-31, hunt
+JOIN-R1-05: a triangle of 1e-14 m² between two walls in line took the wall, the
+real one beside it had none, and a wing with a Z for its outline lost 1.53 m of
+6.71 m of `WS` from one of its eight corners). So is an eave that
 lies on the wall of another building where that building stands above it
 (just outside the eave is inside its walls, under a roof that is more
 than `DRAWN_EPS` above the eave on the eave's own line): a rear abutment, no eave.
@@ -4062,7 +4265,14 @@ alike, as it is a millimetre either way (review own-core-43 MATH-001,
 decided). Of two buildings that is so while the roof that goes on over its
 wall is there no more than `DRAWN_EPS` above or below the face. So too an eave on
 that wall: a hipped house with its eave at 3.0 m on the wall of a garage whose
-roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. So on a wall two buildings have in common, where the
+roof at 40 degrees from 2.5 m comes over it at 3.0035 m ends in 4.5 m of gutter. But
+where the roof over the wall comes down below the face again within `DRAWN_EPS` of plan
+behind that wall, the face goes on there: the strip between is no roof as drawn, nothing
+ends on the wall and no line runs on it, no break either. The two roofs have the one
+line where they meet, whichever building is given first (decided 2026-12-31, hunt
+JOIN-R1-04: a shed of 5 m with 0.3 m of overhang whose plane falls into a house's slope and
+meets it 1.4 mm behind its own wall has one gutter of 5.6 m; it had 5.0 m of `c` beside
+it, and with the shed given first 0.6 m of `S`). So on a wall two buildings have in common, where the
 roof falls to the line from both sides (each face comes down to the wall
 at the height the other roof starts from it, both rise away, no wall
 shows), the line is a gutter (`S`): nothing stands above either face to
@@ -4111,7 +4321,18 @@ whatever building they belong to and however they were found, as built
 which a face it is a line of is built nowhere is gone where the other has
 all of its faces (an eave whose roof another dormer covers whole; a gutter
 of a face hidden in a third roof, where the other face ends on that roof's
-wall: the abutment stays); of an edge of a roof and a line where two faces
+wall: the abutment stays). So a wall of a higher building on a line where two
+planes of one building meet, a ridge, a hip, a valley or a break, or within `DRAWN_EPS`
+of it, stands on that line (decided 2026-12-31, hunt JOIN-R1-03): the plane behind the
+wall is not built, and the one that is left ends on the wall, an abutment (`WV`, `WH` or
+`WS`), as far as the other building's roof just inside its wall is more than `DRAWN_EPS`
+above the line; beside it the line remains. That the line of the kind named first
+in `MODEL-010` stays never turns an abutment under a wall into a ridge. A house of 12 x 8 m,
+40 degrees, eaves at 3 m, 0.5 m of overhang, and a building of 8 x 8 m with its eaves
+at 6 m whose gable stands on the house's ridge have `WV` `8 - 2 · 0.9247` = 6.15 m and `F`
+`21 - 6.15` = 14.85 m, from 5 mm before the ridge to 5 mm behind it. Farther behind it
+the strip between is built: the ridge is whole and the strip ends on the wall (`WH`).
+Of an edge of a roof and a line where two faces
 meet or a face ends on a wall, both with their faces, the edge goes (an
 eave on the line where another roof rises away from it is one gutter),
 but an eave stays where the other roof goes on rising from it at another
@@ -4381,6 +4602,18 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_dormer_end_on_the_wall_of_a_higher_dormer_is_a_rear_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_verge_against_the_upright_face_under_a_raised_dormer_end_is_a_wall_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_raised_end_on_a_higher_dormers_wall_is_an_abutment_as_far_as_it_stands_above_the_roof`
+- Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::walls_in_one_line_are_cut_into_triangles_that_have_an_area`
+- Oracle: `crates/tectora-roof/src/geom/poly.rs::five_hundred_corners_with_joints_are_cut_into_triangles`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_the_ridge_of_a_lower_house_is_an_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_stands_on_the_ridge_up_to_drawn_eps_beside_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_beside_a_seam_in_one_plane_keeps_its_side`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::roofs_that_meet_just_above_a_common_wall_have_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_across_a_gable_has_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
@@ -4390,9 +4623,17 @@ it, and a roof line stays outside it. Where a plane ends on a chimney the
 line is a wall abutment as on another building's wall: `WS` on a slope,
 `WV` level where the plane rises towards the chimney, `WH` level where it
 falls towards it. A chimney on a ridge has two `WV` and no `WH`. One that
-stands against a ridge, a hip or a valley from one side leaves no such line
-along its side: the plane on the other side ends on its wall there (DACAD's
-sample TRAING05: `WV` along a chimney whose side is the ridge). Chimneys
+stands against a ridge, a hip, a valley or a break from one side, on it or within
+`DRAWN_EPS` of it, leaves no such line along its side: the plane on the other side
+ends on its wall there (DACAD's sample TRAING05: `WV` along a chimney whose side is
+the ridge), also where the line is one between two buildings or between a dormer
+and its roof (`MODEL-018`). One flush with an eave or a verge takes that edge along its
+side; no strip of roof lies before it. On a gable house of 12 x 8 m, 40 degrees,
+without overhangs, a chimney of 1 x 1 m leaves `95 / cos 40` = 124.0137 m²; flush with
+the eave `T` is 23.0 with `WH` 1 and no `WV`, flush with the ridge `F` is 11.0 with `WV` 2
+and no `WH`, flush with a verge that verge is `1 / cos 40` shorter with no `WS` beside
+it, turned by any angle and stored to the millimetre (decided 2026-12-31, hunt MATH-01:
+from 0.1 mm beside the line on `T` was 24.0 with `WV` 1.0, in 40 of 89 turns). Chimneys
 that overlap are one. A chimney's height changes nothing. A side of a
 chimney or an opening is named as one line in each plane it lies in: level
 or sloped as the whole side is in that plane (`MODEL-010`), however the
@@ -4403,15 +4644,30 @@ An opening is a hole with the same cut, but its sides are edges of the
 roof: the lower edge of the roof above it is an eave, the top of the roof
 below it a shed top (`P`), the roof beside it ends in a verge (left or
 right as seen from the eave of its plane, `MODEL-010`). An opening whose
-side is the ridge leaves the top edge of the other plane there, a shed top.
+side is the ridge leaves the top edge of the other plane there, a shed top; on a
+hip or a valley the other plane ends in a verge. It is flush with a line as a
+chimney is.
 
 A roof window cuts nothing and has no lines. It lies on the face that holds
 its lower corner at the start of the eave, `width` along the eave and
 `height` up the slope, both in the roof plane, and what of that rectangle
-lies on the face is taken off the face's area. Where the corner lies on a
-line of the roof, the face is the one of those meeting there that holds
-most of the window, so the corner a building is drawn from changes nothing
-(`MODEL-012`). A window without a size, or of which nothing lies on a
+lies on the face is taken off the face's area. A corner that lies on no face,
+but no farther than 2 cm past the edge of one (`WindowPlan::REACH`, the distance
+of `INP-006` up to which it is on the roof), stands on the nearest: the window is
+laid on that face's plane, and the part past the edge is no roof and takes
+nothing. Farther off it is on no face. Where the corner lies on a line of the
+roof, a ridge, a hip, a valley or a pitch break, the face is the one of those
+meeting there that holds most of the window, so the corner a building is drawn
+from changes nothing (`MODEL-012`); it lies on the line where it is no more than
+`MM_ALIGNED` farther from the one face than from the other, for a turned building
+is stored to the millimetre. So a window with its foot on an eave, a verge or a
+pitch break is deducted in every pose: on a gable house of 12 x 8 m at 45 degrees
+with 0.5 m of overhang one of 0.78 x 1.18 m on the eave leaves
+`117·√2 - 0.9204` = 164.5426 m² turned by any angle, to 0.001 m² (0.002 m² where
+its foot is on a corner of the face), and as well past the south eave as past the
+north one. The editing rules, the warnings and the plan sheet lay it on
+that same face (`planar::window_face`). A level face, a flat roof's,
+reaches as far. A window without a size, or of which nothing lies on a
 face, is no window. No face loses more to its windows than it has beside its
 other cuts; what a face is short of stays on the roof and is told (`GEO-005`). The face is taken as it is without the dormers, chimneys
 and openings: a window that lies in a chimney or an opening, partly or as a
@@ -4457,7 +4713,7 @@ its faces may then add up to less than the roof area (`GEO-009`, owner
 decision 2026-12-22).
 
 On a flat roof an object takes off what of its plan lies on the roof, its
-outline with the overhangs, and no place twice but for windows on each other,
+eave outline (`MODEL-002`), and no place twice but for windows on each other,
 each of which takes its own as on a pitched roof (decided 2026-12-29). A chimney
 or an opening that reaches past the outline is cut to it; those that overlap
 are cut out once, listed in their order. The chimneys' lines are `WV` along the
@@ -4467,7 +4723,12 @@ touch, also when their corners are rounded to millimetres. An opening has no
 lines there (DACAD's case FD2 has a chimney only). A roof window takes off what
 of it lies on the roof beside the chimneys and openings, not twice as on a
 pitched one, and no more than is left (`GEO-005`); one whose corner is not on
-the roof takes nothing. On 11 x 9 = 99 m² from (-0.5, -0.5): a window of 2 x 2
+the roof takes nothing. Its corner is on the roof up to `WindowPlan::REACH` past
+the edge, as on a pitched one (decided 2026-12-31, WIN-R1-01): with its foot on
+the eave, a house turned by every 5 degrees and stored to the millimetre lost the
+window in 30 of 72 turns. Where the corner is at the edge of two flat roofs, no
+farther than `MM_ALIGNED` from both, the window is the one's that holds most of
+it; well within two that lie on each other it is taken off both. On 11 x 9 = 99 m² from (-0.5, -0.5): a window of 2 x 2
 m at (9.5, 7.5) leaves 98 m², one of 20 x 20 m at (1, 1) leaves
 `99 - 9.5·7.5` = 27.75 m²; two chimneys of 2 x 2 m that share 2 m² leave 93 m²
 with 10 m of `WV`, one entered twice 95 m² with 8 m; one of 2 x 2 m half over
@@ -4494,9 +4755,7 @@ What a chimney or opening takes off a face is what of the face lay in it
 and in none of the objects before it; it is told per object and deducted
 on its face.
 
-Open: a chimney side that lies on a roof line (a chimney built against the
-ridge) leaves the line as it was, where one plane now ends on the chimney;
-a window across the seam of two buildings joined in one plane is deducted
+Open: a window across the seam of two buildings joined in one plane is deducted
 only on its own building; the joins of a roof with many objects are not
 bounded in time beyond the limit on their number.
 
@@ -4515,6 +4774,11 @@ to C38).
 - Source: plane geometry; Fable decision 2026-12-14 (a window is deducted as far as it lies on its face); DACAD's results on its own cases as the second opinion; orchestrator instruction 2026-12-24 (a window in a chimney, an opening or under a dormer, partly or as a whole, is booked so that the list of a stored job stays as it is); orchestrator decision 2026-12-29 (objects on a flat roof, issues #104, #105 and #120)
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_in_a_plane_is_cut_out_with_abutments_all_round`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_takes_off_a_flat_roof_what_lies_on_it`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::objects_on_a_flat_roof_follow_the_step`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_on_the_eave_of_a_flat_roof_is_on_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_stands_on_a_flat_roof_up_to_2_cm_past_its_eave`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted`
+- Oracle: `crates/tectora-core/tests/flat_outline.rs::a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::a_window_in_a_chimney_is_not_taken_off_a_flat_roof_twice`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::objects_on_each_other_are_taken_off_a_flat_roof_once`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs::an_object_past_the_edge_of_a_flat_roof_is_cut_to_it`
@@ -4529,6 +4793,13 @@ to C38).
 - Oracle: `crates/tectora-roof/tests/objects.rs::an_opening_is_cut_out_with_roof_edges_all_round`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_roof_window_takes_what_lies_on_its_face`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_with_its_corner_on_a_hip_does_not_depend_on_the_start_corner`
+- Oracle: `crates/tectora-roof/tests/objects.rs::a_window_a_hair_past_the_edge_stands_on_the_face_behind_it`
+- Oracle: `crates/tectora-roof/tests/objects.rs::a_window_a_hair_beside_a_hip_lies_on_the_same_plane`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_on_an_eave_or_a_verge_is_deducted_in_every_pose`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_on_a_pitch_break_is_deducted_from_the_upper_plane_in_every_pose`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_on_a_hip_is_deducted_from_one_plane_in_every_pose`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_is_drawn_on_the_face_it_is_deducted_from`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_without_a_size_is_no_window`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_window_lies_on_every_face_under_its_place`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn`
@@ -4545,6 +4816,12 @@ to C38).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_tower_with_a_problem_cuts_nothing_out_of_the_roof`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_against_the_ridge_leaves_an_abutment_and_no_ridge_along_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_flush_with_a_line_of_the_roof_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_tower_flush_with_the_eave_or_the_ridge_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_or_an_opening_flush_with_a_hip_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_flush_with_a_valley_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::an_opening_flush_with_the_eave_or_the_ridge_has_no_strip_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_side_is_named_by_the_whole_side_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_on_a_dormer_face_is_listed_with_what_it_takes`
 - Oracle: `crates/tectora-core/tests/properties.rs::what_the_faces_lose_is_listed`
@@ -5285,9 +5562,16 @@ where a piece of its declared overhang straight in front of it has no roof
 (decided 2026-12-23, OPEN-008): wider than `DRAWN_EPS` in every direction (a
 narrower strip is no roof as drawn), and not at the back of a recess that the
 overhangs of its sides close, which has no eave (`MODEL-002`), nor beyond the
-eave line of a neighbour round an outside corner wider than a right angle whose
-eave is level with the wall's own: the eave outline ends there, and the
-overhang is whole. The commonest
+eave line of a neighbour round an outside corner wider than a right angle: the
+eave outline ends there, and the overhang is whole (`MODEL-017`, Front). So it is
+beside a gable: its eave is that of the planes that pass over it, and the plane
+round such a corner is the wall's own, which ends in its
+verge on the gable's eave line, with a
+half-hip in the gable too and whatever the eave at the gable's other end; and
+in front of a gable beyond the eave line of the wall round such a corner. (Decided
+2026-12-31, ROOF-R1-04: the house `(0,0) (12,0) (10,8) (0,8)` at 40 degrees, eaves
+with 0.5 m of overhang between flush gables, has all of its
+`99 / cos 40° = 129.235` m² and was told that a part of it was missing.) The commonest
 such piece lies beside a bay shallower than the overhangs beside it: the
 walls move out together, and the bay's side ends where the overhang beside
 it passes the bay's front. Walls in one line with one overhang and one
@@ -5360,6 +5644,7 @@ alone, before the buildings are joined.
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_wall_missing_under_another_roof_is_named_by_that_reason`
 - Oracle: `crates/tectora-mcp/src/tests/present.rs::a_wall_missing_under_another_roof_is_told_as_area_that_is_missing`
 - Oracle: `crates/tectora-roof/tests/outside.rs::an_overhang_that_ends_on_a_neighbours_level_eave_line_is_whole`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::an_overhang_is_named_where_it_is_bare_and_not_where_the_wall_across_roofs_it`
 - Oracle: `crates/tectora-roof/tests/outside.rs::every_built_roof_covers_each_declared_overhang_or_names_the_wall`
 
@@ -5413,7 +5698,12 @@ other's, measured along its longest piece (a piece under a micrometre long
 and square to the line points nowhere in particular; MATH-005), wherever
 the join parted them (where other lines meet it, where the
 faces beside it change), so a count of lines (`valley_count`,
-`hip_count`) counts straight lines and no length changes. Where the
+`hip_count`) counts straight lines and no length changes. That holds for a
+hip or a valley parted by a chimney or an opening too: its pieces lie on one
+straight line (within `PIECE_EPS`) between the same two faces and count once,
+with the length that is left; and a hand-drawn line of length 0 is no line and
+counts nowhere (hunt 2026-12-31, MATH-02: a chimney on a hip made five hips of
+four). Where the
 faces beside its pieces differ the line is still one; the faces it names
 (line details) are those at its middle (`lineinfo`, `quantities::bounds`),
 while the lengths per covering follow it stretch by stretch (`PROD-007`).
@@ -5448,6 +5738,11 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_dormer_leaves_its_footprint_on_its_host`
 - Oracle: `crates/tectora-core/tests/own_pipeline.rs::an_own_roof_with_objects_carries_no_warning`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_roof_line_is_whole_in_the_result_in_every_pose`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hip_or_valley_parted_by_an_object_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_valley_between_two_buildings_parted_by_a_chimney_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_parted_hip_counts_once_at_any_size_pitch_and_turn`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::hips_of_other_faces_are_counted_apart`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hand_drawn_line_of_no_length_is_not_counted`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
 - Oracle: `crates/tectora-core/src/own/tests.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`
@@ -5476,7 +5771,7 @@ everything after it is exact.
 
 - **Frame.** The walls are sorted into frames: two directions square to
   each other, begun by the longest wall not yet in one. A wall that is in
-  no frame stays as it is drawn, and so does one no longer than rounding
+  no frame stays as it is drawn, but for its joints (below), and so does one no longer than rounding
   makes askew (`MM_ALIGNED`, `CM_SPREAD`): it says no direction.
 - **How coarse the frame is.** This is read from its walls and never from
   where the drawing lies, so a drawing that is moved, turned, mirrored or
@@ -5563,7 +5858,7 @@ everything after it is exact.
     grid and with more of them it is a centimetre drawing of a step of 1 cm.
     A step of 5 mm comes from a grid of 5 mm alone.
   - Where neither holds nothing says that the walls are meant along each
-    other: a general outline is as drawn.
+    other: a general outline is as drawn, but for its joints (below).
 
   The millimetre class is the floor: a drawing on 0.25 mm, on a micrometre,
   or with the digits single precision leaves lies on no grid of the list, and
@@ -5696,6 +5991,43 @@ everything after it is exact.
   the most: each of its ends as typed and on its whole centimetre lie in one
   square, so up to a step from each other in x and in y, the two together
   `2√2` steps along the wall, 2.8 mm, and both lengths are whole millimetres.
+- **Joints in a straight wall.** Three corners drawn on one line and stored to
+  the millimetre are each moved by up to `r = g·√2/2`, so the middle one comes to
+  lie up to `2r = √2` mm beside the line through the two others, and no farther.
+  So a corner that is no farther than that (`JOINT_REACH`) from the line through
+  its two neighbours, between them, is a joint in a straight wall, in every pose:
+  its two walls are one line, whatever the number of walls in a frame and however
+  the two are defined (overhang, pitch, gable, `roof_continues`). It goes square
+  onto the line between the ends of the straight wall, where the frames have put
+  these; the ends and every other corner stay. This is what holds a joint in line
+  in an outline without right angles and in a wall drawn at an angle to a frame,
+  which no frame says.
+  - Of corners that follow each other, each a joint by itself, all are joints
+    that are that near the line between the corners at the two ends of them. Else
+    the one farthest off it is a corner, and the same is asked on either side of
+    it. A ring with no two corners that are none, and an outline that would be
+    left with fewer than three, stays as drawn.
+  - What is drawn at the joint goes with it: a wall without length, the corner of
+    the building beside it. Where straight walls of two buildings cross at one
+    joint it is that of the longer; where another building has a corner of a wall
+    there that shares its line with others in a rounded frame, the joint stays
+    with that.
+  - Its cost: a kink that small cannot be drawn on purpose in a job stored to the
+    millimetre, also in one on whole centimetres along the axes, where nothing
+    was rounded (49 of 40,000 random free outlines of 3 to 9 corners on
+    centimetres have one). Storing hides this limit as it hides every step: a
+    corner drawn 2 mm beside the line is one as drawn, and a joint in 3.5 % of
+    the turns once it is stored turned; 5 mm and 1 cm are a corner in every turn.
+    (An arc of the editor turns by 2 degrees at each corner at the least, with
+    walls of 0.15 m or more: 2.6 mm.)
+  - Before 2026-12-31 18 of 24 random outlines without right angles with a joint
+    in one wall gained 3.9 to 6.5 m of hip and ridge when they were turned
+    (WALLS-03).
+  - Open: a drawing turned and stored again moves its corners again, and a joint
+    may come to lie farther off than `JOINT_REACH`: in 0.2 % of the drawings
+    after two turns, 1.3 % after three, 11 % after seven (40,000 each). Two
+    straight walls that cross at one joint and do not end at the same corners
+    cannot both be straight while their ends stay.
 - **Buildings turned one after the other.** Two buildings turned each about
   its own centre, and one of them moved back to the other, are stored each on
   its own: each lies in the squares of its whole centimetres, and one lattice
@@ -5739,8 +6071,10 @@ everything after it is exact.
   Where a corner would move by more than `CM_SHIFT` or a wall lose half its
   length, the line there that the fewest walls share is not what is drawn:
   its wall there stays as drawn and the rest goes onto its lines. Nothing
-  moves where no corner would move by more than `EXACT_EPS`, from which on the
-  kernel tells the directions of two walls apart. A dormer that names its wall by the wall's corners
+  moves where no corner would move by more than `EXACT_EPS` and no joint (above)
+  has its two walls turned from each other to the kernel (`PARALLEL_EPS`): over a
+  wall of 0.4 m a nanometre across is such a turn, and a step between two
+  overhangs there would be lost. A dormer that names its wall by the wall's corners
   follows them. The calculation does this once, before anything else looks
   at the walls, in one place (`tectora_core::own::straighten`). What has been
   straightened is an exact drawing and is not straightened again. The step a
@@ -5921,8 +6255,18 @@ Two walls in one line are not two walls that cross: a corner within
 
 - Status: enforced
 - Kind: decision
-- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof); review 2026-12-27 (HUNT-001, HUNT-002); measured 2026-12-29, 61,132 turns of the fixtures; orchestrator decision 2026-12-29 (whole centimetres, a direction that is said)
+- Source: owner decision 2026-11-15 (a drawing rounded to centimetres is straightened, corners moved by at most 1 cm); closed form of the rounding (`r = g·√2/2`); orchestrator order 2026-12-22 (turned houses, general rule instead of tolerances per roof); review 2026-12-27 (HUNT-001, HUNT-002); measured 2026-12-29, 61,132 turns of the fixtures; orchestrator decision 2026-12-29 (whole centimetres, a direction that is said); orchestrator decision 2026-12-31 (joints in a straight wall, WALLS-03)
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_turned_drawing_on_whole_centimetres_gets_its_distances_back`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_joint_goes_back_onto_its_wall_where_no_frame_says_so`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_corner_farther_off_than_rounding_puts_a_joint_stays`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_bow_keeps_its_shape_and_a_ring_and_a_sliver_stay`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_joint_in_a_wall_at_an_angle_to_the_frame_is_one`
+- Oracle: `crates/tectora-roof/tests/joints.rs::what_is_drawn_at_a_joint_goes_with_it`
+- Oracle: `crates/tectora-roof/tests/joints.rs::a_free_outline_with_a_joint_has_the_roof_it_has_without`
+- Oracle: `crates/tectora-roof/tests/joints.rs::the_walls_beside_a_joint_are_parallel_however_finely_it_is_stored`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_a_nanometre_off_a_short_wall_keeps_the_step_between_two_overhangs`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_garage_at_the_joint_leaves_it_in_line_in_every_pose`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_corner_drawn_beside_the_line_stays_a_corner`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_in_line_goes_to_its_whole_centimetre`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_off_the_whole_centimetres_stays_where_it_is_drawn_along_its_line`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::two_outlines_turned_together_keep_the_distance_between_their_lines`
@@ -6012,6 +6356,11 @@ the house's eave line ends at the wing. The building says so with the notice
 in one line the first after the front wall, counter-clockwise round the
 building), its value the difference, whatever its size. From 10 cm on the wing is built as drawn.
 
+A building drawn with its eaves at 0 or above has its roof also where the merge
+puts the front wall's eave under 0: that height is the merged plane's own, no
+problem of the job, and the roof is the one the same building has higher up, every
+height lower by as much. An eave drawn under 0 is refused all the same (`INP-007`).
+
 No plane is one with another that is turned against it: a front drawn askew
 to the house by a few millimetres would run a hair under the house's plane at
 one end and through it at the other, two faces over each other. So before the
@@ -6094,6 +6443,10 @@ should be one plane is open (`OPEN-008`, planes a few cm apart).
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::only_a_wall_longer_than_rounding_makes_it_is_a_house_wall`
 - Oracle: `crates/tectora-core/tests/turned_cases.rs::a_wing_in_the_house_plane_names_the_same_house_wall_in_every_pose`
 - Oracle: `crates/tectora-core/tests/departure_cases.rs::a_low_wing_and_a_wing_in_the_house_plane_keep_the_error_or_are_sound`
+- Oracle: `crates/tectora-core/tests/low_step.rs::a_gable_house_with_a_step_has_its_roof_at_every_eave_height`
+- Oracle: `crates/tectora-core/tests/low_step.rs::a_hipped_house_with_a_step_has_its_roof_at_every_eave_height`
+- Oracle: `crates/tectora-core/tests/low_step.rs::a_low_house_with_a_step_is_joined_as_one_higher_up`
+- Oracle: `crates/tectora-core/tests/low_step.rs::an_eave_drawn_under_zero_is_refused_also_where_planes_are_merged`
 
 ### MODEL-028 A band beside another band is carried by the walls' roof
 

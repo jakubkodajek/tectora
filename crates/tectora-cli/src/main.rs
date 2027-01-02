@@ -52,15 +52,17 @@ enum Command {
     },
     /// Generate the roof and print faces, lines and quantities as JSON.
     ///
-    /// Exit status: 0 calculated; 2 calculated, but some buildings have no
-    /// roof (each part's `error`) or some buildings or objects have input
-    /// problems and are left out (`"partial": true`, the list in
+    /// Exit status: 0 calculated; 2 calculated in part (`"partial": true`):
+    /// some buildings have no roof (each part's `error`), or some buildings,
+    /// towers or objects have input problems and are left out (the list in
     /// `problems`; a hand-drawn face of fewer than three corners too), as
-    /// in the app and over MCP; 1 not calculated
-    /// (unreadable, out of range, too complex, no building and no
-    /// hand-drawn face, no building with a roof and no hand-drawn face, or
-    /// the answer could not be written). `roof_state` says which:
-    /// `complete`, `partial`, `none` or `no_building`. `input_notices`
+    /// over MCP; 1 nothing in the job calculates, or the job cannot be
+    /// calculated (unreadable, out of range, too complex, or the answer could
+    /// not be written). What is left out is no roof: a job of only such
+    /// buildings, towers and faces exits with 1. `roof_state` says which:
+    /// `complete` (0), `partial` (2), `none` (1: every building and tower is
+    /// left out) or `no_building` (1: no building, no tower and no hand-drawn
+    /// face of three corners or more). `input_notices`
     /// lists unusually large values (often a lost decimal comma) and
     /// half-hips or breaks above the ridge, as MCP `calc` does.
     ///
@@ -322,11 +324,11 @@ fn calc(
             out["ok"] = json!(false);
             out["partial"] = json!(false);
             out["error"] = json!(
-                "no_building: the job has no building and no hand-drawn face, so there is no roof"
+                "no_building: the job has no building, no tower and no hand-drawn face of three corners or more, so there is no roof"
             );
         }
-        // No building has a roof and there is no hand-drawn face: nothing
-        // is calculated (round 2 ERR-103). Hand-drawn faces are a roof, so
+        // No building or tower has a roof and there is no hand-drawn face:
+        // nothing is calculated (round 2 ERR-103, CLI-02). Hand-drawn faces are a roof, so
         // a job with them is at most partial (ERR-202).
         q::RoofCoverage::None => {
             out["ok"] = json!(false);
@@ -334,6 +336,8 @@ fn calc(
             out["error"] = json!(match &out["calc_error"]["kind"] {
                 serde_json::Value::String(k) =>
                     format!("{k}: no building has a roof; see each part's `error`"),
+                _ if project.parts.is_empty() =>
+                    "no tower of the job has a roof; see `problems`".to_string(),
                 _ => "no building has a roof; see each part's `error` and `problems`".to_string(),
             });
         }
@@ -359,9 +363,7 @@ fn main() -> ExitCode {
         // Without `--dir`: the jobs folder of the settings, followed when
         // the user changes it (ARCH-001, 2026-12-13 r1).
         let served = match dir {
-            Some(d) => Store::open(d.clone())
-                .map_err(std::io::Error::other)
-                .and_then(tectora_mcp::run_stdio),
+            Some(d) => tectora_mcp::run_stdio(d),
             None => tectora_mcp::run_stdio_from_settings(),
         };
         return match served {

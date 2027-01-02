@@ -5,8 +5,10 @@
 use tectora_core::commands::{self, RestoredObjects};
 use tectora_core::edit::evidence::{EvidenceInput, set_evidence};
 use tectora_core::examples::{StandardRoof, standard_roof};
-use tectora_core::model::{JobStatus, RoofWindow};
+use tectora_core::model::{JobStatus, ManualFace, RoofWindow};
+use tectora_core::quantities::{RoofCoverage, parts_without_roof};
 use tectora_core::store::jobrules::JobState;
+use tectora_core::tower::Tower;
 use tectora_core::{Project, export};
 
 /// The 10 x 8 m gable house, 40 degrees, 0.5 m overhang.
@@ -162,4 +164,127 @@ fn a_reading_no_drawing_can_have_is_refused() {
     ] {
         read(kind, value).unwrap_or_else(|e| panic!("{kind} {value}: {e}"));
     }
+}
+
+fn face(corners: &[(f64, f64)], pitch_deg: f64) -> ManualFace {
+    serde_json::from_value(serde_json::json!({
+        "points": corners.iter().map(|&(x, y)| serde_json::json!({ "x": x, "y": y })).collect::<Vec<_>>(),
+        "pitch_deg": pitch_deg,
+    }))
+    .unwrap()
+}
+
+/// A tower 2 m wide beside the house; of width 0 the calculation leaves it
+/// out (`tower_size`).
+fn tower(width: f64) -> Tower {
+    serde_json::from_value(serde_json::json!({
+        "center": { "x": 30.0, "y": 4.0 }, "shape": "rectangle", "width": width,
+        "base_height": 5.0, "tiers": [{ "rise": 2.0, "top_width": 0.0 }],
+    }))
+    .unwrap()
+}
+
+/// `DATA-006`, what the calculation leaves out is no roof (CLI-02, READY-01):
+/// a hand-drawn face of two corners and a tower that is left out give a job no
+/// figures, and beside a roof they keep its figures from being whole.
+#[test]
+fn what_the_calculation_leaves_out_is_no_roof() {
+    use RoofCoverage::{Complete, NoBuilding, None, Partial};
+    let line = || face(&[(0.0, 20.0), (5.0, 20.0)], 30.0);
+    let corners = [(0.0, 20.0), (5.0, 20.0), (5.0, 24.0), (0.0, 24.0)];
+    let bad = tower(0.0);
+    assert_eq!(bad.problems()[0].0, "tower_size");
+    let empty = || Project::new("Empty");
+    let cases = [
+        ("nothing", empty(), NoBuilding, "no_building"),
+        (
+            "left-out tower",
+            with(&empty(), |p| p.towers.push(bad.clone())),
+            None,
+            "no_building",
+        ),
+        (
+            "good tower",
+            with(&empty(), |p| p.towers.push(tower(2.0))),
+            Complete,
+            "ok",
+        ),
+        (
+            "good and left-out tower",
+            with(&empty(), |p| p.towers = vec![tower(2.0), bad.clone()]),
+            Partial,
+            "not_calculated",
+        ),
+        ("crossed house", crossed(), None, "not_calculated"),
+        (
+            "crossed house, left-out tower",
+            with(&crossed(), |p| p.towers.push(bad.clone())),
+            None,
+            "not_calculated",
+        ),
+        (
+            "crossed house, good tower",
+            with(&crossed(), |p| p.towers.push(tower(2.0))),
+            Partial,
+            "not_calculated",
+        ),
+        (
+            "two corners",
+            with(&empty(), |p| p.manual_faces.push(line())),
+            NoBuilding,
+            "no_building",
+        ),
+        (
+            "two corners, left-out tower",
+            with(&empty(), |p| {
+                p.manual_faces.push(line());
+                p.towers.push(bad.clone());
+            }),
+            None,
+            "no_building",
+        ),
+        (
+            "face, two corners",
+            with(&empty(), |p| {
+                p.manual_faces = vec![face(&corners, 30.0), line()]
+            }),
+            Partial,
+            "not_calculated",
+        ),
+        (
+            "house, two corners",
+            with(&house(), |p| p.manual_faces.push(line())),
+            Partial,
+            "not_calculated",
+        ),
+        (
+            "house, left-out tower",
+            with(&house(), |p| p.towers.push(bad.clone())),
+            Partial,
+            "not_calculated",
+        ),
+        // `INP-007`: a value no face has is a problem of the job, as before.
+        (
+            "90 degrees",
+            with(&empty(), |p| p.manual_faces.push(face(&corners, 90.0))),
+            Partial,
+            "not_calculated",
+        ),
+    ];
+    for (name, p, state, code) in cases {
+        let geos = tectora_core::calc::generate_project(&p);
+        let failed = parts_without_roof(&geos, &p);
+        assert_eq!(RoofCoverage::of(&p, failed), state, "{name}");
+        assert_eq!(codes(&p), [code; 2], "{name}");
+        let ready = export::ready::check(&geos, &p);
+        assert_eq!(ready.is_ok(), code == "ok", "{name}: {ready:?}");
+        assert_eq!(export::ready::is_empty(&p), code == "no_building", "{name}");
+    }
+    // The refusal names the face by its index from 0.
+    let p = with(&house(), |p| {
+        p.manual_faces = vec![face(&corners, 30.0), line()]
+    });
+    let said = export::ready::check_input(&p).unwrap_err().to_string();
+    assert!(said.contains("ManualFace index 1 "), "{said}");
+    assert!(said.contains("manual_face_too_few_corners"), "{said}");
 }

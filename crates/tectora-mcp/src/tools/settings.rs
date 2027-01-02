@@ -1,12 +1,17 @@
 //! The settings tools: the guide, reading and changing the user's settings.
 
 use serde_json::{Value, json};
-use tectora_core::settings::{RoofDefaults, Settings, SettingsError};
+use tectora_core::settings::{
+    FOLDER_KEYS, FolderRequest, RoofDefaults, Settings, SettingsError, env_projects_dir,
+};
 
 use crate::Server;
-use crate::args::arg_str;
+use crate::args::{arg_str, whole_arg};
 use crate::server::ToolResult;
 use crate::tools::{schema, summary_prop};
+
+/// The settings whose null means "back to the default".
+const NULL_RESETS: [&str; 3] = ["projects_dir", "drawings_dir", "locale"];
 
 pub(crate) fn tectora_guide_tool() -> Value {
     let mut topics: Vec<&str> = crate::guide::topics();
@@ -33,7 +38,7 @@ pub(crate) fn get_settings_tool() -> Value {
 pub(crate) fn update_settings_tool() -> Value {
     json!({
         "name": "update_settings",
-        "description": "Change Tectora settings, same as the app's Settings screen. Pass only the keys to change; null resets a folder or the language to its default. A new projects_dir or drawings_dir is only a request: the app asks the user to allow it, and the folders stay as they are until then. Every other change applies at once and is shown to the user with your summary and the values before and after, to accept or revert (`settings.ai_changes`).",
+        "description": "Change Tectora settings, same as the app's Settings screen. Pass only the keys to change; null resets a folder or the language to its default. A new projects_dir or drawings_dir is only a request: the app asks the user to allow it, and the folders stay as they are until then. Every other change applies at once and is shown to the user with your summary and the values before and after, to accept or revert (`settings.ai_changes`). Only one folder request waits at a time: a new one replaces it, so send both folders in one call. The `note` says what was applied, what waits, what an earlier request lost and what cannot take effect.",
         "inputSchema": schema(json!({
             "projects_dir": { "type": ["string", "null"], "description": "Absolute path of the design library folder." },
             "drawings_dir": { "type": ["string", "null"], "description": "Absolute path of the drawings inbox; default <projects_dir>/drawings. Not a whole drive." },
@@ -59,18 +64,8 @@ impl Server {
         let role = args.get("role").and_then(Value::as_str);
         let topic = args.get("topic").and_then(Value::as_str);
         // A whole number, also as `1.0` (BUG-009).
-        let step = match args.get("step") {
-            None | Some(Value::Null) => None,
-            Some(v) => Some(
-                v.as_u64()
-                    .or_else(|| {
-                        v.as_f64()
-                            .filter(|x| x.fract() == 0.0 && (0.0..=1e6).contains(x))
-                            .map(|x| x as u64)
-                    })
-                    .ok_or("guide_argument: `step` must be 1 to 6")?,
-            ),
-        };
+        let step: Option<u64> = whole_arg(args, "step", 0, 1_000_000)
+            .map_err(|_| "guide_argument: `step` must be 1 to 6")?;
         crate::guide::answer(role, step, topic).map(Value::String)
     }
 
@@ -83,6 +78,16 @@ impl Server {
         let mut patch = args.clone();
         if let Some(o) = patch.as_object_mut() {
             o.remove("summary");
+            // Null resets a folder or the language; any other setting it
+            // leaves out (PAR-007).
+            if let Some(d) = o.get_mut("roof_defaults").and_then(Value::as_object_mut) {
+                d.retain(|_, v| !v.is_null());
+            }
+            // Roof defaults without a value name no setting either.
+            o.retain(|k, v| {
+                (!v.is_null() && !(k == "roof_defaults" && *v == json!({})))
+                    || NULL_RESETS.contains(&k.as_str())
+            });
         }
         // A settings file that cannot be read is refused as the library
         // tools refuse it, never replaced by the defaults and the patch
@@ -108,31 +113,112 @@ impl Server {
             SettingsError::Unreadable(e) => self.settings_unreadable(&e),
             e => refused(e),
         })?;
-        self.live(
-            "settings",
-            None,
-            format!("Changed Tectora settings: {summary}"),
-            None,
-        );
         let mut out = next.describe();
-        let mut notes = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
+        let folders = self.folder_notes(&old, &next, &patch, asked);
+        if next == old && !asked {
+            // Nothing for the app's status line either (ERR-25).
+            notes.push(if patch.as_object().is_none_or(|o| o.is_empty()) {
+                "Nothing changed: the call names no setting to change.".into()
+            } else if folders.is_empty() {
+                "Nothing changed: the settings already have these values.".into()
+            } else {
+                "Nothing changed.".into()
+            });
+        } else {
+            self.live(
+                "settings",
+                None,
+                format!("Changed Tectora settings: {summary}"),
+                None,
+            );
+        }
         if next.ai_changes.last().map(|c| c.id) != old.ai_changes.last().map(|c| c.id) {
             // Applied at once, but the user sees it and can put the old
             // values back (UX-003).
             notes.push(
-                "Applied. The app shows the user this change with your summary and the values before and after, to Accept or Revert; call get_settings later to see the answer (`ai_changes`).",
+                "Applied. The app shows the user this change with your summary and the values before and after, to Accept or Revert; call get_settings later to see the answer (`ai_changes`)."
+                    .into(),
             );
         }
         if asked {
             // The folders change only when the user allows it in the app
             // (ARCH-052); this server keeps its library until then.
             notes.push(
-                "The folder change waits for the user: the app asks them to allow it. Until then the jobs folder and the drawings inbox stay as they are; call get_settings later to see the answer.",
+                "The folder change waits for the user: the app asks them to allow it. Until then the jobs folder and the drawings inbox stay as they are; call get_settings later to see the answer."
+                    .into(),
             );
         }
+        notes.extend(folders);
         if !notes.is_empty() {
             out["note"] = json!(notes.join(" "));
         }
         Ok(out)
+    }
+
+    /// What the answer says of the folders a call names (SES-13): a folder
+    /// that cannot or need not change, the earlier request this one
+    /// replaced, and one that still waits. `old` and `next` are the settings
+    /// before and after; `asked`: the call made a request.
+    fn folder_notes(
+        &self,
+        old: &Settings,
+        next: &Settings,
+        patch: &Value,
+        asked: bool,
+    ) -> Vec<String> {
+        let named: Vec<&str> = (FOLDER_KEYS.into_iter())
+            .filter(|k| patch.get(k).is_some())
+            .collect();
+        let mut notes = Vec::new();
+        if named.is_empty() {
+            return notes;
+        }
+        let listed = |changes: &mut dyn Iterator<Item = (&String, &Value)>| {
+            let all: Vec<String> = changes
+                .map(|(k, v)| format!("`{k}` {}", v.as_str().unwrap_or("back to its default")))
+                .collect();
+            all.join(", ")
+        };
+        for key in named {
+            let alone = json!({ key: patch[key].clone() });
+            if !matches!(old.patched_by_ai(&alone, &self.client, ""), Ok((_, false))) {
+                continue;
+            }
+            notes.push(if key == "projects_dir" && env_projects_dir().is_some() {
+                format!(
+                    "`projects_dir` cannot be changed here: the jobs folder is set by the environment variable TECTORA_PROJECTS_DIR ({}), which wins over the setting, so the user was not asked. Tell the user to change that variable.",
+                    next.projects_dir().display()
+                )
+            } else {
+                let now = match key {
+                    "projects_dir" => next.projects_dir(),
+                    _ => next.drawings_dir(),
+                };
+                format!("`{key}` already is {}, so the user was not asked.", now.display())
+            });
+        }
+        let Some(before): Option<&FolderRequest> = old.folder_request.as_ref() else {
+            return notes;
+        };
+        if !asked {
+            notes.push(format!(
+                "The earlier folder request ({}, by {}) still waits for the user, who allows or declines it in the app; this call did not withdraw it.",
+                listed(&mut before.changes.iter()),
+                before.by
+            ));
+            return notes;
+        }
+        let kept = next.folder_request.as_ref().map(|r| &r.changes);
+        let lost = listed(
+            &mut (before.changes.iter()).filter(|(k, v)| kept.and_then(|c| c.get(*k)) != Some(*v)),
+        );
+        if !lost.is_empty() {
+            notes.push(format!(
+                "This request replaced the earlier one by {}, which the user had not answered: {lost} is no longer asked for. To ask for both folders, send both in one call.",
+                before.by
+            ));
+        }
+        notes
     }
 }

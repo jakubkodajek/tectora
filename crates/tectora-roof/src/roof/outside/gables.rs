@@ -23,10 +23,12 @@ type InFront = (usize, Band, Vec<Poly>, Vec<Poly>);
 /// The faces on a gable's wall line gone on with to its eave line, each
 /// between the straight continuations of the lines that bound it; `None`
 /// where two of those cross in front of the gable, one leaves it through
-/// an end, or two faces beside each other end on the wall line in one point
+/// an end, two faces beside each other end on the wall line in one point
 /// with lines that go on apart (a third line ends there too: the line
-/// between the two is none of theirs).
-fn straight(f: &Frame, v: f64, chains: &[Chain]) -> Option<Vec<InFront>> {
+/// between the two is none of theirs), or a wall's pitch break lies in
+/// between: its plane is not one there (`MODEL-006`).
+fn straight(frames: &[Frame], i: usize, v: f64, chains: &[Chain]) -> Option<Vec<InFront>> {
+    let f = &frames[i];
     let inside = |x: V2| f.s(x) >= -POINT_EPS_X16 && f.s(x) <= f.len + POINT_EPS_X16;
     debug_assert!(v > 0.0);
     let parted = |x: &[Chain]| match (x[0].hi_line, x[1].lo_line) {
@@ -42,7 +44,14 @@ fn straight(f: &Frame, v: f64, chains: &[Chain]) -> Option<Vec<InFront>> {
         .iter()
         .map(|c| {
             let ((p, p2), (q, q2)) = (c.lo_line?, c.hi_line?);
-            if f.s(p2) >= f.s(q2) || !inside(p2) || !inside(q2) {
+            if f.s(q2) - f.s(p2) <= POINT_EPS_X16 || !inside(p2) || !inside(q2) {
+                return None;
+            }
+            let on_its_segment = |x: V2| {
+                let d = frames[c.o].d(x);
+                d >= c.band.lo - POINT_EPS_X16 && d <= c.band.hi + POINT_EPS_X16
+            };
+            if ![p, q, q2, p2].into_iter().all(on_its_segment) {
                 return None;
             }
             let mut quad: Poly = [p, q, q2, p2].iter().map(|&x| (x, Tag::Inner)).collect();
@@ -52,6 +61,47 @@ fn straight(f: &Frame, v: f64, chains: &[Chain]) -> Option<Vec<InFront>> {
             let quad = f.s_at_most(&f.s_at_least(&quad, 0.0), f.len);
             let side = vec![(c.side.0, Tag::Inner), (c.side.1, Tag::Inner)];
             Some((c.o, c.band, vec![quad], vec![side]))
+        })
+        .collect()
+}
+
+/// Whether the faces on the wall line of the gable `f` leave the roof in front
+/// of it open: the line that bounds the first or the last of them runs in from
+/// the gable's end, and what lies beyond it is the plane of a face with no side
+/// on the wall line; or the two lines that bound the faces of one wall meet on the
+/// eave line, where they cross as much as they do not (`MODEL-017`).
+fn left_open(f: &Frame, chains: &[Chain]) -> [bool; 2] {
+    let end = |line: Option<(V2, V2)>| line.map(|(_, to)| f.s(to));
+    let from = chains.first().and_then(|c| end(c.lo_line));
+    let to = chains.last().and_then(|c| end(c.hi_line));
+    let meet = |of_one_wall: &[Chain]| {
+        let (a, b) = (&of_one_wall[0], &of_one_wall[of_one_wall.len() - 1]);
+        (end(a.lo_line).zip(end(b.hi_line))).is_some_and(|(a, b)| (a - b).abs() <= POINT_EPS_X16)
+    };
+    let runs_in =
+        from.is_some_and(|s| s > POINT_EPS_X16) || to.is_some_and(|s| s < f.len - POINT_EPS_X16);
+    [runs_in, chains.chunk_by(|a, b| a.o == b.o).any(meet)]
+}
+
+/// Each face on the wall line of the gable `f` as far as its own two lines and
+/// its own profile segment go, no farther: what is certain in front of a gable
+/// that is [`left_open`], to compare the sweeps' roof with.
+fn within_its_lines(frames: &[Frame], i: usize, v: f64, chains: &[Chain]) -> Vec<InFront> {
+    let f = &frames[i];
+    // The normal of a line towards the gable's end.
+    let onward = |(from, to): (V2, V2)| {
+        let n = (to - from).left();
+        if n.dot(f.u) < 0.0 { -n } else { n }
+    };
+    (chains.iter())
+        .filter_map(|c| {
+            let (lo, hi) = (c.lo_line?, c.hi_line?);
+            let (nl, nh) = (onward(lo), onward(hi));
+            let x = clip(&f.rect(0.0, f.len, -v, 0.0), -nl, -nl.dot(lo.0), Tag::Inner);
+            let x = clip(&x, nh, nh.dot(hi.0), Tag::Inner);
+            let side = vec![(c.side.0, Tag::Inner), (c.side.1, Tag::Inner)];
+            let x = in_band(&frames[c.o], &c.band, &x);
+            Some((c.o, c.band, vec![x], vec![side]))
         })
         .collect()
 }
@@ -279,8 +329,9 @@ fn rate(f: &Frame, a: &Surface<'_>, b: &Surface<'_>, s: f64, t: f64) -> Goes {
 }
 
 /// The pieces in front of the gables, for each wall whether its Front is
-/// roofed by the faces on its wall line.
-type GableCells = (Vec<Cell>, Vec<bool>);
+/// roofed by the faces on its wall line, and the gables with a line that bounds
+/// those faces running in from an end ([`left_open`]).
+type GableCells = (Vec<Cell>, Vec<bool>, Vec<usize>);
 
 /// The candidates in front of each gable with an overhang (`MODEL-017`, in
 /// front of a gable): every face of the walls' roof `w` with a side on the
@@ -306,6 +357,7 @@ pub(super) fn gable_cells(
     let m = groups.len();
     let mut by_faces = vec![false; m];
     let mut out: Vec<Cell> = Vec::new();
+    let mut at_an_end = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let v = g.overhang;
         if g.eave_wall || v <= POINT_EPS {
@@ -314,7 +366,14 @@ pub(super) fn gable_cells(
         let f = &frames[i];
         let mut here: Vec<Cell> = Vec::new();
         let chains = without_narrow(chains_on(groups, &frames, w, i)?, groups, &frames, i);
-        let quads = match straight(f, v, &chains) {
+        let [runs_in, meet] = left_open(f, &chains);
+        doubt.known(meet.then_some(Refusal::GableUndecided))?;
+        let open = runs_in || meet;
+        if runs_in {
+            at_an_end.push(i);
+        }
+        let quads = match straight(&frames, i, v, &chains) {
+            _ if open => within_its_lines(&frames, i, v, &chains),
             Some(q) => q,
             None => {
                 let (q, crossed) = bent(groups, &frames, i, &chains)?;
@@ -351,7 +410,7 @@ pub(super) fn gable_cells(
         by_faces[i] = true;
         out.append(&mut here);
     }
-    Ok((out, by_faces))
+    Ok((out, by_faces, at_an_end))
 }
 
 /// The sides of the faces of the walls' roof `w` on the wall line of the
