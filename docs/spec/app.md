@@ -683,8 +683,15 @@ Open, because the corners alone do not say what was meant:
   kind stays may be read as moved;
 - an outline moved and changed so that another shift puts as many or more corners
   on new ones of the same kind is matched under that one (of as many, the
-  shortest). Where a house is moved and lengthened and a corner is put into a wall
-  past which the roof goes on, `roof_continues` can go there; the loss is told;
+  shortest). A gable house moved, made longer and with a porch cut from a corner
+  can so give a gable to the short porch wall; the wall that lost it is named
+  (`new_walls`). Where a house is moved and lengthened and a corner is put into a
+  wall past which the roof goes on, `roof_continues` can go there; the loss is
+  told;
+- an outline given with as many corners as before, one dropped and another put
+  into a wall, can give the shorter piece of the cut wall the roof of the wall
+  before it, a gable included, and not name it, in place and moved alike
+  (against 3 and 4);
 - one turned, mirrored or scaled and given other corners in the same call is
   matched by the corners that happen to fit, under a shift or under none;
 - one moved by 1 to 4 mm with a corner changed may give the roof of a straight
