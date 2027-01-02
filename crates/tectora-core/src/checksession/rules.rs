@@ -874,7 +874,7 @@ impl CheckFile {
                     kind_code(j.kind),
                     j.value,
                     value,
-                    tol,
+                    crate::roofcheck::round(tol, 4),
                     off_by_the_overhangs(project, j, value)
                 ),
             );

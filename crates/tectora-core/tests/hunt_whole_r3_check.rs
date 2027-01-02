@@ -515,6 +515,8 @@ fn a_mismatch_of_exactly_the_overhangs_says_which_value_is_the_roof_edge() {
         let s = mismatch(kind, value, read);
         assert!(s.contains("The difference is exactly the overhangs"), "{s}");
         assert!(s.contains("Do not move the walls"), "{s}");
+        let tolerance = format!("(tolerance {})", (value * 10.0).round() / 1000.0);
+        assert!(s.contains(&tolerance), "{tolerance}: {s}");
         assert!(s.ends_with("say so in `text`."), "cut: {s}");
         // The other way round the job holds the roof edge.
         let s = mismatch(kind, read, value);
