@@ -51,13 +51,7 @@ pub(super) fn items(project: &Project, geos: Option<&[RoofGeometry]>, out: &mut 
         by_pitch: crate::quantities::area_by_pitch_in(g, project),
         heights: crate::quantities::heights_of(g, project),
         roof_area: crate::quantities::roof_totals_of(g, project).roof_area,
-        cut_plan: g
-            .iter()
-            .flat_map(|geo| &geo.openings)
-            .filter(|o| o.kind != crate::result::OpeningKind::Dormer)
-            .map(|o| o.plan_area)
-            .filter(|a| a.is_finite())
-            .sum(),
+        cut_plan: g.iter().map(cut_plan).sum(),
         failed: failed_parts(project, g),
     });
     for r in readings {
@@ -145,6 +139,26 @@ struct Roof<'a> {
     failed: Vec<bool>,
 }
 
+/// The plan area the roof windows, chimneys and holes took away from `geo`.
+fn cut_plan(geo: &RoofGeometry) -> f64 {
+    geo.openings
+        .iter()
+        .filter(|o| o.kind != crate::result::OpeningKind::Dormer)
+        .map(|o| o.plan_area)
+        .filter(|a| a.is_finite())
+        .sum()
+}
+
+/// The plan projection of areas by pitch (degrees, m²); an upright one has
+/// none.
+fn plan_of(by_pitch: &[(f64, f64)]) -> f64 {
+    by_pitch
+        .iter()
+        .filter(|(p, _)| *p < 89.999)
+        .map(|(p, a)| a * p.to_radians().cos())
+        .sum()
+}
+
 /// Which parts have no roof (BUG-7): an input problem of the part or an
 /// error of its calculation.
 fn failed_parts(project: &Project, geos: &[RoofGeometry]) -> Vec<bool> {
@@ -226,24 +240,24 @@ fn actual(project: &Project, r: &Reading, roof: Option<&Roof>) -> Actual {
         })
     };
     match r.kind {
+        // Of one building: as `calc` gives that part (R3-TOOLS-04).
+        ReadingKind::RoofArea if r.part.is_some() => of_part()
+            .and_then(|c| c.geos.get(r.part?))
+            .map_or(not_calculated, |g| {
+                Value(crate::quantities::part_quantities(g).roof_area)
+            }),
         ReadingKind::RoofArea => whole_job().map_or(not_calculated, |c| Value(c.roof_area)),
+        ReadingKind::PlanArea if r.part.is_some() => of_part()
+            .and_then(|c| c.geos.get(r.part?))
+            .map_or(not_calculated, |g| {
+                let by_pitch = crate::quantities::area_by_pitch_of(std::slice::from_ref(g));
+                Value(cut_plan(g) + plan_of(&by_pitch))
+            }),
         // The roof's plan projection with the overhangs: the faces' plan
         // areas with the windows, chimneys and holes added back (MATH-002).
-        ReadingKind::PlanArea => whole_job().map_or(not_calculated, |c| {
-            Value(
-                c.cut_plan
-                    + c.by_pitch
-                        .iter()
-                        .map(|&(p, a)| {
-                            if p >= 89.999 {
-                                0.0
-                            } else {
-                                a * p.to_radians().cos()
-                            }
-                        })
-                        .sum::<f64>(),
-            )
-        }),
+        ReadingKind::PlanArea => {
+            whole_job().map_or(not_calculated, |c| Value(c.cut_plan + plan_of(&c.by_pitch)))
+        }
         ReadingKind::AreaByPitch => {
             let Some(c) = whole_job() else {
                 return not_calculated;

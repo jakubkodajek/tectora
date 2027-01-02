@@ -29,6 +29,7 @@ mod hunt_whole_r2_final;
 mod hunt_whole_r2_obj;
 mod hunt_whole_r2_text;
 mod hunt_whole_r2_walls;
+mod hunt_whole_r3_check;
 mod hunt_whole_r3_draw;
 mod hunt_whole_r3_tools;
 mod input;

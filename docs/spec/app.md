@@ -1440,7 +1440,8 @@ the checks of the save too and says what would be refused.
 
 `set_evidence` takes a value only in the range of its kind (a pitch 0 to 90
 degrees, an area or a length above zero, an overhang not below zero; a height
-may be below the plan's zero) and refuses it with `out_of_range`; a value out
+may be below the plan's zero) and a reading's `at_sheet_mm` only on the page of
+its sheet, once the file is attached, and refuses others with `out_of_range`; a value out
 of it in a job file is kept and not compared (`INP-003`). `measure_drawing`
 refuses a dimension that is not above zero and two ends on one point,
 `trace_outline` an outline no building can have: one that crosses itself
@@ -1450,10 +1451,11 @@ refuses a dimension that is not above zero and two ends on one point,
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 (JOB-10, JOB-14)
+- Source: Fable decision 2026-12-26 (JOB-10, JOB-14); round 3 of hunt 2026-12-31-whole-mcp (R3-DRAW-18)
 - Oracle: `crates/tectora-core/tests/job_figures.rs::a_reading_no_drawing_can_have_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::nonsense_measures_and_outlines_are_refused`
 - Oracle: `crates/tectora-mcp/src/tests/drawings.rs::an_outline_no_building_can_have_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_reading_outside_its_sheet_is_refused`
 
 ### PAR-006 The MCP server itself says how a roof is modelled
 
@@ -1557,6 +1559,8 @@ walls give a new wall are none of these.
 The write is made, and the answer names the argument in `not_used`, with a
 sentence in its `note`; its value is not judged. Where the write changed
 nothing the note says so and names it, not that the job has the value already.
+A place of a reading (`part`, `wall`, `pitch_deg`) that its kind does not read is
+named the same way and not stored; only one that no job can have is still refused.
 A tool may refuse such an argument instead (`update_opening` the `depth` of a
 window); none drops it without a word. The pitch in the `defaults` of a building
 whose `defaults` make its walls gables is that of every wall its own entry makes
@@ -1582,6 +1586,7 @@ an eave without a pitch, and is not used only where there is no such wall.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_default_pitch_beside_default_gables_is_that_of_the_eaves`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_helper_says_why_an_argument_is_not_used`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::update_opening_resizes_a_rotated_chimney_an_opening_and_a_window`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::every_place_of_a_reading_is_read_or_named_as_not_used`
 
 ### PAR-011 A jobs folder that is gone is told over MCP, never shown as an empty library
 
@@ -1611,7 +1616,9 @@ unreadable or empty, or that nothing is listed though something was skipped
 dimension-like lines it left out, also beside chains it found, and marks a chain
 that may be the side of a box (`possible_box_side`); `drawing_lines` names the
 points where a line joined over a corner may really end (`joined_over`). A PDF cut off before its
-end is told by every drawing tool (`file_truncated`). Files of a job that
+end is told by every drawing tool (`file_truncated`), and `check_roof` measures
+nothing on it (`drawing_not_checked`, reason `file_truncated`): lines lost with its
+end are no fault of the roof. Files of a job that
 cannot be listed are `files: null` with the reason in `files_error`, not an
 empty list, and `attached: null` with `files_note` in `start_check`. A text of a
 finding, a finished check or the evidence that is cut on saving is named in
@@ -1639,6 +1646,76 @@ on, which no total counts, are listed apart in `uncounted` of
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::the_note_counts_the_box_sides_left_out`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::a_dimension_that_can_be_a_box_side_is_listed_and_named`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_draw.rs::a_line_that_runs_on_over_a_corner_names_it`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_roof_plan_cut_off_before_its_end_is_told_and_not_measured`
+
+### PAR-013 The roof check warns of walls entered at the roof edge
+
+On a roof plan the outer drawn line is the roof edge. Walls entered there with
+their overhangs beside them give a roof bigger by the overhang, and every reading
+can agree with it (a hall of 15 x 9 m at the roof edge: 176.53 m² for 155.88 m²).
+`check_roof` warns of it with `walls_on_roof_edge`, one item per building and sheet
+with the walls it means. The condition, per building, on a sheet the evidence
+registers as `roof_plan`:
+
+- Judged are the walls that have an overhang larger than the check's tolerance
+  across a line (5 cm, at least 0.5 mm on the sheet: a smaller one cannot be told
+  from its wall) and a piece of both the wall and its eave line outside the other
+  buildings.
+- A wall is *at the edge* when at least half of it lies on drawn lines and less
+  than half of its eave line does. The walls at the edge are longer together than
+  the walls with both lines drawn: a plan that draws the walls under the roof
+  too, as a right job has it, is not meant, also where a recess the overhangs
+  close has no eave line; and one dimension line along an eave does not hide the
+  mistake.
+- At least half of the length of the building's ridges, hips and valleys lies on
+  drawn lines, or it has none: a sheet that does not draw them is a floor plan,
+  whatever it is registered as, and its outer line is the wall.
+
+A wall without an overhang is never meant (the roof edge modelled as the outline).
+What stays: a roof plan that draws only the wall lines and the ridges, never the
+roof edge, gets the warning for a right job; its text says to leave the walls when
+the sheet calls the line the wall. The items `outline_on_drawing` stay as they are.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-01)
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::walls_entered_at_the_roof_edge_are_told`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::walls_at_their_place_are_not_called_walls_on_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_floor_plan_is_not_taken_for_a_roof_plan`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_recess_under_the_roof_is_no_wall_on_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_right_job_on_the_plan_of_its_own_roof_is_never_warned_of`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_hall_entered_at_its_roof_edge_is_warned_of`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::the_right_hall_and_the_hip_get_no_warning_of_the_roof_edge`
+
+### PAR-014 A reading is the job's value in the job's terms, and a finding follows all of its target
+
+`extent_x`, `extent_y` and `wall_length` are the wall line, an eave height is the
+roof plane's at the roof edge (`MODEL-002`), and `roof_area` and `plan_area` with a
+`part` are that building's, compared with it alone. `start_check` gives the checker
+what each reading measures and the builder's `note`, never its value; a dimension
+of the roof edge is passed without the overhangs. An extent re-read with a
+difference of exactly the overhangs (within 2 cm) stays a `reading_mismatch`, and
+its text says which of the two is the roof edge and, where the job holds the wall
+line, not to move the walls.
+
+`target_state` of a finding is `changed` when any stored value of its wall,
+building, object, reading or sheet is another one than when it was found, a
+half-hip, a covering or a tower's tier too. A finding of a check file without the
+digest of its target (an older Tectora's) is compared by its snapshot.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2027-01-02 (hunt 2026-12-31-whole-mcp, round 3: N-02, N-04, R3-TOOLS-04, R3-TOOLS-05)
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::an_area_read_for_one_building_is_compared_with_it`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::an_area_of_one_building_needs_only_that_building`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_mismatch_of_exactly_the_overhangs_says_which_value_is_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_finding_sees_every_change_of_what_it_is_about`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_check.rs::a_finding_of_an_older_check_file_is_compared_by_its_snapshot`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::the_checker_learns_what_each_reading_measures_and_never_its_value`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_roof_edge_passed_for_the_wall_line_does_not_send_the_builder_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::the_guide_says_everywhere_that_the_eave_height_is_at_the_roof_edge`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::check_roof_compares_an_area_with_the_building_it_names`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::a_fix_of_any_value_of_a_wall_changes_its_findings_target`
 
 ## PROD: product rules
 
