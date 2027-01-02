@@ -707,8 +707,16 @@ where two roof tiers meet, as long as that ring, when one of these holds:
 
 The first condition lists a break also where two arcs run on in each other
 smoothly with chords of two pitches (a dome entered as two tiers): it is taken
-as a seam of the covering. The pitches are those of the sides at half the
-`width`. Where a roof tier meets a vertical one there is no pitch break but an
+as a seam of the covering.
+
+A rectangular tower that is not square has two pairs of sides, and the same
+tiers rise on each over a run of its own: half the `width` on one pair, half the
+`depth` on the other, an arc drawn in or out by `depth` / `width` with it. Both
+conditions are asked on both pairs. When either pair folds by more than 0.5
+degrees the whole ring is the break; a part of a ring is none. So a tower does
+not depend on which of its sides is entered as the width.
+
+Where a roof tier meets a vertical one there is no pitch break but an
 eave (`T`) or a top edge (`P`), and the edge of a flat top is a pitch break of
 its own.
 
@@ -719,10 +727,14 @@ that tier's covering.
 
 - Status: enforced
 - Kind: closed-form
-- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02) and 2027-01-02 (the same hunt, R2B-03: both pairs of sides); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_kink_beside_a_curved_tier_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::the_fold_of_a_flat_ledge_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_curve_folds_on_the_depth_sides_by_its_drawn_in_arc`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangular_tower_is_the_same_whichever_side_is_the_width`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_square_entered_with_its_depth_is_the_same_square`
 - Oracle: `crates/tectora-core/src/tower/mod.rs::a_spherical_zone_of_an_onion_matches_archimedes`
 
 ### GEO-015 A tower's shaft is clad from the roof under its own sides

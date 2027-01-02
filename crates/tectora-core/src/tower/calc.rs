@@ -472,11 +472,24 @@ impl Tower {
                 continue;
             }
             let below = li.checked_sub(1).map(|j| &tiers[live[j]]);
-            // How far the profile turns at the seam (`GEO-014`): between two
-            // chords of one pitch a curve can still end in a kink.
-            let kink = below.map_or(0.0, |b| {
-                let (_, end) = self.end_directions(b.index);
-                turn_deg(end, self.end_directions(i).0)
+            // How far the roof folds at the seam (`GEO-014`) on the sides at
+            // width/2, and on a rectangle's at depth/2, where the same tiers
+            // have another run: by the chords, and, as a curve can end in a
+            // kink between chords of one pitch, by the profile's ends.
+            let fold = below.map_or(0.0, |b| {
+                let pair = |run: f64| {
+                    let (_, end) = self.end_directions(b.index, run);
+                    turn_deg(end, self.end_directions(i, run).0)
+                };
+                let chords = |b: f64, t: f64| (b - t).abs();
+                let width = chords(b.pitch_deg, tr.pitch_deg).max(pair(1.0));
+                let depth = match (depth_half, &b.depth_sides, &tr.depth_sides) {
+                    (Some(hy), Some(b), Some(t)) => {
+                        chords(b.pitch_deg, t.pitch_deg).max(pair(hy / half))
+                    }
+                    _ => 0.0,
+                };
+                width.max(depth)
             });
             let (bottom_h, bottom_z) = fine_profiles[i][0];
             match below {
@@ -514,12 +527,7 @@ impl Tower {
                 Some(b) if b.kind == TierKind::Wall => {
                     lines.push(self.ring_line("T", i, bottom_h, bottom_z, &draw, half, perimeter))
                 }
-                Some(b)
-                    if ((b.pitch_deg - tr.pitch_deg).abs() > MIN_BREAK_DEG
-                        || b.area == 0.0
-                        || kink > MIN_BREAK_DEG)
-                        && bottom_h > EPS =>
-                {
+                Some(b) if (fold > MIN_BREAK_DEG || b.area == 0.0) && bottom_h > EPS => {
                     let mut l = self.ring_line("c", i, bottom_h, bottom_z, &draw, half, perimeter);
                     l.at_bottom = true;
                     lines.push(l);
@@ -628,19 +636,28 @@ impl Tower {
     /// `i`, degrees from level inward (90 upright, 180 level outward): its
     /// chord's, and where the tier is an arc the tangents at its ends, which
     /// leave the chord by half the arc's angle, 2 atan(2 · bulge / chord). An
-    /// arc outward starts steeper and ends flatter.
-    fn end_directions(&self, i: usize) -> (f64, f64) {
+    /// arc outward starts steeper and ends flatter. That is on the sides at
+    /// width/2 (`run` 1); on those at depth/2 the profile's run is drawn in or
+    /// out by `run`, depth / width, and its directions with it.
+    fn end_directions(&self, i: usize, run: f64) -> (f64, f64) {
         let Some(t) = self.tiers.get(i) else {
             return (0.0, 0.0);
         };
-        let run = (self.bottom_width(i) - t.top_width) / 2.0;
-        let chord = t.rise.atan2(run).to_degrees();
+        let half_step = (self.bottom_width(i) - t.top_width) / 2.0;
+        let chord = t.rise.atan2(half_step).to_degrees();
         let off = if t.curved() {
-            2.0 * (2.0 * t.bulge).atan2(t.rise.hypot(run)).to_degrees()
+            2.0 * (2.0 * t.bulge).atan2(t.rise.hypot(half_step)).to_degrees()
         } else {
             0.0
         };
-        (chord + off, chord - off)
+        let drawn = |deg: f64| {
+            if run == 1.0 {
+                return deg;
+            }
+            let (s, c) = deg.to_radians().sin_cos();
+            s.atan2(c * run).to_degrees()
+        };
+        (drawn(chord + off), drawn(chord - off))
     }
 
     /// A horizontal ring line at half width `h` and height `z`; its length
