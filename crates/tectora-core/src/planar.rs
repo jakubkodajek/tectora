@@ -216,10 +216,6 @@ pub(crate) fn window_laid_on(face: Option<&RoofFace>, w: &RoofWindow) -> Vec<Poi
     vec![at(0.0, 0.0), at(w.width, 0.0), at(w.width, h), at(0.0, h)]
 }
 
-/// A window's corner this much nearer to one face than to another lies on the
-/// line between them, m: `MM_ALIGNED` of the core (`MODEL-019`).
-const ON_LINE: f64 = 1.5e-3;
-
 /// The face a window sits on as (geometry, face), chosen as the calculation
 /// chooses it (`tectora_roof::Joined::window_plan`, `MODEL-019`; the two are
 /// held together by `tests/window_edges.rs`): of the faces its corner lies on,
@@ -249,13 +245,13 @@ pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usiz
 }
 
 /// How far a window's corner `p` lies from `face`, 0 on it; `None` where it is
-/// too far off to stand on it. A level face reaches no farther than its edge.
+/// too far off to stand on it.
 fn window_reaches(face: &RoofFace, p: Point2) -> Option<f64> {
-    use crate::edit::onroof::MIN_WIDTH;
+    use crate::own::{POINT_EPS, WindowPlan};
     let poly = plan(face);
     crate::work::tick(poly.len());
-    // The limit with its end in every pose: 1e-7 m is one point to the core.
-    let by = MIN_WIDTH + 1e-7;
+    // The limit with its end in every pose, as the core has it.
+    let by = WindowPlan::REACH + POINT_EPS;
     let beyond = |of: fn(&Point2) -> f64| {
         poly.iter().all(|q| of(q) - of(&p) > by) || poly.iter().all(|q| of(&p) - of(q) > by)
     };
@@ -267,8 +263,7 @@ fn window_reaches(face: &RoofFace, p: Point2) -> Option<f64> {
     } else {
         outline_away(&poly, p)
     };
-    let reach = if slope(face).1 > 0.0 { by } else { 1e-4 };
-    (away <= reach).then_some(away)
+    (away <= by).then_some(away)
 }
 
 /// Of the faces `near` a window's corner those it lies on, or as near to as to
@@ -284,7 +279,10 @@ fn holds_most(
     let least = near.iter().map(|(_, d)| *d).fold(f64::INFINITY, f64::min);
     let sized = w.width > 0.0 && w.height > 0.0;
     let mut best: Option<((usize, usize), f64)> = None;
-    for (at, _) in near.into_iter().filter(|(_, d)| *d <= least + ON_LINE) {
+    for (at, _) in near
+        .into_iter()
+        .filter(|(_, d)| *d <= least + crate::own::WindowPlan::ON_LINE)
+    {
         let face = &geos[at.0].faces[at.1];
         let laid = window_laid_on(Some(face), w);
         let tan = slope(face).1;
