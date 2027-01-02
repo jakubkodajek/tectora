@@ -20,7 +20,8 @@
    "no_old_wall_is_two_new_ones",
    "of_two_pieces_of_a_continuing_gable_the_shorter_is_named",
    "a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long",
-   "the_piece_that_is_the_old_wall_is_not_named"
+   "the_piece_that_is_the_old_wall_is_not_named",
+   "a_wall_of_two_pieces_made_one_is_not_the_gable_of_one"
   ],
   "status": "decided"
  },
@@ -85,7 +86,9 @@
    "the_outline_sent_again_changes_no_wall",
    "set_outline_reads_a_mirrored_u_that_stands_in_place_from_every_corner",
    "a_nearly_square_house_moved_and_corrected_is_not_turned",
-   "the_wing_of_an_l_mirrored_in_its_place_is_new_and_named"
+   "the_wing_of_an_l_mirrored_in_its_place_is_new_and_named",
+   "a_nearly_square_house_made_wider_keeps_its_gables",
+   "an_exact_turn_or_mirror_image_is_no_correction"
   ],
   "status": "fixed"
  },
@@ -137,6 +140,18 @@
   "repro": "(0,0)(12,0)(12,8)(8,8)(8,9)(5,9)(5,8)(0,8), wall 4 a gable, given as (0,0)(12,0)(12,9)(0,9)",
   "decision": "",
   "decision_text": "Open, older than the fix: a wall within 1 cm on the line of an old one is that wall, however short the old one was. Asking that the old walls on its line make half of the new one was tried and turns a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move and a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move red. More than 1 cm off the line it is fixed (a_bay_that_is_gone_gives_its_gable_to_no_wall_four_times_as_long).",
+  "package": "outline-matching",
+  "oracle": [],
+  "status": "open"
+ },
+ {
+  "id": "OUTA-08",
+  "title": "A bay that is gone gives its gable to the whole wall, unnamed, where its end was longer than each piece of the wall beside it",
+  "severity": "A",
+  "source": "finding C of the fresh verifier (target/work/whole/outline-fixed2)",
+  "repro": "12 x 8 house with the bay (8.05,8)(8.05,9)(3.95,9)(3.95,8), its end a gable, given as (0,0)(12,0)(12,Y)(0,Y) with Y 8.6, 8.95, 9.3 or 10",
+  "decision": "",
+  "decision_text": "Open, no regression of the last passes: of several old walls left in one position the longest and nearest is the new one (INP-007, 3).",
   "package": "outline-matching",
   "oracle": [],
   "status": "open"
