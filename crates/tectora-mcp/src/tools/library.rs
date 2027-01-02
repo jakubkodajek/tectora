@@ -10,13 +10,13 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{
-    MAX_INDEX, arg, arg_f64_in, arg_str, height_range, not_used, not_used_into, overhang_range,
-    parse_part, parse_status, pitch_range, req_f64_in, side_range, text_arg, whole_arg,
-    whole_numbers, without_nulls,
+    DefaultsUsed, MAX_INDEX, arg, arg_f64_in, arg_str, height_range, not_used, not_used_into,
+    overhang_range, parse_part, parse_status, pitch_range, req_f64_in, side_range, text_arg,
+    whole_arg, whole_numbers, without_nulls,
 };
 use crate::present::{
-    TRASH_NOTE_NOT_WRITTEN, calc_error_in, coded, coded_file, describe_part, not_written_into,
-    placements_with_facts, quantities_of, round,
+    TRASH_NOTE_NOT_WRITTEN, calc_error_in, coded, coded_file, describe_part, low_buildings_into,
+    not_written_into, placements_with_facts, quantities_of, round,
 };
 use crate::server::{ROOF_TOO_LONG, SAVED_VISIBLE, ToolResult};
 use crate::tools::objects::describe_dormer;
@@ -254,7 +254,7 @@ pub(crate) fn delete_project_tool() -> Value {
 pub(crate) fn list_deleted_tool() -> Value {
     json!({
         "name": "list_deleted",
-        "description": "Jobs and attached files deleted in the last 30 days (by the user in the app or by an AI client), newest first: `entry` (pass it to restore_project), job id and name, `file` for a removed attachment, who deleted it, when (ts_ms) and why (summary).",
+        "description": "Jobs and attached files deleted in the last 30 days (by the user in the app or by an AI client), newest first: `entry` (pass it to restore_project), job id and name, `file` for a removed attachment, who deleted it, when (ts_ms) and why (summary). `job_in_trash` on a removed file: the trash entry of its job, which is deleted too; restore that first, then the file.",
         "inputSchema": schema(json!({}), &[]),
     })
 }
@@ -295,7 +295,7 @@ impl Server {
         if let Some(text) = args.get("query").and_then(Value::as_str) {
             q.text = text.to_string();
         }
-        let (all, broken) = self.store.scan()?;
+        let (all, broken) = self.store.scan().map_err(coded)?;
         let list: Vec<Value> = tectora_core::library::search(all, &q)?
             .into_iter()
             .map(|p| {
@@ -466,6 +466,7 @@ impl Server {
         if !notices.is_empty() {
             v["input_notices"] = json!(notices);
         }
+        low_buildings_into(&mut v, &p);
         let mut notes = Vec::new();
         match refusal {
             None => {}
@@ -535,16 +536,17 @@ impl Server {
             .ok_or("`parts` must be a list")?;
         // No parts is an empty job to draw on, as the app's New
         // job "Draw the footprint" makes.
-        let mut unused = Vec::new();
+        let (mut unused, mut used) = (Vec::new(), DefaultsUsed::default());
         for (i, v) in parts.iter().enumerate() {
-            let (part, more) =
-                parse_part(v, i, &format!("parts[{i}]")).map_err(|m| format!("part {i}: {m}"))?;
-            p.parts.push(part);
-            unused.extend(more);
+            let parsed = parse_part(v, i, &format!("parts[{i}]"), &mut used)
+                .map_err(|m| format!("part {i}: {m}"))?;
+            p.parts.push(parsed.part);
+            unused.extend(parsed.unused);
         }
         apply_new_job_args(&mut p, args)?;
         let mut out = self.commit(None, None, &p, arg_str(args, "summary")?)?;
         not_used_into(&mut out, &unused, "a gable");
+        used.into_answer(&mut out);
         Ok(out)
     }
 
@@ -708,7 +710,8 @@ impl Server {
         // A refused copy leaves no new job (ARCH-602).
         let new_id = self
             .store
-            .copy_job(&id, &p, with_files, Some((&self.client, summary)))?;
+            .copy_job(&id, &p, with_files, Some((&self.client, summary)))
+            .map_err(coded_file)?;
         self.live_follow(
             "copied",
             Some(&p.name),
