@@ -1784,8 +1784,8 @@ total and no covering is ever left out of the foot.
 Placing the labels is bounded, counted in steps from the job alone (`INP-004`): so
 many for a sheet and more for each label. Past the bound a label is tried at its
 first place only and else takes the place it has when none is free. The sheet is
-drawn, never refused, and the same on every machine; the largest ordinary jobs
-(200 houses) stay below the bound.
+drawn, never refused, and the same on every machine. Jobs of up to 100 houses
+stay below the bound; one of 200 reaches it in some layouts.
 
 Texts of the job, of the caller and the stamp are written so that every reader
 takes the sheet. Characters XML 1.0 forbids (control characters other than tab,
@@ -1805,5 +1805,6 @@ lack, prints as `SS`.
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::the_most_coverings_a_job_can_name_fit_the_foot`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::placing_the_labels_takes_a_bounded_number_of_steps`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::ordinary_jobs_stay_far_below_the_bound_on_placing`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_hundred_houses_stay_below_the_bound_on_placing`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_text_with_characters_xml_forbids_gives_a_well_formed_sheet`
 - Oracle: `crates/tectora-core/src/export/sheet/tests.rs::decomposed_accents_print_as_their_letters_in_the_pdf`

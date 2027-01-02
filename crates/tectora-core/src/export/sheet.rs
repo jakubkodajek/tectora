@@ -834,7 +834,7 @@ struct Placer {
 /// Page cells across and down.
 const CELLS: [usize; 2] = [(PAGE_W / CELL) as usize + 1, (PAGE_H / CELL) as usize + 1];
 /// Steps the labels of one sheet may take: so many, and more for each label.
-/// The largest ordinary jobs (200 houses) take up to three quarters of it.
+/// 100 houses take up to four fifths of it; 200 reach it in some layouts.
 const PLACE_STEPS: u64 = 150_000_000;
 const PLACE_STEPS_PER_LABEL: u64 = 200_000;
 

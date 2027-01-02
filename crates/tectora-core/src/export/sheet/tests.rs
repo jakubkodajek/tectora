@@ -447,25 +447,35 @@ fn placing_the_labels_takes_a_bounded_number_of_steps() {
     assert_eq!(pitches, 500);
 }
 
+/// `n` houses of 12 x 8 m with streets between them, `row` in a row.
+fn houses_in_rows(n: i32, row: i32) -> Vec<[f64; 5]> {
+    (0..n)
+        .map(|i| [f64::from(i % row) * 18.0, f64::from(i / row) * 14.0])
+        .map(|[x, y]| [x, y, 12.0, 8.0, 40.0])
+        .collect()
+}
+
 #[test]
 fn ordinary_jobs_stay_far_below_the_bound_on_placing() {
-    let houses: Vec<[f64; 5]> = (0..30)
-        .map(|i| {
-            [
-                f64::from(i % 8) * 18.0,
-                f64::from(i / 8) * 14.0,
-                12.0,
-                8.0,
-                40.0,
-            ]
-        })
-        .collect();
     let mut jobs: Vec<Project> = (crate::examples::EXAMPLES.iter())
         .map(|ex| ex.project())
         .collect();
-    jobs.push(hips("30 domů", &houses));
+    jobs.push(hips("30 domů", &houses_in_rows(30, 8)));
     for p in jobs {
         let (_, steps) = placed(&p);
         assert!(steps * 5 < PLACE_STEPS, "{}: {steps} steps", p.name);
     }
+}
+
+/// A large ordinary job, 100 houses, stays below the bound of its 400 face
+/// labels alone (`PROD-014`): 181 million steps of 230. (200 houses reach
+/// theirs in some layouts.)
+#[test]
+fn a_hundred_houses_stay_below_the_bound_on_placing() {
+    let limit = PLACE_STEPS + PLACE_STEPS_PER_LABEL * 400;
+    let (shapes, steps) = placed(&hips("100 domů", &houses_in_rows(100, 8)));
+    assert!(steps < limit, "{steps} steps");
+    let d = assert_between_head_and_foot("100 houses", &shapes);
+    let pitches = d.texts.iter().filter(|(t, _)| t.ends_with('°')).count();
+    assert_eq!(pitches, 400);
 }
