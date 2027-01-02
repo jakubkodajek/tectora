@@ -199,7 +199,8 @@
    "an_opening_flush_with_the_eave_or_the_ridge_has_no_strip_in_every_pose",
    "a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "MATH-03",
@@ -485,7 +486,8 @@
    "a_wall_stands_on_the_ridge_up_to_drawn_eps_beside_it",
    "a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "JOIN-R1-04",
@@ -502,7 +504,8 @@
    "a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose",
    "a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn"
   ],
-  "status": "fixed"
+  "status": "reopened",
+  "reopened_because": "On flatter roofs the roofs meet less than 5 mm above the wall but more than 5 mm behind it in plan, and the false break c 5.0 is still booked beside the gutter (target/work/2026-12-31-whole-core/verify-fixed-5/join04-20-10.tectora, 20 and 10 degrees; cut.rs no_wall: goes_on stops at 5 mm of plan, the 5 mm height test still makes a Plane tag). Package order."
  },
  {
   "id": "JOIN-R1-05",
@@ -614,8 +617,9 @@
    "flat_roofs_of_zigzag_walls_have_their_plan_whether_or_not_a_pitched_roof_comes_out",
    "a_flat_roof_without_an_eave_outline_says_so_as_a_pitched_one_does"
   ],
-  "status": "fixed",
-  "reopened_because": "Where the kernel refuses a valid outline (not_covered, overhang) own::eave_outline returns None and flat.rs::corner_by_corner takes over, which takes no wall out: target/work/2026-12-31-whole-core/verify-fixed-4/fallback-cm.tectora gives 45.08 m2 / T 69.89 for 53.88 / 41.16, complete, no warning (old code 53.85 / 41.16). Package flat3."
+  "status": "verified",
+  "reopened_because": "Where the kernel refuses a valid outline (not_covered, overhang) own::eave_outline returns None and flat.rs::corner_by_corner takes over, which takes no wall out: target/work/2026-12-31-whole-core/verify-fixed-4/fallback-cm.tectora gives 45.08 m2 / T 69.89 for 53.88 / 41.16, complete, no warning (old code 53.85 / 41.16). Package flat3.",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "DRAWN-R1-01",
@@ -741,7 +745,8 @@
   "oracle": [
    "the_eave_round_a_courtyard_has_the_same_lines_in_every_turn"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "REV2-02",
@@ -755,7 +760,8 @@
   "oracle": [
    "a_flat_job_at_the_limits_of_its_walls_calculates"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "REV2-03",
