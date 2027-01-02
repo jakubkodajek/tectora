@@ -1276,7 +1276,8 @@ an image makes dimension text unreadable. Use the drawing tools:
   its end: ask the user for the whole file before you read numbers from it.
   One cut off before its first page is refused with that reason, one without
   pages with "it has no pages". A page's own unit (`/UserUnit`) counts in
-  every size and coordinate; one outside 0.01 to 1000 counts as 1.
+  every size and coordinate; one outside 0.01 to 1000, or that is no number,
+  counts as 1.
   A file can hold many pages (plans, sections, elevations); find the roof
   plan first. A page with an `error` instead of a size has no usable size
   and cannot be read; the others can.
@@ -1292,9 +1293,13 @@ an image makes dimension text unreadable. Use the drawing tools:
   dimensions whose extension lines stop short); measure a dimension you see
   and miss here with `measure_drawing`. `possible_box_side: true` marks a
   chain that closes a box: the dimension of an edge in the same pen, or a side
-  of a chimney; look at the sheet first. `no_text: true`: no number lies
-  beside the chain though others have one, so it is most likely a wall,
-  rafters or an edge; such chains come last. On a page without a text layer
+  of a chimney; look at the sheet first. `no_text: true`: the page has its numbers as
+  text, but none beside this chain is as long as one of its dimensions, so it
+  is most likely a wall, rafters, tiles or an edge (or a dimension not drawn
+  to scale); such chains come last. Where numbers are in the text, chains are
+  read by them, whatever the length or pen of their extension lines, and a
+  size such as `78/118` beside a line is no dimension unless the line is
+  that long. On a page without a text layer
   no chain has it: compare each with the sheet. `possible_pattern: true`:
   eight or more equal spans and no number, an evenly divided dimension or a
   pattern such as tiles (equal spans under 5 mm without a number are only

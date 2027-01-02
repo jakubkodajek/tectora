@@ -1678,7 +1678,8 @@ on, which no total counts, are listed apart in `uncounted` of
 the region whole, as the whole sheet gives it. `lines_total` counts the lines and
 `lines_truncated` says that the list was cut; `joined_over` names at most 20 points
 a line and 200 an answer, with `joined_over_total` when some are left out. A page's
-`/UserUnit` counts in every size and coordinate, one outside 0.01 to 1000 as 1. A
+`/UserUnit` counts in every size and coordinate, one outside 0.01 to 1000 or that
+is no number as 1. A
 file cut off before its first page, and one without pages, are refused with that
 reason; `check_roof` says the first in the `detail` of its `sheet_unreadable`.
 
@@ -1688,9 +1689,13 @@ How `drawing_dimensions` reads a sheet:
   dashed line then joins its two spans, never drops the chain. An end that only a
   dash marks, a line that may divide a dimension and an extension line that runs 3
   to 10 mm over are named in `possible_marks`.
-- The written numbers decide between two readings: a number belongs to the nearest
-  chain it lies over, at most 3 mm away, and the scale comes from two that agree.
-  A chain without one, where others have one, has `no_text` and comes last. On a page
+- The written numbers decide, and they are given out together: each number belongs
+  to one span of one line that is as long as the number says at the sheet's scale
+  (the scale most numbers agree on), the likeliest assignment of all wins, and the
+  spans of one line never overlap. A line whose marks were not recognised is read
+  from its numbers, whatever the length or pen of its extension lines. On a page
+  that has numbers as text, a chain none of whose spans a number fits has `no_text`
+  and comes last (a wall, rafters, tiles, or a dimension not drawn to scale). On a page
   without a text layer no chain has it, and the note says so.
 - Eight or more equal spans without a number are `possible_pattern`; under 5 mm
   they are left out and counted in the note. An edge, a row of rafters or a wall
@@ -1752,6 +1757,11 @@ How `drawing_dimensions` reads a sheet:
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_draw.rs::a_file_cut_before_its_first_page_says_so`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_draw.rs::the_answer_tells_dimensions_from_walls_by_their_numbers`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_draw.rs::the_note_counts_the_patterns_left_out`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_draw.rs::lines_without_a_fitting_number_say_so_on_their_own_too`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::chains_that_only_their_numbers_tell_are_read`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::every_chain_with_its_numbers_is_read`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_page_with_numbers_tells_lines_without_one`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_unit_that_is_no_number_counts_as_one`
 - Oracle: `crates/tectora-drawing/src/numbers.rs::only_a_length_is_the_number_of_a_dimension`
 
 ### PAR-013 The roof check warns of walls entered at the roof edge
