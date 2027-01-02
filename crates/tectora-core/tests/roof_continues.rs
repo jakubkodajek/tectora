@@ -891,6 +891,41 @@ fn an_opening_on_the_wall_line_keeps_its_edges() {
     }
 }
 
+/// A house of 10 x 10 m without overhang, eaves at 3 m, ridge at y = 5, and in
+/// the same planes a wing 4 m wide from its inside corner (10, 4) on, whose
+/// eave overhangs by 0.5 m: along the continuing gable x = 10 the roof ends up
+/// to y = 3.5, and from there on it goes on into the wing. An opening over x 10
+/// to 12 and y 3.5 to 4.5 cuts the wing off there, and one verge (OR) runs up
+/// x = 10 from the eave to y = 4.5. The gable's own are its first `3.5 / cos 40`;
+/// the half metre up to the corner lies along the wall too, but the opening made
+/// it, and it stays counted.
+///
+/// Counted are 1 m of plan of the opening on each side (OR, OL), 1.5 m (OR) and
+/// 5 m (OL) at the wing's end and 5 m of each at the west gable.
+#[test]
+fn an_opening_at_the_end_of_the_gables_edge_keeps_its_side() {
+    let c = cos(40.0);
+    let plain = project(vec![
+        edge(0.0, 0.0, 40.0, 3.0, 0.0),
+        edge(10.0, 0.0, G, 3.0, 0.0),
+        edge(10.0, 4.0, 40.0, 3.0 + 3.5 * tan(40.0), 0.5),
+        edge(14.0, 4.0, G, 3.0, 0.0),
+        edge(14.0, 10.0, 40.0, 3.0, 0.0),
+        edge(0.0, 10.0, G, 3.0, 0.0),
+    ]);
+    let plain = with_opening(&plain, (10.0, 12.0), (3.5, 4.5));
+    let whole = counted(&generate_project(&plain));
+    for code in ["OL", "OR"] {
+        assert!((whole[code] - 11.0 / c).abs() < 1e-4, "{code}: {whole:?}");
+    }
+    let geos = generate_project(&flagged(&plain, &[(0, 1)]));
+    same_codes("uncounted", &uncounted(&geos).0, &[("OR", 3.5 / c)], 1e-4);
+    let left = counted(&geos);
+    for (code, want) in [("OR", 7.5 / c), ("OL", 11.0 / c)] {
+        assert!((left[code] - want).abs() < 1e-4, "{code}: {left:?}");
+    }
+}
+
 /// `house(ov)` with a shed dormer of 15 degrees over x 8 to 10 whose front
 /// stands at y = 1, its right side on the east gable's wall; its eave is at
 /// `eave` metres.

@@ -33,6 +33,9 @@ calculated as the break at the eave (`MODEL-006`), and it has no warning of its
 own. One stored farther below is a wrong input, and its building has no roof
 (`break_below_eave`). A half-hip counts as below the eave from 5 mm on: nearer,
 its roof differs from the one at the eave by no more than those millimetres.
+An eave height given to a whole building takes the breaks along: one at the eave
+is at the new eave as typed, and one above it is not below that, though other
+moved heights are stored to the millimetre.
 
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
@@ -42,6 +45,10 @@ its roof differs from the one at the eave by no more than those millimetres.
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::each_rule_a_write_introduces_is_refused`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_write_refuses_a_break_a_hair_below_the_eave`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_edit`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_break_at_the_eave_stays_there_when_the_eave_height_is_moved`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_break_at_an_eave_finer_than_a_millimetre_stays_there_when_moved_again`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_half_hip_a_hair_below_the_eave_is_nearly_the_one_at_the_eave`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_break_a_hair_below_the_eave_is_refused_on_every_route`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_tool`
@@ -1705,6 +1712,7 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_rectangle_whose_gables_all_continue_counts_no_verge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_on_the_wall_line_keeps_its_edges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_at_the_end_of_the_gables_edge_keeps_its_side`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_dormer_on_the_wall_line_keeps_its_verges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_step_between_two_continuing_walls_is_left_out_with_them`

@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::geom::{Point2, signed_area};
+use crate::own::{DRAWN_EPS, LEVEL_SLACK};
 
 mod evidence;
 mod limits;
@@ -635,10 +636,12 @@ impl EdgeDef {
             .half_hip
             .as_ref()
             .is_some_and(|h| h.height < self.eave_height - HEIGHT_EPS);
+        // One level with the eave as drawn is the break at it (`MODEL-006`),
+        // told apart as the core's profile does.
         let breaks_low = self
             .breaks
             .iter()
-            .any(|b| b.height < self.eave_height - HEIGHT_EPS);
+            .any(|b| self.eave_height - b.height > DRAWN_EPS + LEVEL_SLACK);
         let breaks_dup = self.breaks.iter().enumerate().any(|(i, a)| {
             self.breaks[..i]
                 .iter()
