@@ -894,9 +894,15 @@ A merge (of a revert, of the user's edit onto the review's baseline, of two
 writers) tells a wall, a building or a roof object by where it stands, not by
 its number in the list. The walls of a building the user mirrored or turned are
 followed to where they are now; a building that was only moved (one
-vector for every corner) is never in doubt, and where a resize would explain the
-corners as well as a mirror or a turn, and the two give different walls the value,
-the list cannot be told apart. Where the items of a list cannot be told apart
+vector for every corner), or whose corners for the most part stand where the corner
+of the same number stood, keeps its walls' numbers where a mirror or a turn would
+explain it only as well. A mirror or a turn that leaves the job unchanged (a square
+or an equal-legged L whose walls are all alike, mirrored in its place) is not known
+to a revert: the values go back to the walls as they stood before the AI's change,
+also when a corner is dragged afterwards. Whether to record such a step is an open
+question for the owner. Where any other resize would
+explain the corners as well as a mirror or a turn, and the two give different walls
+the value, the list cannot be told apart. Where the items of a list cannot be told apart
 without a guess (a building copied and another deleted, another one drawn in its
 place, a corner deleted and another put in, a mirrored outline whose walls say
 nothing of which is which), the whole

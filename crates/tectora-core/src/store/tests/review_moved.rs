@@ -602,6 +602,73 @@ fn a_house_mirrored_on_a_diagonal_never_gets_its_pitches_on_the_wrong_walls() {
     }
 }
 
+/// The AI makes every wall of an even house alike, the user drags one corner or
+/// one wall: most corners stand with their numbers, so the walls are known
+/// although a mirror and a drag would explain the corners as well.
+#[test]
+fn an_even_house_with_one_corner_dragged_is_reverted_on_the_right_walls() {
+    const SQUARE: Corners = &[(0., 0.), (8., 0.), (8., 8.), (0., 8.)];
+    const L: Corners = &[
+        (0., 0.),
+        (12., 0.),
+        (12., 5.),
+        (5., 5.),
+        (5., 12.),
+        (0., 12.),
+    ];
+    let drag = |p: &mut Project, corners: &[usize], (x, y): (f64, f64)| {
+        for &i in corners {
+            let at = &mut p.parts[0].edges[i].start;
+            *at = Point2::new(at.x + x, at.y + y);
+        }
+    };
+    for corners in [SQUARE, L] {
+        let n = corners.len();
+        let mut drags = Vec::new();
+        for i in 0..n {
+            for by in [0.2, 1.0, 3.0] {
+                for (x, y) in [(1.0, 0.0), (0.0, -1.0), (-0.6, 0.8)] {
+                    drags.push((vec![i], (x * by, y * by)));
+                }
+            }
+            // A wall moved out, square to where it runs: the other four of the
+            // L's corners stand.
+            if n == 6 {
+                let ((ax, ay), (bx, by)) = (corners[i], corners[(i + 1) % n]);
+                let long = (bx - ax).hypot(by - ay);
+                let out = ((by - ay) / long, (ax - bx) / long);
+                drags.push((vec![i, (i + 1) % n], out));
+            }
+        }
+        // Every wall another pitch, and one odd wall the AI evens.
+        for odd in [None, Some(0), Some(n - 1)] {
+            let mut design = outline(corners);
+            for (i, e) in design.parts[0].edges.iter_mut().enumerate() {
+                e.pitch_deg = match odd {
+                    None => 30.0 + i as f64,
+                    Some(odd) if odd == i => 60.0,
+                    Some(_) => 40.0,
+                };
+            }
+            for (moved, by) in &drags {
+                for (name, revert) in REVERTS {
+                    let what = format!("{n} corners, odd {odd:?}, {moved:?} by {by:?}, {name}");
+                    let store = temp_store("dragged");
+                    let id = waiting(&store, &design, |p| {
+                        (0..n).for_each(|i| set_pitch(p, 0, &[i], 40.0));
+                    });
+                    user(&store, &id, |p| drag(p, moved, *by));
+                    let mut want = design.clone();
+                    drag(&mut want, moved, *by);
+                    let r = revert(&store, &id).unwrap_or_else(|e| panic!("{what}: {e}"));
+                    assert_eq!(r.project.parts, want.parts, "{what}");
+                    let _ = fs::remove_dir_all(&store.dir);
+                }
+            }
+        }
+    }
+}
+
 /// A square mirrored over its own middle may as well have been turned: the one
 /// wall the AI made like the others is not told from them.
 #[test]
