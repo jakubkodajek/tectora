@@ -11,8 +11,8 @@
 use serde::Serialize;
 
 use crate::{
-    PageContent, RectMm, Segment, along_one_line, clearly_wider, direction, dist, merge_collinear,
-    round, seg_point_dist,
+    PageContent, RectMm, Segment, along_one_line, clearly_wider, direction, dist, intersect,
+    merge_collinear, round, seg_point_dist,
 };
 
 /// Shortest dimension line considered, sheet mm.
@@ -203,8 +203,15 @@ impl PageContent {
         for c in read.iter().flatten() {
             c.marks.iter().for_each(|&m| marked[m] += 1);
         }
+        let of_chains = (lines.iter().zip(&marked)).filter(|(_, n)| **n > 0);
+        let of_chains: Vec<Segment> = of_chains.map(|(s, _)| *s).collect();
+        let index = GridIndex::new(&of_chains, CELL_MM);
         let sheet = sheet.with_passing(&marked);
         for (&l, was) in candidates.iter().zip(&mut read) {
+            let crosses = |k: &usize| intersect(&of_chains[*k], &lines[l]).is_some();
+            if !index.near(&lines[l]).iter().any(crosses) {
+                continue;
+            }
             let marks = sheet.marks_on(l);
             if !marks.iter().any(|m| m.side == 0 && marked[m.line] > 0) {
                 continue;
@@ -232,17 +239,21 @@ impl PageContent {
         // come last, so that a pattern of boxes does not fill the list.
         chains.sort_by_key(|c| (c.chain.possible_box_side, std::cmp::Reverse(c.places)));
         let mut kept: Vec<Found> = Vec::new();
+        let mut beside: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
         for c in chains {
             if c.chain.possible_box_side && kept.len() >= MAX_CHAINS {
                 search.truncated = true;
                 break;
             }
-            let dup = kept.iter().any(|k| {
+            let place = Ends::cell([2.0 * c.chain.angle_deg, 2.0 * c.offset]);
+            let close = around(place).filter_map(|p| beside.get(&p)).flatten();
+            let dup = close.map(|&k| &kept[k]).any(|k| {
                 angle_between(k.chain.angle_deg, c.chain.angle_deg) < 0.5
                     && (k.offset - c.offset).abs() < 0.5
                     && overlap(&k.chain, &c.chain) > 0.8
             });
             if !dup {
+                beside.entry(place).or_default().push(kept.len());
                 kept.push(c);
             }
         }
@@ -560,7 +571,18 @@ impl<'a> Lines<'a> {
         // of the dimension's text touch the line from the other side, and
         // other lines cross it at other angles. Take the largest group.
         let mut group: Vec<&Mark> = Vec::new();
+        // A hatch can cross a line a thousand times: one of each kind will do.
+        let mut tried = std::collections::HashSet::new();
+        let mut first = |m: &Mark| {
+            let fine = |v: f64| (v * 100.0).round() as i64;
+            let size = [pen(m), m.reach[0], m.reach[1]].map(fine);
+            let size = (!m.square || is_long(m)).then_some(size);
+            tried.insert((m.side, m.square, fine(m.angle), size))
+        };
         for k in found.iter().filter(|m| !is_long(m)) {
+            if !first(k) {
+                continue;
+            }
             let of_its_kind = |m: &&Mark| {
                 !is_long(m)
                     && m.side == k.side
@@ -591,6 +613,9 @@ impl<'a> Lines<'a> {
         if places(&group).len() < 2 {
             let over = |m: &&Mark| m.square && m.side == 0;
             for k in found.iter().filter(over) {
+                if is_long(k) && !first(k) {
+                    continue;
+                }
                 let like = found.iter().filter(over);
                 let like: Vec<&Mark> = like.filter(|m| ends_as(m, k)).collect();
                 let at = places(&like);

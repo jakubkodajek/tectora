@@ -681,7 +681,7 @@ impl Server {
                 )
             } else {
                 format!(
-                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only beside two of these); an extension line drawn with the wall's pen and without a gap is part of the wall here.{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
+                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only where it runs over the line by at most 3 mm, or ends at it as short ones beside it do); an extension line drawn with the wall's pen and without a gap is part of the wall here.{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
                     search.candidate_lines,
                     search.lines_without_marks,
                     boxes_left_out(&search)
@@ -846,7 +846,7 @@ pub(crate) fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> S
     }
     if search.unlisted_lines > 0 {
         out += &format!(
-            " {} more dimension-like lines have fewer than two marks and are not listed: most are walls and other lines, but some can be dimensions whose extension lines stop short of the line; measure a dimension you see on the sheet and miss here with measure_drawing.",
+            " {} more dimension-like lines have fewer than two marks and are not listed: most are walls and other lines, but some can be dimensions whose extension lines stop short of the line or are over 25 mm long; measure a dimension you see on the sheet and miss here with measure_drawing.",
             search.unlisted_lines
         );
     }

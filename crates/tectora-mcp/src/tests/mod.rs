@@ -28,6 +28,7 @@ mod hunt_whole_r2_draw;
 mod hunt_whole_r2_obj;
 mod hunt_whole_r2_text;
 mod hunt_whole_r2_walls;
+mod hunt_whole_r3_draw;
 mod input;
 mod job_answers;
 mod material_names;

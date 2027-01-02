@@ -74,7 +74,7 @@ pub enum DrawingError {
     #[error("the PDF file is larger than {} MB", MAX_PDF_BYTES / 1024 / 1024)]
     TooLarge,
     #[error(
-        "the PDF file is cut off or damaged before its first page, so nothing of the drawing can be read; ask the user for the whole file"
+        "not a readable PDF file: it is cut off or damaged before its first page; ask the user for the whole file"
     )]
     CutOff,
     #[error("page {0} does not exist (the drawing has {1} pages)")]
