@@ -140,10 +140,12 @@ app, restart the AI app, and try again.
    (over 3 m beyond the shaft: m or cm?), `line_length_negative`
    (an object a few mm longer than the ridge it stands on; check its size), `shaft.roof_failed` (the
    building under it has no roof) and a roof error whose `towers` names its
-   shaft. A refused tower or arc ends with its code (`tower_tiers_limit`:
+   shaft. A refusal of a rule for towers and arcs ends with its code
+   (`tower_tiers_limit`:
    at most 120 tiers in all towers; `tower_tier_size` also for a tier over
    20 m out from the shaft; `arc_flat` / `arc_too_short`: fewer
-   walls or a larger radius); read the guide's limits before retrying.
+   walls or a larger radius); a missing or malformed argument has none.
+   Read the guide's limits before retrying.
    Where a drawing dimensions a dormer, chimney or window from the eave and
    from a roof edge, place it with `place_item` (`from_eave` along the
    slope, `from_left` or `from_right`) and check it against `placements`
@@ -157,7 +159,8 @@ app, restart the AI app, and try again.
    window or opening with `add_object` (the editor's default sizes; `x`, `y` of
    a chimney or opening is a corner, not its centre); one
    off the roof or inside a tower's shaft is refused with `object_off_roof`,
-   and `roof_at` answers null there. No two objects share one place: one put
+   and `roof_at` answers null there; one stored partly off the roof may be
+   brought nearer in steps. No two objects share one place: one put
    on another (or into a dormer) is refused with `objects_overlap` naming
    both; delete or move one of them first (`objects_too_complex`: two stored in each other, one of them
    changed, with too many corners to compare: the same). A dormer looks down the slope
@@ -189,7 +192,8 @@ app, restart the AI app, and try again.
 7. In the check step record what you read, once the geometry is final
    (readings point at parts and walls by index): `set_evidence` with the sheets
    you used (the roof plan with its measured `scale` and the
-   `origin_sheet_mm` from `trace_outline`) and every figure the drawing
+   `origin_sheet_mm` from `trace_outline` (shifted inwards by hand when the
+   overhangs are unequal, as the guide's step 2 says)) and every figure the drawing
    prints (area per pitch, plan area, ridge and eave heights, overall
    dimensions, pitches, overhangs), each value you could not read or had to
    assume with `unsure: true` and a `note`. With only a floor plan and a
@@ -204,6 +208,9 @@ app, restart the AI app, and try again.
    Resolve every `warning` (fix the roof, or a reading you entered wrong)
    and check again, at most two rounds; whatever is still open goes to the
    user as it is, never bend the roof or a reading to make an item pass.
+   A floor plan draws no ridges, hips or valleys, so a
+   `roof_line_on_drawing` or `roof_lines_on_drawing` warning against one
+   is no fault.
    When the pitch and the eave height are read from the drawing and agree
    with the outline, a ridge label up to about 0.25 m above the calculated
    ridge is the top of the covering (ridge tiles), not a roof error: leave

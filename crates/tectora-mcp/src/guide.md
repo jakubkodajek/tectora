@@ -126,7 +126,8 @@ off the roof; place it within the roof. The inside of a tower's shaft is
 no roof either (the message says "inside the shaft of tower N"). A sliver
 under 2 cm beyond an eave or verge, or between the facets of a curved
 roof, does not count. A job that already has such an
-object stays editable around it, and moving it onto the roof works.
+object stays editable around it. One partly off the roof may be brought nearer in steps,
+never further off; one wholly beside it goes onto the roof in one move.
 A building whose roof failed (its `error`) has no roof to judge against:
 what lies within its walls or overhang is not refused, the objects of the
 other buildings are. A dormer stands on its building's roof: a write that
@@ -224,7 +225,8 @@ The tools cover every operation of the Tectora editor:
   it changes no roof figure. The roofs are calculated and joined by the
   walls' eave heights, so a lower wing gets lower eaves.
 - Dormers: `add_dormer`, `update_dormer` (gable, pointed, hip, half_hip,
-  shed, trapezoid, round); `get_project` lists them with these parameters
+  shed, trapezoid, round; `pointed` is a gable dormer with a front wall of 0
+  and is listed as `gable`); `get_project` lists them with these parameters
   and their `section` as the editor's dormer window shows it: roof pitch
   under the front, front wall height above the roof, depth, ridge length,
   slope lengths. Instead of `eave_height` give one of `wall_height` (front
@@ -688,11 +690,11 @@ The tools cover every operation of the Tectora editor:
   0-100 m and ends 0-200 m wide, `overhang` 0-10 m; no tier reaches more
   than 20 m out from the shaft (`tower_tier_size`); at most 24 tiers a
   tower, 50 towers and 120 tiers of all towers in a job.
-- A tower or an arc refused for its values has its code in parentheses at
-  the end. Towers: a problem's code (`tower_size`, `tower_tier_size`,
+- A refusal of a rule ends with its code in parentheses; a missing or
+  malformed argument has none. Towers: a problem's code (`tower_size`, `tower_tier_size`,
   `tower_bulge`, `tower_overhang`, …), `(tower_limit)` (a job has at most 50
   towers), `(tower_tiers_limit)` (at most 120 tiers in all towers of a job),
-  `(tower_label)` (a label too long or with a line break), `(tower_missing)`,
+  `(tower_label)` (a label too long or with a line break),
   `(tower_tier_pitch)` (a tier's `pitch_deg` no rise of 0-100 m gives).
   `tower_bulge` names the tier and the largest curve it takes ("tier 3
   takes a curve of at most 0.412 m"), `tower_overhang` the condition that
@@ -718,7 +720,10 @@ The tools cover every operation of the Tectora editor:
   a semicircular end (an apse) is `bend_wall` with `bulge` half the wall's
   length; a bent gable becomes eaves with its neighbour's roof (a conical
   half hip). Both make short walls in 11.25° steps (`segments` 2-64 to choose)
-  that keep the wall's roof definition; wall indices after the arc shift.
+  and shift the wall indices after the arc. A rounded corner's walls carry
+  the roof definition of the wall before the corner (of wall `index` when
+  that one is a gable and wall `index` is not), a bend's that of the bent
+  wall, except that a gable becomes eaves.
   An arc's walls are at least 0.15 m and its corners turn at least 2° (a
   tangent arc meets its walls at half a step), as the roof core needs:
   more walls, a smaller radius or a slighter bend than that are refused
@@ -918,8 +923,9 @@ the house's plane, so its eave was moved by `value` and the two are one face.
 Pass it on like the notices `plane_over_wall` and `far_from_origin`, it needs
 no fix.
 `dormer_not_calculated` (`dormer`: its index) is a warning: that dormer
-alone stopped the roof calculation (it reaches over a valley into another
-wing, past a roof edge, ...), so the roof and the other dormers were
+alone stopped the roof calculation (its front stands on a ridge and faces
+down neither slope, as after a hip was made a gable under it; a front that
+crosses a valley is refused before, with `dormer_below_roof`), so the roof and the other dormers were
 calculated without it and its area and lines are missing. Move or shrink
 it (`update_dormer`) until the warning goes. Each dormer is tried on its
 own building and the buildings joined with it, so unrelated buildings
@@ -1171,9 +1177,10 @@ reason: record the evidence again with `set_evidence`, which replaces it.
 Over MCP a job over the limits is refused with its reason (as every
 tool refuses it); in the app's check such a job answers
 only its `not_calculated` item (`detail` `too_many` or `out_of_range`).
-`set_evidence` refusals end with `evidence_limit`, `evidence_file`,
-`evidence_sheet`, `evidence_target`, `evidence_duplicate_id` or
-`out_of_range`; a pitch must be 0 to 90, an area or a length above 0, an
+A refusal of a `set_evidence` rule ends with its code (`evidence_limit`,
+`evidence_file`, `evidence_sheet`, `evidence_target`,
+`evidence_duplicate_id` or `out_of_range`); a missing or malformed argument
+has none. A pitch must be 0 to 90, an area or a length above 0, an
 overhang not below 0. A title, text or note that is too long is kept cut and
 named in the answer's `cut` (`field`, characters `kept` and `given`).
 Reading ids are stable and never reused: a reading you add without `id` gets the job's next id (`evidence.next_reading_id`,
@@ -1219,7 +1226,7 @@ an image makes dimension text unreadable. Use the drawing tools:
   drawn corners and returns it in metres for `create_project`, optionally
   moved in or out (`offset_m`). `offset_m` is one distance for all walls:
   with unequal overhangs subtract them by hand and shift
-  `origin_sheet_mm` by the same overhangs (in sheet mm). It snaps each
+  `origin_sheet_mm` by the same overhangs (inwards, in sheet mm). It snaps each
   corner to the crossing of lines that run along your two neighbouring edges, so tile or hatch
   patterns inside the roof do not pull it off the outline. `edges_drawn`
   tells for each edge how much of it lies on a drawn line: well under 1
@@ -1469,8 +1476,9 @@ Call `tectora_guide` with `step` before each step for its full text.
 <!-- guide: topic=step-6 roles=builder step=6 title="Step 6: check" -->
 6. **Check.** (a) `set_evidence` with the job `id`: the sheets you used
    (the roof plan with its measured `scale` and the `origin_sheet_mm` that
-   `trace_outline` returned for the outline the footprint came from) and
-   every figure you read: area per pitch (`area_by_pitch` with
+   `trace_outline` returned for the outline the footprint came from
+   (shifted inwards by hand when the overhangs are unequal, as step 2
+   says)) and every figure you read: area per pitch (`area_by_pitch` with
    `pitch_deg`), plan area, ridge and eave height labels, overall
    dimensions (`extent_x`, `extent_y`), pitches, overhangs, wall lengths;
    `unsure: true` with a `note` on each value you could not read or had to
@@ -1751,7 +1759,9 @@ and which values you looked at:
    then `view_drawing` with `overlay`: every drawn ridge, hip
    and valley lies under its model line.
 6. `counts`: count the dormers, roof windows and chimneys on the roof plan
-   and pass them as `counted` {`dormers`, `windows`, `chimneys`}.
+   and pass them as `counted` {`dormers`, `windows`, `chimneys`}. No check
+   compares their size and position: compare them by eye on the overlay of
+   item 5 and report what differs.
 7. `readings`: read every reading of the brief yourself at its sheet
    position and pass it in `readings` [{`id`, `value`, `text`}];
    `cannot_read: true` with a `note` when the sheet does not show it. For
