@@ -61,7 +61,7 @@ impl Sheet {
     pub(crate) fn content(&self) -> PageContent {
         PageContent {
             segments: self.lines.clone(),
-            texts: self.texts.clone(),
+            numbers: self.texts.clone(),
             ..Default::default()
         }
     }

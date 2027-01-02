@@ -298,7 +298,7 @@ impl PageContent {
             .collect();
         // What a number tells, the whole sheet tells: its scale, and whether
         // dimensions have numbers at all.
-        let numbers = numbers(&self.texts);
+        let numbers = numbers(&self.numbers);
         let needed = match region {
             Some(_) if !numbers.is_empty() && lines.len() <= MAX_LINES => vec![true; lines.len()],
             Some(_) => beside(&lines, &beside(&lines, &here)),

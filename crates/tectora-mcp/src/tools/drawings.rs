@@ -107,7 +107,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_dimensions",
-            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. `possible_marks`: places [x, y] where another line meets the chain as an extension line drawn otherwise would, so a dimension may be divided there; measure its parts with measure_drawing. A chain that touches `region` is given whole, also its dimensions outside it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
+            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. `possible_marks`: places [x, y] where another line meets the chain as an extension line drawn otherwise would, so a dimension may be divided there; measure its parts with measure_drawing. `no_text: true` (these chains come last): no number of the text layer lies beside it, though numbers lie beside other chains, so it is most likely a wall, rafters or an edge and no written dimension. `possible_pattern: true`: eight or more equal spans without a number, an evenly divided dimension or the lines of a pattern. A chain that touches `region` is given whole, also its dimensions outside it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
@@ -688,9 +688,10 @@ impl Server {
                 )
             } else {
                 format!(
-                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only where it runs over the line by at most 3 mm, or ends at it as short ones beside it do); an extension line drawn with the wall's pen and without a gap is part of the wall here.{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
+                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only where it runs over the line by at most 3 mm, or ends at it as short ones beside it do); an extension line drawn with the wall's pen and without a gap is part of the wall here.{}{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
                     search.candidate_lines,
                     search.lines_without_marks,
+                    patterns_left_out(&search),
                     boxes_left_out(&search)
                 )
             });
@@ -851,20 +852,37 @@ pub(crate) fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> S
     if chains.iter().any(|c| !c.possible_marks.is_empty()) {
         out += " At `possible_marks` another line meets the chain, so the dimension there may be two: look at the sheet and measure its parts with measure_drawing.";
     }
+    if chains.iter().any(|c| c.possible_pattern) {
+        out += " A chain with `possible_pattern` has eight or more equal spans and no number: an evenly divided dimension, or the lines of a pattern such as tiles.";
+    }
+    if chains.iter().any(|c| c.no_text) {
+        out += " A chain with `no_text` has no number beside it, though others have: most likely a wall, rafters or an edge, not a written dimension.";
+    } else if !search.numbers && !chains.is_empty() {
+        out += " No number of a text layer lies beside these chains (most CAD exports draw their text as lines), so it could not be checked which of them are written dimensions: compare each with the sheet.";
+    }
     if search.unlisted_lines > 0 {
         out += &format!(
             " {} more dimension-like lines have fewer than two marks and are not listed: most are walls and other lines, but some can be dimensions whose extension lines stop short of the line or are over 25 mm long; measure a dimension you see on the sheet and miss here with measure_drawing.",
             search.unlisted_lines
         );
     }
-    out + &boxes_left_out(search)
+    out + &patterns_left_out(search) + &boxes_left_out(search)
+}
+
+fn patterns_left_out(search: &DimensionSearch) -> String {
+    match search.pattern_lines {
+        0 => String::new(),
+        n => format!(
+            " {n} lines are crossed at equal steps under 5 mm without a number (a hatch or tiles) and are not listed."
+        ),
+    }
 }
 
 fn boxes_left_out(search: &DimensionSearch) -> String {
     match search.box_sides {
         0 => String::new(),
         n => format!(
-            " {n} lines are sides of closed boxes drawn with a wide pen (a wall in section) and are not listed."
+            " {n} lines are sides of closed boxes under 5 mm wide drawn with a wide pen (a wall in section) and are not listed."
         ),
     }
 }

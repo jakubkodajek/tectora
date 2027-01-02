@@ -266,6 +266,9 @@ pub struct TextItem {
 pub struct PageContent {
     pub segments: Vec<Segment>,
     pub texts: Vec<TextItem>,
+    /// The texts with a digit, where those of two dimensions beside one
+    /// another are not joined to one label.
+    pub(crate) numbers: Vec<TextItem>,
     pub images: usize,
 }
 
@@ -428,7 +431,11 @@ impl Drawing {
         let mut collector = Collector::new(w, h);
         interpret_page(page, &mut ctx, &mut collector);
         let mut content = collector.content;
-        content.texts = text::join(collector.runs);
+        content.numbers = text::join(collector.runs.clone(), text::NUMBER_GAP);
+        content
+            .numbers
+            .retain(|t| t.text.contains(|c: char| c.is_ascii_digit()));
+        content.texts = text::join(collector.runs, f64::INFINITY);
         Ok(content)
     }
 

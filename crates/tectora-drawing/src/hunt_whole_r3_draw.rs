@@ -58,7 +58,7 @@ fn turned_round(c: &PageContent, deg: f64, mirrored: bool) -> PageContent {
     };
     PageContent {
         segments: c.segments.iter().map(turned).collect(),
-        texts: c.texts.iter().map(text).collect(),
+        numbers: c.numbers.iter().map(text).collect(),
         ..Default::default()
     }
 }
@@ -456,7 +456,7 @@ fn a_written_number_decides_between_two_readings() {
         };
         PageContent {
             segments: all,
-            texts: numbers.iter().map(text).collect(),
+            numbers: numbers.iter().map(text).collect(),
             ..Default::default()
         }
     };
