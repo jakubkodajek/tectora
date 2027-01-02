@@ -198,10 +198,10 @@ pub fn match_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> WallM
 }
 
 /// Wall `k` has the definition of the old wall `i` now, a piece of which it is:
-/// it is new if another wall is that one already.
+/// it is new if another wall, one that is not new itself, is that one already.
 fn take_piece(from: &mut [Option<usize>], new_walls: &mut Vec<usize>, k: usize, i: usize) {
-    from[k] = None;
-    if from.contains(&Some(i)) && !new_walls.contains(&k) {
+    let mut others = (0..from.len()).filter(|&o| o != k && !new_walls.contains(&o));
+    if others.any(|o| from[o] == Some(i)) && !new_walls.contains(&k) {
         new_walls.push(k);
         new_walls.sort_unstable();
     }
@@ -1024,10 +1024,14 @@ fn pairs_in_gap(
         let of: Vec<usize> = (olds.iter().copied())
             .filter(|&j| way(j, k) > ONE_WAY)
             .collect();
-        // One that stood there, if only one did.
+        // One that stood there, if only one did: about as long, as a short wall
+        // that is gone may have stood beside a long new one.
         let stood = |j: usize| {
-            let most = 0.5 * long(&was[j]).min(long(&now[k]));
-            off(j, k) <= EXACT && shared(&was[j], &now[k]).is_some_and(|s| s.length >= most)
+            let (a, b) = (long(&was[j]), long(&now[k]));
+            let beside = |s: Shared| s.length >= 0.5 * a.min(b);
+            off(j, k) <= EXACT
+                && a.min(b) >= 0.5 * a.max(b)
+                && shared(&was[j], &now[k]).is_some_and(beside)
         };
         let mut there = of.iter().copied().filter(|&j| stood(j));
         if let (Some(j), None) = (there.next(), there.next()) {
