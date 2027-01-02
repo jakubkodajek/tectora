@@ -57,16 +57,12 @@ pub(crate) fn labels(texts: &[TextItem]) -> Vec<(Label, &str)> {
         ];
         let is_number = half.iter().chain(&mid).all(|v| v.is_finite());
         let fits = is_number && half[0] > 0.0 && half[1] > 0.0;
-        fits.then(|| {
-            (
-                Label {
-                    mid,
-                    angle_deg: t.angle_deg,
-                    half,
-                },
-                t.text.as_str(),
-            )
-        })
+        let label = Label {
+            mid,
+            angle_deg: t.angle_deg,
+            half,
+        };
+        fits.then_some((label, t.text.as_str()))
     });
     placed.collect()
 }

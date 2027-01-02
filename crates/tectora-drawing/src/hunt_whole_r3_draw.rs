@@ -974,6 +974,79 @@ fn a_short_dimension_keeps_its_length() {
     }
 }
 
+/// A number is not of the axis it lies beside and is written across, though
+/// two chains cut a span of its length off that.
+#[test]
+fn a_number_written_across_an_axis_is_not_of_it() {
+    let mut c = PageContent::default();
+    let marks = [210.0, 242.0, 262.0, 270.0];
+    let ys = [130.0, 146.0, 226.0, 250.0, 290.0];
+    // The axes, dash and dot, through the walls and the chains.
+    for (along, from, to) in (marks.iter().map(|x| ([1.0, 0.0], [*x, 60.0], 242.0)))
+        .chain(ys.iter().map(|y| ([0.0, -1.0], [340.0, *y], 142.0)))
+    {
+        let (mut t, mut dash) = (0.0, 25.0);
+        while t < to {
+            let at = |t: f64| [from[0] + along[1] * t, from[1] + along[0] * t];
+            c.segments.push(line(at(t), at((t + dash).min(to)), 0.13));
+            t += dash + 3.0;
+            dash = 28.0 - dash;
+        }
+    }
+    for (a, b) in [
+        ([210.0, 130.0], [270.0, 290.0]),
+        ([270.0, 290.0], [210.0, 130.0]),
+    ] {
+        c.segments.push(line(a, [b[0], a[1]], 0.7));
+        c.segments.push(line(a, [a[0], b[1]], 0.7));
+    }
+    let ends = [130.0, 290.0];
+    for (at, off, level) in [
+        (&marks[..], 102.0, true),
+        (&[210.0, 270.0], 94.0, true),
+        (&ys, 298.0, false),
+        (&[130.0, 226.0, 290.0], 306.0, false),
+        (&ends, 314.0, false),
+    ] {
+        let p = |t: f64, off: f64| if level { [t, off] } else { [off, t] };
+        let (base, over) = if level {
+            (128.5, off - 1.0)
+        } else {
+            (271.5, off + 1.0)
+        };
+        (c.segments).push(line(p(at[0], off), p(at[at.len() - 1], off), 0.13));
+        (c.segments).extend(at.iter().map(|&t| line(p(t, base), p(t, over), 0.13)));
+        for w in at.windows(2) {
+            let number = format!("{:.0}", (w[1] - w[0]) * 100.0);
+            let run = 1.985 * (number.len() - 1) as f64;
+            let half = if level {
+                run / 2.0 + 1.0
+            } else {
+                -run / 2.0 - 1.0
+            };
+            let from = (w[0] + w[1]) / 2.0 - half;
+            let to = from + if level { run } else { -run };
+            c.numbers.push(TextItem {
+                text: number,
+                at: p(from, off - 1.0),
+                size: 3.57,
+                angle_deg: if level { 0.0 } else { -90.0 },
+                end: p(to, off - 1.0),
+            });
+        }
+    }
+    let found = c.dimensions(None);
+    let sure = found.iter().filter(|c| !c.no_text).map(lengths);
+    let want = [
+        vec![8.0, 20.0, 32.0],
+        vec![40.0, 24.0, 80.0, 16.0],
+        vec![60.0],
+        vec![64.0, 96.0],
+        vec![160.0],
+    ];
+    assert_eq!(sorted(sure), sorted(want), "{found:?}");
+}
+
 /// The spans of a chain follow each other from one end to the other and add
 /// up to its length, whatever its numbers say.
 #[test]

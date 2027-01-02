@@ -35,6 +35,8 @@ const MOVED_MM: f64 = 10.0;
 const OTHER_SIDE_MM: f64 = 2.0;
 /// The same for a span that is not read as one.
 const NOT_READ_MM: f64 = 0.5;
+/// The same for a number that is written across its line.
+const ACROSS_MM: f64 = 3.0;
 /// Fewest numbers that tell the scale of a sheet on which no chain is read by
 /// its marks.
 const MIN_TELLING: usize = 3;
@@ -465,13 +467,14 @@ impl<'a> Sheet<'a> {
         };
         let fits = self.beside[i].iter().filter_map(|b| {
             let ((from, to), more) = of_line(b)?;
-            let side = b.along && b.above != self.above;
+            let other = b.along && b.above != self.above;
+            let side = if other { OTHER_SIDE_MM } else { 0.0 };
             Some(Fit {
                 number: i,
                 line: b.line,
                 from,
                 to,
-                cost: b.off + more + if side { OTHER_SIDE_MM } else { 0.0 },
+                cost: b.off + more + side + if b.along { 0.0 } else { ACROSS_MM },
             })
         });
         let mut fits: Vec<Fit> = fits.collect();
