@@ -9,7 +9,8 @@ mod support;
 use support::buildings::*;
 use support::*;
 use tectora_core::geom::Point2;
-use tectora_core::model::PitchBreak;
+use tectora_core::model::{Chimney, PitchBreak};
+use tectora_core::tower::Tower;
 use tectora_core::{Project, RoofPart};
 
 /// What the corners rounded to millimetres may change of a total, m or m²: a
@@ -274,6 +275,379 @@ fn a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left() {
                 assert!(
                     (got - want).abs() < tol,
                     "{what}, {pose}: {code} {got}, want {want}"
+                );
+            }
+        }
+    }
+}
+
+/// The house of 12 x 8 m without overhangs, 40 degrees from 3 m: `96 / cos 40`
+/// m², `T` 24, `F` 12 on `y = 4` and four verges of `4 / cos 40`.
+fn bare_house() -> Project {
+    let (e, g) = ((40.0, 3.0, 0.0), (G, 3.0, 0.0));
+    job(vec![block("House", 0.0, 0.0, 12.0, 8.0, [e, g, e, g])])
+}
+
+/// The bare house with a chimney of 1 x 1 m from `(x, y)` on.
+fn with_chimney(x: f64, y: f64) -> Project {
+    let mut p = bare_house();
+    p.chimneys.push(square(x, y, 1.0, 1.0, 9.0));
+    p
+}
+
+/// MODEL-018, MODEL-019 (hunt MATH-01): a chimney of 1 x 1 m flush with a line
+/// of the roof takes that line along its side, with no strip between them,
+/// however its corners are rounded. It takes 1 m² of plan: `95 / cos 40` =
+/// 124.0137 m². On a side along the slope it has `s = 1 / cos 40` of `WS`.
+///
+/// Flush with the eave: `T` 24 - 1, `WH` 1 above it, `WS` 2s, no `WV`. Flush
+/// with the ridge, from the south: `F` 12 - 1, `WV` 1 south of it and 1 where the
+/// north slope ends on it, no `WH`. Flush with the west verge: the verges lose
+/// s, `WV` and `WH` 1, `WS` s. In the corner of eave and verge: `T` 23, the verges
+/// less s, `WH` 1, `WS` s. Turned and stored to the millimetre the eave was 24 m
+/// with 1 m of `WV` in 25 of 89 poses and something between in 15.
+#[test]
+fn a_chimney_flush_with_a_line_of_the_roof_takes_it_in_every_pose() {
+    let s = 1.0 / cos(40.0);
+    let area = 95.0 * s;
+    assert!((area - 124.013692).abs() < 1e-6);
+    let verges = 16.0 * s;
+    for (what, x, y, want) in [
+        (
+            "eave",
+            5.0,
+            0.0,
+            vec![
+                ("T", 23.0),
+                ("F", 12.0),
+                ("O", verges),
+                ("WH", 1.0),
+                ("WS", 2.0 * s),
+            ],
+        ),
+        (
+            "ridge",
+            5.0,
+            3.0,
+            vec![
+                ("T", 24.0),
+                ("F", 11.0),
+                ("O", verges),
+                ("WV", 2.0),
+                ("WS", 2.0 * s),
+            ],
+        ),
+        (
+            "verge",
+            0.0,
+            1.5,
+            vec![
+                ("T", 24.0),
+                ("F", 12.0),
+                ("O", verges - s),
+                ("WV", 1.0),
+                ("WH", 1.0),
+                ("WS", s),
+            ],
+        ),
+        (
+            "corner",
+            0.0,
+            0.0,
+            vec![
+                ("T", 23.0),
+                ("F", 12.0),
+                ("O", verges - s),
+                ("WH", 1.0),
+                ("WS", s),
+            ],
+        ),
+    ] {
+        in_every_pose(what, &with_chimney(x, y), area, &want);
+    }
+}
+
+/// The same chimney a little beside the line. Up to `DRAWN_EPS` from it, here
+/// 0.05 to 4 mm, it is flush: the strip of `d` by 1 m between them is no roof
+/// (`d / cos 40` m² less) and has no lines. 6 mm from it the strip is built: the
+/// whole eave and `WV` 1 below the chimney, the whole ridge and `WH` 1, the whole
+/// verge and `WS` s more. Over the line by `d` the chimney takes that much less of
+/// an edge's roof, and of a ridge's as much on its other side.
+#[test]
+fn a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it() {
+    let s = 1.0 / cos(40.0);
+    for d in [
+        0.006, 0.004, 0.003, 0.001, 0.0002, 0.00005, -0.001, -0.004, -0.006,
+    ] {
+        let flush = d < 0.005;
+        let on = |yes: bool| if yes { 1.0 } else { 0.0 };
+        // Of the chimney's 1 m across the line: on the roof, and lost beside it.
+        let (over, strip) = (
+            f64::max(-d, 0.0),
+            if flush { f64::max(d, 0.0) } else { 0.0 },
+        );
+        let edge = (96.0 - (1.0 - over) - strip) * s;
+        let (free, whole) = (on(flush), on(!flush));
+        let cases = [
+            (
+                "eave",
+                with_chimney(5.0, d),
+                edge,
+                vec![
+                    ("T", 24.0 - free),
+                    ("F", 12.0),
+                    ("O", 16.0 * s),
+                    ("WV", whole),
+                    ("WH", 1.0),
+                    ("WS", 2.0 * (1.0 - over) * s),
+                ],
+            ),
+            (
+                "ridge",
+                with_chimney(5.0, 3.0 - d),
+                (95.0 - strip) * s,
+                vec![
+                    ("T", 24.0),
+                    ("F", 12.0 - free),
+                    ("O", 16.0 * s),
+                    ("WV", 1.0 + free),
+                    ("WH", whole),
+                    ("WS", 2.0 * s),
+                ],
+            ),
+            (
+                "verge",
+                with_chimney(d, 1.5),
+                edge,
+                vec![
+                    ("T", 24.0),
+                    ("F", 12.0),
+                    ("O", (16.0 - free) * s),
+                    ("WV", 1.0 - over),
+                    ("WH", 1.0 - over),
+                    ("WS", (1.0 + whole) * s),
+                ],
+            ),
+        ];
+        for (what, p, area, want) in cases {
+            figures_in(
+                exact_poses(&p),
+                &format!("{what}, {d} m"),
+                area,
+                &want,
+                2e-4,
+            );
+            // What the faces lose is what the chimney is listed with (GEO-009).
+            let geo = &generate_project(&p)[0];
+            let lost: f64 = geo.faces.iter().map(|f| f.deducted).sum();
+            let listed: f64 = geo.openings.iter().map(|o| o.area).sum();
+            assert!(
+                (lost - listed).abs() < 1e-9,
+                "{what}, {d} m: {lost}, {listed}"
+            );
+        }
+    }
+}
+
+/// A tower of 2 x 2 m flush with the eave and with the ridge, as the chimney:
+/// `92 / cos 40` m²; `T` 22, `WH` 2, `WS` `4 / cos 40`; `F` 10, `WV` 4, the same `WS`.
+#[test]
+fn a_tower_flush_with_the_eave_or_the_ridge_takes_it_in_every_pose() {
+    let s = 1.0 / cos(40.0);
+    for (what, y, want) in [
+        (
+            "eave",
+            1.0,
+            vec![
+                ("T", 22.0),
+                ("F", 12.0),
+                ("O", 16.0 * s),
+                ("WH", 2.0),
+                ("WS", 4.0 * s),
+            ],
+        ),
+        (
+            "ridge",
+            3.0,
+            vec![
+                ("T", 24.0),
+                ("F", 10.0),
+                ("O", 16.0 * s),
+                ("WV", 4.0),
+                ("WS", 4.0 * s),
+            ],
+        ),
+    ] {
+        let mut p = bare_house();
+        p.towers
+            .push(Tower::pyramid(Point2::new(5.5, y), 2.0, 9.0, 2.0));
+        in_every_pose(what, &p, 92.0 * s, &want);
+    }
+}
+
+/// A square through `(x, x)` and `(x + 1, x + 1)` with its other side half a metre
+/// down to the south-east: 1 m² of plan, one side of it on the line `y = x`.
+fn on_the_diagonal(x: f64) -> Chimney {
+    let at = [
+        (x, x),
+        (x + 0.5, x - 0.5),
+        (x + 1.5, x + 0.5),
+        (x + 1.0, x + 1.0),
+    ];
+    Chimney {
+        corners: at.map(|(x, y)| Point2::new(x, y)).to_vec(),
+        height: 9.0,
+    }
+}
+
+/// A chimney flush with a hip, on the south slope of a hipped house of 12 x 8 m,
+/// 40 degrees without overhangs: `T` 40, `F` 4, four hips of `4q` with
+/// `q = sqrt(2 + tan² 40)` per metre of plan across. The hip loses `q`, and the
+/// west slope ends on the chimney there: `WS` `q`, another `q` on the side down the
+/// slope and `sqrt(0.5 + 0.25 tan² 40)` on each of the other two.
+///
+/// An opening there has edges of the roof instead, each oblique to its plane's
+/// eave: `OS` of the same length.
+#[test]
+fn a_chimney_or_an_opening_flush_with_a_hip_takes_it_in_every_pose() {
+    let t = tan(40.0);
+    let q = (2.0 + t * t).sqrt();
+    let sides = 2.0 * q + 2.0 * (0.5 + 0.25 * t * t).sqrt();
+    let house = job(vec![block(
+        "House",
+        0.0,
+        0.0,
+        12.0,
+        8.0,
+        [(40.0, 3.0, 0.0); 4],
+    )]);
+    for (what, code) in [("chimney", "WS"), ("opening", "OS")] {
+        let mut p = house.clone();
+        let blocks = if code == "WS" {
+            &mut p.chimneys
+        } else {
+            &mut p.roof_openings
+        };
+        blocks.push(on_the_diagonal(2.0));
+        let want = [("T", 40.0), ("F", 4.0), ("G", 15.0 * q), (code, sides)];
+        in_every_pose(what, &p, 95.0 / cos(40.0), &want);
+    }
+}
+
+/// A chimney flush with a valley. An L of two wings 6 m wide and 12 m long,
+/// hipped, 40 degrees without overhangs: 108 m² of plan, `T` 48, `F` 6 + 6, five hips
+/// of `3q` and a valley of `3q` from (6, 6) to (3, 3). The valley loses `q` and the
+/// slope beyond it ends on the chimney. So too where the wings are two buildings
+/// and the valley is the join's.
+#[test]
+fn a_chimney_flush_with_a_valley_takes_it_in_every_pose() {
+    let t = tan(40.0);
+    let q = (2.0 + t * t).sqrt();
+    let sides = 2.0 * q + 2.0 * (0.5 + 0.25 * t * t).sqrt();
+    let l = [
+        (0.0, 0.0),
+        (12.0, 0.0),
+        (12.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let wing = |w: f64, d: f64| block("Wing", 0.0, 0.0, w, d, [(40.0, 3.0, 0.0); 4]);
+    for (what, mut p) in [
+        ("one building", uniform(&l, 40.0, 3.0, 0.0)),
+        ("two buildings", job(vec![wing(12.0, 6.0), wing(6.0, 12.0)])),
+    ] {
+        p.chimneys.push(on_the_diagonal(4.0));
+        let want = [
+            ("T", 48.0),
+            ("F", 12.0),
+            ("G", 15.0 * q),
+            ("K", 2.0 * q),
+            ("WS", sides),
+        ];
+        in_every_pose(what, &p, 107.0 / cos(40.0), &want);
+    }
+}
+
+/// An opening flush with the eave or the ridge: its sides are edges of the roof
+/// (MODEL-019). At the eave the roof above it begins with 1 m of eave for the 1 m
+/// it takes, `T` 24; at the ridge both slopes end in a shed top along it, `P` 2, `F`
+/// 11. Two verges of `1 / cos 40` beside it.
+#[test]
+fn an_opening_flush_with_the_eave_or_the_ridge_has_no_strip_in_every_pose() {
+    let s = 1.0 / cos(40.0);
+    for (what, y, want) in [
+        ("eave", 0.0, vec![("T", 24.0), ("F", 12.0), ("O", 18.0 * s)]),
+        (
+            "ridge",
+            3.0,
+            vec![("T", 24.0), ("F", 11.0), ("O", 18.0 * s), ("P", 2.0)],
+        ),
+    ] {
+        let mut p = bare_house();
+        p.roof_openings.push(square(5.0, y, 1.0, 1.0, 9.0));
+        in_every_pose(what, &p, 95.0 * s, &want);
+    }
+}
+
+/// A chimney beside the seam of one roof in two buildings keeps its side there:
+/// the roof goes on in one plane past the seam, so what lies between is no strip.
+/// The bare house cut at x = 6, a chimney of 1 x 1 m whose east side is 3 mm
+/// before the cut: `WV` and `WH` 1, `WS` 2s, everything else as without the cut.
+#[test]
+fn a_chimney_beside_a_seam_in_one_plane_keeps_its_side() {
+    let (e, g, s) = ((40.0, 3.0, 0.0), (G, 3.0, 0.0), 1.0 / cos(40.0));
+    let half = |x: f64| block("Half", x, 0.0, 6.0, 8.0, [e, g, e, g]);
+    let mut p = job(vec![half(0.0), half(6.0)]);
+    p.chimneys.push(square(4.997, 1.5, 1.0, 1.0, 9.0));
+    let want = [
+        ("T", 24.0),
+        ("F", 12.0),
+        ("O", 16.0 * s),
+        ("WV", 1.0),
+        ("WH", 1.0),
+        ("WS", 2.0 * s),
+    ];
+    figures_in(exact_poses(&p), "seam", 95.0 * s, &want, EXACT);
+}
+
+/// A chimney 3 mm before the wall a roof ends on: the slot between the two is no
+/// roof and carries no abutment (MODEL-018). A lean-to of 20 degrees runs 5 cm
+/// into the 5 m wall of a house without overhangs, `WV` 7 along it; a chimney of 1 x 1 m before the
+/// wall takes 1 m of that, and the roof below it ends on its front, `WV` 1:
+/// 7 in all, no `WH`, and `WS` `2 / cos 20` beside it.
+#[test]
+fn a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between() {
+    let g = |ov: f64| (G, 2.5, ov);
+    let (e, v) = ((40.0, 5.0, 0.0), (G, 5.0, 0.0));
+    let high = block("House", 0.0, 0.0, 12.0, 8.0, [e, v, e, v]);
+    let shed = block(
+        "Shed",
+        2.0,
+        -3.0,
+        6.0,
+        3.05,
+        [(20.0, 2.5, 0.5), g(0.5), g(0.0), g(0.5)],
+    );
+    for (gap, want) in [
+        (0.0, [7.0, 0.0, 2.0]),
+        (0.003, [7.0, 0.0, 2.0]),
+        (0.006, [8.0, 1.0, 2.0]),
+    ] {
+        let mut p = job(vec![high.clone(), shed.clone()]);
+        p.chimneys.push(square(4.0, -1.0 - gap, 1.0, 1.0, 9.0));
+        for (pose, q) in exact_poses(&p) {
+            let roof = calc(&q);
+            for (code, want) in [
+                ("WV", want[0]),
+                ("WH", want[1]),
+                ("WS", want[2] / cos(20.0)),
+            ] {
+                near(
+                    &format!("{gap}, {pose}: {code}"),
+                    roof.line(code),
+                    want,
+                    EXACT,
                 );
             }
         }
