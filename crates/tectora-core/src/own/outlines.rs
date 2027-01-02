@@ -47,7 +47,8 @@ impl Outlines {
 }
 
 /// The plan of what of the face piece `poly` lies under one of the pieces
-/// `over` (below its plane by more than `SURFACE_EPS`, within its plan).
+/// `over` (below its plane by more than `SURFACE_EPS`, within its plan): one
+/// polygon or more for each, which may lie over each other.
 pub(super) fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::MultiPolygon<f64> {
     let m = plan_box(poly);
     let mut out = geo::MultiPolygon::new(Vec::new());
@@ -66,7 +67,7 @@ pub(super) fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::Mult
             &plan_overlay(std::iter::once(under.as_slice()), std::iter::empty()),
             &plan_overlay(std::iter::once(*g), std::iter::empty()),
         );
-        out = clip::union(&out, &part);
+        out.0.extend(part.0);
     }
     out
 }

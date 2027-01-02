@@ -750,27 +750,28 @@ fn dormer_footprint(
     // host plane, a piece of a lower building hidden under
     // the roof there and in the open beyond counted whole,
     // or not at all, as the join had cut it).
-    //
+    let hidden: Vec<geo::MultiPolygon<f64>> = (new.iter().chain(&over))
+        .map(|p| hidden_under(p, &gone))
+        .collect();
     // The pieces before and after the cut share their sides
     // only up to rounding: made seamless first, or the
     // differences keep slits along those sides that run
     // round a piece the dormer left.
     let [gone, new, over] = seamless([gone, new, over]);
     let (gone, new, over) = (as_slices(&gone), as_slices(&new), as_slices(&over));
-    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
-    let hidden: Vec<geo::MultiPolygon<f64>> = left.iter().map(|p| hidden_under(p, &gone)).collect();
+    let left = || new.iter().chain(&over);
     // In one overlay, so that every corner is rounded
     // to one grid: a union built up one piece at a time
     // rounds each step to a grid of its own and leaves
     // slits between pieces that share a side, and the clipper cuts
     // sides a hair apart again and again, for seconds.
     let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
-        let seen = left.iter().zip(&hidden).flat_map(|(p, h)| {
+        let seen = left().zip(&hidden).flat_map(|(p, h)| {
             let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
             if h.0.is_empty() {
                 return plan.0;
             }
-            clip::difference(&plan, h).0
+            clip::overlay(&plan, h).0
         });
         let seen = geo::MultiPolygon::new(seen.collect());
         let all = geo::MultiPolygon::new(hidden.iter().flat_map(|h| h.0.clone()).collect());
