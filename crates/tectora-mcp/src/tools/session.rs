@@ -760,13 +760,6 @@ impl Server {
                 v
             })
             .collect();
-        // `get_check`'s word for it: every stored value of the target counts.
-        let states = self.store.check_status(&id).ok();
-        let state_of = |f: &checksession::FindingView| {
-            (states.iter().flat_map(|s| &s.findings))
-                .find(|g| g.finding.id == f.finding.id)
-                .map_or(f.target_state, |g| g.target_state)
-        };
         let earlier: Vec<Value> = started
             .earlier
             .iter()
@@ -780,7 +773,7 @@ impl Server {
                     "summary": f.finding.summary,
                     "code": f.finding.code,
                     "target": f.finding.target,
-                    "target_state": state_of(f),
+                    "target_state": f.target_state,
                     "decision": f.finding.decision,
                     "recheck": f.finding.recheck,
                 })
