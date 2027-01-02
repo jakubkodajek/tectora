@@ -65,13 +65,6 @@ impl Server {
     pub(crate) fn create_bug_report(&self, args: &Value) -> ToolResult {
         use tectora_core::bugreport::{Include, Request, Source};
         let summary = arg_str(args, "summary")?;
-        for key in ["path", "dir", "folder"] {
-            if args.get(key).is_some() {
-                return Err(format!(
-                    "`{key}` is not accepted: a report is sent to the developers, you never name a path"
-                ));
-            }
-        }
         let description = arg_str(args, "description")?.to_string();
         let flag = |key: &str, default: bool| -> Result<bool, String> {
             match args.get(key) {

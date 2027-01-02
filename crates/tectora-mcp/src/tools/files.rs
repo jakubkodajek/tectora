@@ -135,7 +135,13 @@ impl Server {
         let entry = self
             .store
             .remove_attachment(&id, name, &self.client, summary)
-            .map_err(crate::present::coded_file)?;
+            .map_err(|e| match e.code {
+                // The name the client knows, not where the file would be.
+                "file_not_found" => format!(
+                    "file_not_found: the job has no attached file `{name}`, so nothing was removed; call list_files to see the names"
+                ),
+                _ => crate::present::coded_file(e),
+            })?;
         self.live_follow(
             "removed",
             Some(name),
