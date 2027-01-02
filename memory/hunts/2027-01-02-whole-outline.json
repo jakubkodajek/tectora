@@ -6,7 +6,7 @@
   "source": "target/work/whole/outline-a/findings.md",
   "repro": "target/work/whole/outline-a/repro/01b_wing_off_porch.json",
   "decision": "fix",
-  "decision_text": "D1: a definition is carried to a wall no place tells only between the same matched neighbours, the same way, and where it can be told; else the wall is new and named.",
+  "decision_text": "D1: a definition is carried to a wall no place tells only between the same matched neighbours, the same way, and where it can be told; else the wall is new and named. Left open in INP-007: where as many walls run the same ways in the same order as before (item 2), the outline is still read as the wing made lower and wider and the gable stays in its place in the list, unnamed.",
   "package": "outline-matching",
   "oracle": [
    "a_wing_taken_down_takes_its_gable_with_it",
