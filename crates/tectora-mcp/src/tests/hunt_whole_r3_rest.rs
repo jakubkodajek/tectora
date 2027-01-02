@@ -678,3 +678,51 @@ fn a_far_corner_is_refused_with_the_bound_of_the_job_file() {
         ok(&mut s, tool, of(&id, &args));
     }
 }
+
+/// REV2-3: every share went through all the lines of the page, and a plan
+/// of 400,000 lines took the whole time of the worker.
+#[test]
+fn thousands_of_shares_of_a_page_full_of_lines_are_read_in_time() {
+    let mut page = tectora_drawing::PageContent::default();
+    for i in 0..400_000 {
+        let (x, y) = (f64::from(i % 800) * 0.5, f64::from(i / 800) * 0.55);
+        // Courses along the walls, strokes across them, and short hatching.
+        let (dx, dy) = [(0.4, 0.0), (0.0, 0.4), (0.3, 0.1)][i as usize % 3];
+        page.segments.push(tectora_drawing::Segment {
+            a: [x, y],
+            b: [x + dx, y + dy],
+            width: 0.1,
+            dashed: false,
+        });
+    }
+    page.segments.push(tectora_drawing::Segment {
+        a: [20.0, 250.0],
+        b: [380.0, 244.0],
+        width: 0.5,
+        dashed: false,
+    });
+    let lines = crate::tools::check::PageLines::new(&page.segments);
+    let asked = |i: u32| {
+        let (x, y) = (f64::from(i % 90), f64::from(i % 250));
+        let (a, b) = match i % 4 {
+            0 => ([x, y], [x + 150.0, y]),
+            1 => ([x, y], [x, y + 20.0]),
+            2 => ([x + 60.0, y + 30.0], [x, y]),
+            _ => ([380.0, 244.0], [20.0 + x, 250.0 - x / 60.0]),
+        };
+        (a, b, 0.5)
+    };
+    use tectora_core::roofcheck::DrawnLines;
+    for i in 0..60 {
+        let (a, b, tol) = asked(i * 7);
+        let (fast, plain) = (lines.share(a, b, tol), page.drawn_share(a, b, tol));
+        assert!((fast - plain).abs() < 1e-9, "{a:?} {b:?}: {fast} {plain}");
+    }
+    let start = std::time::Instant::now();
+    let sum: f64 = (0..10_000)
+        .map(asked)
+        .map(|(a, b, t)| lines.share(a, b, t))
+        .sum();
+    let took = start.elapsed().as_secs_f64();
+    assert!(sum > 0.0 && took < 30.0, "{took:.0} s");
+}
