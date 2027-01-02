@@ -4470,6 +4470,8 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_the_ridge_of_a_lower_house_is_an_abutment_in_every_pose`
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_stands_on_the_ridge_up_to_drawn_eps_beside_it`
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_beside_a_seam_in_one_plane_keeps_its_side`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between`
 
 ### MODEL-019 Chimneys, openings and roof windows
 
@@ -4663,6 +4665,12 @@ to C38).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_tower_with_a_problem_cuts_nothing_out_of_the_roof`
 - Oracle: `crates/tectora-core/tests/dacad_cases.rs::own_core_differs_from_dacad_only_where_listed`
 - Oracle: `crates/tectora-roof/tests/objects.rs::a_chimney_against_the_ridge_leaves_an_abutment_and_no_ridge_along_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_flush_with_a_line_of_the_roof_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_tower_flush_with_the_eave_or_the_ridge_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_or_an_opening_flush_with_a_hip_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_flush_with_a_valley_takes_it_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::an_opening_flush_with_the_eave_or_the_ridge_has_no_strip_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_side_is_named_by_the_whole_side_in_every_pose`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_chimney_on_a_dormer_face_is_listed_with_what_it_takes`
 - Oracle: `crates/tectora-core/tests/properties.rs::what_the_faces_lose_is_listed`
