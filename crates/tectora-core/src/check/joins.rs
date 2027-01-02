@@ -3,6 +3,7 @@
 
 use super::clip::{difference, intersection, one, union_all};
 use super::*;
+use crate::result::{RoofLine, dist3};
 
 /// Per building, the plan area within its eave outline that no sloped
 /// roof face of the job covers (dormer faces count), m². Buildings with an
@@ -224,85 +225,276 @@ pub(super) fn above_line(piece: &Polygon<f64>, d: [f64; 3]) -> MultiPolygon<f64>
     out
 }
 
-/// A roof line of a job: its roof, both ends, its bounding box in plan.
-pub(super) type JobLine = (usize, [f64; 3], [f64; 3], [f64; 4]);
+/// A whole roof line of a job, however the calculation cut it.
+struct JobLine {
+    /// The roof its first piece is booked to.
+    roof: usize,
+    /// From its one end to its other.
+    ends: [[f64; 3]; 2],
+    /// Its pieces.
+    pieces: Vec<[[f64; 3]; 2]>,
+    /// Its bounding box in plan, [`NEAR`] wider.
+    bbox: [f64; 4],
+}
 
-/// The lines of one roof in the list of the job's, with their box.
-type RoofLines = (std::ops::Range<usize>, [f64; 4]);
+/// The lines of one roof in the list of the job's, with the box of its lines
+/// and faces.
+type RoofLines = (usize, std::ops::Range<usize>, [f64; 4]);
 
-/// Per roof, the length of its lines that lie on another roof line of the
-/// job (of the same roof or another one), each doubled piece counted once
-/// per roof it belongs to.
-pub(super) fn doubled_lines(geos: &[RoofGeometry]) -> Vec<f64> {
-    // (roof, a, b, bounding box in plan)
-    let mut lines: Vec<JobLine> = Vec::new();
-    for (i, geo) in geos.iter().enumerate() {
-        if geo.error.is_some() {
-            continue;
+/// Sine of the angle between two roof lines from which they are two lines,
+/// however near: within a few centimetres of where they meet, a valley and a
+/// hip of a small box lie as near as a line and its double (`GEO-010`).
+const AT_AN_ANGLE: f64 = 0.1;
+/// A side of a face this close to a line is bounded by it, m.
+const BOUNDS: f64 = 1e-3;
+
+/// Where the points `of` lie along the line `a`-`b`, m from `a`, and its length.
+fn along([a, b]: [[f64; 3]; 2], of: [[f64; 3]; 2]) -> ([f64; 2], f64) {
+    let ab = sub3(b, a);
+    let len = norm3(ab);
+    let at = |p: [f64; 3]| {
+        let q = sub3(p, a);
+        (q[0] * ab[0] + q[1] * ab[1] + q[2] * ab[2]) / len
+    };
+    let (c, d) = (at(of[0]), at(of[1]));
+    ([c.min(d), c.max(d)], len)
+}
+
+/// Whether both ends of `m` lie within `tol` of the line through `a` and `b`.
+fn beside([a, b]: [[f64; 3]; 2], m: [[f64; 3]; 2], tol: f64) -> bool {
+    let ab = sub3(b, a);
+    let len = norm3(ab);
+    (m.iter()).all(|&p| norm3(cross3(sub3(p, a), ab)) / len <= tol)
+}
+
+/// The length `m` shares with `l` where both its ends lie within `tol` of
+/// that line, 0 where it does not lie on it.
+fn lies_on(l: [[f64; 3]; 2], m: [[f64; 3]; 2], tol: f64) -> f64 {
+    if !beside(l, m, tol) {
+        return 0.0;
+    }
+    let ([lo, hi], len) = along(l, m);
+    (hi.min(len) - lo.max(0.0)).max(0.0)
+}
+
+/// The length two roof lines share, 0 for two lines of their own: the same
+/// whichever of them comes first and however either is cut into pieces
+/// (`GEO-010`). Whether they lie on each other is asked of the whole lines;
+/// what they share is measured on their pieces.
+fn doubled(l: &JobLine, m: &JobLine) -> f64 {
+    let (u, v) = (sub3(l.ends[1], l.ends[0]), sub3(m.ends[1], m.ends[0]));
+    if norm3(cross3(u, v)) > AT_AN_ANGLE * norm3(u) * norm3(v) {
+        return 0.0;
+    }
+    let shared = |x: &JobLine, y: &JobLine| -> f64 {
+        if !beside(x.ends, y.ends, NEAR) {
+            return 0.0;
         }
-        for l in &geo.lines {
-            let finite = l.a.iter().chain(&l.b).all(|v| v.is_finite());
-            if finite && l.length() > DOUBLED_TOL {
-                let bbox = [
-                    l.a[0].min(l.b[0]) - NEAR,
-                    l.a[1].min(l.b[1]) - NEAR,
-                    l.a[0].max(l.b[0]) + NEAR,
-                    l.a[1].max(l.b[1]) + NEAR,
-                ];
-                lines.push((i, l.a, l.b, bbox));
+        crate::work::tick(x.pieces.len() * y.pieces.len());
+        (x.pieces.iter())
+            .flat_map(|&p| y.pieces.iter().map(move |&q| (p, q)))
+            .map(|(p, q)| {
+                let ([a, b], _) = along(x.ends, p);
+                let ([c, d], _) = along(x.ends, q);
+                (b.min(d) - a.max(c)).max(0.0)
+            })
+            .sum()
+    };
+    shared(l, m).max(shared(m, l))
+}
+
+/// The roofs among `of` with a face the line bounds; where none has a side
+/// along it (the join leaves face outlines whole under another roof), those
+/// with a face its middle lies on, else `own`. Which roof a line between two of
+/// them is booked to follows their order in the job; on whose faces it lies
+/// does not.
+fn bounded_by(
+    geos: &[RoofGeometry],
+    of: impl Iterator<Item = usize> + Clone,
+    line: [[f64; 3]; 2],
+    own: usize,
+) -> Vec<usize> {
+    let has_side = |f: &RoofFace| {
+        let n = f.polygon.len();
+        crate::work::tick(n);
+        (0..n).any(|k| {
+            let side = [f.polygon[k], f.polygon[(k + 1) % n]];
+            norm3(sub3(side[1], side[0])) > DOUBLED_TOL && lies_on(line, side, BOUNDS) > DOUBLED_TOL
+        })
+    };
+    let mid: [f64; 3] = std::array::from_fn(|k| (line[0][k] + line[1][k]) / 2.0);
+    let under = |f: &RoofFace| {
+        crate::work::tick(f.polygon.len());
+        crate::quantities::bounds(f, mid)
+    };
+    let mut out: Vec<usize> = (of.clone())
+        .filter(|&i| geos[i].faces.iter().any(has_side))
+        .collect();
+    if out.is_empty() {
+        out = of.filter(|&i| geos[i].faces.iter().any(under)).collect();
+    }
+    if out.is_empty() {
+        out.push(own);
+    }
+    out
+}
+
+/// Whether two boxes in plan have no point in common.
+fn apart(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]
+}
+
+/// The first face of the roof in the plane of face `f` of the same wall: the
+/// join parts a face, and a line along it, by the order of the buildings.
+fn in_plane_with(geo: &RoofGeometry, f: usize) -> usize {
+    let of = &geo.faces[f];
+    (geo.faces.iter())
+        .position(|g| {
+            g.edge == of.edge && g.edge != usize::MAX && (g.pitch_deg - of.pitch_deg).abs() < 1e-6
+        })
+        .unwrap_or(f)
+}
+
+/// The `pieces` on one straight line as the lines they are: each piece goes on
+/// from where the one before it ends. One lying over another by more than is
+/// told ([`DOUBLED_TOL`]) is no piece of the same line but its double.
+fn strands(mut pieces: Vec<[[f64; 3]; 2]>) -> Vec<JobLine> {
+    let length = |p: &[[f64; 3]; 2]| dist3(p[0], p[1]);
+    let longest = (pieces.iter().copied()).max_by(|p, q| length(p).total_cmp(&length(q)));
+    let Some(longest) = longest else {
+        return Vec::new();
+    };
+    let reach = |p: &[[f64; 3]; 2]| along(longest, *p).0;
+    crate::work::tick(pieces.len());
+    pieces.sort_by(|p, q| {
+        let (p, q) = (reach(p), reach(q));
+        p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1]))
+    });
+    let mut out: Vec<(f64, Vec<[[f64; 3]; 2]>)> = Vec::new();
+    for p in pieces {
+        let [lo, hi] = reach(&p);
+        crate::work::tick(out.len());
+        match out.iter_mut().find(|(end, _)| *end <= lo + DOUBLED_TOL) {
+            Some((end, of)) => {
+                *end = end.max(hi);
+                of.push(p);
             }
+            None => out.push((hi, vec![p])),
         }
     }
-    // The lines of one roof follow each other: a roof whose box lies apart
-    // from a line's is passed over whole.
-    let roofs: Vec<RoofLines> = lines
-        .chunk_by(|a, b| a.0 == b.0)
-        .scan(0, |at, run| {
-            let from = std::mem::replace(at, *at + run.len());
-            let all = run.iter().map(|l| l.3).reduce(join_bbox)?;
-            Some((from..*at, all))
+    (out.into_iter())
+        .filter(|(_, of)| of.iter().map(length).sum::<f64>() > DOUBLED_TOL)
+        .map(|(_, pieces)| {
+            let at = |p: &[f64; 3]| along(longest, [*p, *p]).0[0];
+            let ends = || pieces.iter().flatten().copied();
+            let lo = ends().min_by(|p, q| at(p).total_cmp(&at(q)));
+            let hi = ends().max_by(|p, q| at(p).total_cmp(&at(q)));
+            let ends = [lo.unwrap_or(longest[0]), hi.unwrap_or(longest[1])];
+            let bbox = join_bbox(wide(ends[0]), wide(ends[1]));
+            JobLine {
+                roof: 0,
+                ends,
+                pieces,
+                bbox,
+            }
+        })
+        .collect()
+}
+
+/// The box of a point in plan, [`NEAR`] wide on every side.
+fn wide(p: [f64; 3]) -> [f64; 4] {
+    [p[0] - NEAR, p[1] - NEAR, p[0] + NEAR, p[1] + NEAR]
+}
+
+/// The whole lines of the job's roofs and the roofs, each with its lines
+/// among them. Where a line is cut, and to which roof a piece is booked,
+/// follows the order of the buildings in the job; the line does not.
+fn whole_lines(geos: &[RoofGeometry]) -> (Vec<JobLine>, Vec<RoofLines>) {
+    let mut pieces: Vec<&RoofLine> = Vec::new();
+    let mut roofs: Vec<RoofLines> = Vec::new();
+    for (i, geo) in geos.iter().enumerate().filter(|(_, g)| g.error.is_none()) {
+        let from = pieces.len();
+        let finite = |l: &&RoofLine| l.a.iter().chain(&l.b).all(|v| v.is_finite());
+        pieces.extend((geo.lines.iter()).filter(|l| finite(l) && dist3(l.a, l.b) > 0.0));
+        let ends = pieces[from..].iter().flat_map(|l| [l.a, l.b]);
+        let corners = geo.faces.iter().flat_map(|f| f.polygon.iter().copied());
+        let around = ends.chain(corners).map(wide).reduce(join_bbox);
+        if let Some(all) = around.filter(|_| pieces.len() > from) {
+            roofs.push((i, from..pieces.len(), all));
+        }
+    }
+    let of: Vec<usize> = (roofs.iter().enumerate())
+        .flat_map(|(k, r)| r.1.clone().map(move |_| k))
+        .collect();
+    let near: Vec<Vec<usize>> = (roofs.iter().enumerate())
+        .map(|(k, r)| {
+            crate::work::tick(k);
+            (0..=k).filter(|&j| !apart(&r.2, &roofs[j].2)).collect()
         })
         .collect();
-    let apart =
-        |a: &[f64; 4], b: &[f64; 4]| a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1];
-    let mut out = vec![0.0; geos.len()];
-    // The roofs whose box meets that of the roof of the line at hand.
-    let mut beside: (Option<usize>, Vec<&RoofLines>) = (None, Vec::new());
-    for (k, &(ri, a, b, ba)) in lines.iter().enumerate() {
-        if beside.0 != Some(ri) {
-            crate::work::tick(roofs.len());
-            let own = roofs.iter().find(|(run, _)| run.contains(&k));
-            let meets = |r: &&RoofLines| own.is_none_or(|o| !apart(&o.1, &r.1));
-            beside = (Some(ri), roofs.iter().filter(meets).collect());
+    let runs = &roofs;
+    let earlier =
+        |i: usize| (near[of[i]].iter()).flat_map(move |&j| runs[j].1.start..runs[j].1.end.min(i));
+    let line = crate::result::lines_of_pieces(&pieces, earlier, geos, in_plane_with);
+    let mut sets: Vec<Vec<usize>> = vec![Vec::new(); pieces.len()];
+    for (i, &l) in line.iter().enumerate() {
+        sets[l].push(i);
+    }
+    let mut lines: Vec<JobLine> = Vec::new();
+    for r in &mut roofs {
+        let from = lines.len();
+        for set in &sets[r.1.clone()] {
+            let of = set.iter().map(|&i| [pieces[i].a, pieces[i].b]).collect();
+            for line in strands(of) {
+                // A line may go on past the roof its first piece is booked to.
+                r.2 = join_bbox(r.2, line.bbox);
+                lines.push(JobLine { roof: r.0, ..line });
+            }
         }
-        let ab = sub3(b, a);
-        let len = norm3(ab);
-        crate::work::tick(beside.1.len());
-        let near = (beside.1.iter())
-            .filter(|(run, all)| run.end > k + 1 && !apart(&ba, all))
-            .flat_map(|(run, _)| {
-                crate::work::tick(run.len());
-                &lines[run.start.max(k + 1)..run.end]
-            });
-        for &(rj, c, d, bb) in near {
-            if apart(&ba, &bb) {
-                continue;
-            }
-            // Both ends of the second line on the first one's line.
-            let off = |p: [f64; 3]| norm3(cross3(sub3(p, a), ab)) / len;
-            if off(c) > NEAR || off(d) > NEAR {
-                continue;
-            }
-            let at = |p: [f64; 3]| {
-                let q = sub3(p, a);
-                (q[0] * ab[0] + q[1] * ab[1] + q[2] * ab[2]) / len
-            };
-            let (t0, t1) = (at(c).min(at(d)), at(c).max(at(d)));
-            let shared = t1.min(len) - t0.max(0.0);
-            if shared > DOUBLED_TOL {
-                out[ri] += shared;
-                if rj != ri {
-                    out[rj] += shared;
+        r.1 = from..lines.len();
+    }
+    (lines, roofs)
+}
+
+/// Per roof, the length of roof line at its faces that lies on another roof
+/// line of the job (of the same roof or another one), each doubled piece
+/// counted once per roof it belongs to.
+pub(super) fn doubled_lines(geos: &[RoofGeometry]) -> Vec<f64> {
+    let (lines, roofs) = whole_lines(geos);
+    let mut out = vec![0.0; geos.len()];
+    for own in &roofs {
+        // A roof whose box lies apart from this one's is passed over whole.
+        crate::work::tick(roofs.len());
+        let beside: Vec<&RoofLines> = roofs.iter().filter(|r| !apart(&own.2, &r.2)).collect();
+        for k in own.1.clone() {
+            let l = &lines[k];
+            crate::work::tick(beside.len());
+            let later = (beside.iter())
+                .filter(|(_, run, all)| run.end > k + 1 && !apart(&l.bbox, all))
+                .flat_map(|(_, run, _)| {
+                    crate::work::tick(run.len());
+                    &lines[run.start.max(k + 1)..run.end]
+                });
+            for m in later {
+                if apart(&l.bbox, &m.bbox) {
+                    continue;
+                }
+                let shared = doubled(l, m);
+                if shared <= DOUBLED_TOL {
+                    continue;
+                }
+                // Of the roofs at both lines, so that either may come first.
+                let near = || {
+                    (beside.iter())
+                        .filter(|r| !apart(&l.bbox, &r.2) && !apart(&m.bbox, &r.2))
+                        .map(|r| r.0)
+                };
+                let mut of = bounded_by(geos, near(), l.ends, l.roof);
+                of.extend(bounded_by(geos, near(), m.ends, m.roof));
+                of.sort_unstable();
+                of.dedup();
+                for i in of {
+                    out[i] += shared;
                 }
             }
         }

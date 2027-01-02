@@ -149,6 +149,11 @@ judged (`memory/hunts/2026-12-30-held-store-fixes-r1.json`): a save that
 turns a building with hundreds of stored overlapping chimneys and adds an object
 (`HELD-R1-TURN-1`), and a job near the bound, 24 stacked houses
 (`HELD-R1-NEAR-1`).
+An export (the price list with its tables in the app and over MCP, the Export
+dialog, the plan as a file) is refused as too complex only when its calculation is: it calculates the
+job's roof once, on that bound, and what it writes from it (each building's
+roof standing alone, for the wall area, once; the plan sheet) has one more such
+bound.
 Only the checks of hand-drawn faces have a budget of their own
 (`MANUAL_CLIP_BUDGET`): what they find is a note, for which no job is refused.
 Reading the lines of a drawing is bounded the same way: every line of a PDF is cut to the
@@ -163,11 +168,14 @@ area, or one that is no box, is displayed as A4 and is read as that.
 
 - Status: enforced
 - Kind: invariant
-- Source: Fable decision (audit 2026-11-21); for the own core Fable decision 2026-12-18
+- Source: Fable decision (audit 2026-11-21); for the own core Fable decision 2026-12-18; for an export Fable decision 2026-12-31 (LIST-03, ERR-01)
 - Oracle: `crates/tectora-core/tests/app_commands.rs::no_app_command_calculates_a_roof_outside_the_work_bound`
 - Oracle: `crates/tectora-core/tests/work_bound.rs::ordinary_jobs_stay_far_below_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::hostile_jobs_stop_at_the_bound_on_the_own_core`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::a_job_whose_checks_are_too_much_work_stops_at_the_bound`
+- Oracle: `crates/tectora-core/tests/export_bound.rs`
+- Oracle: `crates/tectora-core/src/export/mod.rs::an_export_is_refused_only_when_its_calculation_is`
+- Oracle: `crates/tectora-mcp/src/tests/export_bound.rs`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
@@ -1134,6 +1142,18 @@ warning does not refuse, back to `draft` is always free, and a job of any
 state may be handed over as a bundle (MCP `export_job` then says that it is
 unfinished) and its plan sheet drawn.
 
+What the calculation leaves out is no roof. A hand-drawn face of fewer than
+three corners and a tower with a problem (`Project::problems`, `tower_size`)
+give a job no figures: one that holds nothing else is refused as `no_building`,
+and beside a roof they are input left out (`not_calculated`; the reason names
+the face by its index from 0, `manual_face_too_few_corners`). `calc` in the CLI
+and over MCP says the same in `roof_state`: `complete`, `partial` where a part
+of the job is left out, `none` where nothing in it calculates though it holds a
+building or a tower, `no_building` where it holds neither and no hand-drawn face
+of three corners or more. `tectora calc` exits with 0, 2, 1 and 1. A face with a
+pitch no face has (90 degrees, `INP-007`) is a problem of the job and leaves it
+`partial`, alone too.
+
 A write may not blank the job's name (`invalid_input`), take a job without
 any building past the draft with no stored result (`no_building`), or store a
 result with an area below zero (`not_calculated`): `store::jobrules`, for the
@@ -1149,7 +1169,12 @@ roof.
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-26 (JOB-01, 04, 05, 06, 09), on the owner
-  decision 2026-12-24 that the core refuses what makes no real-world sense
+  decision 2026-12-24 that the core refuses what makes no real-world sense;
+  orchestrator decision 2026-12-31 (what is left out is no roof: CLI-02, READY-01)
+- Oracle: `crates/tectora-core/tests/job_figures.rs::what_the_calculation_leaves_out_is_no_roof`
+- Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::what_is_left_out_gives_no_offer_and_no_list`
+- Oracle: `crates/tectora-cli/tests/calc_cli.rs::a_job_of_left_out_items_alone_is_not_calculated`
+- Oracle: `crates/tectora-cli/tests/calc_cli.rs::a_face_of_two_corners_is_no_roof`
 - Oracle: `crates/tectora-core/tests/job_figures.rs`
 - Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_job_goes_past_the_draft_only_with_a_whole_roof`
 - Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_status_merged_onto_a_broken_roof_is_refused`
@@ -1888,6 +1913,12 @@ eave, that eave belongs to the house's covering alone. A face steeper than
 about 89.94° shares no other building's eave or shed top. A level face shares
 every one of its sides, as an eave and as a top. Any other line
 (ridge, hip, valley, pitch break, abutment) counts for every covering it lies between.
+The pitch break at the bottom of a tower's tier lies between that tier and the
+nearest one below that has a size: a tier of no size between them, which a stored
+job may have, has no roof the break lies along. A covering that only such a tier
+has is none of the roof's: it gets no row, no area of 0 m² and no split (hunt
+2026-12-31, TOW-02). The text list still prints the rows such a job had: the break
+is the empty tier's there, until the owner decides otherwise.
 Each other covering's lines are shown apart: in the Results panel under a
 heading of their own, on the plan sheet in a foot row of their own with the
 covering's area ("Plech: 23,59 m² · T 7,15 m · …") under a row of the tiles'
@@ -1915,6 +1946,10 @@ Results' row, and each covering's length of every line (`coverings`).
 - Oracle: `crates/tectora-core/src/breakdown.rs::a_roof_of_one_covering_has_no_shares_by_covering`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_line_counts_for_each_covering_by_the_length_along_its_faces`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::an_edge_a_centimetre_above_another_roof_is_not_its_edge`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_towers_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_towers_break_within_one_covering_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_tier_of_no_size_gives_no_covering_a_line_or_an_area`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::an_empty_tier_beside_a_real_one_leaves_the_coverings_area`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::the_split_is_the_one_derived_line_by_line`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_lean_to_gets_no_eave_from_the_house_above_it`
 - Oracle: `crates/tectora-core/tests/covering_lines.rs::a_shallow_tile_lean_to_gets_no_eave_from_a_metal_house`
@@ -2232,3 +2267,51 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-mcp/src/tests/guide.rs::the_guide_says_how_to_enter_an_edge_where_the_roof_continues`
 - Oracle: `app/src/lib/corners.test.ts`
 - Oracle: `app/e2e/roofcontinues.e2e.ts`
+
+### PROD-014 The plan sheet keeps the drawing between its head and its foot
+
+Everything the plan sheet (preview, PNG, SVG, PDF) draws of the job lies between
+the line under its head and the line over its foot: roofs, walls, dormers,
+windows, chimneys, openings, hand-drawn faces and lines, and towers, also a tower
+that stands past the roof or without a building. The scale is the largest at
+which all of it fits. Every label (area, pitch, length) lies there whole and
+inside the page's margins. The label of a face too small for it goes to the
+nearest free place within 60 pt, or within 200 pt where only the head, the foot or
+the margin takes the nearer ones. With no free place it keeps the one nearest to
+the middle of its face that is inside, though it may cover another label there. A
+line's length that would cover one, or has no place inside along its line, is left
+out, as the foot counts it.
+
+The box for the drawing is never lower than 150 pt, so the roof is never drawn
+mirrored or squeezed to nothing. Where the rows of the coverings (`PROD-007`)
+would leave it less, they are set in two or more columns, and in smaller letters
+only where no number of columns up to 12 gives them room at the larger size. No
+total and no covering is ever left out of the foot.
+
+Placing the labels is bounded, counted in steps from the job alone (`INP-004`): so
+many for a sheet and more for each label. Past the bound a label is tried at its
+first place only and else takes the place it has when none is free. The sheet is
+drawn, never refused, and the same on every machine. Jobs of up to 100 houses that stand apart
+stay below the bound; one of 200 reaches it in some layouts.
+
+Texts of the job, of the caller and the stamp are written so that every reader
+takes the sheet. Characters XML 1.0 forbids (control characters other than tab,
+line feed and carriage return, U+FFFE, U+FFFF) are left out of the SVG and of the
+PDF. The PDF composes a text (Unicode NFC) before it encodes it, so decomposed
+accents print as their letters; a mark that makes no letter with its base is left
+out, a line break is a space, and the capital sharp s (U+1E9E), which its fonts
+lack, prints as `SS`.
+
+- Status: enforced
+- Kind: decision
+- Source: orchestrator decision 2026-12-31 on the hunt of the export section
+  (PLAN-01 to PLAN-04, PLAN-06, PLAN-07, ERR-08); XML 1.0, production 2 (`Char`)
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_tower_past_the_roof_is_drawn_between_head_and_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::every_label_lies_between_head_and_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::many_coverings_leave_room_for_the_drawing_and_keep_every_total`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::the_most_coverings_a_job_can_name_fit_the_foot`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::placing_the_labels_takes_a_bounded_number_of_steps`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::ordinary_jobs_stay_far_below_the_bound_on_placing`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_hundred_houses_stay_below_the_bound_on_placing`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::a_text_with_characters_xml_forbids_gives_a_well_formed_sheet`
+- Oracle: `crates/tectora-core/src/export/sheet/tests.rs::decomposed_accents_print_as_their_letters_in_the_pdf`

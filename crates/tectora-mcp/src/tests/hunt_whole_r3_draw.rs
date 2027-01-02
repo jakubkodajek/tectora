@@ -186,3 +186,110 @@ fn a_file_cut_before_its_first_page_says_so() {
     }
     cleanup(&s);
 }
+
+/// A plan 1:100, A4, with two dimensions, one divided evenly, and two walls
+/// that are marked as a dimension is; `numbers` are its texts at their places.
+fn plan(numbers: &[(&str, f64, f64)]) -> Vec<u8> {
+    const MM: f64 = 72.0 / 25.4;
+    let mut drawn = chain(&[40.0, 90.0, 160.0]);
+    drawn.push(([40.0, 60.0], [130.0, 60.0]));
+    drawn.extend((0..10).map(|i| upright(40.0 + 10.0 * i as f64, 58.5, 69.0)));
+    // A partition between two walls that run on past it a little.
+    for x in [60.0, 75.0] {
+        drawn.push(upright(x, 200.0, 240.0));
+    }
+    for y in [200.0, 240.0] {
+        drawn.push(([58.0, y], [77.0, y]));
+    }
+    let mut content = String::new();
+    for (a, b) in drawn {
+        let [x, y, u, v] = [a[0], 297.0 - a[1], b[0], 297.0 - b[1]].map(|v| v * MM);
+        content += &format!("0.5 w {x:.3} {y:.3} m {u:.3} {v:.3} l S\n");
+    }
+    for (text, x, y) in numbers {
+        // 2.5 mm high, four digits 8 mm wide.
+        let (x, y) = ((x - 4.0) * MM, (297.0 - y + 1.0) * MM);
+        content += &format!("BT /F1 10.1 Tf {x:.3} {y:.3} Td ({text}) Tj ET\n");
+    }
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".into(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+    ];
+    let (mut out, mut table) = (String::from("%PDF-1.4\n"), String::new());
+    for (i, o) in objects.iter().enumerate() {
+        table += &format!("{:010} 00000 n \n", out.len());
+        out += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+    }
+    let xref = out.len();
+    out += &format!(
+        "xref\n0 6\n0000000000 65535 f \n{table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    );
+    out.into_bytes()
+}
+
+/// Walls and rafters were listed like dimensions, and a dimension divided
+/// evenly was left out as a hatch without a word.
+#[test]
+fn the_answer_tells_dimensions_from_walls_by_their_numbers() {
+    let mut s = server();
+    let mut read = |name: &str, numbers: &[(&str, f64, f64)]| {
+        let path = file(&s, name, &plan(numbers));
+        call(
+            &mut s,
+            "drawing_dimensions",
+            json!({ "path": path, "scale": 100 }),
+        )
+    };
+    let flags = |r: &Value| -> Vec<(f64, bool, bool)> {
+        let all = r["chains"].as_array().unwrap().iter();
+        all.map(|c| {
+            let is = |flag: &str| c.get(flag).is_some();
+            let real = c["real_mm"].as_f64().unwrap();
+            (real, is("no_text"), is("possible_pattern"))
+        })
+        .collect()
+    };
+    let mut numbers = vec![("5000", 65.0, 90.0), ("7000", 125.0, 90.0)];
+    numbers.extend((0..9).map(|i| ("1000", 45.0 + 10.0 * i as f64, 60.0)));
+    let r = read("numbers.pdf", &numbers);
+    let got = flags(&r);
+    assert_eq!(
+        got[..2],
+        [(9000.0, false, false), (12000.0, false, false)],
+        "{r:#}"
+    );
+    assert!(got.len() > 2 && got[2..].iter().all(|c| c.1), "{r:#}");
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("A chain with `no_text`"), "{note}");
+    // Without its text layer nothing can be told, and the note says that.
+    let r = read("plain.pdf", &[]);
+    let got = flags(&r);
+    assert_eq!(got[0], (9000.0, false, true), "{r:#}");
+    assert!(got.iter().all(|c| !c.1), "{r:#}");
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("No number of a text layer"), "{note}");
+    assert!(note.contains("`possible_pattern`"), "{note}");
+    let d = described("drawing_dimensions");
+    assert!(
+        d.contains("`no_text: true`") && d.contains("`possible_pattern: true`"),
+        "{d}"
+    );
+    cleanup(&s);
+}
+
+/// The lines taken for a hatch are told beside the chains found.
+#[test]
+fn the_note_counts_the_patterns_left_out() {
+    let search = tectora_drawing::DimensionSearch {
+        pattern_lines: 3,
+        ..Default::default()
+    };
+    let told = crate::tools::drawings::left_out(&search, &[]);
+    assert!(
+        told.contains("3 lines are crossed at equal steps"),
+        "{told}"
+    );
+}

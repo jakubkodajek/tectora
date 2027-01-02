@@ -157,7 +157,9 @@ app, restart the AI app, and try again.
    in `get_project`, which also gives what the object editor shows: a
    chimney's height above the roof (`above_roof`), the area each chimney or
    opening takes off the roof over every face it cuts (`deducted_m2`) and
-   the face it stands on. A dormer is refused where it would stand beside
+   the face it stands on (`on_dormer: true`, also in the answer of
+   `place_item`: the pitch given there is then the dormer's, the wall and
+   the distances are the building's). A dormer is refused where it would stand beside
    its building's roof (`object_off_roof: dormer N would stand W m beside
    …`) or where its roof would run into a tower's shaft, and a tower set over a chimney, window, opening or
    dormer is refused with `tower_over_object`: keep them clear of towers. Add a single chimney,

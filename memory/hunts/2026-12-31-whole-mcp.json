@@ -2847,8 +2847,10 @@
     "decision": "fix",
     "decision_text": "check_roof says that the file is cut off (drawing_not_checked, file_truncated) and never blames the roof.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_roof_plan_cut_off_before_its_end_is_told_and_not_measured"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-DRAW-13",
@@ -2934,8 +2936,10 @@
     "decision": "refuse",
     "decision_text": "set_evidence refuses a reading placed outside the page of its sheet.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_reading_outside_its_sheet_is_refused"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-01",
@@ -2959,8 +2963,11 @@
     "decision": "fix",
     "decision_text": "defaults.pitch_deg goes to every wall that ends as an eave; not used only when no wall is one.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_default_pitch_beside_default_gables_is_that_of_the_eaves",
+      "a_bad_default_pitch_is_refused_where_an_eave_takes_it"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-03",
@@ -2971,8 +2978,10 @@
     "decision": "fix",
     "decision_text": "roof_helper without apply foretells every refusal of the write.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_helper_says_what_apply_would_refuse"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-04",
@@ -2983,8 +2992,13 @@
     "decision": "fix",
     "decision_text": "A roof_area / plan_area reading with `part` is compared with that part; unused arguments of a reading are named.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_area_read_for_one_building_is_compared_with_it",
+      "an_area_of_one_building_needs_only_that_building",
+      "every_place_of_a_reading_is_read_or_named_as_not_used",
+      "check_roof_compares_an_area_with_the_building_it_names"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-05",
@@ -2995,8 +3009,12 @@
     "decision": "fix",
     "decision_text": "target_state compares the whole stored target.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_finding_sees_every_change_of_what_it_is_about",
+      "a_finding_of_an_older_check_file_is_compared_by_its_snapshot",
+      "a_fix_of_any_value_of_a_wall_changes_its_findings_target"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-06",
@@ -3020,8 +3038,12 @@
     "decision": "fix",
     "decision_text": "The default turn follows the face that holds the object.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_object_beside_a_hip_is_turned_along_its_own_face",
+      "an_object_with_its_middle_on_the_next_face_is_turned_along_that",
+      "an_object_beside_the_ridge_is_turned_along_the_face_of_its_corner"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-08",
@@ -3032,8 +3054,10 @@
     "decision": "fix",
     "decision_text": "PAR-010 words of roof_helper.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_helper_says_why_an_argument_is_not_used"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-09",
@@ -3044,8 +3068,10 @@
     "decision": "fix",
     "decision_text": "A revert of an equal stored result does not say the figures differ.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_revert_of_an_equal_stored_result_does_not_call_the_figures_other_ones"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-TOOLS-10",
@@ -3068,8 +3094,16 @@
     "decision": "warn",
     "decision_text": "check_roof warns `walls_on_roof_edge` when, on a roof plan, the walls lie on drawn lines and no drawn line lies along their eaves.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "walls_entered_at_the_roof_edge_are_told",
+      "walls_at_their_place_are_not_called_walls_on_the_roof_edge",
+      "a_floor_plan_is_not_taken_for_a_roof_plan",
+      "a_recess_under_the_roof_is_no_wall_on_the_roof_edge",
+      "a_right_job_on_the_plan_of_its_own_roof_is_never_warned_of",
+      "a_hall_entered_at_its_roof_edge_is_warned_of",
+      "the_right_hall_and_the_hip_get_no_warning_of_the_roof_edge"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-NAIVE-02",
@@ -3080,8 +3114,12 @@
     "decision": "fix",
     "decision_text": "start_check says what each reading measures and gives the builder note; the brief says to take off the overhangs where the sheet measures the roof edge.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_checker_learns_what_each_reading_measures_and_never_its_value",
+      "a_roof_edge_passed_for_the_wall_line_does_not_send_the_builder_out",
+      "a_mismatch_of_exactly_the_overhangs_says_which_value_is_the_roof_edge"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-NAIVE-03",
@@ -3092,8 +3130,11 @@
     "decision": "warn",
     "decision_text": "Write answers that made walls name the roof values taken from the defaults (`defaults_used`).",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_new_building_names_the_roof_values_nobody_gave",
+      "an_outline_names_the_roof_values_no_wall_gave"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-NAIVE-04",
@@ -3104,8 +3145,10 @@
     "decision": "fix",
     "decision_text": "Both topics say what the core does.",
     "package": "r3-check",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "the_guide_says_everywhere_that_the_eave_height_is_at_the_roof_edge"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-NAIVE-07",
@@ -3113,11 +3156,11 @@
     "severity": "B",
     "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
     "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
-    "decision": "fix",
-    "decision_text": "`next` tells to ask the user for the roof plan.",
+    "decision": "owner",
+    "decision_text": "The existing test check_mode.rs::an_incomplete_subagent_checks_reason_is_in_get_checks_last_check_result pins next \"check_again\" for an incomplete check; the change to \"ask_user\" when the roof plan is missing needs the owner (human-approved:tests). Patch in the section report.",
     "package": "r3-check",
     "oracle": [],
-    "status": "decided"
+    "status": "owner"
   },
   {
     "id": "R3-NAIVE-08",
@@ -3128,8 +3171,10 @@
     "decision": "warn",
     "decision_text": "Named in the write answer and get_project; not refused.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_building_height_under_its_highest_eave_is_told"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-NAIVE-10",
@@ -3152,8 +3197,10 @@
     "decision": "fix",
     "decision_text": "Refused in words, nothing saved.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_wall_of_a_building_without_walls_is_refused_in_words"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-CORE-02",
@@ -3164,8 +3211,14 @@
     "decision": "fix",
     "decision_text": "edit/calc.rs reads it as the roof does.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_helper_reads_a_break_at_the_eave_as_the_roof_does",
+      "a_wall_broken_at_its_eave_rises_at_the_pitch_of_the_break",
+      "a_break_above_one_at_the_eave_counts_from_there",
+      "solving_a_wall_broken_at_its_eave_sets_the_pitch_of_the_break",
+      "a_triangle_on_a_wall_broken_at_its_eave_starts_at_the_eave"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-JOBS-01",
@@ -3176,8 +3229,11 @@
     "decision": "fix",
     "decision_text": "Every store error with a code begins with it over MCP unless a tool gives its own words.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "every_store_error_begins_with_its_code",
+      "a_write_the_library_folder_blocks_begins_with_foreign_entry"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-JOBS-02",
@@ -3188,8 +3244,11 @@
     "decision": "fix",
     "decision_text": "Texts.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "list_deleted_describes_the_job_in_the_trash",
+      "the_skill_names_files_that_cannot_be_listed"
+    ],
+    "status": "fixed"
   },
   {
     "id": "R3-JOBS-04",
@@ -3200,7 +3259,10 @@
     "decision": "fix",
     "decision_text": "The environment names the folder; the settings tools say the settings cannot be read.",
     "package": "r3-tools",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_server_of_the_environments_folder_works_while_the_settings_are_damaged",
+      "without_the_environment_damaged_settings_still_name_no_folder"
+    ],
+    "status": "fixed"
   }
 ]

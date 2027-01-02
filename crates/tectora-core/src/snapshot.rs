@@ -413,10 +413,10 @@ pub fn take_of(geos: &[crate::result::RoofGeometry], project: &Project) -> Resul
 }
 
 /// The line rows by covering (`DATA-009`): the lines of each covering the
-/// roof has, of a single one `totals`. From the exact lengths, not from the
-/// price list's (`covering_lines_of`): those are printed to 5 decimals
-/// first, so half a centimetre may round the other way there and an
-/// unchanged ridge would be told as changed.
+/// roof has, of a single one `totals`. From the exact lengths, as the
+/// results' rows (`covering_lines_of`), not from the price list's: those are
+/// printed to 5 decimals first, so half a centimetre may round the other way
+/// there and an unchanged ridge would be told as changed.
 fn covering_rows(
     geos: &[crate::result::RoofGeometry],
     project: &Project,

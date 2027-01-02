@@ -49,6 +49,11 @@ pub(super) fn roof_of(
     let stands: Vec<bool> = groups.iter().map(|g| g.back).collect();
     let sideless = without_planes(&groups, &top);
     let below = swept_without(&groups, &lead, &stands, &sideless)?;
+    let eaves = ending_at_gables(&groups, &below, &vec![false; m]);
+    let top = match &eaves {
+        Some(groups) => swept(groups, &lead, &vec![false; m])?,
+        None => top,
+    };
     let mut parts = Vec::with_capacity(below.faces.len());
     for f in &below.faces {
         parts.extend(Part::of(f, 0)?);
@@ -68,7 +73,8 @@ pub(super) fn roof_of(
             .map(|g| g.back && g.level > level + LEVEL_EPS)
             .collect();
         sweeps.push(if higher.iter().any(|h| *h) {
-            let own = swept(&groups, &lead, &higher)?;
+            let ending = ending_at_gables(&groups, &below, &higher);
+            let own = swept(ending.as_ref().unwrap_or(&groups), &lead, &higher)?;
             events += own.events;
             Some(own)
         } else {
@@ -116,6 +122,72 @@ pub(super) fn roof_of(
         return Err(RoofError::NotCovered(Refusal::LeansUnder));
     }
     check(roof, cover + leant)
+}
+
+/// The profile `of` a plane to where it has come `ahead`, upright from there on.
+/// `None` where it never comes that far.
+fn upright_from(of: &Profile, ahead: f64) -> Option<Profile> {
+    let (_, z, _) = of.delayed(ahead)?;
+    let mut knots: Vec<Knot> = (of.knots().iter().copied().filter(|k| k.z < z)).collect();
+    knots.push(Knot { z, slope: 0.0 });
+    Profile::new(knots)
+}
+
+/// The walls for the sweep on the eave lines (the walls of `stands` on their
+/// wall lines) where a lower roof in front of a gable that stands back ends at it:
+/// between two walls of one gable, each plane that rises towards it and comes to
+/// its eave line, but not to its wall in the roof `below` the overhangs, is upright
+/// from there on as the gable is. It runs under the verge, and the planes over the
+/// gable go on to its eave line (MODEL-017). A half-hip is an eave wall there and
+/// none of this. `None` where there is no such plane.
+fn ending_at_gables(groups: &[Group], below: &Roof, stands: &[bool]) -> Option<Vec<Group>> {
+    let m = groups.len();
+    let mut out: Option<Vec<Group>> = None;
+    let gable = |k: usize| {
+        let g = &groups[k];
+        !g.eave_wall && g.profile.first_knot().is_none() && !g.point && g.back && !stands[k]
+    };
+    for (k, g) in groups.iter().enumerate().filter(|(k, _)| gable(*k)) {
+        let n = g.u.left();
+        let from_wall = |p: V2| n.dot(p - g.a);
+        // The walls from this one of the gable to the next, all in front of it.
+        let in_front = |i: &usize| {
+            crate::work::tick(1);
+            let o = &groups[*i];
+            from_wall(o.a).max(from_wall(o.b)) <= POINT_EPS
+                && !(same_direction(o.u, g.u) && from_wall(o.a).abs() <= POINT_EPS)
+        };
+        let round = (1..m).map(|d| (k + d) % m);
+        let wing: Vec<usize> = round.take_while(in_front).collect();
+        let next = (k + wing.len() + 1) % m;
+        let one = next != k
+            && gable(next)
+            && same_direction(groups[next].u, g.u)
+            && from_wall(groups[next].a).abs() <= POINT_EPS
+            && (line(&groups[next]) - line(g)).abs() <= POINT_EPS;
+        for i in wing.into_iter().filter(|_| one) {
+            let o = &groups[i];
+            let plane = below.lead.get(o.lead);
+            let goes_in = || {
+                let own = below.faces.iter().filter(|f| plane == Some(&f.wall));
+                own.flat_map(|f| &f.polygon)
+                    .any(|p| from_wall(V2::new(p[0], p[1])) > POINT_EPS)
+            };
+            let ahead = line(g) - line(o);
+            let low = |z: f64| lower(z, g.level.min(groups[next].level));
+            if o.eave_wall
+                && !o.point
+                && same_direction(o.u, g.u)
+                && ahead > POINT_EPS
+                && o.profile.first_knot().is_some_and(low)
+                && !goes_in()
+                && let Some(profile) = upright_from(&o.profile, ahead)
+            {
+                out.get_or_insert_with(|| groups.to_vec())[i].profile = profile;
+            }
+        }
+    }
+    out
 }
 
 /// An eave wall that stands back, with the walls in its direction whose

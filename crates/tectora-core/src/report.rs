@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::Project;
-use crate::quantities::{dacad_line_totals_of, part_quantities, totals_with};
+use crate::quantities::{dacad_line_totals_of, part_quantities, settled_area, totals_with};
 
 /// One tower in the report: its roof ([`crate::tower::TowerResult`], `null`
 /// for a tower with problems), the roof area and the area of its vertical
@@ -19,12 +19,13 @@ pub fn tower_report(
     match r {
         None => json!({ "label": t.label, "result": null }),
         Some(r) => {
-            let shaft = crate::tower::shaft(t, project, geos);
+            let mut shaft = crate::tower::shaft(t, project, geos);
+            shaft.wall_area = settled_area(shaft.wall_area);
             json!({
                 "label": t.label,
-                "result": r,
-                "roof_area": r.roof_area(),
-                "wall_area": r.wall_area(),
+                "result": r.settled(),
+                "roof_area": settled_area(r.roof_area()),
+                "wall_area": settled_area(r.wall_area()),
                 "shaft": shaft,
             })
         }
@@ -50,7 +51,7 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
         .map(|(part, geometry)| {
             // Net of the core's negative lines, as the totals.
             let q = part_quantities(geometry);
-            json!({ "name": part.name, "geometry": geometry, "quantities": q })
+            json!({ "name": part.name, "geometry": geometry.settled(), "quantities": q })
         })
         .collect();
     // Towers and turrets (`tower`): their roofs in the totals, each one's
@@ -70,7 +71,7 @@ pub fn calc_of(project: &Project, geos: &[crate::result::RoofGeometry]) -> Value
     let manual_faces: Vec<Value> = project
         .manual_faces
         .iter()
-        .map(|f| json!({ "label": f.label, "pitch_deg": f.pitch_deg, "area": f.area(), "material": crate::result::counted_material(f.material) }))
+        .map(|f| json!({ "label": f.label, "pitch_deg": f.pitch_deg, "area": settled_area(f.area()), "material": crate::result::counted_material(f.material) }))
         .collect();
     let codes = dacad_line_totals_of(geos, project);
     let groups = crate::quantities::line_group_totals(&codes, &total);

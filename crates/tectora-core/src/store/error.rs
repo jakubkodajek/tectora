@@ -354,10 +354,17 @@ impl FileError {
         }
         let code = match e.kind() {
             std::io::ErrorKind::NotFound => "file_not_found",
+            _ if open_elsewhere(&e) => "permission_denied",
             _ => StoreError::io(None, std::io::Error::new(e.kind(), "")).code(),
         };
         Self::new(code, format!("{}: {e}", path.display()))
     }
+}
+
+/// Whether another program holds the file (Windows: a sharing or lock
+/// violation, which the standard library gives no kind of its own).
+fn open_elsewhere(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))
 }
 
 impl From<StoreError> for FileError {

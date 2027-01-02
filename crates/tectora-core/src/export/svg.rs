@@ -2,8 +2,18 @@
 
 use super::*;
 
+/// Whether an XML 1.0 document may hold `c`: neither a control character
+/// other than tab, line feed and carriage return nor U+FFFE or U+FFFF, not
+/// even escaped. (`char` has no surrogates, the rest of what XML forbids.)
+pub(super) fn xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r') || (c >= ' ' && !matches!(c, '\u{fffe}' | '\u{ffff}'))
+}
+
+/// A text as XML content. What XML forbids is dropped, so a name with a
+/// hidden control character never makes the sheet unreadable (`PROD-014`).
 pub(super) fn esc_xml(s: &str) -> String {
-    s.replace('&', "&amp;")
+    s.replace(|c| !xml_char(c), "")
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")

@@ -70,7 +70,7 @@ fn straight(frames: &[Frame], i: usize, v: f64, chains: &[Chain]) -> Option<Vec<
 /// the gable's end, and what lies beyond it is the plane of a face with no side
 /// on the wall line; or the two lines that bound the faces of one wall meet on the
 /// eave line, where they cross as much as they do not (`MODEL-017`).
-fn left_open(f: &Frame, chains: &[Chain]) -> bool {
+fn left_open(f: &Frame, chains: &[Chain]) -> [bool; 2] {
     let end = |line: Option<(V2, V2)>| line.map(|(_, to)| f.s(to));
     let from = chains.first().and_then(|c| end(c.lo_line));
     let to = chains.last().and_then(|c| end(c.hi_line));
@@ -78,9 +78,9 @@ fn left_open(f: &Frame, chains: &[Chain]) -> bool {
         let (a, b) = (&of_one_wall[0], &of_one_wall[of_one_wall.len() - 1]);
         (end(a.lo_line).zip(end(b.hi_line))).is_some_and(|(a, b)| (a - b).abs() <= POINT_EPS_X16)
     };
-    from.is_some_and(|s| s > POINT_EPS_X16)
-        || to.is_some_and(|s| s < f.len - POINT_EPS_X16)
-        || chains.chunk_by(|a, b| a.o == b.o).any(meet)
+    let runs_in =
+        from.is_some_and(|s| s > POINT_EPS_X16) || to.is_some_and(|s| s < f.len - POINT_EPS_X16);
+    [runs_in, chains.chunk_by(|a, b| a.o == b.o).any(meet)]
 }
 
 /// Each face on the wall line of the gable `f` as far as its own two lines and
@@ -329,8 +329,9 @@ fn rate(f: &Frame, a: &Surface<'_>, b: &Surface<'_>, s: f64, t: f64) -> Goes {
 }
 
 /// The pieces in front of the gables, for each wall whether its Front is
-/// roofed by the faces on its wall line.
-type GableCells = (Vec<Cell>, Vec<bool>);
+/// roofed by the faces on its wall line, and the gables with a line that bounds
+/// those faces running in from an end ([`left_open`]).
+type GableCells = (Vec<Cell>, Vec<bool>, Vec<usize>);
 
 /// The candidates in front of each gable with an overhang (`MODEL-017`, in
 /// front of a gable): every face of the walls' roof `w` with a side on the
@@ -356,6 +357,7 @@ pub(super) fn gable_cells(
     let m = groups.len();
     let mut by_faces = vec![false; m];
     let mut out: Vec<Cell> = Vec::new();
+    let mut at_an_end = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let v = g.overhang;
         if g.eave_wall || v <= POINT_EPS {
@@ -364,8 +366,12 @@ pub(super) fn gable_cells(
         let f = &frames[i];
         let mut here: Vec<Cell> = Vec::new();
         let chains = without_narrow(chains_on(groups, &frames, w, i)?, groups, &frames, i);
-        let open = left_open(f, &chains);
-        doubt.known(open.then_some(Refusal::GableUndecided))?;
+        let [runs_in, meet] = left_open(f, &chains);
+        doubt.known(meet.then_some(Refusal::GableUndecided))?;
+        let open = runs_in || meet;
+        if runs_in {
+            at_an_end.push(i);
+        }
         let quads = match straight(&frames, i, v, &chains) {
             _ if open => within_its_lines(&frames, i, v, &chains),
             Some(q) => q,
@@ -404,7 +410,7 @@ pub(super) fn gable_cells(
         by_faces[i] = true;
         out.append(&mut here);
     }
-    Ok((out, by_faces))
+    Ok((out, by_faces, at_an_end))
 }
 
 /// The sides of the faces of the walls' roof `w` on the wall line of the

@@ -5,38 +5,47 @@
 
 use super::*;
 
-/// What is left of the declared overhang straight in front of the wall `g`
+/// What is left of the declared overhang straight in front of the wall `i`
 /// outside the plans `roofed`, as convex pieces.
-pub(super) fn front_left(g: &Group, roofed: &[Poly]) -> Vec<Poly> {
-    uncovered(front(g), roofed)
+pub(super) fn front_left(groups: &[Group], i: usize, roofed: &[Poly]) -> Vec<Poly> {
+    uncovered(front(groups, i), roofed)
 }
 
-/// The strip of the declared overhang straight in front of the wall `g`.
-fn front(g: &Group) -> Poly {
-    let f = Frame::of(g);
-    f.rect(0.0, f.len, -g.overhang, 0.0)
+/// The Front of the wall `i` (`MODEL-017`): the strip of its declared overhang
+/// straight in front of it, as far as the eave outline goes ([`in_outline`]).
+fn front(groups: &[Group], i: usize) -> Poly {
+    let f = Frame::of(&groups[i]);
+    in_outline(groups, i, f.rect(0.0, f.len, -groups[i].overhang, 0.0))
 }
 
-/// The strip of the wall `i` as far as the eave outline goes round its outside
-/// corners (`MODEL-002`): where a neighbour with its eave at the same height
-/// has the smaller overhang and the corner is wider than a right angle, the
-/// neighbour's eave line cuts the end off the strip.
-fn mitred_front(groups: &[Group], i: usize) -> Poly {
+/// The strip of the wall `i` as far as the eave lines go of the neighbours round
+/// outside corners whose eaves are level with its own.
+fn raised_front(groups: &[Group], i: usize) -> Poly {
     let (g, m) = (&groups[i], groups.len());
-    let level = |o: &Group| {
-        o.eave_wall
-            && match (o.profile.first_knot(), g.profile.first_knot()) {
-                (Some(a), Some(b)) => crate::predicates::level(a, b),
-                _ => false,
-            }
-    };
+    let f = Frame::of(g);
+    let eave = |o: &Group| o.profile.first_knot().filter(|_| o.eave_wall);
+    let level =
+        |o: &Group| (eave(o).zip(eave(g))).is_some_and(|(a, b)| crate::predicates::level(a, b));
     let (h, k) = (&groups[(i + m - 1) % m], &groups[(i + 1) % m]);
     [(h, convex(h, g)), (k, convex(g, k))]
         .iter()
         .filter(|(o, corner)| *corner && level(o))
-        .fold(front(g), |x, (o, _)| {
+        .fold(f.rect(0.0, f.len, -g.overhang, 0.0), |x, (o, _)| {
             Frame::of(o).d_at_least(&x, -o.overhang)
         })
+}
+
+/// What of `x`, in front of the wall `i`, lies within the eave outline round its
+/// outside corners (`MODEL-002`): where the corner is wider than a right angle
+/// and the neighbour has the smaller overhang, the neighbour's eave line cuts the
+/// end off the wall's strip.
+pub(super) fn in_outline(groups: &[Group], i: usize, x: Poly) -> Poly {
+    let (g, m) = (&groups[i], groups.len());
+    let (h, k) = (&groups[(i + m - 1) % m], &groups[(i + 1) % m]);
+    [(h, convex(h, g)), (k, convex(g, k))]
+        .iter()
+        .filter(|(o, corner)| *corner && o.u.dot(g.u) > SQUARE_EPS)
+        .fold(x, |x, (o, _)| Frame::of(o).d_at_least(&x, -o.overhang))
 }
 
 /// What is left of the convex `front` outside the plans `roofed`.
@@ -65,7 +74,7 @@ fn uncovered(front: Poly, roofed: &[Poly]) -> Vec<Poly> {
 /// together, for how a plan falls into them depends on where the outline starts and
 /// on its hand (`MODEL-012`). One drawn as wide as that is not wider in any pose,
 /// whatever turning the plan leaves of its digits.
-fn wide(pieces: &[Poly]) -> bool {
+pub(super) fn wide(pieces: &[Poly]) -> bool {
     // A cut keeps what lies within `POINT_EPS` of its line.
     let r = DRAWN_EPS * 0.5 + 2.0 * POINT_EPS;
     let sides = |x: &Poly| {
@@ -133,7 +142,7 @@ fn wide(pieces: &[Poly]) -> bool {
         .any(|x| !uncovered(x.clone(), &near).is_empty())
 }
 
-/// The lead walls with a piece of their declared overhang ([`mitred_front`])
+/// The lead walls with a piece of their declared overhang ([`front`])
 /// without roof on `roof` that it does not name yet, in the scope of the
 /// definition and out of it. A face
 /// that cannot be cut into triangles roofs nothing here: a wall is rather
@@ -154,7 +163,13 @@ fn bare_walls(groups: &[Group], roof: &Roof) -> Vec<usize> {
         .map(|(i, g)| (i, roof.lead.get(g.lead).copied().unwrap_or(g.lead)))
         .filter(|(_, lead)| !roof.without_overhang.contains(lead))
         .filter(|&(i, _)| !recess_closed(groups, i))
-        .filter(|&(i, _)| wide(&uncovered(mitred_front(groups, i), &roofed)))
+        .filter(|&(i, lead)| {
+            // A wall raised above the roof, which has no plane in it, has its whole
+            // strip: what of it lies beyond a lower eave line is missed.
+            let has_plane = !groups[i].eave_wall || roof.faces.iter().any(|f| f.wall == lead);
+            wide(&front_left(groups, i, &roofed))
+                || !has_plane && wide(&uncovered(raised_front(groups, i), &roofed))
+        })
         .map(|(_, lead)| lead)
         .collect();
     bare.sort_unstable();
@@ -298,10 +313,9 @@ fn missing_layers(groups: &[Group], roof: &Roof) -> Result<Missing, RoofError> {
     let there = pieces(roof)?;
     let all = laid_round(groups, roof, &there)?;
     let walls = within_walls(groups)?;
-    let strips: Vec<Poly> = groups
-        .iter()
-        .filter(|g| !g.point && g.overhang > POINT_EPS)
-        .map(front)
+    let strips: Vec<Poly> = (0..groups.len())
+        .filter(|&i| !groups[i].point && groups[i].overhang > POINT_EPS)
+        .map(|i| front(groups, i))
         .collect();
     let mut out = Missing::default();
     for (wall, left) in left_of(&all, &there) {
