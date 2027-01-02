@@ -1506,6 +1506,75 @@ fn a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too() {
     }
 }
 
+/// PROD-013: what stands on a step may also cover the whole edge of the wall
+/// the step ends at, and a step may lie in line with the ridge; the rest of the
+/// steps is left out all the same.
+#[test]
+fn a_step_whose_end_wall_is_covered_whole_is_left_out_too() {
+    let house = |corners: &[(f64, f64)], over: f64| {
+        let n = corners.len();
+        let wall = |(i, &(x, y)): (usize, &(f64, f64))| {
+            let pitch = if i == 0 || i == n - 2 { 45.0 } else { G };
+            edge(x, y, pitch, 3.0, over)
+        };
+        project(corners.iter().enumerate().map(wall).collect())
+    };
+    let ell = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 7.3),
+        (8.0, 7.3),
+        (8.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let wing = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (8.0, 0.7),
+        (10.0, 0.7),
+        (10.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let two = [
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 3.0),
+        (10.8, 3.0),
+        (10.8, 4.0),
+        (11.8, 4.0),
+        (11.8, 8.0),
+        (0.0, 8.0),
+    ];
+    let cases = [
+        // The last wall of the run and, mirrored, the first.
+        (house(&ell, 0.5), [(7.9, 7.2), (8.7, 8.55)], 1.8),
+        (house(&wing, 0.5), [(7.9, -0.55), (8.7, 0.8)], 1.8),
+        // The wall between two steps, the second in line with the ridge.
+        (house(&two, 0.0), [(10.421, 2.9), (11.421, 4.3)], 0.8),
+    ];
+    for (k, (plain, [(x0, y0), (x1, y1)], step)) in cases.into_iter().enumerate() {
+        let n = plain.parts[0].edges.len();
+        let walls: Vec<_> = (1..n - 2).map(|i| (0, i)).collect();
+        let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Point2::new(x, y));
+        for (turn, opening) in [(0.0, false), (0.0, true), (0.3, false), (2.0, true)] {
+            let mut p = flagged(&plain, &walls);
+            let cut = tectora_core::model::Chimney {
+                corners: corners.to_vec(),
+                height: 9.0,
+            };
+            match opening {
+                true => p.roof_openings.push(cut),
+                false => p.chimneys.push(cut),
+            }
+            let left = uncounted(&generate_project(&posed(&p, turn))).0;
+            // In line with the ridge it is the top edge of the one plane there.
+            let t: f64 = ["T", "P"].iter().filter_map(|c| left.get(*c)).sum();
+            let what = format!("case {k}, turned {turn}, opening {opening}");
+            assert!((t - step).abs() < 1e-4, "{what}: {left:?}, want {step}");
+        }
+    }
+}
+
 /// On a shed's top wall, 9 x 5 m at 12 degrees, the step between two
 /// continuing halves of 0.5 m and no overhang runs up the slope, so it is a
 /// verge: `0.5 / cos 12`. It is left out with their top edges, from x = 9.2 to

@@ -2066,7 +2066,8 @@ on the building's edge. Which it is the roof without the openings tells; where
 calculating that goes over its bound (`INP-004`), the edge on an opening's side
 is taken as the opening's and stays counted, and the job calculates. A chimney, a
 tower or an opening on the step takes its own stretch out of it, and the rest of
-the step is left out all the same. Chimneys and towers make no verge. A line that runs past an end of
+the step is left out all the same, also where it covers the whole edge of the wall
+the step ends at. Chimneys and towers make no verge. A line that runs past an end of
 the wall's edge is cut there; a stretch no longer than a line that is drawn
 (`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
 lies. So counted and uncounted lengths together are the lengths without the flag,
@@ -2154,6 +2155,7 @@ a building that looks the same turned may be the one that continues.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_without_the_flag_has_no_trace_of_it`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_join_decides_first_and_the_flag_speaks_for_its_own_building`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_against_a_higher_wall_keeps_its_abutment`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_whose_end_wall_is_covered_whole_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_flag_on_a_wall_it_does_not_belong_to_means_nothing`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_stored_flag_on_an_eave_is_carried_and_a_new_one_refused`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_comb_of_continuing_gables_calculates_under_the_bound`

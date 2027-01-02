@@ -106,7 +106,7 @@ pub(super) fn uncount(
         for line in &geo.lines {
             parts_of(line, &along, &roof, &mut pieces);
         }
-        leave_out_joints(&mut pieces, &roof, &cuts);
+        leave_out_joints(&mut pieces, &along, &roof, &cuts);
         let (out, counted): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(|p| p.left_out);
         geo.lines = counted.into_iter().map(|p| p.line).collect();
         geo.uncounted_lines = out.into_iter().map(|p| p.line).collect();
@@ -234,8 +234,13 @@ fn one_line(a: V2, b: V2) -> bool {
 /// wall's edge is never between them, for the walls of a run follow each other.
 /// Where a chimney or an opening of `cuts` took a stretch out of the edge, the
 /// edge goes on over it.
-fn leave_out_joints(pieces: &mut [Piece], roof: &Own, cuts: &[Vec<Point2>]) {
-    let places = || pieces.iter().filter_map(|p| p.of).flatten();
+fn leave_out_joints(pieces: &mut [Piece], along: &[Strip], roof: &Own, cuts: &[Vec<Point2>]) {
+    // The edge of the one or the other may be taken out whole: it is no piece.
+    let on_a_piece = |of: &Strip| {
+        let places = pieces.iter().filter_map(|p| p.of).flatten();
+        !cuts.is_empty() || places.into_iter().any(|p| p == of.place)
+    };
+    let places = || along.iter().filter(|s| on_a_piece(s)).map(|s| s.place);
     if !places().any(|a| places().any(|b| a.run == b.run && a.at != b.at)) {
         return;
     }
@@ -265,7 +270,7 @@ fn leave_out_joints(pieces: &mut [Piece], roof: &Own, cuts: &[Vec<Point2>]) {
         }
     }
     let n = pieces.len();
-    roof.bridge(cuts, &mut outer);
+    roof.bridge(cuts, along, &mut outer);
     for start in &outer {
         let Some(from) = start.of else { continue };
         let (mut last, mut between) = (start, Vec::new());
@@ -363,8 +368,9 @@ impl Own<'_> {
     }
 
     /// Adds to `outer` the stretches of this roof's outer edge that one of
-    /// `cuts` took out of the lines, numbered after every piece there is.
-    fn bridge(&self, cuts: &[Vec<Point2>], outer: &mut Vec<Outer>) {
+    /// `cuts` took out of the lines, numbered after every piece there is. One
+    /// along a strip of `along` is its wall's edge like a line there.
+    fn bridge(&self, cuts: &[Vec<Point2>], along: &[Strip], outer: &mut Vec<Outer>) {
         if cuts.is_empty() {
             return;
         }
@@ -372,19 +378,13 @@ impl Own<'_> {
         let lines = outer.len();
         for f in &self.faces {
             for i in 0..f.polygon.len() {
-                let (mut a, mut b) = (f.polygon[i], f.polygon[(i + 1) % f.polygon.len()]);
+                let (a, b) = (f.polygon[i], f.polygon[(i + 1) % f.polygon.len()]);
                 let long = (flat(b) - flat(a)).len();
                 crate::work::tick(corners + lines);
                 if long <= ON_LINE || !(cuts.iter()).any(|c| meets(c, flat(a), flat(b))) {
                     continue;
                 }
-                let side = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
-                let Some(turned) = self.turned(&side(a, b)) else {
-                    continue;
-                };
-                if turned {
-                    (a, b) = (b, a);
-                }
+                let side = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Verge, a, b);
                 let whole = side(a, b);
                 // What of the side no line has.
                 let mut free = vec![(0.0, 1.0)];
@@ -397,19 +397,55 @@ impl Own<'_> {
                             .collect();
                     }
                 }
-                for (s, t) in free {
-                    let m = lerp3(a, b, (s + t) / 2.0);
-                    let m = Point2::new(m[0], m[1]);
-                    if !(cuts.iter()).any(|c| on_or_in(c, m)) {
-                        continue;
+                if free.is_empty() {
+                    continue;
+                }
+                // At another face's corner a ridge may run on as an outer edge.
+                let mut parts = vec![0.0, 1.0];
+                for c in self.faces.iter().flat_map(|f| f.polygon) {
+                    if off_side(*c, a, b) <= ON_LINE {
+                        let way = flat(b) - flat(a);
+                        let t = (flat(*c) - flat(a)).dot(way) / (long * long);
+                        parts.push(t.clamp(0.0, 1.0));
                     }
-                    let (p, q) = (lerp3(a, b, s), lerp3(a, b, t));
-                    outer.push(Outer {
-                        ends: [flat(p), flat(q)],
-                        heights: [p[2], q[2]],
-                        of: None,
-                        piece: usize::MAX - (outer.len() - lines),
-                    });
+                }
+                crate::work::tick(self.faces.iter().map(|f| f.polygon.len()).sum());
+                parts.sort_by(f64::total_cmp);
+                for (s, t) in free {
+                    for w in parts.windows(2) {
+                        let (s, t) = (s.max(w[0]), t.min(w[1]));
+                        if (t - s) * long <= ON_LINE {
+                            continue;
+                        }
+                        let (p, q) = (lerp3(a, b, s), lerp3(a, b, t));
+                        let m = lerp3(p, q, 0.5);
+                        if !(cuts.iter()).any(|c| on_or_in(c, Point2::new(m[0], m[1]))) {
+                            continue;
+                        }
+                        let Some(turned) = self.turned(&side(p, q)) else {
+                            continue;
+                        };
+                        let (p, q) = if turned { (q, p) } else { (p, q) };
+                        // Level with the roof rising from it: an eave, no wall's
+                        // edge here, as no line of one is.
+                        let inward = flat(m) + (flat(q) - flat(p)).left();
+                        let rise = f.plane.z(Point2::new(inward.x, inward.y)) - m[2];
+                        let mut line = side(p, q);
+                        if (q[2] - p[2]).abs() <= ON_LINE && rise > ON_LINE * (t - s) * long {
+                            line.kind = LineKind::Eave;
+                        }
+                        let mut stretch = Vec::new();
+                        parts_of(&line, along, self, &mut stretch);
+                        for piece in stretch {
+                            let (p, q) = (piece.line.a, piece.line.b);
+                            outer.push(Outer {
+                                ends: [flat(p), flat(q)],
+                                heights: [p[2], q[2]],
+                                of: piece.of,
+                                piece: usize::MAX - (outer.len() - lines),
+                            });
+                        }
+                    }
                 }
             }
         }
