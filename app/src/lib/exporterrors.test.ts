@@ -35,4 +35,15 @@ describe("a file the Export dialog cannot write", () => {
       expect(describeError(e, "save").message, l).toBe(DICTS[l]["err.permission_denied"]);
     });
   });
+
+  it("in a folder that does not exist says so, not that a file was moved or deleted", () => {
+    each((l) => {
+      const e = { code: "file_not_found", detail: "/a/strecha.pdf: No such file or directory (os error 2)" };
+      const d = describeError(e, "export");
+      expect(d.message, l).toBe(DICTS[l]["err.export_no_folder"]);
+      expect(d.message, l).toBeTruthy();
+      // A file that is read keeps its own text.
+      expect(describeError(e, "files").message, l).toBe(DICTS[l]["err.file_not_found"]);
+    });
+  });
 });
