@@ -280,6 +280,31 @@ fn the_answer_tells_dimensions_from_walls_by_their_numbers() {
     cleanup(&s);
 }
 
+/// On a page with numbers, lines without a fitting one say so also where no
+/// chain has one, and the label of a window is the number of none.
+#[test]
+fn lines_without_a_fitting_number_say_so_on_their_own_too() {
+    let mut s = server();
+    let far = [
+        ("12000", 180.0, 20.0),
+        ("5000", 180.0, 30.0),
+        ("7000", 180.0, 40.0),
+    ];
+    let mut label = far.to_vec();
+    label.push(("78/118", 65.0, 90.0));
+    for (name, numbers) in [("far.pdf", &far[..]), ("label.pdf", &label)] {
+        let path = file(&s, name, &plan(numbers));
+        let args = json!({ "path": path, "scale": 100 });
+        let r = call(&mut s, "drawing_dimensions", args);
+        let chains = r["chains"].as_array().unwrap();
+        assert!(!chains.is_empty(), "{r:#}");
+        assert!(chains.iter().all(|c| c["no_text"] == true), "{r:#}");
+        let note = r["note"].as_str().unwrap();
+        assert!(note.contains("The page has numbers in its text"), "{note}");
+    }
+    cleanup(&s);
+}
+
 /// The lines taken for a hatch are told beside the chains found.
 #[test]
 fn the_note_counts_the_patterns_left_out() {
