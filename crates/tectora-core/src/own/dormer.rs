@@ -702,7 +702,7 @@ pub(super) fn kept_in(
                     .min_by(|a, b| (*a - p).len().total_cmp(&(*b - p).len()))
                     .filter(|q| (*q - p).len() <= SNAP_EPS)
             };
-            let cut = geo::BooleanOps::intersection(&to_geo(&plan), &region);
+            let cut = crate::check::clip::intersection(&to_geo(&plan).into(), &region);
             let mut rings = Vec::new();
             for poly in &cut.0 {
                 if !poly.interiors().is_empty() {

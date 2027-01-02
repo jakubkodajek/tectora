@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use tectora_roof::{Cells, Piece, V2, plan_box};
 
+use crate::check::clip;
 use crate::geom::{Point2, signed_area};
 
 use super::BORDER_EPS;
@@ -61,11 +62,11 @@ pub(super) fn hidden_under(poly: &[[f64; 3]], over: &[&[[f64; 3]]]) -> geo::Mult
         if under.len() < 3 {
             continue;
         }
-        let part = geo::BooleanOps::intersection(
+        let part = clip::intersection(
             &plan_overlay(std::iter::once(under.as_slice()), std::iter::empty()),
             &plan_overlay(std::iter::once(*g), std::iter::empty()),
         );
-        out = geo::BooleanOps::union(&out, &part);
+        out = clip::union(&out, &part);
     }
     out
 }
@@ -104,7 +105,7 @@ pub(super) fn plan_union<'a>(
             continue;
         }
         let one = geo::MultiPolygon::new(vec![crate::check::to_geo(&pts)]);
-        all = geo::BooleanOps::union(&all, &one);
+        all = clip::union(&all, &one);
     }
     all
 }
@@ -382,12 +383,7 @@ pub(super) fn plan_overlay<'a>(
         )
     };
     let (mut of, mut less) = (of, less);
-    geo::BooleanOps::boolean_op_with_fill_rule(
-        &polygons(&mut of),
-        &polygons(&mut less),
-        geo::OpType::Difference,
-        geo::algorithm::bool_ops::FillRule::NonZero,
-    )
+    clip::overlay(&polygons(&mut of), &polygons(&mut less))
 }
 
 /// The polygons of `groups` in plan with their corners made common: a
@@ -485,7 +481,7 @@ fn lost_outlines(
     after: &geo::MultiPolygon<f64>,
     corners: &[Point2],
 ) -> Vec<Vec<Point2>> {
-    outlines_of(&geo::BooleanOps::difference(before, after), corners)
+    outlines_of(&clip::difference(before, after), corners)
 }
 
 /// The outlines of `lost` with their corners put back on `corners`.
@@ -535,7 +531,7 @@ pub(super) fn outlines_of(lost: &geo::MultiPolygon<f64>, corners: &[Point2]) -> 
             )
         };
         for half in [side(lo.x - 1.0, cut), side(cut, hi.x + 1.0)] {
-            for q in geo::BooleanOps::intersection(&p, &half).0 {
+            for q in clip::intersection(&p.clone().into(), &half.into()).0 {
                 let q = solid(q);
                 if q.interiors().len() >= holes {
                     // The cut did not open its hole: no half of a hole

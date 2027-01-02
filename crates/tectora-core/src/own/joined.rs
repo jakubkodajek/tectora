@@ -14,7 +14,7 @@ use tectora_roof::{
 };
 
 use crate::check::same_place::on_plans;
-use crate::check::{self, RoofWarning, WarningKind};
+use crate::check::{self, RoofWarning, WarningKind, clip};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
@@ -750,36 +750,35 @@ fn dormer_footprint(
     // host plane, a piece of a lower building hidden under
     // the roof there and in the open beyond counted whole,
     // or not at all, as the join had cut it).
-    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
-    let hidden: Vec<geo::MultiPolygon<f64>> = left.iter().map(|p| hidden_under(p, &gone)).collect();
-    let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
-        let all = hidden
-            .iter()
-            .fold(geo::MultiPolygon::new(Vec::new()), |a, h| {
-                geo::BooleanOps::union(&a, h)
-            });
-        let seen =
-            left.iter()
-                .zip(&hidden)
-                .fold(geo::MultiPolygon::new(Vec::new()), |a, (p, h)| {
-                    let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
-                    geo::BooleanOps::union(&a, &geo::BooleanOps::difference(&plan, h))
-                });
-        geo::BooleanOps::difference(&all, &seen)
-    });
+    //
     // The pieces before and after the cut share their sides
     // only up to rounding: made seamless first, or the
-    // difference keeps slits along those sides that run
+    // differences keep slits along those sides that run
     // round a piece the dormer left.
     let [gone, new, over] = seamless([gone, new, over]);
     let (gone, new, over) = (as_slices(&gone), as_slices(&new), as_slices(&over));
+    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
+    let hidden: Vec<geo::MultiPolygon<f64>> = left.iter().map(|p| hidden_under(p, &gone)).collect();
     // In one overlay, so that every corner is rounded
     // to one grid: a union built up one piece at a time
     // rounds each step to a grid of its own and leaves
-    // slits between pieces that share a side.
+    // slits between pieces that share a side, and the clipper cuts
+    // sides a hair apart again and again, for seconds.
+    let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
+        let seen = left.iter().zip(&hidden).flat_map(|(p, h)| {
+            let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
+            if h.0.is_empty() {
+                return plan.0;
+            }
+            clip::difference(&plan, h).0
+        });
+        let seen = geo::MultiPolygon::new(seen.collect());
+        let all = geo::MultiPolygon::new(hidden.iter().flat_map(|h| h.0.clone()).collect());
+        clip::overlay(&all, &seen)
+    });
     let mut lost = plan_overlay(gone.iter().copied(), new.iter().chain(&over).copied());
     if let Some(hidden) = hidden {
-        lost = geo::BooleanOps::union(&lost, &hidden);
+        lost = clip::union(&lost, &hidden);
     }
     let corners: Vec<Point2> = gone
         .iter()
@@ -1808,12 +1807,12 @@ fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
                 .filter(|p| p.part == k)
                 .map(|p| p.polygon.as_slice()),
         );
-        let lost = geo::BooleanOps::difference(&alone, &left);
+        let lost = clip::difference(&alone, &left);
         if geo::Area::unsigned_area(&lost) <= JOIN_EPS {
             continue;
         }
         for j in asked {
-            let shared = geo::BooleanOps::intersection(&lost, &outline[j]);
+            let shared = clip::intersection(&lost, &outline[j]);
             if geo::Area::unsigned_area(&shared) > JOIN_EPS {
                 for (a, b) in [(k, j), (j, k)] {
                     if !out[a].joined_with.contains(&b) {
