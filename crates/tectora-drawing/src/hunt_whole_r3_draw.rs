@@ -523,3 +523,67 @@ fn a_file_without_pages_says_so() {
     assert!(matches!(e, DrawingError::NoPages), "{e}");
     assert!(e.to_string().ends_with("it has no pages"), "{e}");
 }
+
+/// Extension lines from both sides end on one line: those of the other side
+/// are named, and with its numbers the chain is whole.
+#[test]
+fn marks_from_the_other_side_are_named_and_numbers_add_them() {
+    let drawn = |numbers: bool| {
+        let mut all = vec![line([100.0, 145.0], [230.0, 145.0], 0.18)];
+        all.extend([100.0, 150.0].map(|x| line([x, 131.0], [x, 145.0], 0.18)));
+        all.extend([170.0, 230.0].map(|x| line([x, 159.0], [x, 145.0], 0.18)));
+        let number = |(text, mid): (&str, f64)| TextItem {
+            text: text.into(),
+            at: [mid - 4.0, 144.0],
+            size: 2.5,
+            angle_deg: 0.0,
+            end: [mid + 2.0, 144.0],
+        };
+        let all_numbers = [("5000", 125.0), ("2000", 160.0), ("6000", 200.0)];
+        PageContent {
+            segments: all,
+            numbers: if numbers {
+                all_numbers.map(number).to_vec()
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        }
+    };
+    let found = drawn(false).dimensions(None);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        (found[0].dimensions.len(), found[0].possible_marks.len()),
+        (1, 2)
+    );
+    let found = drawn(true).dimensions(None);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(lengths(&found[0]), [50.0, 20.0, 60.0]);
+    assert!(found[0].possible_marks.is_empty(), "{found:?}");
+}
+
+/// A number lies as close to the line of its neighbour: it is of the chain it
+/// lies over.
+#[test]
+fn a_number_is_of_the_dimension_it_lies_over() {
+    let mut s = PageContent::default();
+    for (from, to, text) in [
+        (64.0, 82.0, "1800"),
+        (84.0, 95.0, "1100"),
+        (97.0, 118.0, "2100"),
+    ] {
+        s.segments.push(line([from, 90.0], [to, 90.0], 0.18));
+        (s.segments).extend([from, to].map(|x| line([x, 99.0], [x, 88.5], 0.18)));
+        let mid = (from + to) / 2.0;
+        s.numbers.push(TextItem {
+            text: text.into(),
+            at: [mid - 4.0, 89.0],
+            size: 2.5,
+            angle_deg: 0.0,
+            end: [mid + 2.0, 89.0],
+        });
+    }
+    let found = s.dimensions(None);
+    assert_eq!(found.len(), 3);
+    assert!(found.iter().all(|c| !c.no_text), "{found:?}");
+}

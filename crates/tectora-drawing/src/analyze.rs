@@ -108,8 +108,8 @@ pub struct DimensionChain {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub possible_box_side: bool,
     /// Where another line meets the chain square on, but not as its marks do:
-    /// a mark drawn otherwise, which divides a dimension, or a line that only
-    /// passes.
+    /// a mark drawn otherwise, which divides a dimension or makes the chain
+    /// longer, or a line that only passes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub possible_marks: Vec<[f64; 2]>,
     /// Eight and more equal spans without a number: an evenly divided
@@ -705,14 +705,16 @@ fn with_numbers(chains: &mut [Found], lines: &[Segment], numbers: &[Number]) {
     if numbers.is_empty() || chains.is_empty() {
         return;
     }
-    let on: Vec<Segment> = (chains.iter())
-        .map(|c| Segment {
-            a: c.chain.from,
-            b: c.chain.to,
-            ..lines[c.line]
-        })
-        .collect();
+    let on: Vec<Segment> = chains.iter().map(|c| lines[c.line]).collect();
     let index = GridIndex::new(&on, CELL_MM);
+    // From the first to the last place that is a mark or may be one.
+    let reach = |c: &Found| {
+        let all = || c.at.iter().chain(&c.others).copied();
+        (
+            all().fold(f64::INFINITY, f64::min),
+            all().fold(f64::NEG_INFINITY, f64::max),
+        )
+    };
     let ratio = |n: &Number, span: f64| n.value / span;
     // Each number with the chains it lies beside, the nearest first, and how
     // far along their lines.
@@ -744,11 +746,15 @@ fn with_numbers(chains: &mut [Found], lines: &[Segment], numbers: &[Number]) {
                 };
                 let off = (x * dy - y * dx).abs() - across * n.half[0] - turn * n.half[1];
                 let room = turn * n.half[0] + across * n.half[1] + BESIDE_MM;
-                let (from, to) = (chains[k].at[0], *chains[k].at.last()?);
+                let (from, to) = reach(&chains[k]);
                 let along = turn > 0.98;
                 let most = if along { BESIDE_MM } else { BESIDE_MM / 2.0 };
                 let beside = off <= most && t >= from - room && t <= to + room;
-                beside.then_some((off.max(0.0), k, t, along))
+                beside.then_some({
+                    // Of two beside one another, the one it lies over.
+                    let past = (from - t).max(t - to).max(0.0);
+                    (off.max(0.0) + past, k, t, along)
+                })
             })
             .collect();
         close.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -1289,9 +1295,8 @@ impl<'a> Lines<'a> {
             None if !walls && !self.is_framed(l, group) => Doubt::None,
             _ => Doubt::Possible,
         };
-        let (first, last) = (best[0], best[best.len() - 1]);
         let mut others: Vec<f64> = (found.iter())
-            .filter(|m| m.is_extension() && m.t > first && m.t < last)
+            .filter(|m| m.is_extension())
             .map(|m| m.t)
             .filter(|&t| !is_near(&best, t, MIN_SPAN_MM))
             .collect();
