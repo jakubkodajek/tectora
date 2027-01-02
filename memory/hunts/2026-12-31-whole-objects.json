@@ -761,11 +761,14 @@
     "severity": "C",
     "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
     "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md CUT-01C; needs section core's batch 4e88b004",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "INP-006: the placement check of edit/openings.rs gives the same answer on every side of the roof and in every pose: a window corner more than 2 cm (WindowPlan::REACH) past the face edge is refused on all four sides, up to 2 cm it is taken",
     "package": "CUT",
-    "oracle": []
+    "oracle": [
+      "a_window_over_2_cm_past_an_edge_is_refused_on_every_side_in_every_pose",
+      "a_window_over_2_cm_past_any_edge_is_refused_and_not_saved"
+    ]
   },
   {
     "id": "MODEL-R1-02",
