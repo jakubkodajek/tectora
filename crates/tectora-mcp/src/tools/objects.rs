@@ -644,7 +644,7 @@ pub(crate) fn set_openings_tool() -> Value {
 pub(crate) fn add_object_tool() -> Value {
     json!({
         "name": "add_object",
-        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the eave of the roof face under the point, off every roof along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
+        "description": "Add one chimney, roof window or roof opening at a plan point, as the editor's toolbar places it, keeping the others (set_openings replaces whole lists). Defaults as in the editor: a chimney 0.6 × 0.6 m with its top 1 m above the roof there, an opening 1 × 1 m, both turned along the eave of the roof face under the point (just beside a hip, valley or ridge: of the face that holds its middle), off every roof along the nearest eave wall (`rotation_deg` overrides); a window 0.78 × 1.18 m (width along the face, height up the slope) with its lower left corner at the point. For a chimney and an opening `x`, `y` is the corner where the width starts, not the centre: `width` runs from it in the direction `rotation_deg` (0 = +x, counter-clockwise), `depth` from it 90 degrees to the left of that; so at 0 degrees the box covers x to x + width and y to y + depth, at 180 degrees x - width to x and y - depth to y. Give `rotation_deg` yourself when the place must be exact, or read the corners back. Returns `added` {kind, index}; get_project then gives its placement and facts.",
         "inputSchema": schema(json!({
             "id": { "type": "string" },
             "kind": { "type": "string", "enum": ["chimney", "roof_opening", "window"] },
@@ -652,7 +652,7 @@ pub(crate) fn add_object_tool() -> Value {
             "width": { "type": "number" },
             "depth": { "type": "number", "description": "chimney and roof_opening: size across the width. A window has none: given for one, it is named in the answer's `not_used`." },
             "height": { "type": "number", "description": "chimney: top height above ground, m (default roof + 1 m); window: length up the slope." },
-            "rotation_deg": { "type": "number", "description": "chimney and roof_opening: direction of the width side (default along the nearest eave wall)." },
+            "rotation_deg": { "type": "number", "description": "chimney and roof_opening: direction of the width side (default along the eave of the face it stands on)." },
             "summary": summary_prop(),
         }), &["id", "kind", "x", "y", "summary"]),
     })
@@ -925,22 +925,37 @@ impl Server {
         Ok(out)
     }
 
-    /// The direction of the eave of the roof face under `at`, radians: that
-    /// of a dormer's front placed there ([`dormers::default_angle`]). Off the
-    /// roof, and where the roof takes too long to calculate here, along the
-    /// nearest eave wall.
-    fn eave_angle(&self, p: &Project, at: Point2) -> f64 {
-        match self.host_roof_of(p) {
-            Some(geos) => {
-                // Narrow, so that its front lies on the face under `at`.
-                let front = DormerParams {
-                    width: 0.1,
-                    ..dormers::default_params(DormerKind::Gable, at, 0.0, 0.0)
-                };
-                dormers::default_angle((&p.parts, &geos), &front)
-            }
-            None => dormers::nearest_wall_angle(&p.parts, at),
+    /// The turn in degrees of a `w` by `d` m box placed with its first corner
+    /// `at`: along the eave of the roof face under that point, or of the face
+    /// its middle lies on where it also does so turned along that one (a
+    /// corner just beyond a hip or ridge). Off the roof, and where the roof
+    /// takes too long to calculate here, along the nearest eave wall.
+    fn box_turn(&self, p: &Project, at: Point2, (w, d): (f64, f64)) -> f64 {
+        let degrees = |angle: f64| round(angle.to_degrees(), 2);
+        let Some(geos) = self.host_roof_of(p) else {
+            return degrees(dormers::nearest_wall_angle(&p.parts, at));
+        };
+        // A front of no width: it lies on no other face than the point does.
+        let along = |at: Point2| {
+            let front = DormerParams {
+                width: 0.0,
+                ..dormers::default_params(DormerKind::Gable, at, 0.0, 0.0)
+            };
+            degrees(dormers::default_angle((&p.parts, &geos), &front))
+        };
+        let on_roof = |at: Point2| host_height_at(&geos, at).is_some();
+        let middle = |deg: f64| {
+            let (sin, cos) = deg.to_radians().sin_cos();
+            let (x, y) = (w / 2.0, d / 2.0);
+            Point2::new(at.x + cos * x - sin * y, at.y + sin * x + cos * y)
+        };
+        let under = along(at);
+        if !on_roof(at) || !on_roof(middle(under)) {
+            return under;
         }
+        let other = along(middle(under));
+        let holds = on_roof(middle(other)) && along(middle(other)) == other;
+        if holds { other } else { under }
     }
 
     pub(crate) fn add_object(&self, args: &Value) -> ToolResult {
@@ -960,7 +975,7 @@ impl Server {
         check_place_range(x, y)?;
         let turned = arg_f64(args, "rotation_deg")?;
         // Of the roof, so only once the other arguments are checked.
-        let along_eave = |p: &Project| round(self.eave_angle(p, Point2::new(x, y)).to_degrees(), 2);
+        let along_eave = |p: &Project, w, d| self.box_turn(p, Point2::new(x, y), (w, d));
         let index = match kind {
             "chimney" => {
                 check_count("chimneys", p.chimneys.len() + 1)?;
@@ -968,7 +983,7 @@ impl Server {
                 let d = arg_f64(args, "depth")?.unwrap_or(0.6);
                 check_rect(w, d, turned.unwrap_or(0.0), &p.chimneys)?;
                 check_rect_range([("width", w), ("depth", d)])?;
-                let rotation = turned.unwrap_or_else(|| along_eave(&p));
+                let rotation = turned.unwrap_or_else(|| along_eave(&p, w, d));
                 let mut c = tectora_core::edit::probe::chimney_from_rect(x, y, w, d, rotation, 0.0);
                 c.height = match arg_f64(args, "height")? {
                     Some(h) => h,
@@ -990,7 +1005,7 @@ impl Server {
                 let d = arg_f64(args, "depth")?.unwrap_or(1.0);
                 check_rect(w, d, turned.unwrap_or(0.0), &p.roof_openings)?;
                 check_rect_range([("width", w), ("depth", d)])?;
-                let rotation = turned.unwrap_or_else(|| along_eave(&p));
+                let rotation = turned.unwrap_or_else(|| along_eave(&p, w, d));
                 p.roof_openings
                     .push(tectora_core::edit::probe::chimney_from_rect(
                         x, y, w, d, rotation, 0.0,

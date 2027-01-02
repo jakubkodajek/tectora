@@ -1418,13 +1418,23 @@ the network.
 The answer of every tool that puts a design into the library (a write, a
 revert, an import, a copy, a job back from the trash) carries the warnings of its buildings, those that belong to no
 building, and `input_notices`, as `calc` gives them. An AI client that trusts
-the answer hears of an overhang of 20 m at once.
+the answer hears of an overhang of 20 m at once. It also names, as
+`get_project` does, each building whose own height lies under its highest eave
+(`building_height_below_eave`): no roof figure depends on that height, so
+nothing is refused. A height nobody set is the lowest eave and is not told.
+
+An error of the job library begins with its code over MCP, never with the job's
+id, unless the tool says it in its own words. `roof_helper` without `apply` runs
+the checks of the save too and says what would be refused.
 
 - Status: enforced
 - Kind: invariant
 - Source: Fable decision 2026-12-26 (JOB-03, WALL-09)
 - Oracle: `crates/tectora-mcp/src/tests/job_answers.rs::a_write_answers_with_the_notices_and_warnings_of_calc`
 - Oracle: `crates/tectora-mcp/src/tests/write_answers.rs::every_tool_that_writes_a_design_answers_with_what_calc_says`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_building_height_under_its_highest_eave_is_told`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::every_store_error_begins_with_its_code`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_helper_says_what_apply_would_refuse`
 
 ### PAR-005 The reading tools refuse what cannot be on a drawing
 
@@ -1519,6 +1529,12 @@ chosen: an item, a reading or a finding answered twice in `finish_check` is
 refused with `checklist_mismatch`, and so is a reading with both a `value` and
 `cannot_read: true`; nothing of the answers is saved and the check stays open.
 
+A roof value of a new building that may be left out is taken from the user's
+settings for new roofs (the covering: tiles), and the answer of
+`create_project`, `add_part` and `set_outline` names it in `defaults_used`,
+with a sentence that it is not from the drawing. Values the building's other
+walls give a new wall are none of these.
+
 - Status: enforced
 - Kind: decision
 - Source: Fable decision 2026-12-31 (hunt 2026-12-31-whole-mcp: ERR-01, ERR-02, WALLS-05, WALLS-10, OBJ-12, RES-03, RES-23; round 2: R2-W2, R2-C1)
@@ -1533,6 +1549,8 @@ refused with `checklist_mismatch`, and so is a reading with both a `value` and
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_check.rs::finish_check_refuses_a_reading_answered_twice_and_stays_open`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::finish_check_refuses_a_finding_answered_twice_and_stays_open`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::finish_check_refuses_a_value_beside_cannot_read`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_new_building_names_the_roof_values_nobody_gave`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::an_outline_names_the_roof_values_no_wall_gave`
 
 ### PAR-010 An MCP argument the chosen shape, kind or operation does not use is named
 
@@ -1540,7 +1558,9 @@ The write is made, and the answer names the argument in `not_used`, with a
 sentence in its `note`; its value is not judged. Where the write changed
 nothing the note says so and names it, not that the job has the value already.
 A tool may refuse such an argument instead (`update_opening` the `depth` of a
-window); none drops it without a word.
+window); none drops it without a word. The pitch in the `defaults` of a building
+whose `defaults` make its walls gables is that of every wall its own entry makes
+an eave without a pitch, and is not used only where there is no such wall.
 
 - Status: enforced
 - Kind: decision
@@ -1559,6 +1579,8 @@ window); none drops it without a word.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_pitch_sent_for_a_gable_is_named_as_not_used`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_pitch_for_a_gable_of_a_new_building_is_named_by_its_place`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::defaults_of_an_outline_without_a_new_wall_are_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_default_pitch_beside_default_gables_is_that_of_the_eaves`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_helper_says_why_an_argument_is_not_used`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::update_opening_resizes_a_rotated_chimney_an_opening_and_a_window`
 
 ### PAR-011 A jobs folder that is gone is told over MCP, never shown as an empty library

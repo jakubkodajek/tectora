@@ -92,9 +92,20 @@ fn unread_by(tool: &str, args: &Value) -> Vec<&'static str> {
         _ => return Vec::new(),
     };
     let given = |k: &str| crate::args::given(args, k).is_some();
+    let widths = |k: &str| {
+        let steps = args[k].as_array().into_iter().flatten();
+        steps
+            .filter_map(|s| s["field"].as_str())
+            .any(|f| f.starts_with("width"))
+    };
     // Read by the tool, but not beside this other argument, or not without it.
     let idle = |k: &str| match k {
         "point_index" => given("point"),
+        // It says how a width is measured.
+        "width_includes_overhang" => match tool {
+            "triangle" => !given("width"),
+            _ => !widths("steps"),
+        },
         "value" => args["mode"].as_str().is_none_or(|m| m == "default"),
         "apply" => {
             tool == "context" || (tool == "point" && !given("point") && !given("point_index"))
@@ -130,6 +141,24 @@ fn unread_by(tool: &str, args: &Value) -> Vec<&'static str> {
     .collect()
 }
 
+/// The tool `tool` as its answer names it beside arguments it did not use
+/// (PAR-010): with the mode or the arguments that leave one unread, where
+/// the tool does read it in another call.
+fn not_read_by(tool: &str, args: &Value, unused: &[String]) -> String {
+    let has = |k: &str| unused.iter().any(|u| u == k);
+    match tool {
+        "round_roof" if has("value") => "`round_roof` in mode `default`".into(),
+        "point" if has("point_index") && crate::args::given(args, "point").is_some() => {
+            "`point` with a `point` given".into()
+        }
+        "triangle" if has("width_includes_overhang") => "`triangle` without a `width`".into(),
+        "parallel" if has("width_includes_overhang") => {
+            "`parallel` without a step `width_a` or `width_b`".into()
+        }
+        _ => format!("`{tool}`"),
+    }
+}
+
 /// Names the arguments a `roof_helper` answer that saved nothing did not use:
 /// [`not_used_into`] would say of `saved: false` that the job has the values.
 fn not_used_in_preview(out: &mut Value, unused: &[String], what: &str) {
@@ -143,10 +172,11 @@ fn not_used_in_preview(out: &mut Value, unused: &[String], what: &str) {
 /// Why no triangle of `width`, `rafter` and `ridge` fits wall `e`, with what
 /// they were measured from (OBJ-03).
 fn no_triangle(e: &EdgeDef, why: &str) -> String {
+    // A break at the eave, or stored a hair below it, starts at the eave.
     let top = e.breaks.iter().map(|b| b.height).reduce(f64::max);
     let (from, base) = match top {
-        Some(h) => ("top pitch break", h),
-        None => ("eave", e.eave_height),
+        Some(h) if h > e.eave_height => ("top pitch break", h),
+        _ => ("eave", e.eave_height),
     };
     format!(
         "{why}: `ridge` is a height above ±0.00 and must be over this wall's {from} at {base} m; `rafter` runs from the eave's outer edge, so the wall's overhang of {} m is in it, and must be longer than the width with the overhang and than the rise from the {from}",
@@ -189,7 +219,7 @@ impl Server {
         };
         let tool = arg_str(args, "tool")?;
         let unused = not_used(args, "", &unread_by(tool, args));
-        let what = format!("`{tool}`");
+        let what = not_read_by(tool, args, &unused);
         let req = match tool {
             "triangle" => HelperRequest::Triangle {
                 width: arg_f64(args, "width")?,
@@ -310,8 +340,12 @@ impl Server {
         // update_edges does (review ARCH-001).
         let applied = helper::apply_to_part(&mut p, pi, &helped.patches);
         // The wall bar's ranges, as the dialog's OK (ARCH-003).
-        let refused = helper::check_applied(&before.parts[pi].edges, &p, pi, &applied).err();
+        let mut refused = helper::check_applied(&before.parts[pi].edges, &p, pi, &applied).err();
         let apply = args.get("apply").and_then(Value::as_bool) == Some(true);
+        // What the save itself would refuse, said before it is asked for.
+        if !apply && refused.is_none() && !applied.is_empty() {
+            refused = self.check_write(Some(&before), &p).err();
+        }
         if apply && let Some(why) = refused.clone() {
             return Err(format!("{why}; nothing was saved"));
         }
