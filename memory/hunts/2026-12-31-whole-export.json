@@ -32,8 +32,13 @@
   "decision": "fix",
   "decision_text": "Same finding as ERR-01: an export calculates the roof once.",
   "package": "E",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "an_export_takes_little_more_than_the_calculation",
+   "an_export_calculates_the_job_once",
+   "the_list_takes_one_calculation_of_the_job"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "TXT-04",
@@ -56,8 +61,11 @@
   "decision": "fix",
   "decision_text": "The sheet's extent includes the towers.",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_tower_past_the_roof_is_drawn_between_head_and_foot"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "PLAN-02",
@@ -68,8 +76,11 @@
   "decision": "fix",
   "decision_text": "Head, foot and page edges are obstacles for every label; new sheet-layout rule.",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "every_label_lies_between_head_and_foot"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "PLAN-03",
@@ -80,8 +91,11 @@
   "decision": "fix",
   "decision_text": "The SVG is always well-formed: characters XML forbids are dropped where text is written. Same defect as ERR-08.",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_text_with_characters_xml_forbids_gives_a_well_formed_sheet"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "PLAN-04",
@@ -92,8 +106,11 @@
   "decision": "fix",
   "decision_text": "Text is composed (NFC) before the PDF encodes it.",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "decomposed_accents_print_as_their_letters_in_the_pdf"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "PLAN-05",
@@ -116,8 +133,12 @@
   "decision": "fix",
   "decision_text": "The drawing box never gets a non-positive height, so the roof is never mirrored.",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "many_coverings_leave_room_for_the_drawing_and_keep_every_total",
+   "the_most_coverings_a_job_can_name_fit_the_foot"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "PLAN-07",
@@ -128,8 +149,12 @@
   "decision": "fix",
   "decision_text": "Label placement gets a step budget; past it labels take the cheap position (INP-004).",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "placing_the_labels_takes_a_bounded_number_of_steps",
+   "ordinary_jobs_stay_far_below_the_bound_on_placing"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "PLAN-08",
@@ -140,8 +165,11 @@
   "decision": "fix",
   "decision_text": "Same as ERR-06: each refusal of the plan file has its own code.",
   "package": "E",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_refused_plan_says_why_and_writes_nothing"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "MATH-01",
@@ -152,8 +180,13 @@
   "decision": "fix",
   "decision_text": "The tiles' line rows sum exact lengths and are settled as GEO-009 says.",
   "package": "F",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "the_tiles_line_rows_are_rounded_as_every_other_row",
+   "the_tiles_rows_of_houses_on_a_5_mm_grid_are_the_closed_forms",
+   "calc_rounds_the_tiles_line_rows_as_the_others"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "MATH-02",
@@ -164,8 +197,13 @@
   "decision": "fix",
   "decision_text": "Hip and valley counts count straight lines: pieces parted by a chimney count once, a line of length 0 not at all.",
   "package": "F",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_hip_or_valley_parted_by_an_object_counts_once",
+   "a_parted_hip_counts_once_at_any_size_pitch_and_turn",
+   "a_hand_drawn_line_of_no_length_is_not_counted"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "MATH-03",
@@ -176,8 +214,13 @@
   "decision": "fix",
   "decision_text": "Areas on half a hundredth are settled like lengths (GEO-009 extended); also core's GAP-MATH-R1-01.",
   "package": "F",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "an_area_on_half_a_hundredth_is_rounded_up_in_every_position",
+   "a_moved_pyramid_keeps_its_stored_areas",
+   "the_plan_and_the_dialogs_show_the_area_of_the_results"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "MATH-04",
@@ -188,8 +231,14 @@
   "decision": "fix",
   "decision_text": "No JSON answer carries -0.0.",
   "package": "F",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_building_without_a_roof_deducts_no_negative_zero",
+   "a_tower_without_walls_has_no_negative_zero",
+   "a_face_without_a_hole_deducts_no_negative_zero",
+   "a_step_of_the_area_has_no_negative_zero"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "ERR-01",
@@ -200,8 +249,13 @@
   "decision": "fix",
   "decision_text": "An export calculates the roof once: one wall area, the sheet uses the roofs at hand; INP-004 says an export is too complex only when its calculation is.",
   "package": "E",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "an_export_is_refused_only_when_its_calculation_is",
+   "two_overlapping_round_buildings_are_exported",
+   "sixty_l_houses_on_one_spot_are_exported"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "ERR-02",
@@ -236,8 +290,11 @@
   "decision": "fix",
   "decision_text": "Plan PDF and PNG are written to a temporary file and renamed, so a failed save keeps the old file.",
   "package": "E",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_plan_whose_write_is_cut_off_leaves_the_old_file"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "ERR-05",
@@ -248,8 +305,12 @@
   "decision": "fix",
   "decision_text": "A failed plan write names its reason as the bundle export does.",
   "package": "E",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_plan_for_a_missing_folder_says_so",
+   "a_plan_for_a_read_only_folder_says_so"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "ERR-06",
@@ -260,8 +321,12 @@
   "decision": "fix",
   "decision_text": "A wrong file ending and a too complex job are refused with their own codes.",
   "package": "E",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_refused_plan_says_why_and_writes_nothing",
+   "a_picture_that_is_too_large_says_so"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "ERR-07",
@@ -284,8 +349,11 @@
   "decision": "fix",
   "decision_text": "Same defect as PLAN-03, fixed in the SVG writer; that the app's save lets such text in is GAP-ARCH-001 (section jobs).",
   "package": "S",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_text_with_characters_xml_forbids_gives_a_well_formed_sheet"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "ERR-09",
@@ -320,8 +388,13 @@
   "decision": "fix",
   "decision_text": "Results and Calculation give the break to the nearest tier below that has area. The frozen text list is not changed: owner question with the rows before and after.",
   "package": "F",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_towers_pitch_break_passes_over_a_tier_of_no_size",
+   "a_towers_break_within_one_covering_counts_once",
+   "a_tier_of_no_size_gives_no_covering_a_line_or_an_area"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "CLI-02",
@@ -332,8 +405,12 @@
   "decision": "fix",
   "decision_text": "What the calculation leaves out is no roof: a job with only a left-out tower is none (exit 1) like a lone crossed house; help and guide say so.",
   "package": "R",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "what_the_calculation_leaves_out_is_no_roof",
+   "a_job_of_left_out_items_alone_is_not_calculated"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "READY-01",
@@ -344,8 +421,12 @@
   "decision": "refuse",
   "decision_text": "DATA-006: a job with only left-out items is refused no_building, a roof plus a two-corner face not_calculated, on export, store_result and the step to an offer.",
   "package": "R",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "what_the_calculation_leaves_out_is_no_roof",
+   "what_is_left_out_gives_no_offer_and_no_list"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "OBJ-MATH-02",
@@ -356,8 +437,12 @@
   "decision": "fix",
   "decision_text": "The facts name the face the chimney stands on. What the frozen list prints for it is an owner question.",
   "package": "R",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "an_object_on_a_dormer_has_the_dormers_pitch_and_slope_area",
+   "a_chimney_on_a_dormer_has_the_dormers_pitch_and_slope_area"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "CORE-MATH-R1-05",
@@ -368,7 +453,119 @@
   "decision": "fix",
   "decision_text": "The notice does not depend on the order of the buildings.",
   "package": "R",
+  "oracle": [
+   "a_box_in_a_house_counts_no_line_twice_whichever_is_listed_first",
+   "the_order_of_the_buildings_changes_no_doubled_line"
+  ],
+  "status": "reopened",
+  "reopened_because": "A hipped box 1 x 1.5 m turned 5 degrees in a 10 x 8 m house: doubled_line 0.0813 m with the house listed first, nothing with the box first (fixed/a/repro/doubled_house_first.tectora); the old build said nothing in either order."
+ },
+ {
+  "id": "R2-N1",
+  "title": "Two new export-bound tests share one folder and fail at random",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "Every test gets a folder of its own.",
+  "package": "R2",
   "oracle": [],
   "status": "decided"
+ },
+ {
+  "id": "R2-REV-01",
+  "title": "calc gives a tower pitch break to a tier of no size in lines_by_material while covering_lines in the same answer does not",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "lines_by_material_in uses the rule covering_lines uses (PROD-007); tower/job.rs is left to section objects.",
+  "package": "R2",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "R2-REV-02",
+  "title": "The library card says complete or partial for jobs calc calls no_building or none",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "other_thread",
+  "decision_text": "Section jobs (store/summary.rs:520): the card counts left-out faces and towers as a roof; DATA-006 now says they are none.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread"
+ },
+ {
+  "id": "R2-REV-03",
+  "title": "An object on a dormer has the dormer pitch under the house wall name, unmarked in the placement answer",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "The placement answer carries on_dormer and the tool descriptions name it; the editor bar text is section ui.",
+  "package": "R2",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "R2-N5",
+  "title": "A plan saved into a missing folder says the file was not found",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "The export has its own sentence for a missing folder in four languages.",
+  "package": "R2",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "R2-REV-04",
+  "title": "PROD-014 says 200 houses stay below the label bound, the test uses 30",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "The test covers what the rule says.",
+  "package": "R2",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "R2-N2",
+  "title": "A face label is printed over a length although the page has room (1 of 100 random jobs)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "no_change",
+  "decision_text": "PROD-014 guarantees head, foot and edges only; labels over each other inside the drawing are as before the hunt in kind. Listed for a later look at label placement.",
+  "package": "",
+  "oracle": [],
+  "status": "no_change"
+ },
+ {
+  "id": "R2-N3",
+  "title": "The plan preview of 60 to 200 houses takes 2 to 3 times longer (0.7 s to 2.8 s at 200 houses, release)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "no_change",
+  "decision_text": "The cost of keeping labels off the head and foot; still under 3 s at 200 houses and bounded (INP-004).",
+  "package": "",
+  "oracle": [],
+  "status": "no_change"
+ },
+ {
+  "id": "R2-N4",
+  "title": "Saving a plan through a temporary file refuses names of 248 bytes or more, replaces a symbolic link and resets the file mode",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/b.md, review-r1.md",
+  "repro": "",
+  "decision": "no_change",
+  "decision_text": "The same as the bundle export and the job store; the old file is never lost, which is what ERR-04 asked for.",
+  "package": "",
+  "oracle": [],
+  "status": "no_change"
  }
 ]
