@@ -826,3 +826,54 @@ fn a_stored_faulty_chimney_excuses_only_itself_and_its_copies() {
         }
     }
 }
+
+/// R2C-01: a write that deletes a sound object and moves a faulty one past its
+/// place is read as the sound one made faulty. The stored fault excuses it, for
+/// it is no other object's.
+#[test]
+fn a_faulty_object_goes_past_a_deleted_one() {
+    let high = |x: f64, height: f64| Chimney {
+        height,
+        ..block(x, 1.0, 0.6, 0.6)
+    };
+    let thin = |x: f64, w: f64| block(x, 1.0, w, 0.5);
+    let openings = |p: &Project| {
+        let mut p = p.clone();
+        p.roof_openings = std::mem::take(&mut p.chimneys);
+        p
+    };
+    type Of<'a> = &'a dyn Fn(f64, f64) -> Chimney;
+    for (of, bad, sound, worse, code) in [
+        (&high as Of, 40.0, 7.0, 41.0, "chimney_height"),
+        (&thin as Of, 0.04, 0.5, 0.03, "object_too_small"),
+    ] {
+        let two = with_chimneys(&[of(3.0, bad), of(6.0, sound)]);
+        let past = with_chimneys(&[of(9.0, bad)]);
+        good_everywhere(&two, &past);
+        let further = with_chimneys(&[of(9.0, worse)]);
+        bad_everywhere(&two, &further, code, "chimney 0");
+        if code == "object_too_small" {
+            good_everywhere(&openings(&two), &openings(&past));
+        }
+        // One stored fault is one object's, whether it stands or went on.
+        let three = with_chimneys(&[of(3.0, bad), of(6.0, sound), of(10.0, sound)]);
+        for first in [3.0, 8.0] {
+            let after = with_chimneys(&[of(first, bad), of(10.0, bad)]);
+            bad_everywhere(&three, &after, code, "chimney 1");
+        }
+        good_everywhere(&three, &with_chimneys(&[of(8.0, bad), of(10.0, sound)]));
+    }
+    // Too thin and too high, it is one object with both faults.
+    let both = |x: f64| Chimney {
+        height: 40.0,
+        ..thin(x, 0.04)
+    };
+    let two = with_chimneys(&[both(3.0), high(6.0, 7.0)]);
+    good_everywhere(&two, &with_chimneys(&[both(9.0)]));
+    // From under the left side of the wing to as deep under its right side.
+    let job = wing_over_dormers;
+    let stored = job(&[[2.9, 1.0], [8.8, 1.0]]);
+    good_everywhere(&stored, &job(&[[6.1, 1.0]]));
+    let deeper = job(&[[6.05, 1.0]]);
+    bad_everywhere(&stored, &deeper, "dormer_below_roof", "dormer 0");
+}

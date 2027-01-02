@@ -550,7 +550,11 @@ further, measured on its old roof and on the walls as they are now. It excuses
 itself and its copies, no other object: one the job has is compared with itself
 (the one that stands unchanged, else the one of its number, and where the write
 deletes some the one nearest to it), however like a stored faulty one it is, and
-only a new one with the stored one it is a copy of, by its size. Every route
+only a new one with the stored one it is a copy of, by its size. Which one a
+write deleted is a guess. So where it leaves fewer objects, one that its own
+stored object does not excuse is excused by another faulty one of its size that
+is none of the objects left: a faulty one moved past the place of a deleted
+sound one. One stored fault excuses one object in this way. Every route
 gives the same answer. Undo
 brings back what was there; a revert is refused only for what neither the job
 nor the version it goes back to had.
@@ -728,7 +732,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object), R2C-01 (past a deleted one)
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -846,6 +850,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_buried_dormer_excuses_no_other_dormer`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_faulty_chimney_excuses_only_itself_and_its_copies`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_stored_faulty_object_excuses_no_other_one_in_any_tool`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_faulty_object_goes_past_a_deleted_one`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_faulty_chimney_goes_past_a_deleted_one_in_one_call`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_mixes_two_states_is_judged_too`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs`

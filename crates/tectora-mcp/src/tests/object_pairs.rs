@@ -308,3 +308,29 @@ fn a_stored_faulty_object_excuses_no_other_one_in_any_tool() {
     taken(&mut s, "transform_items", &copy);
     assert_eq!(s.store.load(&id).unwrap().chimneys.len(), 3);
 }
+
+/// R2C-01: one call deletes a sound chimney and moves the faulty one past it.
+#[test]
+fn a_faulty_chimney_goes_past_a_deleted_one_in_one_call() {
+    let mut s = server();
+    let id = house(&mut s);
+    for (w, height, code) in [
+        (0.04, 9.0, "object_too_small"),
+        (0.6, 40.0, "chimney_height"),
+    ] {
+        let mut p = s.store.load(&id).unwrap();
+        let at = |x: f64, y: f64| tectora_core::geom::Point2::new(x, y);
+        p.chimneys = [(3.0, w, height), (6.0, 0.6, 9.0), (10.0, 0.6, 9.0)]
+            .map(|(x, w, height)| tectora_core::model::Chimney {
+                corners: vec![at(x, 1.0), at(x + w, 1.0), at(x + w, 1.6), at(x, 1.6)],
+                height,
+            })
+            .to_vec();
+        s.store.save(Some(id.clone()), &p).unwrap();
+        let bad = |x: f64| json!({ "x": x, "y": 1, "width": w, "depth": 0.6, "height": height });
+        let set = |list: Value| json!({ "id": id, "chimneys": list, "summary": "x" });
+        let both = set(json!([bad(8.0), bad(10.0)]));
+        refused(&mut s, "set_openings", &both, code);
+        taken(&mut s, "set_openings", &set(json!([bad(12.0)])));
+    }
+}
