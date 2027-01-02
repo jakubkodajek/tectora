@@ -635,10 +635,12 @@ impl EdgeDef {
             .half_hip
             .as_ref()
             .is_some_and(|h| h.height < self.eave_height - HEIGHT_EPS);
+        // One level with the eave as drawn is the break at it (`MODEL-006`),
+        // told apart as the core's profile does.
         let breaks_low = self
             .breaks
             .iter()
-            .any(|b| b.height < self.eave_height - HEIGHT_EPS);
+            .any(|b| tectora_roof::predicates::lower(b.height, self.eave_height));
         let breaks_dup = self.breaks.iter().enumerate().any(|(i, a)| {
             self.breaks[..i]
                 .iter()

@@ -373,6 +373,7 @@ degrees with one long wall broken to 60 at the eave has 112.85 m², and had
 - Kind: closed-form
 - Source: plane geometry; orchestrator decision 2026-12-31 (MATH-R1-02)
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_is_the_break_at_the_eave`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_five_millimetres_below_has_its_roof_at_every_eave_height`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::the_breaks_above_a_stored_one_at_the_eave_stay`
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_dormer_on_a_wall_with_a_stored_break_at_the_eave_keeps_its_host`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::mansard_hip`
@@ -413,6 +414,7 @@ height. The port gives the same (it writes a half-hip for a gable only).
 - Kind: closed-form
 - Source: plane geometry; Fable decision 2026-12-14 (one gable from several walls)
 - Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_five_millimetres_below_a_half_hip_is_at_it_at_every_height`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::half_hip`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_wall_of_a_gable_clips_the_whole_gable`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_half_hip_on_one_arm_does_not_clip_the_other`
