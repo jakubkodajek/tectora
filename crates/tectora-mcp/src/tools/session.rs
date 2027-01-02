@@ -13,7 +13,7 @@ use tectora_core::checksession::{
 };
 
 use crate::Server;
-use crate::args::{MAX_INDEX, arg, arg_str, at_item, given, whole};
+use crate::args::{MAX_INDEX, arg, arg_str, at_item, given, shown, whole};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -342,9 +342,15 @@ fn parse_finding(args: &Value) -> Result<NewFinding, String> {
             let at = match d.get("at_sheet_mm") {
                 None | Some(Value::Null) => None,
                 Some(p) => {
-                    let a = p.as_array().filter(|a| a.len() == 2).ok_or(
-                        "out_of_range: `drawing.at_sheet_mm` must be [x, y]; nothing was saved",
-                    )?;
+                    // Null in it is no left-out argument (PAR-009).
+                    let pair =
+                        (p.as_array()).filter(|a| a.len() == 2 && a.iter().all(Value::is_number));
+                    let a = pair.ok_or_else(|| {
+                        format!(
+                            "out_of_range: `drawing.at_sheet_mm` must be [x, y]: two numbers, not {}; nothing was saved",
+                            shown(p)
+                        )
+                    })?;
                     let x = number(a.first(), "drawing.at_sheet_mm")?.unwrap_or_default();
                     let y = number(a.get(1), "drawing.at_sheet_mm")?.unwrap_or_default();
                     Some([x, y])
@@ -410,7 +416,10 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
             .and_then(Value::as_str)
             .and_then(ChecklistItem::from_code)
         else {
-            continue;
+            let e = at_item("checklist", k, "every answer needs its `item`");
+            return Err(format!(
+                "checklist_incomplete: {e}; nothing was saved, the check is still open"
+            ));
         };
         let result: AnswerResult = parse_enum(
             arg(a, "result").map_err(|e| at_item("checklist", k, e))?,
@@ -491,9 +500,10 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
     let mut rechecked = Vec::new();
     for (k, r) in list("rechecked").iter().enumerate() {
         required("rechecked", k, r, "resolved");
-        let finding = given(r, "finding").ok_or(
-            "finding_unknown: every `rechecked` answer needs its `finding` id; nothing was saved",
-        )?;
+        let finding = given(r, "finding").ok_or_else(|| {
+            let e = at_item("rechecked", k, "every answer needs its `finding` id");
+            format!("finding_unknown: {e}; nothing was saved")
+        })?;
         rechecked.push(RecheckAnswer {
             finding: whole(
                 &format!("rechecked[{k}].finding"),

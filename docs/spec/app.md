@@ -43,8 +43,8 @@ own. One stored farther below is a wrong input, and its building has no roof
 (`break_below_eave`). A half-hip counts as below the eave from 5 mm on: nearer,
 its roof differs from the one at the eave by no more than those millimetres.
 An eave height given to a whole building takes the breaks along: one at the eave
-is at the new eave as typed, and one above it is not below that, though other
-moved heights are stored to the millimetre.
+is at the new eave, and one above it is not below that. Every height, these too,
+is stored to the millimetre.
 
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
@@ -64,6 +64,7 @@ moved heights are stored to the millimetre.
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::roof_continues_belongs_to_a_plain_gable_of_a_building`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_stored_break_passes_an_unrelated_edit_a_move_and_a_copy`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_breaks_a_wall_rule_is_refused`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_wall_stored_over_the_bound_takes_other_changes`
 
 ### INP-003 Metadata never refuses the roof
 
@@ -877,6 +878,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::a_corner_turret_goes_with_its_house`
 - Oracle: `crates/tectora-core/tests/same_place.rs::a_flatter_wall_that_pushes_one_window_into_another_is_refused`
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_window_past_its_face_is_named_in_a_building_of_two_rooms`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_merged_save_keeps_the_wall_the_roof_goes_on_past`
 
 ## DATA: job files and the library
 
@@ -1518,6 +1520,9 @@ A refusal never names a type of the program's own (`usize`, `u32`).
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::drawing_tools_take_a_whole_number_written_with_a_point`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::a_revert_takes_a_time_written_with_a_point`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p4.rs::result_tools_name_a_bad_part_index`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_wall_value_too_large_names_its_real_bound_its_code_and_its_place`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::an_object_number_out_of_range_names_the_real_range`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::an_evidence_place_that_is_far_off_names_what_there_is`
 
 ### PAR-009 A required MCP argument is never made up
 
@@ -1533,8 +1538,10 @@ refused with `checklist_mismatch`, and so is a reading with both a `value` and
 
 A roof value of a new building that may be left out is taken from the user's
 settings for new roofs (the covering: tiles), and the answer of
-`create_project`, `add_part` and `set_outline` names it in `defaults_used`,
-with a sentence that it is not from the drawing. Values the building's other
+`create_project`, `add_part`, `set_outline`, `create_standard_roof` and
+`add_shape_part` names it in `defaults_used`, with a sentence that it is not from
+the drawing; so does `update_edges` the pitch of a gable made an eave in a
+building without another eave. Values the building's other
 walls give a new wall are none of these.
 
 - Status: enforced
@@ -1553,6 +1560,8 @@ walls give a new wall are none of these.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::finish_check_refuses_a_value_beside_cannot_read`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_new_building_names_the_roof_values_nobody_gave`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::an_outline_names_the_roof_values_no_wall_gave`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::every_tool_that_makes_a_roof_names_the_values_nobody_gave`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_bad_answer_of_a_check_is_named_by_its_place`
 
 ### PAR-010 An MCP argument the chosen shape, kind or operation does not use is named
 
@@ -1564,7 +1573,10 @@ named the same way and not stored; only one that no job can have is still refuse
 A tool may refuse such an argument instead (`update_opening` the `depth` of a
 window); none drops it without a word. The pitch in the `defaults` of a building
 whose `defaults` make its walls gables is that of every wall its own entry makes
-an eave without a pitch, and is not used only where there is no such wall.
+an eave without a pitch, and is not used only where there is no such wall. The
+same pitch is named where every wall that is no gable brings its own. The
+`defaults` of an outline are judged only where a new wall takes them. A call that
+names no value to change says so, not that the job has the values already.
 
 - Status: enforced
 - Kind: decision
@@ -1587,6 +1599,9 @@ an eave without a pitch, and is not used only where there is no such wall.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_helper_says_why_an_argument_is_not_used`
 - Oracle: `crates/tectora-mcp/src/tests/editor_tools.rs::update_opening_resizes_a_rotated_chimney_an_opening_and_a_window`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_check.rs::every_place_of_a_reading_is_read_or_named_as_not_used`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_default_pitch_no_wall_took_is_named`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::bad_defaults_of_an_outline_without_a_new_wall_are_not_judged`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_call_that_names_no_value_says_so`
 
 ### PAR-011 A jobs folder that is gone is told over MCP, never shown as an empty library
 
@@ -1595,7 +1610,7 @@ Every tool that needs the folder is refused with the code
 is not made again, and the tools work once it is back. The settings, the guide
 and the bug reports answer meanwhile. A server that opens the folder of the
 settings, at its start or after a change, or the one of `--dir`, and has to make
-it says so in `notice` of its first answer that can carry it, the default folder
+it says so in `notice` of its first answer that can carry it (of a library tool or `get_settings`), the default folder
 of a first start included: the user's jobs may be on a share that is not connected.
 
 - Status: enforced
@@ -1605,6 +1620,7 @@ of a first start included: the user's jobs may be on a share that is not connect
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p1.rs::the_log_knows_the_missing_folder`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_walls.rs::a_jobs_folder_made_at_the_start_is_told_in_the_first_answer`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_folder_of_the_command_line_that_had_to_be_made_is_told_once`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_jobs_folder_made_at_the_start_is_told_by_get_settings`
 
 ### PAR-012 An MCP answer says what it left out or cut
 

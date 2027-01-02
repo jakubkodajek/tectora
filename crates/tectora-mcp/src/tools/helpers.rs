@@ -9,8 +9,8 @@ use tectora_core::model::EdgeDef;
 
 use crate::Server;
 use crate::args::{
-    MAX_MATERIAL, arg_f64, arg_str, edge_index, not_used, not_used_into, opt, part_index, req,
-    req_f64,
+    MAX_MATERIAL, arg_f64, arg_str, edge_index, names_no_value, no_value_into, not_used,
+    not_used_into, opt, part_index, req, req_f64,
 };
 use crate::present::patches_json;
 use crate::server::ToolResult;
@@ -203,7 +203,9 @@ impl Server {
                 p.material_names.pop();
             }
         }
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut out, names_no_value(args, &["id", "summary"]));
+        Ok(out)
     }
 
     pub(crate) fn roof_helper(&self, args: &Value) -> ToolResult {

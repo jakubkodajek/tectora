@@ -707,7 +707,7 @@ fn a_bad_object_of_a_list_is_named_by_its_place() {
         (
             "set_openings",
             json!({ "chimneys": [with(&good, &json!({ "depth": 1e8 }))] }),
-            "`chimneys[0]`: `depth` is out of range: 100000000 (at most 1000000 m",
+            "`chimneys[0]`: `depth` is out of range: 100000000 (from 0.05 to 100000 m",
         ),
         (
             "add_object",

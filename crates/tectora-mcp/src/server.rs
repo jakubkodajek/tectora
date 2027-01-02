@@ -292,7 +292,7 @@ impl Server {
         })
     }
 
-    /// Runs a library tool, and says in its answer (`notice`), or in its
+    /// Runs a library tool (or `get_settings`), and says in its answer (`notice`), or in its
     /// refusal, that the jobs folder was not there and was made, once
     /// (PAR-011): a share that is not connected looks like a first start. An
     /// answer that cannot carry it (a list, an image) leaves it for the next.
@@ -1053,6 +1053,10 @@ impl Server {
             if let Some(r) = self.call_after_switch(name, args) {
                 return r;
             }
+            return self.call_after_made(name, args);
+        }
+        // It names the jobs folder: as a first call it tells of one just made.
+        if name == "get_settings" {
             return self.call_after_made(name, args);
         }
         self.call_tool_bounded(name, args)

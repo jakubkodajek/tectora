@@ -10,9 +10,9 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{
-    DefaultsUsed, MAX_INDEX, arg, arg_f64_in, arg_str, height_range, not_used, not_used_into,
-    overhang_range, parse_part, parse_status, pitch_range, req_f64_in, side_range, text_arg,
-    whole_arg, whole_numbers, without_nulls,
+    DefaultsUsed, MAX_INDEX, arg, arg_f64_in, arg_str, height_range, names_no_value, no_value_into,
+    not_used, not_used_into, overhang_range, parse_part, parse_status, pitch_range, req_f64_in,
+    side_range, text_arg, whole_arg, whole_numbers, within, without_nulls,
 };
 use crate::present::{
     TRASH_NOTE_NOT_WRITTEN, calc_error_in, coded, coded_file, describe_part, low_buildings_into,
@@ -525,6 +525,9 @@ impl Server {
         if kind == StandardRoof::Pyramid {
             not_used_into(&mut out, &not_used(args, "", &["width"]), "`pyramid`");
         }
+        let mut used = DefaultsUsed::default();
+        (p.parts.iter().flat_map(|q| &q.edges)).for_each(|e| used.wall(e, &[args]));
+        used.into_answer(&mut out);
         Ok(out)
     }
 
@@ -539,7 +542,7 @@ impl Server {
         let (mut unused, mut used) = (Vec::new(), DefaultsUsed::default());
         for (i, v) in parts.iter().enumerate() {
             let parsed = parse_part(v, i, &format!("parts[{i}]"), &mut used)
-                .map_err(|m| format!("part {i}: {m}"))?;
+                .map_err(|m| within(&format!("part {i}"), &m))?;
             p.parts.push(parsed.part);
             unused.extend(parsed.unused);
         }
@@ -582,7 +585,9 @@ impl Server {
             }
             p.set_status(status);
         }
-        self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)
+        let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
+        no_value_into(&mut out, names_no_value(args, &["id", "summary"]));
+        Ok(out)
     }
 
     /// The figures of `next` when it steps from another status to an offer, an

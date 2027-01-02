@@ -693,7 +693,9 @@ impl CheckFile {
         }
         let evidence = project.evidence.as_ref();
         let sheets = evidence.map_or(&[][..], |e| e.sheets.as_slice());
-        let beyond = |a: &&ChecklistAnswer| a.sheet.is_some_and(|s| s >= sheets.len());
+        // Without evidence there is no sheet to tell it from.
+        let beyond =
+            |a: &&ChecklistAnswer| !sheets.is_empty() && a.sheet.is_some_and(|s| s >= sheets.len());
         if let Some(a) = input.checklist.iter().find(beyond) {
             return Err(refusal(
                 "out_of_range",
@@ -702,7 +704,6 @@ impl CheckFile {
                     a.item.code(),
                     a.sheet.unwrap_or_default(),
                     match sheets.len() {
-                        0 => "it has none, so leave `sheet` out".to_string(),
                         1 => "it has 1 sheet, counted from 0".to_string(),
                         n => format!("it has {n} sheets, counted from 0"),
                     }
