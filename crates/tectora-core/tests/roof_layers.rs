@@ -450,3 +450,63 @@ fn a_gable_set_back_by_no_more_than_its_overhang_has_one_roof() {
     wrong.extend(by_hand("oblique", &p, 168.0 * slope, &[("T", 45.5)]));
     none(&wrong);
 }
+
+/// A 10 x 8 m house with its ridge running north, its eaves at `main` with an
+/// overhang of 0.5 and its gables with one of `verge`; in front of the north
+/// gable a wing 5 m wide from `x = 1` on and `deep` deep, its eaves at 3.0 with an
+/// overhang of 0.5 and its end at `end` degrees. All else has `pitch`.
+fn wing_before_a_gable(deep: f64, verge: f64, pitch: f64, end: f64, main: f64) -> Project {
+    project(walls(&[
+        (0.0, 0.0, G, main, verge),
+        (10.0, 0.0, pitch, main, 0.5),
+        (10.0, 8.0, G, main, verge),
+        (6.0, 8.0, pitch, 3.0, 0.5),
+        (6.0, 8.0 + deep, end, 3.0, 0.5),
+        (1.0, 8.0 + deep, pitch, 3.0, 0.5),
+        (1.0, 8.0, G, main, verge),
+        (0.0, 8.0, pitch, main, 0.5),
+    ]))
+}
+
+/// MODEL-017, a lower roof in front of a gable (ROOF-R1-02): the wing has its
+/// whole roof up to the gable's wall, under the verge, and the house has its own
+/// out to the gable's eave line over it. The house is `11 x (8 + 2 v)` of plan with
+/// a ridge as long and the wing `6 x (deep + 0.5)`. Its end plane closes `h = 3
+/// tan pitch / tan end` from its eave, before the gable's wall and, in all but the
+/// cases with a verge of 0.1 and the wing 3 m deep, behind its eave line; from there
+/// on the wing has a ridge. The eaves are the house's two and three of the wing's.
+/// At 35 degrees, 2.6 m deep with a verge of 0.5: `(99 + 18.6) / cos 35 = 143.563`,
+/// `18 + 6 + 6.2 = 30.20` of eaves, `9 + 0.1` of ridge, two hips of
+/// `sqrt(9 + 9 + (3 tan 35)²) = 4.734` and four verges of `5.5 / cos 35`.
+#[test]
+fn a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it() {
+    let mut wrong = Vec::new();
+    for (deep, verge, pitch, end, main) in [
+        (2.6, 0.5, 35.0, 35.0, 4.0),
+        (2.6, 0.1, 35.0, 35.0, 4.0),
+        (3.0, 0.5, 35.0, 35.0, 4.0),
+        (2.55, 0.3, 35.0, 35.0, 4.0),
+        (2.6, 1.0, 35.0, 35.0, 4.0),
+        (2.6, 0.5, 45.0, 45.0, 4.0),
+        (2.6, 0.5, 35.0, 35.0, 3.01),
+        (2.6, 0.5, 35.0, 35.0, 5.5),
+        (5.0, 0.3, 40.0, 25.0, 4.0),
+    ] {
+        let long = 8.0 + 2.0 * verge;
+        let out = deep + 0.5;
+        let closes = 3.0 * tan(pitch) / tan(end);
+        let plan = 11.0 * long + 6.0 * out - 3.0 * closes;
+        let area = plan / cos(pitch) + 3.0 * closes / cos(end);
+        let lines = [
+            ("top", main + 5.5 * tan(pitch)),
+            ("T", 2.0 * long + 6.0 + 2.0 * out),
+            ("F", long + out - closes),
+            ("G", 2.0 * slant(closes.hypot(3.0), 3.0 * tan(pitch))),
+            ("O", 4.0 * 5.5 / cos(pitch)),
+        ];
+        let p = wing_before_a_gable(deep, verge, pitch, end, main);
+        let name = format!("{deep} deep, {verge}, {pitch}, {end}, {main}");
+        wrong.extend(by_hand(&name, &p, area, &lines));
+    }
+    none(&wrong);
+}
