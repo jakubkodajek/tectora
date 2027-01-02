@@ -422,23 +422,27 @@ fn tan_deg(d: f64) -> f64 {
 }
 
 /// Rise and slope length of a wall's profile (pitch, then its breaks) over
-/// a horizontal run from the wall.
+/// a horizontal run from the wall. As the roof has it, a break at the eave, or
+/// stored up to `DRAWN_EPS` below it, gives its pitch from the eave up
+/// (`MODEL-006`, `INP-002`).
 fn profile(e: &EdgeDef, run: f64) -> (f64, f64) {
     let (mut z, mut x, mut len, mut pitch) = (e.eave_height, 0.0, 0.0, e.pitch_deg);
-    let mut breaks: Vec<_> = e.breaks.iter().filter(|b| b.height > z).collect();
+    let lowest = z - crate::own::DRAWN_EPS - crate::own::LEVEL_SLACK;
+    let mut breaks: Vec<_> = e.breaks.iter().filter(|b| b.height >= lowest).collect();
     breaks.sort_by(|a, b| a.height.total_cmp(&b.height));
     for b in breaks {
         let t = tan_deg(pitch);
         if t <= 0.0 {
             break;
         }
-        let dx = (b.height - z) / t;
+        let height = b.height.max(z);
+        let dx = (height - z) / t;
         if x + dx >= run {
             break;
         }
         len += dx / pitch.to_radians().cos();
         x += dx;
-        z = b.height;
+        z = height;
         pitch = b.pitch_deg;
     }
     let rest = run - x;
@@ -1834,6 +1838,36 @@ mod tests {
         let d = build_dormer(&p);
         assert_eq!(parse_dormer(&d).kind, DormerKind::Round);
         assert_eq!(d.edges[0].breaks.len() + 1, MAX_ROUND_SEGMENTS as usize);
+    }
+
+    /// MODEL-R1-02: a break at the eave, or up to 5 mm below it in an older job,
+    /// gives the cheek its pitch from the eave up (`MODEL-006`, `INP-002`).
+    #[test]
+    fn a_break_at_the_eave_is_read_from_the_eave_up() {
+        let eave = 4.2;
+        let wall = |pitch_deg: f64, height: Option<f64>| {
+            let mut e = plain_edge(Point2::new(0.0, 0.0), pitch_deg, eave, 0.3);
+            e.breaks = (height.into_iter())
+                .map(|height| crate::model::PitchBreak {
+                    height,
+                    pitch_deg: 50.0,
+                })
+                .collect();
+            e
+        };
+        let steep = profile(&wall(50.0, None), 1.5);
+        for below in [0.0, 1e-9, 0.003, 0.005] {
+            let read = profile(&wall(30.0, Some(eave - below)), 1.5);
+            assert!(near(read.0, steep.0, 1e-9), "{below}: {read:?} {steep:?}");
+            assert!(near(read.1, steep.1, 1e-9), "{below}: {read:?} {steep:?}");
+        }
+        // One farther below is no break of a roof there is.
+        let flat = profile(&wall(30.0, None), 1.5);
+        assert_eq!(profile(&wall(30.0, Some(eave - 0.006)), 1.5), flat);
+        // And one above the eave counts from its height on.
+        let (rise, _) = profile(&wall(30.0, Some(eave + 0.5)), 1.5);
+        let by_hand = 0.5 + (1.5 - 0.5 / tan_deg(30.0)) * tan_deg(50.0);
+        assert!(near(rise, by_hand, 1e-9), "{rise} {by_hand}");
     }
 
     fn near(a: f64, b: f64, tol: f64) -> bool {

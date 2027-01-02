@@ -517,6 +517,11 @@ turned as a whole a house has its corners stored to the millimetre, and of the
 fronts across every inner seam at 18 turns 18 % were refused on facets of 0.58 m
 and 26 % on facets of 0.46 m (none with corners to 0.1 mm) (L-1).
 
+A dormer on a wall with a pitch break at exactly the eave height has the figures and
+the answer it has on a wall of the break's pitch: its roof rises with that from the
+eave up (`MODEL-006`). The profile of a dormer's own cheek is read the same way, a
+break stored up to 5 mm (`DRAWN_EPS`) below its eave as one at the eave.
+
 A dormer added without a height gets a front wall of 1 m; where its top would
 then be too high, its eave comes down by as much, as far as the front wall
 allows (`edit::dormers::fit_default_eave`): it is not refused for a height
@@ -740,7 +745,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 and L-2 (the facets of a curved wall, 2027-01-02), N-1 and N-2 (one rule for an overhang in the air, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 and L-2 (the facets of a curved wall, 2027-01-02), N-1 and N-2 (one rule for an overhang in the air, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object), MODEL-R1-02 (a break at the eave, 2027-01-02)
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -839,6 +844,8 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_a_hip_under_a_neighbours_overhang_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_its_verge_under_a_neighbours_overhang_is_taken`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall`
+- Oracle: `crates/tectora-core/src/edit/dormers.rs::a_break_at_the_eave_is_read_from_the_eave_up`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_across_a_valley_is_refused_and_saves_nothing`

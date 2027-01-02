@@ -735,3 +735,50 @@ fn another_number_of_segments_keeps_the_front_wall() {
         assert!((wall(&now) - wall(&was)).abs() < 1e-3, "{segments}");
     }
 }
+
+/// MODEL-R1-02: on walls of 30 degrees with a break to 50 at exactly the eave
+/// height the roof is that of plain walls of 50 (`MODEL-006`), and so are a
+/// dormer's figures on it and the answer to it.
+#[test]
+fn a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall() {
+    for overhang in [0.0, 0.5] {
+        let house = |pitch: f64| {
+            let at = [
+                (0., 0., pitch),
+                (10., 0., 90.),
+                (10., 8., pitch),
+                (0., 8., 90.),
+            ];
+            let mut house = building(&at, 0.0);
+            for e in &mut house.edges {
+                e.overhang = overhang;
+            }
+            job(vec![house])
+        };
+        let (mut broken, plain) = (house(30.0), house(50.0));
+        for e in [0, 2] {
+            let e = &mut broken.parts[0].edges[e];
+            e.breaks = vec![tectora_core::model::PitchBreak {
+                height: e.eave_height,
+                pitch_deg: 50.0,
+            }];
+        }
+        for kind in [DormerKind::Gable, DormerKind::Shed, DormerKind::Hip] {
+            // Taken, too low when turned, too low and too high.
+            for (angle, eave) in [(0.0, 4.5), (0.3, 4.0), (0.0, 3.2), (0.0, 12.0)] {
+                let mut d = default_params(kind, Point2::new(3.0, 1.0), angle, eave);
+                d.width = 1.5;
+                let seen = |p: &Project| {
+                    let host = host_slope_in(&host_roof(p), &d).unwrap();
+                    let answer = check_dormer(&with(p, &d), 0);
+                    (
+                        tectora_core::edit::dormers::section(&d, host),
+                        answer.map_err(|e| (e.code, e.detail)),
+                    )
+                };
+                let at = format!("{kind:?} {angle} {eave}, overhang {overhang}");
+                assert_eq!(seen(&broken), seen(&plain), "{at}");
+            }
+        }
+    }
+}
