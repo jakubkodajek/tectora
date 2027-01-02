@@ -129,17 +129,21 @@ pub(super) fn clad_gables(
                 .iter()
                 .find(|e| height(e, mid) < height(top, mid) - CLAD_EPS);
             let foot = |x: f64| under.map_or(z0, |e| height(e, x).max(z0));
+            // That plane may rise above the gable's own eave height on the
+            // way: the foot bends there.
+            let bend = under.and_then(|e| {
+                let (a, b) = (height(e, s) - z0, height(e, t) - z0);
+                (a * b < 0.0).then(|| (s + (t - s) * a / (a - b), z0))
+            });
             // The stretch in the wall's own plane, `(along, up)`, cut off
             // at the eave height.
-            let quad = [
-                (s, foot(s)),
-                (t, foot(t)),
-                (t, height(top, t)),
-                (s, height(top, s)),
-            ];
-            let mut shown: Vec<(f64, f64)> = Vec::with_capacity(6);
-            for i in 0..4 {
-                let (a, b) = (quad[i], quad[(i + 1) % 4]);
+            let whole: Vec<(f64, f64)> = std::iter::once((s, foot(s)))
+                .chain(bend)
+                .chain([(t, foot(t)), (t, height(top, t)), (s, height(top, s))])
+                .collect();
+            let mut shown: Vec<(f64, f64)> = Vec::with_capacity(whole.len() + 2);
+            for i in 0..whole.len() {
+                let (a, b) = (whole[i], whole[(i + 1) % whole.len()]);
                 if a.1 >= z0 {
                     shown.push(a);
                 }

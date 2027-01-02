@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 // A difference counts as within a tolerance where it is no more than
 // the tolerance and `SURFACE_EPS` (MODEL-018): typed to the
 // tolerance, every pose answers alike.
+use geo::{Distance, Euclidean};
 use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
     Block, BlockKind, Building, FaceCut, FromAbove, Joined, Joiner, LineKind as K, NearLevel,
@@ -1699,6 +1700,19 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
     }
 }
 
+/// The line an upright face stands on in plan: between its two corners
+/// farthest apart.
+fn foot(piece: &[[f64; 3]]) -> Option<geo::Line<f64>> {
+    let at = |c: &[f64; 3]| geo::coord! { x: c[0], y: c[1] };
+    let first = piece.first()?;
+    let far = |from: [f64; 3]| {
+        let d = |c: &&[f64; 3]| (c[0] - from[0]).hypot(c[1] - from[1]);
+        piece.iter().max_by(|a, b| d(a).total_cmp(&d(b)))
+    };
+    let a = far(*first)?;
+    Some(geo::Line::new(at(a), at(far(*a)?)))
+}
+
 // Clad gables (MODEL-022). What of one stays where another building
 // or a dormer stands against it is not in the model yet (MODEL-015).
 fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), OwnError> {
@@ -1710,28 +1724,16 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
     } = *s;
     let parts = &project.parts;
     let joined = j.joined;
-    type Box4 = (f64, f64, f64, f64);
-    let grown = |b: Box4, x: f64, y: f64| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
-    let empty: Box4 = (
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    );
-    let boxes: Vec<Box4> = roofs
+    let plan = |pts: Vec<Point2>| check::to_geo(&pts);
+    let outlines: Vec<geo::Polygon<f64>> = roofs
         .iter()
-        .map(|r| r.outline.iter().fold(empty, |b, p| grown(b, p.x, p.y)))
+        .map(|r| plan(r.outline.iter().map(|p| Point2::new(p.x, p.y)).collect()))
         .collect();
     // A dormer is where its pieces of the joined roof are.
-    let mut dormer_boxes = vec![empty; project.dormers.len()];
-    for p in &joined.pieces {
-        if let Some(d) = p.part.checked_sub(parts.len()) {
-            dormer_boxes[d] = p
-                .polygon
-                .iter()
-                .fold(dormer_boxes[d], |b, c| grown(b, c[0], c[1]));
-        }
-    }
+    let dormers: Vec<geo::Polygon<f64>> = (joined.pieces.iter())
+        .filter(|p| p.part >= parts.len())
+        .map(|p| plan(p.polygon.iter().map(|c| Point2::new(c[0], c[1])).collect()))
+        .collect();
     for (k, part) in parts.iter().enumerate() {
         let mut geo = RoofGeometry::default();
         let faces: Vec<Vec<[f64; 3]>> = roofs[k].faces.iter().map(|f| f.polygon.clone()).collect();
@@ -1739,26 +1741,17 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
         if geo.clad_faces.is_empty() {
             continue;
         }
-        // The gable reaches into the box round another building's eave
-        // outline or round a dormer.
+        // The gable reaches another building's eave outline or a dormer, in
+        // plan: told by the distance, so it does not depend on the pose
+        // (MODEL-012).
         let met = geo.clad_faces.iter().find(|c| {
-            let own = c
-                .pieces
-                .iter()
-                .flatten()
-                .fold(empty, |b, c| grown(b, c[0], c[1]));
-            boxes
-                .iter()
-                .enumerate()
-                .filter(|&(j, _)| j != k)
-                .map(|(_, b)| b)
-                .chain(&dormer_boxes)
-                .any(|b| {
-                    own.0 <= b.2 + MARKER_EPS
-                        && own.2 >= b.0 - MARKER_EPS
-                        && own.1 <= b.3 + MARKER_EPS
-                        && own.3 >= b.1 - MARKER_EPS
-                })
+            (c.pieces.iter().filter_map(|piece| foot(piece))).any(|face| {
+                (outlines.iter().enumerate())
+                    .filter(|&(j, _)| j != k)
+                    .map(|(_, o)| o)
+                    .chain(&dormers)
+                    .any(|o| Euclidean.distance(&face, o) <= DRAWN_EPS)
+            })
         });
         if let Some(c) = met {
             return Err(OwnError::NotCovered(Gap::CladGable {
