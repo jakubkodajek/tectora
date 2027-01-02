@@ -657,6 +657,12 @@ impl Server {
                 if !c.possible_marks.is_empty() {
                     v["possible_marks"] = json!(c.possible_marks);
                 }
+                if c.possible_pattern {
+                    v["possible_pattern"] = json!(true);
+                }
+                if c.no_text {
+                    v["no_text"] = json!(true);
+                }
                 v
             })
             .collect();

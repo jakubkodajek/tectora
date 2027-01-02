@@ -63,8 +63,7 @@ fn misread(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
 fn doubted(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
     let found = c.dimensions(None);
     let in_doubt = |c: &&DimensionChain| c.possible_box_side || !c.possible_marks.is_empty();
-    let boxes = usize::from(name.starts_with("slant"));
-    (found.iter().filter(in_doubt).count() != s.also.len() + boxes)
+    (found.iter().filter(in_doubt).count() != s.also.len() + s.doubts)
         .then(|| format!("{name} is in doubt: {found:?}"))
 }
 

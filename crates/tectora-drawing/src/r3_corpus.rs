@@ -17,6 +17,8 @@ pub(crate) struct Sheet {
     pub(crate) also: Vec<Vec<f64>>,
     /// Of `written`, what is not read: a mark lies under a wall.
     pub(crate) hidden: Vec<Vec<f64>>,
+    /// How many chains besides those of `also` say that they are in doubt.
+    pub(crate) doubts: usize,
 }
 
 /// How a dimension is drawn.
@@ -234,11 +236,9 @@ fn eave(pen: f64, hatch: Option<f64>) -> Sheet {
         let x = 150.0 + i as f64;
         d.line([x, 130.0], [x + 5.0, 135.0], hatch.unwrap_or(0.0));
     }
-    // The eave itself: the same box seen from the other side, or plainly a
-    // wall in section by its pen.
-    if pen < 0.45 {
-        d.also.push(vec![120.0]);
-    }
+    // The eave itself: the same box seen from the other side.
+    d.also.push(vec![120.0]);
+    d.doubts = 1;
     d
 }
 
@@ -679,10 +679,18 @@ pub(crate) fn sheets() -> Vec<(String, Sheet)> {
     add("slant50_h13", eave(0.5, Some(0.13)));
     let thin = pens(0.18, 0.13);
     add("plan_tick", plan(10.0, Style { tick: true, ..thin }, true));
-    add("plan_arrow", plan(10.0, thin, true));
-    add("plan_over0", plan(10.0, short(0.18, 0.13), true));
+    // The part of the hidden dimension up to an axis that crosses it.
+    let part = |mut d: Sheet| {
+        d.also.push(vec![30.0]);
+        d
+    };
+    add("plan_arrow", part(plan(10.0, thin, true)));
+    // A dash of each axis starts just on the outermost dimension line.
+    let mut over0 = plan(10.0, short(0.18, 0.13), true);
+    over0.doubts = 1;
+    add("plan_over0", over0);
     add("plan_over0_same", plan(10.0, short(0.18, 0.18), true));
-    add("plan_dim25", plan(10.0, pens(0.25, 0.25), true));
+    add("plan_dim25", part(plan(10.0, pens(0.25, 0.25), true)));
     add("plan_noaxes", plan(10.0, thin, false));
     add("plan50", plan(20.0, Style { tick: true, ..thin }, true));
     add("plan50a", plan(20.0, thin, true));

@@ -22,6 +22,7 @@ use std::fmt;
 mod analyze;
 mod ending;
 mod grid;
+mod numbers;
 mod overlay;
 mod text;
 
@@ -77,6 +78,8 @@ pub enum DrawingError {
         "not a readable PDF file: it is cut off or damaged before its first page; ask the user for the whole file"
     )]
     CutOff,
+    #[error("not a readable PDF file: it has no pages")]
+    NoPages,
     #[error("page {0} does not exist (the drawing has {1} pages)")]
     NoPage(usize, usize),
     /// The page's displayed size is no finite size up to [`MAX_SHEET_MM`]
@@ -316,6 +319,7 @@ impl Drawing {
         let truncated = ending::is_cut_off(&bytes);
         let pdf = match Pdf::new(bytes) {
             Ok(pdf) if truncated && pdf.pages().is_empty() => return Err(DrawingError::CutOff),
+            Ok(pdf) if pdf.pages().is_empty() => return Err(DrawingError::NoPages),
             Ok(pdf) => pdf,
             Err(_) if truncated => return Err(DrawingError::CutOff),
             Err(_) => return Err(DrawingError::NotPdf),
@@ -544,11 +548,15 @@ impl Drawing {
     }
 }
 
+/// The units of a page that are believed, points.
+const USER_UNITS: std::ops::RangeInclusive<f64> = 0.01..=1000.0;
+
 /// Millimetres per unit of the page's coordinates: a point, or as many of
-/// them as its `/UserUnit` says (large sheets, PDF 1.6).
+/// them as its `/UserUnit` says (large sheets, PDF 1.6). A unit outside
+/// [`USER_UNITS`] is an error of the file and counts as one point.
 fn mm_per_unit(page: &hayro::hayro_interpret::hayro_syntax::page::Page<'_>) -> f64 {
     let unit = page.raw().get::<f32>(&b"UserUnit"[..]).map(f64::from);
-    MM_PER_PT * unit.filter(|u| u.is_finite() && *u > 0.0).unwrap_or(1.0)
+    MM_PER_PT * unit.filter(|u| USER_UNITS.contains(u)).unwrap_or(1.0)
 }
 
 /// Rotates a pixmap clockwise by `turn`.
