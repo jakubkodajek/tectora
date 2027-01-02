@@ -107,7 +107,7 @@ const MODES: [&str; 3] = ["subagent", "same_chat", "other_chat"];
 pub(crate) fn start_check_tool() -> Value {
     json!({
         "name": "start_check",
-        "description": "Start a check of a job, as its checker (asked to \"check job …\"; find the job with list_projects). Returns the `check_id` to pass to report_finding and finish_check, the `round` of the check, the checker's `brief` (follow it), the eight `checklist` codes to answer, the job's facts, its evidence `sheets` (`attached` is null, with a `files_note`, when the job's files cannot be listed) and `readings` (where each value was read, not the value: re-read them yourself), the `earlier_findings` this check must answer, and the deterministic `roof_check`. While the check is open every AI write to the job is refused (`check_open`). The check expires 30 minutes after its last report_finding or finish_check call with the `check_id` (a refused one counts too), and 2 hours after the start at the latest. Refused `check_open` while another check is open, `fix_rounds_used` when the job's fix rounds are used, `check_newer_format`. `mode` says how you run, as the guide says: `subagent` (an agent with a fresh context that the builder started), `same_chat` (the chat that built the roof checks it itself: recorded and shown to the user as not independent) or `other_chat` (another chat than the one that built the roof); it is kept with the check and `get_check` shows it.",
+        "description": "Start a check of a job, as its checker (asked to \"check job …\"; find the job with list_projects). Returns the `check_id` to pass to report_finding and finish_check, the `round` of the check, the checker's `brief` (follow it), the eight `checklist` codes to answer, the job's facts, its evidence `sheets` (`attached` is null, with a `files_note`, when the job's files cannot be listed) and `readings` (what each one `measures`, the builder's `note` and where it was read, not the value: re-read them yourself; pass the value in the job's terms, so an `extent_x`, `extent_y` or `wall_length` is the wall line, without the overhangs), the `earlier_findings` this check must answer, and the deterministic `roof_check`. While the check is open every AI write to the job is refused (`check_open`). The check expires 30 minutes after its last report_finding or finish_check call with the `check_id` (a refused one counts too), and 2 hours after the start at the latest. Refused `check_open` while another check is open, `fix_rounds_used` when the job's fix rounds are used, `check_newer_format`. `mode` says how you run, as the guide says: `subagent` (an agent with a fresh context that the builder started), `same_chat` (the chat that built the roof checks it itself: recorded and shown to the user as not independent) or `other_chat` (another chat than the one that built the roof); it is kept with the check and `get_check` shows it.",
         "inputSchema": schema(json!({
             "id": id_prop(),
             "summary": summary_prop(),
@@ -518,6 +518,35 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
     })
 }
 
+/// What reading `r` measures, in the job's terms: what the checker passes
+/// for it in `finish_check`.
+fn measures(r: &tectora_core::model::Reading) -> &'static str {
+    use tectora_core::model::ReadingKind as K;
+    let part = r.part.is_some();
+    match r.kind {
+        K::RoofArea if part => "sloped area of this building's roof, m²",
+        K::RoofArea => "sloped area of the whole job's roof, m²",
+        K::PlanArea if part => "plan area of this building's roof with the overhangs, m²",
+        K::PlanArea => "plan area of the whole job's roof with the overhangs, m²",
+        K::AreaByPitch => "sloped area of the faces of this pitch in the whole job, m²",
+        K::RidgeHeight => "height of this building's highest ridge, m above ±0.00",
+        K::EaveHeight => {
+            "height of the eave at the roof edge (the outer line, past the overhang), m above ±0.00"
+        }
+        K::Pitch => "roof pitch of this wall, degrees",
+        K::Overhang => "overhang of this wall, from the wall line to the roof edge, m",
+        K::WallLength => "length of this wall on the wall line, without the overhangs, m",
+        K::ExtentX if part => {
+            "size of this building along x on the wall lines, without the overhangs, m"
+        }
+        K::ExtentX => "size of the whole job along x on the wall lines, without the overhangs, m",
+        K::ExtentY if part => {
+            "size of this building along y on the wall lines, without the overhangs, m"
+        }
+        K::ExtentY => "size of the whole job along y on the wall lines, without the overhangs, m",
+    }
+}
+
 /// The compact form of `check_roof`'s answer kept with the check.
 fn stored_roof_check(v: &Value) -> Option<StoredRoofCheck> {
     let counts = &v["counts"];
@@ -694,12 +723,19 @@ impl Server {
                 })
             })
             .collect();
-        // Where each value was read, not what it was: a blind re-read.
+        // What and where each value was read, not what it was: a blind
+        // re-read. Without the job's terms a right checker passed the roof
+        // edge a sheet prints for the wall line the job holds (N-02).
         let readings: Vec<Value> = ev
             .readings
             .iter()
             .map(|r| {
-                let mut v = json!({ "id": r.id, "kind": r.kind, "unsure": r.unsure });
+                let mut v = json!({
+                    "id": r.id, "kind": r.kind, "measures": measures(r), "unsure": r.unsure,
+                });
+                if !r.note.is_empty() {
+                    v["note"] = json!(r.note);
+                }
                 for (k, x) in [
                     ("part", r.part.map(|x| json!(x))),
                     ("wall", r.wall.map(|x| json!(x))),
@@ -714,6 +750,13 @@ impl Server {
                 v
             })
             .collect();
+        // `get_check`'s word for it: every stored value of the target counts.
+        let states = self.store.check_status(&id).ok();
+        let state_of = |f: &checksession::FindingView| {
+            (states.iter().flat_map(|s| &s.findings))
+                .find(|g| g.finding.id == f.finding.id)
+                .map_or(f.target_state, |g| g.target_state)
+        };
         let earlier: Vec<Value> = started
             .earlier
             .iter()
@@ -727,7 +770,7 @@ impl Server {
                     "summary": f.finding.summary,
                     "code": f.finding.code,
                     "target": f.finding.target,
-                    "target_state": f.target_state,
+                    "target_state": state_of(f),
                     "decision": f.finding.decision,
                     "recheck": f.finding.recheck,
                 })

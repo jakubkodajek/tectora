@@ -17,10 +17,10 @@ use tectora_core::settings::Settings;
 
 use crate::Server;
 use crate::args::{
-    NOT_OF_A_GABLE, apply_edge_fields, apply_edge_fields_with, arc_segments, arg, arg_f64,
-    arg_f64_in, arg_str, at_item, default_edge, edge_index, edge_indices, given, height_range,
-    not_used, not_used_into, opt, overhang_range, parse_part, parse_points, part_arg, part_index,
-    pitch_range, point, req, req_f64, req_f64_in, side_range, unused_by_gable,
+    DefaultsUsed, NOT_OF_A_GABLE, apply_edge_fields, apply_edge_fields_with, arc_segments, arg,
+    arg_f64, arg_f64_in, arg_str, at_item, default_edge, edge_index, edge_indices, given,
+    height_range, not_used, not_used_into, opt, overhang_range, parse_part, parse_points, part_arg,
+    part_index, pitch_range, point, req, req_f64, req_f64_in, side_range, unused_by_gable,
 };
 use crate::present::round;
 use crate::server::{ROOF_TOO_LONG, ToolResult};
@@ -396,6 +396,18 @@ impl Server {
         // Each wall that is an old one keeps its definitions, whatever corner
         // the outline starts from (INP-007).
         let mut new_walls = keep_walls(&old, &mut part, &template);
+        // Values of no wall of the building and not given either: all of a
+        // building without walls, the pitch of a new eave beside gables only.
+        let mut used = DefaultsUsed::default();
+        let sent = given(args, "defaults").unwrap_or(&Value::Null);
+        for e in new_walls.iter().filter_map(|&i| part.edges.get(i)) {
+            if old.edges.is_empty() {
+                used.wall(e, &[sent]);
+            } else if default_wall(&old).is_none() {
+                let kept = json!({ "eave_height": true, "overhang": true });
+                used.wall(e, &[sent, &kept]);
+            }
+        }
         if old.edges.is_empty() {
             new_walls.clear();
         }
@@ -423,16 +435,19 @@ impl Server {
             }
         }
         not_used_into(&mut out, &unused, by);
+        used.into_answer(&mut out);
         Ok(out)
     }
 
     pub(crate) fn add_part(&self, args: &Value) -> ToolResult {
         let (id, before) = self.load(args)?;
         let mut p = before.clone();
-        let (part, unused) = parse_part(arg(args, "part")?, p.parts.len(), "part")?;
-        p.parts.push(part);
+        let mut used = DefaultsUsed::default();
+        let parsed = parse_part(arg(args, "part")?, p.parts.len(), "part", &mut used)?;
+        p.parts.push(parsed.part);
         let mut out = self.commit(Some(&id), Some(&before), &p, arg_str(args, "summary")?)?;
-        not_used_into(&mut out, &unused, "a gable");
+        not_used_into(&mut out, &parsed.unused, "a gable");
+        used.into_answer(&mut out);
         Ok(out)
     }
 
