@@ -662,3 +662,192 @@ fn a_tower_on_the_ridge_is_named_with_the_ridge_above_its_base() {
         .unwrap_or_else(|| panic!("{:?}", geos[0].warnings));
     assert!((w.value - want).abs() < 1e-9, "{} vs {want}", w.value);
 }
+
+/// A gable house 10 x 8 m at 45 degrees, eave 3 m at overhangs of 0.5 m: its
+/// roof is 3.5 + min(y, 8 - y) high over x -0.5..10.5, y -0.5..8.5.
+fn gable_45() -> tectora_core::Project {
+    let (e, g) = ((45.0, 3.0, 0.5), (90.0, 3.0, 0.5));
+    support::rect(10.0, 8.0, [e, g, e, g])
+}
+
+/// The cladding of a square shaft on [`gable_45`] in closed form: each side
+/// is cut where it crosses the eaves, the verges and the ridge; between two
+/// cuts the roof under the side is linear, so its height halfway times the
+/// length is exact. No roof under the side: from the ground.
+fn cladding_on_gable_45(t: &Tower) -> f64 {
+    let (s, c) = t.rotation_deg.to_radians().sin_cos();
+    let h = t.width / 2.0;
+    let at = |x: f64, y: f64| (t.center.x + x * c - y * s, t.center.y + x * s + y * c);
+    let k = [at(-h, -h), at(h, -h), at(h, h), at(-h, h)];
+    let mut sum = 0.0;
+    for i in 0..4 {
+        let (a, b) = (k[i], k[(i + 1) % 4]);
+        let mut cuts = vec![0.0, 1.0];
+        for (at, from, d) in [
+            (-0.5, a.0, b.0 - a.0),
+            (10.5, a.0, b.0 - a.0),
+            (-0.5, a.1, b.1 - a.1),
+            (4.0, a.1, b.1 - a.1),
+            (8.5, a.1, b.1 - a.1),
+        ] {
+            let u = (at - from) / d;
+            if u > 0.0 && u < 1.0 {
+                cuts.push(u);
+            }
+        }
+        cuts.sort_by(f64::total_cmp);
+        for w in cuts.windows(2) {
+            let m = (w[0] + w[1]) / 2.0;
+            let (x, y) = (a.0 + (b.0 - a.0) * m, a.1 + (b.1 - a.1) * m);
+            let roof = (-0.5..10.5).contains(&x) && (-0.5..8.5).contains(&y);
+            let z = if roof { 3.5 + y.min(8.0 - y) } else { 0.0 };
+            sum += t.width * (w[1] - w[0]) * (t.base_height - z);
+        }
+    }
+    sum
+}
+
+fn cladding(t: &Tower) -> f64 {
+    let mut p = gable_45();
+    p.towers.push(t.clone());
+    f(&calc(&p)["towers"][0]["shaft"]["wall_area"])
+}
+
+/// GEO-015, hunt whole-objects TOW-07: a shaft over the verge is clad from
+/// the roof as far as the roof goes and from the ground beyond. Width 2, base
+/// 10: 2 (10 - 7) on the roof, twice 3 + 10 across the verge, 20 outside.
+#[test]
+fn a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground() {
+    for (width, base, want) in [(2.0, 10.0, 53.0), (0.5, 8.0, 8.6875)] {
+        let t = Tower::pyramid(Point2::new(10.5, 4.0), width, base, 1.0);
+        let exact = cladding_on_gable_45(&t);
+        assert!((exact - want).abs() < 1e-9, "{exact} vs {want}");
+        let got = cladding(&t);
+        assert!((got - want).abs() < 1e-6, "width {width}: {got} vs {want}");
+    }
+}
+
+/// GEO-015, GAP-MATH-01: a side is clad from the roof under its own line, not
+/// from what lies 5 cm beyond it: a front 3 cm inside the eave from the roof,
+/// a back 3 cm before the ridge from its own face.
+#[test]
+fn a_shaft_side_is_clad_from_the_roof_under_its_own_line() {
+    for y in [-0.47, 1.0, 1.97, 3.0, 4.03, 6.47] {
+        let t = Tower::pyramid(Point2::new(5.0, y + 1.0), 2.0, 9.0, 1.0);
+        let (got, want) = (cladding(&t), cladding_on_gable_45(&t));
+        assert!((got - want).abs() < 1e-6, "front at y {y}: {got} vs {want}");
+    }
+    // The front on the eave line itself: no roof before it, from the ground.
+    let t = Tower::pyramid(Point2::new(5.0, 0.5), 2.0, 9.0, 1.0);
+    let want = 2.0 * 9.0 + 2.0 * 2.0 * (9.0 - 4.0) + 2.0 * (9.0 - 5.0);
+    let got = cladding(&t);
+    assert!((got - want).abs() < 1e-6, "on the eave: {got} vs {want}");
+}
+
+/// GEO-015: turned shafts of any size over the verges, eaves, corners and the
+/// ridge have the closed form's cladding.
+#[test]
+fn shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding() {
+    let mut bad = Vec::new();
+    for (i, x) in [-0.42, 0.3, 5.0, 9.7, 10.2, 10.62, 11.1]
+        .into_iter()
+        .enumerate()
+    {
+        for (j, y) in [-0.62, 0.2, 2.1, 3.7, 4.2, 7.9, 8.62]
+            .into_iter()
+            .enumerate()
+        {
+            for rot in [0.0, 17.0, 45.0, 81.0] {
+                let mut t = Tower::pyramid(Point2::new(x, y), 1.0, 9.0, 1.0);
+                t.width = [0.2, 0.6, 1.3, 3.0][(i + j) % 4];
+                t.rotation_deg = rot;
+                let (got, want) = (cladding(&t), cladding_on_gable_45(&t));
+                if !got.is_finite() || (got - want).abs() >= 1e-3 {
+                    bad.push(format!("{x} {y} {} m {rot} deg: {got} vs {want}", t.width));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// GEO-015, CODE-003: a side that crosses a verge, an eave or the ridge at a
+/// few degrees is cut where it crosses, not where a line beside it does. A
+/// shaft 2 m wide whose side lies near the line, turned by 0.5 to 10 degrees.
+#[test]
+fn a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses() {
+    // The reviewer's four figures, so that the closed form is checked too.
+    for (x, rot, want) in [
+        (9.5, 1.0, 37.552),
+        (11.5, 1.0, 73.449),
+        (9.5, 3.0, 37.653),
+        (11.5, 5.0, 73.270),
+    ] {
+        let mut t = Tower::pyramid(Point2::new(x, 2.5), 2.0, 10.0, 1.0);
+        t.rotation_deg = rot;
+        let exact = cladding_on_gable_45(&t);
+        assert!((exact - want).abs() < 1e-3, "{x} {rot}: {exact} vs {want}");
+    }
+    let mut bad = Vec::new();
+    for (x, y) in [
+        // Across the verge x = 10.5 from inside and from beyond it.
+        (9.5, 2.5),
+        (9.497, 2.5),
+        (9.503, 2.5),
+        (11.5, 2.5),
+        (11.497, 2.5),
+        (11.503, 2.5),
+        // The same at the ridge's end, the eave y = -0.5 and the ridge y = 4.
+        (9.5, 4.3),
+        (11.5, 4.3),
+        (5.0, 0.5),
+        (5.0, -1.5),
+        (5.0, 3.0),
+        (5.0, 5.0),
+    ] {
+        for k in 1..=20 {
+            for turn in [0.0, 90.0] {
+                let mut t = Tower::pyramid(Point2::new(x, y), 2.0, 10.0, 1.0);
+                t.rotation_deg = f64::from(k) * 0.5 + turn;
+                let (got, want) = (cladding(&t), cladding_on_gable_45(&t));
+                if !got.is_finite() || (got - want).abs() >= 1e-4 {
+                    bad.push(format!("{x} {y} {} deg: {got} vs {want}", t.rotation_deg));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// GEO-015, CODE-003: a side along the verge x = 10.5. It is clad from the
+/// roof when roof lies under its own line and goes on for 5 mm before it. The
+/// shaft is 2 m wide, y 1.5..3.5, base 10; the roof there is 3.5 + y high, so
+/// a side along y stands 4 m high on it, the one at y 1.5 5 m, at 3.5 3 m.
+#[test]
+fn a_shaft_side_along_a_verge_needs_roof_under_and_before_it() {
+    for (x, want) in [
+        // The shaft inside, its east side 6 and 3 mm before the verge, on it.
+        (9.494, 8.0 + 10.0 + 6.0 + 8.0),
+        (9.497, 8.0 + 10.0 + 6.0 + 20.0),
+        (9.5, 8.0 + 10.0 + 6.0 + 20.0),
+        // Beyond, its west side 3 mm inside the verge, on it, 3 mm outside.
+        (
+            11.497,
+            8.0 + (20.0 - 0.003 * 5.0) + (20.0 - 0.003 * 7.0) + 20.0,
+        ),
+        (11.5, 8.0 + 20.0 + 20.0 + 20.0),
+        (11.503, 80.0),
+    ] {
+        let t = Tower::pyramid(Point2::new(x, 2.5), 2.0, 10.0, 1.0);
+        let got = cladding(&t);
+        assert!((got - want).abs() < 1e-6, "centre x {x}: {got} vs {want}");
+    }
+    // The corners of the drawn shaft agree: 3 mm beyond, all on the ground.
+    let mut p = gable_45();
+    p.towers
+        .push(Tower::pyramid(Point2::new(11.503, 2.5), 2.0, 10.0, 1.0));
+    let v = calc(&p);
+    for c in v["towers"][0]["shaft"]["bottom"].as_array().unwrap() {
+        assert_eq!(f(&c[2]), 0.0, "{c}");
+    }
+}

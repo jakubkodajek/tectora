@@ -1,0 +1,184 @@
+//! `INP-005` and `INP-006` over MCP where two buildings meet and beside a
+//! stored fault: a refusal saves nothing.
+
+use serde_json::{Value, json};
+
+use super::session::server;
+use crate::Server;
+
+/// The 14 x 9 m gable house, 42 degrees, no overhang.
+fn house(s: &mut Server) -> String {
+    let r = s
+        .call_tool(
+            "create_standard_roof",
+            &json!({ "name": "House", "type": "gable", "length": 14, "width": 9, "pitch_deg": 42, "eave_height": 3, "overhang": 0, "summary": "start" }),
+        )
+        .unwrap();
+    r["id"].as_str().unwrap().to_string()
+}
+
+fn taken(s: &mut Server, tool: &str, args: &Value) {
+    s.call_tool(tool, args)
+        .unwrap_or_else(|e| panic!("{tool}: {e}"));
+}
+
+/// Refused with `start`, the job in the library as it was.
+fn refused(s: &mut Server, tool: &str, args: &Value, start: &str) {
+    let id = args["id"].as_str().unwrap();
+    let before = s.store.load(id).unwrap();
+    let e = s.call_tool(tool, args).unwrap_err();
+    assert!(e.starts_with(start), "{tool}: {e}");
+    assert_eq!(s.store.load(id).unwrap(), before, "{tool} saved");
+}
+
+/// PAIR-01: a wing 1.34 m from the dormer's start, whose own house's outline
+/// is 1.6 m away.
+#[test]
+fn an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    taken(
+        &mut s,
+        "add_shape_part",
+        &json!({ "id": id, "shape": "gable", "length": 4, "width": 6, "at": [2.8, -5], "pitch_deg": 35, "eave_height": 2.6, "overhang": 0, "summary": "wing" }),
+    );
+    taken(
+        &mut s,
+        "add_object",
+        &json!({ "id": id, "kind": "chimney", "x": 11.5, "y": 1.9, "width": 0.5, "depth": 0.5, "summary": "x" }),
+    );
+    let dormer =
+        json!({ "id": id, "kind": "gable", "start": [8, 1.6], "width": 2, "summary": "x" });
+    taken(&mut s, "add_dormer", &dormer);
+    let on = |what: &str| format!("objects_overlap: {what} would lie on dormer 0");
+    let half_in = |corner: [f64; 2]| {
+        let [x, y] = corner;
+        json!([[x, y], [x + 0.5, y], [x + 0.5, y + 0.5], [x, y + 0.5]])
+    };
+    let chimney = json!([{ "corners": half_in([7.75, 1.9]), "height": 9 }]);
+    for (tool, args, want) in [
+        (
+            "add_object",
+            json!({ "id": id, "kind": "window", "x": 7.75, "y": 1.9, "width": 0.5, "height": 0.6, "summary": "x" }),
+            on("roof window 0"),
+        ),
+        (
+            "add_object",
+            json!({ "id": id, "kind": "roof_opening", "x": 7.6, "y": 1.9, "rotation_deg": 0, "summary": "x" }),
+            on("roof opening 0"),
+        ),
+        (
+            "transform_items",
+            json!({ "id": id, "op": "move", "dx": -3.75, "dy": 0, "items": [{ "kind": "chimney", "index": 0 }], "summary": "x" }),
+            on("chimney 0"),
+        ),
+        (
+            "set_openings",
+            json!({ "id": id, "chimneys": chimney, "summary": "x" }),
+            on("chimney 0"),
+        ),
+    ] {
+        refused(&mut s, tool, &args, &want);
+    }
+}
+
+/// A chimney 0.8 m square from `(x, 1)`.
+fn chimney(x: f64) -> Value {
+    json!({ "x": x, "y": 1, "width": 0.8, "depth": 0.8, "height": 9 })
+}
+
+/// The job stored with `chimneys` as no tool would.
+fn stored_with(s: &mut Server, chimneys: &[f64]) -> String {
+    let id = house(s);
+    let mut p = s.store.load(&id).unwrap();
+    let at = |x: f64, y: f64| tectora_core::geom::Point2::new(x, y);
+    p.chimneys = (chimneys.iter())
+        .map(|&x| tectora_core::model::Chimney {
+            corners: vec![at(x, 1.0), at(x + 0.8, 1.0), at(x + 0.8, 1.8), at(x, 1.8)],
+            height: 9.0,
+        })
+        .collect();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    id
+}
+
+/// PAIR-03: chimney 0 goes and the pair 1 and 2 comes apart in one call.
+#[test]
+fn a_deletion_lets_a_stored_pair_come_apart_and_go_no_deeper() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[11.0, 3.0, 3.3]);
+    let with = |z: f64| json!({ "id": id, "chimneys": [chimney(3.0), chimney(z)], "summary": "x" });
+    refused(
+        &mut s,
+        "set_openings",
+        &with(3.2),
+        "objects_overlap: chimney",
+    );
+    taken(&mut s, "set_openings", &with(3.5));
+}
+
+/// PAIR-02: nudged on by 1.9 cm a dormer stops at the verge, x = 14.
+#[test]
+fn a_dormer_nudged_past_the_verge_is_stopped_and_not_saved() {
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer =
+        json!({ "id": id, "kind": "gable", "start": [11.99, 1.6], "width": 2, "summary": "x" });
+    taken(&mut s, "add_dormer", &dormer);
+    let nudge = json!({ "id": id, "op": "move", "dx": 0.019, "dy": 0, "items": [{ "kind": "dormer", "index": 0 }], "summary": "x" });
+    taken(&mut s, "transform_items", &nudge);
+    refused(
+        &mut s,
+        "transform_items",
+        &nudge,
+        "object_off_roof: dormer 0",
+    );
+}
+
+/// PAIR-05: a chimney stored 0.4 m past the verge.
+#[test]
+fn a_chimney_past_the_verge_comes_nearer_and_goes_no_further() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[13.6]);
+    let by = |dx: f64| json!({ "id": id, "op": "move", "dx": dx, "dy": 0, "items": [{ "kind": "chimney", "index": 0 }], "summary": "x" });
+    refused(
+        &mut s,
+        "transform_items",
+        &by(0.1),
+        "object_off_roof: chimney 0",
+    );
+    taken(&mut s, "transform_items", &by(-0.2));
+    // What it gained it keeps.
+    refused(
+        &mut s,
+        "transform_items",
+        &by(0.2),
+        "object_off_roof: chimney 0",
+    );
+    taken(&mut s, "transform_items", &by(-0.2));
+}
+
+/// PAIR-04: a chimney stored beside the roof excuses no second one there.
+#[test]
+fn a_copy_of_a_chimney_stored_off_the_roof_is_refused_and_not_saved() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[16.0]);
+    let two = json!({ "id": id, "chimneys": [chimney(16.0), chimney(16.0)], "summary": "x" });
+    refused(&mut s, "set_openings", &two, "object_off_roof: chimney 1");
+    let and_one = json!({ "id": id, "chimneys": [chimney(16.0), chimney(3.0)], "summary": "x" });
+    taken(&mut s, "set_openings", &and_one);
+}
+
+/// PAIR-05, reopened: made smaller a chimney 0.4 m past the verge at 14 is not
+/// put a metre beside the house, in either tool.
+#[test]
+fn a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof() {
+    let mut s = server();
+    let id = stored_with(&mut s, &[13.6]);
+    let off = "object_off_roof: chimney 0";
+    let smaller = json!({ "id": id, "kind": "chimney", "index": 0, "x": 15, "width": 0.5, "depth": 0.5, "summary": "x" });
+    refused(&mut s, "update_opening", &smaller, off);
+    let list = json!([{ "x": 15, "y": 1, "width": 0.5, "depth": 0.5, "height": 9 }]);
+    let set = json!({ "id": id, "chimneys": list, "summary": "x" });
+    refused(&mut s, "set_openings", &set, off);
+}

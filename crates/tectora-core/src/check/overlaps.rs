@@ -60,12 +60,11 @@ impl PlanShape {
         boxes_meet(&self.bbox, &other.bbox)
     }
 
-    /// Whether the two claim one place (`INP-005`); two dormers, and a dormer
-    /// and a shaft, where they share more than a sliver.
+    /// Whether the two claim one place (`INP-005`); two dormers, which no edit
+    /// is refused for, where they share more than a sliver.
     fn meets(&self, other: &PlanShape) -> bool {
         let both = clip::intersection(&self.plan, &other.plan);
-        let not_judged = [ItemKind::Dormer, ItemKind::Tower].contains(&self.of.kind);
-        if not_judged && other.of.kind == ItemKind::Dormer {
+        if self.of.kind == ItemKind::Dormer && other.of.kind == ItemKind::Dormer {
             return both.unsigned_area() >= MIN_PIECE;
         }
         wide(&both).is_some()
@@ -195,9 +194,11 @@ fn fronts_of(project: &crate::Project, geos: &[RoofGeometry]) -> Vec<PlanShape> 
 }
 
 /// Tells the pairs of an object and a dormer, on the building the dormer is
-/// cut into. A shaft that a dormer's roof meets anywhere in plan is a pair
+/// cut into. A shaft that a dormer's roof meets anywhere in plan, by more than
+/// the strip an edit lets pass, is a pair
 /// (audit r22 UX-2102; a warning for a stored job, owner decision
-/// 2026-11-30), once per shaft and building. A chimney, window or opening is
+/// 2026-11-30), once per shaft and building; so is one the edit rule finds in a
+/// dormer that runs into another. A chimney, window or opening is
 /// one exactly where the edit rule says so ([`Places::shared`]). That is a
 /// calculation for each dormer asked, counted like every other (`INP-004`),
 /// so only those whose roof the object meets and does not lie on are asked:
@@ -231,10 +232,45 @@ fn on_dormers(
         crate::work::tick(faces.len());
         let near: Vec<&(usize, PlanShape)> = faces.iter().filter(|(_, f)| a.near(f)).collect();
         if a.of.kind == ItemKind::Tower {
-            let mut met: Vec<_> = near.iter().filter(|(_, f)| a.meets(f)).collect();
-            met.dedup_by_key(|(g, _)| *g);
-            for (g, d) in met {
-                told.add(*g, a.of, d.of);
+            // Each dormer by all its faces: a strip along the line between two
+            // of them is narrow on both.
+            let meets = |g: usize, of: ItemRef| {
+                let of_it = near.iter().filter(|(b, f)| *b == g && f.of == of);
+                let roof = clip::union_all(of_it.map(|(_, f)| f.plan.clone()).collect());
+                wide(&clip::intersection(&a.plan, &roof)).is_some()
+            };
+            let mut met: Vec<(usize, ItemRef)> = Vec::new();
+            let mut seen: Vec<(usize, ItemRef)> = Vec::new();
+            for &&(g, ref f) in &near {
+                if seen.contains(&(g, f.of)) || met.iter().any(|m| m.0 == g) {
+                    continue;
+                }
+                seen.push((g, f.of));
+                if meets(g, f.of) {
+                    met.push((g, f.of));
+                }
+            }
+            if met.is_empty() {
+                // Hidden in another dormer the calculated roof does not show it.
+                let index = run_into.iter().copied().find(|&k| {
+                    crate::work::tick(1);
+                    let of = ItemRef {
+                        kind: ItemKind::Dormer,
+                        index: k,
+                    };
+                    behind_front(&project.dormers[k], &a.plan, ASKED_ASIDE)
+                        && places.shared(a.of, of).is_some()
+                });
+                let at = near.first().map(|(g, _)| *g);
+                if let Some(index) = index
+                    && let Some(g) = at.or_else(|| nearest_part(project, geos, a.at))
+                {
+                    let kind = ItemKind::Dormer;
+                    met.push((g, ItemRef { kind, index }));
+                }
+            }
+            for (g, of) in met {
+                told.add(g, a.of, of);
             }
             continue;
         }

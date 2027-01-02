@@ -106,6 +106,65 @@ fn a_tier_of_no_size_adds_no_line() {
     assert_eq!(mid_empty, mid_plain);
 }
 
+/// GEO-014, hunt whole-objects TOW-01: where a curved tier meets the next
+/// one, the break is between the profile's directions at the seam, not
+/// between the chords. An arc of chord `l` and height `b` leaves its chord by
+/// 2 atan(2b / l) at both ends; the chords here are all of one pitch
+/// (1.5 up, 1 in), so only the curve makes the break. The seam's ring is
+/// 4 x 4 m, the edge of the flat top 4 x 2 m.
+#[test]
+fn a_kink_beside_a_curved_tier_is_a_pitch_break() {
+    let square6 = |tiers: Vec<TowerTier>| {
+        let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 6.0, 10.0, 1.0);
+        t.tiers = tiers;
+        t
+    };
+    let l = 1.5f64.hypot(1.0);
+    let at_end = |b: f64| 2.0 * (2.0 * b / l).atan().to_degrees();
+    // The curve below and above, and the kink between them.
+    for (below, above, kink) in [
+        (0.4, 0.0, at_end(0.4)),
+        (0.05, 0.0, at_end(0.05)),
+        (0.0, -0.3, at_end(0.3)),
+        (0.3, 0.3, 2.0 * at_end(0.3)),
+        // Under half a degree, and an S whose two arcs run on in each other.
+        (0.003, 0.0, at_end(0.003)),
+        (0.3, -0.3, 0.0),
+        (0.0, 0.0, 0.0),
+    ] {
+        let t = square6(vec![tier(1.5, 4.0, below), tier(1.5, 2.0, above)]);
+        let r = t.calculate().unwrap();
+        assert!((r.tiers[0].pitch_deg - r.tiers[1].pitch_deg).abs() < 1e-9);
+        let c: f64 = (r.lines.iter())
+            .filter(|l| l.code == "c")
+            .map(|l| l.length)
+            .sum();
+        let want = if kink > 0.5 { 24.0 } else { 8.0 };
+        assert!(
+            (c - want).abs() < 1e-9,
+            "curves {below} and {above}, kink {kink}: c {c}, expected {want}"
+        );
+    }
+}
+
+/// GEO-014: the fold of a flat ledge that goes out and comes back is a break
+/// (0 and 180 degrees), its ring 4 x 8 m; so is the seam where the ledge
+/// meets the pyramid, 4 x 4 m.
+#[test]
+fn the_fold_of_a_flat_ledge_is_a_pitch_break() {
+    let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+    t.tiers = vec![
+        tier(0.0, 8.0, 0.0),
+        tier(0.0, 4.0, 0.0),
+        tier(3.0, 0.0, 0.0),
+    ];
+    assert!(
+        (lines_of(&t)["c"] - 48.0).abs() < 1e-9,
+        "{:?}",
+        lines_of(&t)
+    );
+}
+
 /// Cases written with `support::tower::preset_tier`: a tier copied from the
 /// pyramid's and `f` reading a missing number as NaN.
 mod with_preset_tiers {
@@ -262,6 +321,40 @@ mod with_material_tiers {
             assert!((c(2) - 8.0).abs() < 1e-9, "{base} {rise}: {lines:?}");
             assert!((c(3) - 8.0).abs() < 1e-9, "{base} {rise}: {lines:?}");
         }
+    }
+
+    /// GEO-014, hunt whole-objects TOW-02: a tier of no size between two
+    /// coverings is no neighbour. The pitch break (4 x 2 m) counts for the
+    /// coverings that meet there, as without the empty tier.
+    #[test]
+    pub(super) fn a_pitch_break_passes_over_a_tier_of_no_size() {
+        let c_of = |t: &Tower| {
+            let mut p = tectora_core::Project::new("t");
+            p.towers.push(t.clone());
+            tectora_core::tower::lines_by_material(&p)
+                .into_iter()
+                .filter(|l| l.1 == "c")
+                .map(|l| (l.0, l.2))
+                .collect::<Vec<_>>()
+        };
+        let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+        t.tiers = vec![tier(1.5, 2.0, 0.0, 1), tier(3.0, 0.0, 0.0, 2)];
+        let plain = c_of(&t);
+        assert_eq!(plain, [(2, 8.0), (1, 8.0)]);
+        for empty in [vec![4], vec![2], vec![1], vec![4, 3]] {
+            let mut e = t.clone();
+            for m in &empty {
+                e.tiers.insert(1, tier(0.0, 2.0, 0.0, *m));
+            }
+            assert_eq!(c_of(&e), plain, "empty tiers of {empty:?}");
+            let top = e.tiers.len() - 1;
+            assert_eq!(tectora_core::tower::tier_below(&e, top), Some(0));
+        }
+        // Nothing with a size below: no neighbour, whatever the index.
+        t.tiers.insert(0, tier(0.0, 4.0, 0.0, 4));
+        assert_eq!(tectora_core::tower::tier_below(&t, 1), None);
+        assert_eq!(tectora_core::tower::tier_below(&t, 0), None);
+        assert_eq!(tectora_core::tower::tier_below(&t, 99), Some(2));
     }
 
     #[test]

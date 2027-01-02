@@ -1,0 +1,81 @@
+//! `INP-007` over MCP: a dormer in front of the eave and one with a front
+//! corner under the roof are refused, and nothing is saved. The house is 12 x 8 m with 40 degrees, its eave at 3 m, without
+//! overhangs.
+
+use serde_json::{Value, json};
+
+use super::session::server;
+use crate::Server;
+
+fn call(s: &mut Server, id: &str, tool: &str, mut args: Value) -> Result<Value, String> {
+    args["id"] = json!(id);
+    args["summary"] = json!("x");
+    s.call_tool(tool, &args)
+}
+
+fn house(s: &mut Server) -> String {
+    let r = s
+        .call_tool(
+            "create_standard_roof",
+            &json!({ "name": "House", "type": "gable", "length": 12, "width": 8, "pitch_deg": 40, "eave_height": 3, "overhang": 0, "summary": "start" }),
+        )
+        .unwrap();
+    r["id"].as_str().unwrap().to_string()
+}
+
+/// The call is refused with `want`, and the job and its history stay.
+fn refused(s: &mut Server, id: &str, want: &str, tool: &str, args: Value) {
+    let before = s.store.load(id).unwrap();
+    let log = s.store.activity(id).unwrap().len();
+    let e = call(s, id, tool, args.clone()).unwrap_err();
+    assert!(e.contains(want), "{tool} {args}: {e}");
+    assert_eq!(s.store.load(id).unwrap(), before, "{tool} {args} saved");
+    assert_eq!(s.store.activity(id).unwrap().len(), log, "{tool} {args}");
+}
+
+/// DORM-01.
+#[test]
+fn a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction() {
+    let mut s = server();
+    let id = house(&mut s);
+    for y in [-0.1, -0.3, -0.5, -0.6] {
+        let at = json!({ "kind": "gable", "start": [5, y], "width": 2 });
+        let mut along = at.clone();
+        along["angle_deg"] = json!(0);
+        refused(&mut s, &id, "object_off_roof", "add_dormer", along);
+        refused(&mut s, &id, "object_off_roof", "add_dormer", at);
+    }
+}
+
+/// DORM-02: added, and moved there.
+#[test]
+fn a_dormer_across_a_valley_is_refused_and_saves_nothing() {
+    let mut s = server();
+    let id = house(&mut s);
+    call(
+        &mut s,
+        &id,
+        "add_shape_part",
+        json!({ "shape": "gable", "at": [3, -5], "length": 5, "width": 9, "pitch_deg": 40, "eave_height": 3, "overhang": 0 }),
+    )
+    .unwrap();
+    call(
+        &mut s,
+        &id,
+        "update_edges",
+        json!({ "part": 1, "changes": [{ "indices": [0, 2], "gable": true }, { "indices": [1, 3], "pitch_deg": 40 }] }),
+    )
+    .unwrap();
+    let at = |x: f64| json!({ "kind": "gable", "start": [x, 1], "width": 2, "wall_height": 0.1, "angle_deg": 0 });
+    refused(&mut s, &id, "dormer_below_roof", "add_dormer", at(2.9));
+    call(&mut s, &id, "add_dormer", at(0.9)).unwrap();
+    let to_the_valley =
+        json!({ "items": [{ "kind": "dormer", "index": 0 }], "op": "move", "dx": 2, "dy": 0 });
+    refused(
+        &mut s,
+        &id,
+        "dormer_below_roof",
+        "transform_items",
+        to_the_valley,
+    );
+}

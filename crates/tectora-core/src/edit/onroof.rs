@@ -33,12 +33,15 @@
 //! an object that the job already had as it is stays, even when a later
 //! change of the walls leaves it off the roof (the warning says so) or it is
 //! moved, turned or copied as one with its building, and a job none of whose
-//! roofs is calculated judges nothing.
+//! roofs is calculated judges nothing. A stored fault may be healed step by
+//! step: an object edited itself is refused only when it lies further off than
+//! it did.
 
 use geo::{Area, BooleanOps, MultiPolygon};
 use serde::Serialize;
 
 use super::motion::{moved_with_building, window_with_building};
+use super::overlap::Was;
 use super::position::{bare_roof, outline};
 use super::transform::{ItemKind, ItemRef, window_alongs_on};
 use super::values::buildings_at;
@@ -55,6 +58,16 @@ pub const SLACK: f64 = 1e-4;
 /// its corners rounded to the millimetre, which moves a dormer's roof
 /// against its tower's shaft by a few cm² (audit r23 design 1).
 pub const GROWTH_SLACK: f64 = 0.01;
+
+/// By how much two equal measurements of what lies off the roof differ, m and
+/// m²: the noise of the arithmetic. A stored fault may not grow by more, or
+/// small edits would add up.
+const NOISE: f64 = 1e-6;
+
+/// How far out a dormer stored beside its building may come by the rounding of
+/// its corners, m: each to the millimetre, so by up to 0.71 mm. A move of a
+/// whole millimetre out is one.
+const ROUNDED: f64 = 1e-3 - NOISE;
 
 /// Width below which a piece of an object off the roof is a gap between
 /// faces, m (`INP-006`). An object past the eave or
@@ -105,39 +118,63 @@ fn solid_area(m: &MultiPolygon<f64>) -> f64 {
         .sum()
 }
 
-/// The objects of `after` that `before` did not have where they are: new
+/// The objects of `after` that the job did not have where they are: new
 /// ones and moved or reshaped ones (compared by their plan, so a deletion
 /// that shifts the list does not count as a change of the ones after it,
-/// and a chimney's new top height is no move).
-fn introduced(before: Option<&Project>, after: &Project) -> Vec<ItemRef> {
+/// and a chimney's new top height is no move). One for one: a copy of an
+/// object of the job is new. The job is `before` and, where Undo or Redo went
+/// back to them, `states`: `before` holds what those held once each, however
+/// many alike there were.
+fn introduced(before: Option<&Project>, states: &[&Project], after: &Project) -> Vec<ItemRef> {
+    fn of<T>(
+        kind: ItemKind,
+        known: &[&Project],
+        after: &Project,
+        list: impl Fn(&Project) -> &[T],
+        same: impl Fn(&T, &T) -> bool,
+        out: &mut Vec<ItemRef>,
+    ) {
+        let has = list(after);
+        for (index, it) in has.iter().enumerate() {
+            let alike = |all: &[T]| all.iter().filter(|o| same(o, it)).count();
+            let nth = alike(&has[..=index]);
+            if !known.iter().any(|p| alike(list(p)) >= nth) {
+                out.push(ItemRef { kind, index });
+            }
+        }
+    }
+    let known: Vec<&Project> = before.into_iter().chain(states.iter().copied()).collect();
+    let corners = |a: &crate::model::Chimney, b: &crate::model::Chimney| a.corners == b.corners;
     let mut out = Vec::new();
-    let mut add = |kind: ItemKind, n: usize, had: &dyn Fn(usize) -> bool| {
-        out.extend(
-            (0..n)
-                .filter(|&i| !had(i))
-                .map(|index| ItemRef { kind, index }),
-        );
-    };
-    add(ItemKind::Window, after.windows.len(), &|i| {
-        before.is_some_and(|b| b.windows.contains(&after.windows[i]))
-    });
-    add(ItemKind::Chimney, after.chimneys.len(), &|i| {
-        before.is_some_and(|b| {
-            b.chimneys
-                .iter()
-                .any(|c| c.corners == after.chimneys[i].corners)
-        })
-    });
-    add(ItemKind::Dormer, after.dormers.len(), &|i| {
-        before.is_some_and(|b| b.dormers.contains(&after.dormers[i]))
-    });
-    add(ItemKind::RoofOpening, after.roof_openings.len(), &|i| {
-        before.is_some_and(|b| {
-            b.roof_openings
-                .iter()
-                .any(|c| c.corners == after.roof_openings[i].corners)
-        })
-    });
+    let window = ItemKind::Window;
+    of(
+        window,
+        &known,
+        after,
+        |p| &p.windows,
+        |a, b| a == b,
+        &mut out,
+    );
+    let chimney = ItemKind::Chimney;
+    of(chimney, &known, after, |p| &p.chimneys, corners, &mut out);
+    let dormer = ItemKind::Dormer;
+    of(
+        dormer,
+        &known,
+        after,
+        |p| &p.dormers,
+        |a, b| a == b,
+        &mut out,
+    );
+    let opening = ItemKind::RoofOpening;
+    of(
+        opening,
+        &known,
+        after,
+        |p| &p.roof_openings,
+        corners,
+        &mut out,
+    );
     out
 }
 
@@ -409,28 +446,67 @@ fn boxes_meet(a: &[crate::geom::Point2], b: &[crate::geom::Point2], margin: f64)
     a[0] - margin <= b[2] && b[0] - margin <= a[2] && a[1] - margin <= b[3] && b[1] - margin <= a[3]
 }
 
-/// The plan points whose box holds dormer `d` wherever its roof runs: the
-/// eave outline of its host building (the one nearest to its start), and
-/// its own wall points. A dormer's roof runs from its front walls up the slope to the main roof, often
+/// The box of each building's eave outline, as its two corners; `None` for
+/// one without a finite corner. Worked out once for all dormers of a job.
+pub(crate) fn eave_boxes(project: &Project) -> Vec<Option<[crate::geom::Point2; 2]>> {
+    use crate::geom::Point2;
+    let of = |part: &crate::model::RoofPart| {
+        crate::check::eave_outline(part)
+            .into_iter()
+            .flatten()
+            .filter(|p| p.x.is_finite() && p.y.is_finite())
+            .fold(None, |b: Option<[Point2; 2]>, p| {
+                let [lo, hi] = b.unwrap_or([p, p]);
+                Some([
+                    Point2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                    Point2::new(hi.x.max(p.x), hi.y.max(p.y)),
+                ])
+            })
+    };
+    project.parts.iter().map(of).collect()
+}
+
+/// The plan points whose box holds dormer `d` wherever its roof runs: its own
+/// wall points and the eave outlines (`eaves`, [`eave_boxes`]) of every
+/// building it may stand on. A dormer's roof runs from its front walls up the slope to the main roof, often
 /// several metres, so its walls alone miss a tower over its back (audit
-/// r24 HUNT-2301); the host's box still keeps a tower on another house
-/// from calculating every dormer.
-pub(crate) fn host_box(project: &Project, d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
+/// r24 HUNT-2301); a tower on another house far from it still calculates no
+/// dormer.
+///
+/// Which building it stands on only the calculation knows. Here is every one
+/// whose outline its walls meet, the one whose wall it names (`MODEL-020`) and
+/// the nearest to its start: where two buildings meet, the other one's outline
+/// may be nearer to a dormer up the slope than its own house's (hunt PAIR-01).
+/// Too many cost a calculation, one too few lets an overlap pass.
+pub(crate) fn host_box(
+    project: &Project,
+    eaves: &[Option<[crate::geom::Point2; 2]>],
+    d: &crate::model::Dormer,
+) -> Vec<crate::geom::Point2> {
+    use crate::own::DRAWN_EPS;
     let mut pts: Vec<_> = d.edges.iter().map(|e| e.start).collect();
     pts.push(d.end);
+    pts.retain(|p| p.x.is_finite() && p.y.is_finite());
     let at = d.edges.first().map_or(d.end, |e| e.start);
-    let host = (0..project.parts.len()).min_by(|&a, &b| {
+    let nearest = (0..project.parts.len()).min_by(|&a, &b| {
         crate::planar::outline_distance(&project.parts[a], at)
             .total_cmp(&crate::planar::outline_distance(&project.parts[b], at))
     });
-    if let Some(k) = host {
-        pts.extend(
-            crate::check::eave_outline(&project.parts[k])
-                .into_iter()
-                .flatten(),
-        );
-    }
-    pts.retain(|p| p.x.is_finite() && p.y.is_finite());
+    // It may name a wall of any building with one there.
+    let named = |part: &crate::model::RoofPart| {
+        d.host_wall.is_some_and(|[a, b]| {
+            let near = |q| part.edges.iter().any(|e| e.start.distance(q) <= DRAWN_EPS);
+            near(a) && near(b)
+        })
+    };
+    let stands_on: Vec<_> = (project.parts.iter().zip(eaves).enumerate())
+        .filter_map(|(k, (part, eave))| Some((k, part, (*eave)?)))
+        .filter(|(k, part, eave)| {
+            Some(*k) == nearest || boxes_meet(&pts, eave, DRAWN_EPS) || named(part)
+        })
+        .flat_map(|(_, _, eave)| eave)
+        .collect();
+    pts.extend(stands_on);
     pts
 }
 
@@ -477,7 +553,18 @@ pub fn dormer_into_shaft(
 /// stands over a dormer, or narrowing that dormer, passes. `before` is
 /// `None` for a new job: then everything is judged.
 pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffRoof> {
-    let judged = introduced(before, after);
+    object_off_roof_from(before, before.as_slice(), after)
+}
+
+/// [`object_off_roof`] where `before` holds what Undo or Redo put back too.
+/// That excuses only itself, as it was: how far off the roof an edited object
+/// already lay is measured in the first of `states`, the job itself.
+fn object_off_roof_from(
+    before: Option<&Project>,
+    states: &[&Project],
+    after: &Project,
+) -> Option<OffRoof> {
+    let judged = introduced(before, states, after);
     let towers = if after.towers.is_empty() {
         Vec::new()
     } else {
@@ -488,6 +575,15 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
     }
     let a = Side::new(after);
     let b = before.map(Side::of_before);
+    let own = (states.first())
+        .filter(|s| before.is_none_or(|b| !std::ptr::eq(**s, b)))
+        .map(|s| Side::of_before(s));
+    // Which object of the job before each one was.
+    let was = std::cell::OnceCell::new();
+    let was_of = |item: ItemRef| {
+        let b = own.as_ref().or(b.as_ref())?;
+        Some((b, was.get_or_init(|| Was::new(b.p, after)).of(item)?))
+    };
     // Dormers against the shafts only, before the roof is calculated for
     // the others (each a calculation of its own, only in a job with towers).
     if !after.towers.is_empty() {
@@ -508,7 +604,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
         .filter(|it| it.kind != ItemKind::Dormer)
         .collect();
     if !objects.is_empty()
-        && let Some(off) = objects_off(&a, b.as_ref(), &objects)
+        && let Some(off) = objects_off(&a, b.as_ref(), &objects, &was_of)
     {
         return Some(off);
     }
@@ -519,16 +615,13 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
         if now <= MIN_WIDTH {
             continue;
         }
-        let had = b.as_ref().map_or(0.0, |b| {
-            if b.count(ItemKind::Dormer) == a.count(ItemKind::Dormer) {
-                b.dormer_beside(item.index)
-            } else {
-                0.0
-            }
-        });
+        // Measured from the building, so that small edits do not take one off
+        // it. One that stood further out may move along it.
+        let had = was_of(item).map_or(0.0, |(b, was)| b.dormer_beside(was.index));
+        let further = had <= MIN_WIDTH || now >= had + ROUNDED;
         // Taken along by its building it stands as far beside it as it did.
         let taken = || b.as_ref().is_some_and(|b| went_along(b, &a, item));
-        if now > had + MIN_WIDTH && !taken() {
+        if further && !taken() {
             return Some(OffRoof {
                 item,
                 off_area: 0.0,
@@ -541,6 +634,7 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
     // A new or moved tower over an object of the job (owner decision 1 of
     // audit r23): every object it would cover, new or not, unless the job
     // had that overlap already (a tower moved with its building).
+    let eaves = std::cell::OnceCell::new();
     for t in towers {
         let Some((_, shaft)) = a.shafts.iter().find(|(i, _)| *i == t) else {
             continue;
@@ -562,7 +656,8 @@ pub fn object_off_roof(before: Option<&Project>, after: &Project) -> Option<OffR
                     let Some(d) = after.dormers.get(index) else {
                         continue;
                     };
-                    if !a.sound.contains(&t) || !boxes_meet(&host_box(after, d), &fp, 2.0) {
+                    let eaves = eaves.get_or_init(|| eave_boxes(after));
+                    if !a.sound.contains(&t) || !boxes_meet(&host_box(after, eaves, d), &fp, 2.0) {
                         continue;
                     }
                 }
@@ -627,60 +722,119 @@ fn failing_reach(p: &Project, bare: &[crate::roof::RoofGeometry]) -> MultiPolygo
     zone
 }
 
-/// The first of `judged` (windows, chimneys, openings of `a`) off the
-/// calculated roof: against the roof with the shafts cut out when the write
+/// The calculated roof the objects of a job are judged against.
+struct Cover {
+    /// The plan of its faces.
+    roof: MultiPolygon<f64>,
+    /// Where a building whose roof failed could have some: what stands there
+    /// is not judged (its error says enough), the objects of the other
+    /// buildings are (INP-006).
+    unjudged: MultiPolygon<f64>,
+}
+
+impl Cover {
+    /// `None` where no roof is calculated: then nothing is judged.
+    fn of(side: &Side) -> Option<Cover> {
+        let bare = side.bare();
+        let mut roof = MultiPolygon::<f64>::new(Vec::new());
+        for f in bare
+            .iter()
+            .filter(|g| g.error.is_none())
+            .flat_map(|g| &g.faces)
+        {
+            if f.polygon.len() < 3 {
+                continue;
+            }
+            let plan: Vec<_> = f
+                .polygon
+                .iter()
+                .map(|q| crate::geom::Point2::new(q[0], q[1]))
+                .collect();
+            roof = roof.union(&MultiPolygon::new(vec![to_geo(&plan)]));
+        }
+        (roof.unsigned_area() > 0.0).then(|| Cover {
+            roof,
+            unjudged: failing_reach(side.p, bare),
+        })
+    }
+
+    /// The plan area of `item`, m², and what of it lies beside `roof`, this one
+    /// or this one with the shafts cut out; `None` for an object without a plan.
+    fn beside(
+        &self,
+        side: &Side,
+        item: ItemRef,
+        roof: &MultiPolygon<f64>,
+    ) -> Option<(f64, MultiPolygon<f64>)> {
+        let pts = outline(side.p, side.bare(), item).filter(|pts| pts.len() >= 3)?;
+        let plan = MultiPolygon::new(vec![to_geo(&pts)]);
+        let mut off = plan.difference(roof);
+        if !self.unjudged.0.is_empty() {
+            off = off.difference(&self.unjudged);
+        }
+        Some((plan.unsigned_area(), off))
+    }
+}
+
+/// The first of `judged` (windows, chimneys, openings of `a`) further off the
+/// calculated roof than the object it was in the job before (`was_of`):
+/// against the roof with the shafts cut out when the write
 /// makes the object's overlap with a shaft new or bigger, else against the
 /// roof as it is (a stored overlap stays editable).
-fn objects_off(a: &Side, b: Option<&Side>, judged: &[ItemRef]) -> Option<OffRoof> {
-    let bare = a.bare();
-    if bare.is_empty() {
-        return None;
-    }
-    // A building whose roof failed has no roof to judge against: what stands
-    // within its reach is not judged (its error says enough), the objects of
-    // the other buildings are (INP-006).
-    let unjudged = failing_reach(a.p, bare);
-    let mut roof = MultiPolygon::<f64>::new(Vec::new());
-    for f in bare
-        .iter()
-        .filter(|g| g.error.is_none())
-        .flat_map(|g| &g.faces)
-    {
-        if f.polygon.len() < 3 {
-            continue;
-        }
-        let plan: Vec<_> = f
-            .polygon
-            .iter()
-            .map(|q| crate::geom::Point2::new(q[0], q[1]))
-            .collect();
-        roof = roof.union(&MultiPolygon::new(vec![to_geo(&plan)]));
-    }
-    if roof.unsigned_area() <= 0.0 {
-        return None;
-    }
-    let mut cut = roof.clone();
+fn objects_off<'s>(
+    a: &Side,
+    b: Option<&Side>,
+    judged: &[ItemRef],
+    was_of: &dyn Fn(ItemRef) -> Option<(&'s Side<'s>, ItemRef)>,
+) -> Option<OffRoof> {
+    let cover = Cover::of(a)?;
+    let mut cut = cover.roof.clone();
     for (_, s) in &a.shafts {
         cut = cut.difference(s);
     }
-    judged.iter().copied().find_map(|item| {
-        let pts = outline(a.p, bare, item)?;
-        if pts.len() < 3 {
+    let cover_before = std::cell::OnceCell::new();
+    // What of an object lies off the roof, m² and as a share of it: only of one
+    // that lies on it in part.
+    let in_part = |(all, off): (f64, MultiPolygon<f64>)| -> Option<(f64, f64)> {
+        let area = solid_area(&off);
+        (all - off.unsigned_area() > SLACK).then_some((area, area / all))
+    };
+    // The same of the object it was in the job before, on the same walls: how
+    // far off another roof it lay says nothing here.
+    let had = |item: ItemRef| -> Option<(f64, f64)> {
+        let (b, was) = was_of(item)?;
+        if b.p.parts != a.p.parts || b.p.flat_roof != a.p.flat_roof {
             return None;
         }
-        let obj = MultiPolygon::new(vec![to_geo(&pts)]);
+        b.measured(|| {
+            let cover = cover_before.get_or_init(|| Cover::of(b)).as_ref()?;
+            cover.beside(b, was, &cover.roof)
+        })
+        .and_then(in_part)
+    };
+    // Whether what lay partly on the roof still does, no larger area and no
+    // larger share of it beside: by its area alone one made smaller could be put
+    // anywhere.
+    let no_further = |item: ItemRef, now: (f64, MultiPolygon<f64>)| {
+        in_part(now).is_some_and(|(area, share)| {
+            had(item).is_some_and(|(a, s)| area <= a + NOISE && share <= s + NOISE)
+        })
+    };
+    judged.iter().copied().find_map(|item| {
         let into_shaft = !a.shafts.is_empty() && {
             let o = a.overlap(item);
             grew(b, a, item, o.total)
         };
-        let mut off = obj.difference(if into_shaft { &cut } else { &roof });
-        if !unjudged.0.is_empty() {
-            off = off.difference(&unjudged);
-        }
+        let (all, off) = cover.beside(a, item, if into_shaft { &cut } else { &cover.roof })?;
         let off_area = solid_area(&off);
-        // Taken along by its building it lies as far off as it did.
-        let taken = || !into_shaft && b.is_some_and(|b| went_along(b, a, item));
-        (off_area > SLACK && !taken()).then(|| OffRoof {
+        // A stored fault may stay as large as it is or be healed, and taken
+        // along by its building the object lies as far off as it did.
+        let stood = || {
+            !into_shaft
+                && (no_further(item, (all, off.clone()))
+                    || b.is_some_and(|b| went_along(b, a, item)))
+        };
+        (off_area > SLACK && !stood()).then(|| OffRoof {
             item,
             off_area,
             tower: into_shaft
@@ -799,7 +953,7 @@ fn misplaced_from(
     states: &[&Project],
     after: &Project,
 ) -> Option<Misplaced> {
-    object_off_roof(before, after)
+    object_off_roof_from(before, states, after)
         .map(Misplaced::OffRoof)
         .or_else(|| super::overlap::new_overlap_from(states, after).map(Misplaced::SamePlace))
 }
@@ -1410,5 +1564,62 @@ mod tests {
                 index: 1
             }
         );
+    }
+
+    /// PAIR-01: whichever building a dormer stands on, its calculated roof
+    /// lies in the box it is looked for in: dormers all over a house with a
+    /// wing and one with a building against its verge, some naming a wall.
+    #[test]
+    fn the_box_a_dormer_is_looked_for_in_holds_its_roof() {
+        use crate::edit::dormers::{self, DormerKind};
+        let part = |[x, y]: [f64; 2], [w, d]: [f64; 2], [a, b]: [f64; 2], eave: f64| {
+            let e = |x, y, pitch| crate::edit::plain_edge(Point2::new(x, y), pitch, eave, 0.3);
+            let walls = vec![
+                e(x, y, a),
+                e(x + w, y, b),
+                e(x + w, y + d, a),
+                e(x, y + d, b),
+            ];
+            crate::RoofPart::new("Part", walls)
+        };
+        let house = part([0.0, 0.0], [14.0, 9.0], [42.0, 90.0], 3.0);
+        let mut seen = [0, 0];
+        for second in [
+            part([3.0, -5.0], [4.0, 6.0], [90.0, 35.0], 2.6),
+            part([13.0, 2.0], [6.0, 5.0], [30.0, 90.0], 3.4),
+            part([5.0, 8.0], [5.0, 6.0], [90.0, 50.0], 3.0),
+        ] {
+            let mut job = Project::new("Two buildings");
+            job.parts = vec![house.clone(), second];
+            let roofs = bare_roof(&job);
+            for step in 0..120 {
+                let at = Point2::new(
+                    0.5 + 1.3 * f64::from(step % 13),
+                    -4.0 + 1.7 * f64::from(step / 13),
+                );
+                let Some(z) = crate::edit::probe::roof_height_at(&roofs, at) else {
+                    continue;
+                };
+                for deg in [0f64, 90.0, 180.0, 270.0] {
+                    let mut d =
+                        dormers::default_params(DormerKind::Gable, at, deg.to_radians(), z + 0.8);
+                    d.width = 1.6;
+                    let mut d = dormers::build_dormer(&d);
+                    if step % 3 == 0 {
+                        let e = &job.parts[step as usize % 2].edges;
+                        d.host_wall = Some([e[0].start, e[1].start]);
+                    }
+                    job.dormers = vec![d];
+                    let roof = Places::new(&job).dormer_roof(0);
+                    let held = host_box(&job, &eave_boxes(&job), &job.dormers[0]);
+                    let within =
+                        |q: &geo::Coord<f64>| boxes_meet(&held, &[Point2::new(q.x, q.y)], 1e-6);
+                    let corners = || roof.0.iter().flat_map(|p| p.exterior().coords());
+                    assert!(corners().all(within), "{at:?} {deg}: {roof:?}");
+                    seen[usize::from(corners().next().is_some())] += 1;
+                }
+            }
+        }
+        assert!(seen[1] > 300, "{seen:?}");
     }
 }
