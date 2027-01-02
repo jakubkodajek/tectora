@@ -92,7 +92,7 @@ fn follows(s: &mut Server, id: &str, tool: &str, args: Value, dropped: &[(u32, &
         let gone = dropped.iter().any(|d| d.0 == reading);
         assert_eq!(now.contains_key(&reading), !gone, "{tool}: {reading}: {r}");
         let after = is.get(&u64::from(reading));
-        assert_eq!(after, Some(said).filter(|_| !gone), "{tool}: {reading}");
+        assert_eq!(after, (!gone).then_some(said), "{tool}: {reading}");
     }
     let place = |(part, wall): (Option<usize>, Option<usize>)| match wall {
         Some(w) => json!({ "part": part, "wall": w }),
