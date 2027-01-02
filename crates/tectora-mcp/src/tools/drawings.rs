@@ -822,7 +822,7 @@ impl Server {
 
 /// What the note of a list of dimensions says about the chains that may be
 /// none and the lines that are not in it; empty when there is nothing to say.
-fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> String {
+pub(crate) fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> String {
     let mut out = String::new();
     if chains.iter().any(|c| c.possible_box_side) {
         out += " A chain with `possible_box_side` is the dimension of an edge drawn with the same pen, or the side of a box such as a chimney: look at the sheet before you use it.";

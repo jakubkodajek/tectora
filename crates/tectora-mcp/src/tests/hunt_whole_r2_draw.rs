@@ -319,3 +319,16 @@ fn links_in_the_inbox_are_told() {
     assert!(r.get("inbox").is_none(), "{r:#}");
     assert!(described("list_drawings").contains("`skipped_links`"));
 }
+
+/// A wall in section is left out as the side of a box, and the note says so.
+#[test]
+fn the_note_counts_the_box_sides_left_out() {
+    let search = tectora_drawing::DimensionSearch {
+        box_sides: 2,
+        ..Default::default()
+    };
+    let told = crate::tools::drawings::left_out(&search, &[]);
+    assert!(told.contains("2 lines are sides of closed boxes"), "{told}");
+    let none = crate::tools::drawings::left_out(&Default::default(), &[]);
+    assert_eq!(none, "");
+}

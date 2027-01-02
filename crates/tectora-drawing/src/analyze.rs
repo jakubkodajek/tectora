@@ -21,7 +21,7 @@ const MIN_DIM_LINE_MM: f64 = 4.0;
 const MARK_MIN_MM: f64 = 1.2;
 pub(crate) const MARK_MAX_MM: f64 = 25.0;
 /// A mark that ends this close to the dimension line touches it, sheet mm.
-pub(crate) const TOUCH_MM: f64 = 0.35;
+const TOUCH_MM: f64 = 0.35;
 /// A line that crosses another at a smaller angle is no mark on it, degrees.
 const MIN_MARK_DEG: f64 = 25.0;
 /// Marks closer than this along the line are one mark, sheet mm.
@@ -585,7 +585,8 @@ pub(crate) fn met_by_a_line(
         return joined;
     }
     let points: Vec<&Segment> = places.iter().map(|p| &p.1).collect();
-    let index = GridIndex::new(&points, 5.0);
+    // Small cells: a dense plan has thousands of places, and a line meets few.
+    let index = GridIndex::new(&points, 1.0);
     let mut met = vec![false; places.len()];
     for s in segments.iter().filter(|s| s.length() >= MARK_MIN_MM) {
         for k in index.near(s) {
