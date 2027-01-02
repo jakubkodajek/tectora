@@ -555,7 +555,12 @@ impl Settings {
         let tmp = path.with_extension(format!("{}-{n}.tmp", std::process::id()));
         crate::store::write_synced(&tmp, json.as_bytes())
             .map_err(|e| SettingsError::Io(e.to_string()))?;
-        fs::rename(&tmp, path).map_err(|e| SettingsError::Io(e.to_string()))?;
+        // A replace that fails leaves no copy of the settings behind (hunt
+        // 2026-12-31 ERRJ-11), as `store::write_atomic_bytes`.
+        fs::rename(&tmp, path).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            SettingsError::Io(e.to_string())
+        })?;
         crate::store::sync_parent(path);
         Ok(())
     }

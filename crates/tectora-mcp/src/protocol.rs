@@ -40,6 +40,9 @@ const CODES: &[&str] = &[
     "check_open",
     "fix_rounds_used",
     "check_file_limit",
+    "file_job_in_trash",
+    "file_not_linked",
+    "not_buildable",
     // FileError codes (store, bundles, outbox, bug reports)
     "file_not_found",
     "not_a_file",
@@ -385,6 +388,19 @@ fn serve(mut server: Server) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::error_code;
+
+    /// Every code a `StoreError` has is logged by its name, a new one too.
+    #[test]
+    fn the_log_knows_every_code_of_the_store() {
+        let source = include_str!("../../tectora-core/src/store/error.rs");
+        let (_, code) = source.split_once("pub fn code(&self)").unwrap();
+        let code = code.split_once("pub fn id(&self)").unwrap().0;
+        let codes: Vec<&str> = code.split('"').skip(1).step_by(2).collect();
+        assert!(codes.contains(&"file_job_in_trash") && codes.len() > 20);
+        for c in codes {
+            assert_eq!(error_code(&format!("{c}: a job")), c);
+        }
+    }
 
     /// Bug report #2 (2026-12-05): errors that begin with a path were all
     /// logged as `error`; the log now names the reason, never the path.

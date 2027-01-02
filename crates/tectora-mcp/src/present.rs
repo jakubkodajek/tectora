@@ -768,7 +768,10 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
 /// cannot be read, audit 2026-11-23 ARCH-1503), `revert_outside` (a
 /// revert of the whole review while another program saved the job
 /// unlogged, ADR 0007), `internal` (the check of a revert failed inside;
-/// nothing was reverted, `INP-007`). `objects_overlap` begins with its code already.
+/// nothing was reverted, `INP-007`), and the refusals of a revert
+/// (`no_such_change`, `nothing_to_revert`, `revert_created`,
+/// `revert_conflict`), whose text would else begin with the job's id where a
+/// client looks for the code. `objects_overlap` begins with its code already.
 pub(crate) fn coded(e: StoreError) -> String {
     match e {
         StoreError::RevertStale { .. }
@@ -780,7 +783,14 @@ pub(crate) fn coded(e: StoreError) -> String {
         | StoreError::CheckFailed { .. }
         | StoreError::CheckOpen { .. }
         | StoreError::FixRoundsUsed(_)
-        | StoreError::CheckFileLimit { .. } => {
+        | StoreError::CheckFileLimit { .. }
+        | StoreError::TooLarge { .. }
+        | StoreError::FileJobInTrash { .. }
+        | StoreError::FileNotLinked { .. }
+        | StoreError::NothingToRevert(_)
+        | StoreError::RevertCreated(_)
+        | StoreError::NoSuchChange { .. }
+        | StoreError::RevertConflict { .. } => {
             format!("{}: {e}", e.code())
         }
         e => e.to_string(),
@@ -970,16 +980,30 @@ impl Server {
 /// `review_not_written` and the words for it in `note`, for a write whose
 /// review state beside the job could not be written (`DATA-004`); nothing else.
 pub(crate) fn review_not_written_into(out: &mut Value, not_written: bool, id: &str) {
+    not_written_into(
+        out,
+        not_written,
+        "review_not_written",
+        &format!(
+            "The change is in the job, but the review state beside it could not be written (.activity/{id}.baseline.json in the jobs folder); Tectora catches it up from the change log at the next read. Tell the user that this file cannot be written."
+        ),
+    );
+}
+
+/// Sets `key` and adds `told` to the answer's `note` when a file beside the
+/// job could not be written, for a write that is done (`DATA-004`).
+pub(crate) fn not_written_into(out: &mut Value, not_written: bool, key: &str, told: &str) {
     if !not_written {
         return;
     }
-    out["review_not_written"] = json!(true);
-    let told = format!(
-        "The change is in the job, but the review state beside it could not be written (.activity/{id}.baseline.json in the jobs folder); Tectora catches it up from the change log at the next read. Tell the user that this file cannot be written."
-    );
+    out[key] = json!(true);
     let note = out["note"].as_str().map(|n| format!("{n} {told}"));
-    out["note"] = json!(note.unwrap_or(told));
+    out["note"] = json!(note.unwrap_or_else(|| told.to_string()));
 }
+
+/// What a delete or a restore answers when the trash note of a file removed
+/// from the job earlier could not be updated.
+pub(crate) const TRASH_NOTE_NOT_WRITTEN: &str = "The note of a file that was removed from this job earlier could not be updated in the trash (.trash in the jobs folder): the file is kept there and may not go back into the job. Tell the user that this folder cannot be written.";
 
 /// `quantities` of roofs already calculated: one request calculates the
 /// roof once and hands it to every total (review ARCH-006).

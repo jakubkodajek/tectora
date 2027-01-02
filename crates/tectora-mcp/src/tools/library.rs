@@ -9,7 +9,10 @@ use tectora_core::{JobStatus, Project, snapshot};
 
 use crate::Server;
 use crate::args::{arg, arg_f64, arg_str, parse_part, parse_status, text_arg};
-use crate::present::{describe_part, placements_with_facts, quantities_of, round};
+use crate::present::{
+    TRASH_NOTE_NOT_WRITTEN, describe_part, not_written_into, placements_with_facts, quantities_of,
+    round,
+};
 use crate::server::{ROOF_TOO_LONG, ToolResult};
 use crate::tools::objects::describe_dormer;
 use crate::tools::walls::part_schema;
@@ -331,6 +334,11 @@ impl Server {
             .enumerate()
             .map(|(i, d)| describe_dormer(i, d, &host, above.get(i).copied().flatten()))
             .collect();
+        // Files that cannot be listed are not "no files" (`DATA-010`).
+        let (files, files_unread) = match self.store.try_attachments(&id) {
+            Ok(files) => (files, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
         // The design is there to read also while the offer's record is not.
         let (recalculation, unread) = match self.store.recalculation(&id) {
             Ok(r) => (r, None),
@@ -355,7 +363,7 @@ impl Server {
             // What the builder read from the drawings (set_evidence).
             "evidence": p.evidence,
             "materials": (1..=tectora_core::model::DACAD_MATERIALS).map(|m| json!({ "material": m, "name": p.material_label(m) })).collect::<Vec<_>>(),
-            "files": self.store.attachments(&id).iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
+            "files": files.iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
             "stored_result": stored_result,
             "quantities": quantities,
             // The recalculation the stored result is (its entry
@@ -391,6 +399,12 @@ impl Server {
             v["offer_record_unreadable"] = json!(true);
             notes.push(format!(
                 "The record of the offer's own figures (`.activity/{id}.result.json`) cannot be read now, so whether the stored result is Tectora's recalculation is not known ({e}). Tell the user before you quote the stored result."
+            ));
+        }
+        if let Some(e) = files_unread {
+            v["files_unreadable"] = json!(true);
+            notes.push(format!(
+                "The job's attached files cannot be listed now, so `files` is empty though the job may have drawings ({e}). Tell the user."
             ));
         }
         if !notes.is_empty() {
@@ -577,38 +591,58 @@ impl Server {
         let id = arg_str(args, "id")?.to_string();
         let summary = arg_str(args, "summary")?;
         // A damaged job can be deleted too, so it is not loaded first.
-        let entry = self.store.delete(&id, &self.client, summary)?;
-        self.live(
-            "deleted",
-            Some(&entry.name),
-            format!("Deleted “{}”: {summary}", entry.name),
-            None,
-        );
-        Ok(json!({
+        let (entry, not_written) = self
+            .store
+            .delete_reported(&id, &self.client, summary)
+            .map_err(crate::present::coded)?;
+        // Else the store's own line says so, and this one would hide it.
+        if !not_written {
+            self.live(
+                "deleted",
+                Some(&entry.name),
+                format!("Deleted “{}”: {summary}", entry.name),
+                None,
+            );
+        }
+        let mut out = json!({
             "id": id, "deleted": true, "trash": entry,
             "note": "Moved to the library's trash for 30 days; restore_project with trash.entry brings it back.",
-        }))
+        });
+        not_written_into(
+            &mut out,
+            not_written,
+            "trash_note_not_written",
+            TRASH_NOTE_NOT_WRITTEN,
+        );
+        Ok(out)
     }
 
     pub(crate) fn restore_project(&self, args: &Value) -> ToolResult {
         let entry = arg_str(args, "entry")?;
         let summary = arg_str(args, "summary")?;
-        let id = self
+        let (id, not_written) = self
             .store
-            .restore_as(entry, &self.client)
+            .restore_reported(entry, &self.client)
             .map_err(crate::present::coded)?;
         let name = self
             .store
             .load(&id)
             .map(|p| p.name)
             .unwrap_or_else(|_| id.clone());
-        self.live_follow(
+        self.live_written(
+            not_written,
             "restored",
             Some(&name),
             format!("Restored “{name}”: {summary}"),
             &id,
         );
         let mut out = json!({ "id": id, "restored": true });
+        not_written_into(
+            &mut out,
+            not_written,
+            "trash_note_not_written",
+            TRASH_NOTE_NOT_WRITTEN,
+        );
         self.stored_notes_into(&mut out, &id);
         Ok(out)
     }
