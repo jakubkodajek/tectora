@@ -510,3 +510,56 @@ fn a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it() {
     }
     none(&wrong);
 }
+
+/// An L at 40 degrees from 3.0 with overhangs of 0.5: a house 12 m wide and `deep`
+/// deep with a wing 8 m wide on its west side that ends at `y = 20`. The wing's
+/// east wall is a gable with a half-hip at 9.8 of 45 degrees and an overhang of
+/// `over`.
+fn half_hip_at_an_inside_corner(deep: f64, over: f64) -> Project {
+    let mut of = walls(&[
+        (0.0, 0.0, 40.0, 3.0, 0.5),
+        (12.0, 0.0, 40.0, 3.0, 0.5),
+        (12.0, deep, 40.0, 3.0, 0.5),
+        (8.0, deep, G, 3.0, over),
+        (8.0, 20.0, 40.0, 3.0, 0.5),
+        (0.0, 20.0, 40.0, 3.0, 0.5),
+    ]);
+    of[3].half_hip = Some(HalfHip {
+        height: 9.8,
+        pitch_deg: 45.0,
+    });
+    project(of)
+}
+
+/// MODEL-017, a half-hip at an inside corner (GABLE-R1-01): its overhang goes on
+/// over the lower roof past the gable's end at every overhang, also where the
+/// half-hip's plane lies wholly in it. Once the plan is `13 (deep + 1)` and
+/// `(8.5 + v) (20 - deep)`. Twice it is over `v` of width from the lower eave at
+/// `deep + 0.5` down to `deep - 4`, where the lower roof's hip from `(12.5, deep +
+/// 0.5)` comes to the line `x = 8` and the step there ends: `4.5 v`. The half-hip's
+/// plane is a trapezoid: on its eave, `x = 8 + v`, between the two planes that are
+/// 9.8 high at `c = 6.8 / tan 40 - 0.5` from the walls, `20 - 2 c` long; where it
+/// meets the west plane, `i` from the west wall, `20 - 2 i` long. With `deep = 9`
+/// the area is 297.982 at 0.30 and 299.004 at 0.35, until then 297.12.
+#[test]
+fn a_half_hips_overhang_goes_on_over_the_lower_roof_at_every_overhang() {
+    let rise = tan(40.0);
+    let mut wrong = Vec::new();
+    for deep in [8.0, 8.5, 9.0] {
+        let mut last = 0.0;
+        for over in [0.2, 0.3, 0.35, 0.4, 0.5, 0.6, 0.8] {
+            let c = 6.8 / rise - 0.5;
+            let i = (6.8 + 8.0 + over - 0.5 * rise) / (1.0 + rise);
+            let hip = (20.0 - c - i) * (8.0 + over - i);
+            let plan = 13.0 * (deep + 1.0) + (8.5 + over) * (20.0 - deep) + 4.5 * over;
+            let area = (plan - hip) / cos(40.0) + hip / cos(45.0);
+            let p = half_hip_at_an_inside_corner(deep, over);
+            wrong.extend(by_hand(&format!("{deep} deep, {over}"), &p, area, &[]));
+            if area <= last {
+                wrong.push(format!("{deep} deep, {over}: {area} after {last}"));
+            }
+            last = area;
+        }
+    }
+    none(&wrong);
+}
