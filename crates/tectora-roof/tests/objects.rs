@@ -284,6 +284,45 @@ fn a_window_with_its_corner_on_a_hip_does_not_depend_on_the_start_corner() {
     }
 }
 
+/// A window of 1 by 1.2 whose corner lies past an edge of the roof by up to
+/// 2 cm stands on the face behind that edge and takes what of it lies there;
+/// farther off there is no window. Past the eave of the south plane it loses
+/// `sqrt(2)` times that of its height, past the verge of either plane as much
+/// of its width.
+#[test]
+fn a_window_a_hair_past_the_edge_stands_on_the_face_behind_it() {
+    let j = with(BlockKind::Chimney, &[]);
+    for past in [5e-7, 5e-4, 0.01, 0.02] {
+        for (what, (x, y), want) in [
+            ("south eave", (4.0, -past), 1.2 - past * R2),
+            ("north eave", (6.0, 6.0 + past), 1.2 - past * R2),
+            ("west verge", (-past, 1.0), 1.2 * (1.0 - past)),
+            ("east verge", (10.0 + past, 5.0), 1.2 * (1.0 - past)),
+        ] {
+            let cut = j.window(x, y, 1.0, 1.2);
+            let area = cut.as_ref().map_or(0.0, |c| c.area);
+            close(&format!("{what}, {past} past"), area, want);
+        }
+    }
+    for (x, y) in [(4.0, -0.021), (6.0, 6.021), (-0.021, 1.0), (10.021, 5.0)] {
+        assert!(j.window(x, y, 1.0, 1.2).is_none(), "({x}, {y})");
+    }
+}
+
+/// The window of the test before, its corner a millimetre to one side of the
+/// hip or the other, as rounding puts it: the same plane, and at most the
+/// strip along the hip more or less.
+#[test]
+fn a_window_a_hair_beside_a_hip_lies_on_the_same_plane() {
+    let j = hip_from(0);
+    let on = j.window(9.0, 1.0, 1.0, 1.2).unwrap();
+    for (dx, dy) in [(1e-3, 0.0), (-1e-3, 0.0), (0.0, 1e-3), (0.0, -1e-3)] {
+        let cut = j.window(9.0 + dx, 1.0 + dy, 1.0, 1.2).unwrap();
+        assert_eq!(cut.face, on.face, "({dx}, {dy})");
+        assert!((cut.area - on.area).abs() < 2e-3, "({dx}, {dy})");
+    }
+}
+
 /// A window needs a size: without one, with one that is no number or one
 /// that points backwards there is no window.
 #[test]

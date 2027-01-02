@@ -403,6 +403,169 @@ fn a_revert_that_breaks_a_wall_rule_is_refused() {
     );
 }
 
+/// `INP-002`: a pitch break up to 5 mm below the eave is below it on every
+/// route: an edit, a revert and a merged save. The eave itself is taken.
+#[test]
+fn a_break_a_hair_below_the_eave_is_refused_on_every_route() {
+    let mut s = server();
+    let id = house(&mut s);
+    let breaks = |h: f64| json!({ "part": 0, "changes": [{ "index": 0, "breaks": [{ "height": h, "pitch_deg": 20 }] }] });
+    all_refused(
+        &mut s,
+        &id,
+        &[
+            ("break_below_eave", "update_edges", breaks(2.998)),
+            ("break_below_eave", "update_edges", breaks(2.9999999)),
+        ],
+    );
+    for h in [3.001, 3.0] {
+        call(&mut s, &id, "update_edges", breaks(h)).unwrap();
+    }
+    // The AI takes the break off, the user raises the eave by 2 mm.
+    call(
+        &mut s,
+        &id,
+        "update_edges",
+        json!({ "part": 0, "changes": [{ "index": 0, "breaks": [] }] }),
+    )
+    .unwrap();
+    let low = s.store.load(&id).unwrap();
+    let mut raised = low.clone();
+    raised.parts[0].edges[0].eave_height = 3.002;
+    s.store.save(Some(id.clone()), &raised).unwrap();
+    let kept = s.store.load(&id).unwrap();
+    let e = call(&mut s, &id, "revert_last_change", json!({})).unwrap_err();
+    assert!(e.contains("break_below_eave"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), kept);
+    // An AI that read the job before that puts a break at the old eave.
+    let mut ai = low.clone();
+    ai.parts[0].edges[0].breaks = vec![tectora_core::model::PitchBreak {
+        height: 3.0,
+        pitch_deg: 20.0,
+    }];
+    let e = s
+        .commit(Some(&id), Some(&low), &ai, "AI breaks the pitch")
+        .unwrap_err();
+    assert!(e.contains("break_below_eave"), "{e}");
+    assert_eq!(s.store.load(&id).unwrap(), kept);
+}
+
+/// `set_part_height` takes an eave height finer than a millimetre where a
+/// pitch break is at the eave: the break goes along and stays at it.
+#[test]
+fn an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along() {
+    let mut s = server();
+    let id = house(&mut s);
+    let wall = |x: u32, y: u32| json!({ "start": { "x": x, "y": y }, "pitch_deg": 40, "eave_height": 3, "overhang": 0 });
+    let mut front = wall(0, 0);
+    front["breaks"] = json!([{ "height": 3, "pitch_deg": 60 }]);
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges =
+        serde_json::from_value(json!([front, wall(10, 0), wall(10, 8), wall(0, 8)])).unwrap();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let finer = (0..20).map(|k| f64::from(200_043_719 + 30_000_000 * k) / 1e8);
+    for eave in [3.0004, 3.1234, 27_182_818.0 / 1e7]
+        .into_iter()
+        .chain(finer)
+    {
+        let args = json!({ "part": 0, "eave_height": eave });
+        call(&mut s, &id, "set_part_height", args).unwrap_or_else(|e| panic!("{eave}: {e}"));
+        let p = s.store.load(&id).unwrap();
+        let e = &p.parts[0].edges[0];
+        assert_eq!(e.eave_height, eave);
+        assert!(e.breaks[0].height >= eave, "{eave}: {:?}", e.breaks);
+        let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        assert_eq!(c["total"]["roof_area_m2"], 112.85, "{eave}");
+        // Each from 3.0 again.
+        let back = json!({ "part": 0, "eave_height": 3 });
+        call(&mut s, &id, "set_part_height", back).unwrap();
+    }
+}
+
+/// Moved on from there by whole millimetres, without going back to one between:
+/// two pairs, and 100 each that round down and up to the millimetre.
+#[test]
+fn an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along() {
+    let typed = |v: u32| f64::from(v) / 1e4;
+    let chain = |last: u32| -> Vec<f64> {
+        let at = |k: u32| typed(20_000 + 10 * ((k * k * 37 + k * 911) % 6000) + last);
+        (0..=100).map(at).collect()
+    };
+    let (mut bad, mut moves) = (Vec::new(), 0);
+    for chain in [
+        vec![3.1234, 3.6234],
+        vec![3.0004, 4.0004],
+        chain(4),
+        chain(6),
+    ] {
+        let mut s = server();
+        let id = house(&mut s);
+        let wall = |x: u32, y: u32| json!({ "start": { "x": x, "y": y }, "pitch_deg": 40, "eave_height": chain[0], "overhang": 0 });
+        let mut front = wall(0, 0);
+        front["breaks"] = json!([{ "height": chain[0], "pitch_deg": 60 }]);
+        let mut p = s.store.load(&id).unwrap();
+        p.parts[0].edges =
+            serde_json::from_value(json!([front, wall(10, 0), wall(10, 8), wall(0, 8)])).unwrap();
+        s.store.save(Some(id.clone()), &p).unwrap();
+        for &eave in &chain[1..] {
+            moves += 1;
+            let args = json!({ "part": 0, "eave_height": eave });
+            if let Err(e) = call(&mut s, &id, "set_part_height", args) {
+                bad.push(format!("{eave}: {e}"));
+                continue;
+            }
+            let p = s.store.load(&id).unwrap();
+            let e = &p.parts[0].edges[0];
+            let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+            let total = &c["total"];
+            let broken = total["lines_by_dacad_code_m"].get("c").is_some();
+            if e.eave_height != eave
+                || e.breaks[0].height < eave
+                || total["roof_area_m2"] != 112.85
+                || broken
+            {
+                bad.push(format!("{eave}: {:?} {total}", e.breaks));
+            }
+        }
+    }
+    let first = bad[..bad.len().min(4)].join("\n");
+    assert!(bad.is_empty(), "{} of {moves}:\n{first}", bad.len());
+}
+
+/// A job stored with such a break takes other edits, a move and a copy.
+#[test]
+fn a_stored_break_a_hair_below_the_eave_stops_no_other_tool() {
+    let mut s = server();
+    let id = house(&mut s);
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges[0].breaks = vec![tectora_core::model::PitchBreak {
+        height: 2.998,
+        pitch_deg: 20.0,
+    }];
+    s.store.save(Some(id.clone()), &p).unwrap();
+    for (tool, args) in [
+        (
+            "update_edges",
+            json!({ "part": 0, "changes": [{ "index": 2, "overhang": 0.6 }] }),
+        ),
+        (
+            "transform_part",
+            json!({ "part": 0, "op": "move", "dx": 1, "dy": 2 }),
+        ),
+        (
+            "transform_part",
+            json!({ "part": 0, "op": "move", "dx": 30, "dy": 0, "copies": 1 }),
+        ),
+    ] {
+        call(&mut s, &id, tool, args.clone()).unwrap_or_else(|e| panic!("{tool} {args}: {e}"));
+    }
+    let after = s.store.load(&id).unwrap();
+    for part in &after.parts {
+        assert_eq!(part.edges[0].breaks, p.parts[0].edges[0].breaks);
+    }
+    assert_eq!(after.parts.len(), 2);
+}
+
 /// `section.above_roof` in `get_project` is the height `calc` warns of: a
 /// ridge of 7.276 + 1 m over the house's 3 + 4.5 tan 40 = 6.776 m, a shed roof
 /// that meets the roof plane beyond the ridge, and none for a low dormer.
