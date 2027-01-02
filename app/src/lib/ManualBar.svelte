@@ -6,6 +6,7 @@
   import { m2, num } from "./format";
   import { isUnusual } from "./plausible";
   import { t } from "./i18n.svelte";
+  import { LABEL_MAX } from "./limits";
   import { COUNTED, MANUAL_CODES, lineLength, withQueued, type ManualSel } from "./manual";
   import { api } from "./api";
   import { latest } from "./latest";
@@ -123,7 +124,7 @@
       </div>
       <label>
         <span>{t("manual.label")}</span>
-        <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: line.label ?? "", onchange: (v) => setLine({ label: v }) }} />
+        <input type="text" class="text" data-testid="manual-label" maxlength={LABEL_MAX} use:textfield={{ value: line.label ?? "", onchange: (v) => setLine({ label: v }) }} />
       </label>
       {#if COUNTED.has(line.code)}
       <label title={t("manual.materialHint")}>
@@ -141,7 +142,7 @@
       </label>
       <label>
         <span>{t("manual.label")}</span>
-        <input type="text" class="text" data-testid="manual-label" use:textfield={{ value: face.label ?? "", onchange: (v) => setFace({ label: v }) }} />
+        <input type="text" class="text" data-testid="manual-label" maxlength={LABEL_MAX} use:textfield={{ value: face.label ?? "", onchange: (v) => setFace({ label: v }) }} />
       </label>
       <label title={t("edge.materialHint")}>
         <span>{t("edge.material")}</span>

@@ -170,6 +170,18 @@ function jobNameReason(detail: string | undefined): string | null {
   return detail === "the job name must not be empty" ? t("err.invalid_input") : null;
 }
 
+/**
+ * A roof window of a size the core refuses (`edit::check_new_window_sizes`),
+ * with its bounds; null for another text. The refusal has no code of its own
+ * and shares `out_of_range` with coordinates over 100 km (CUT-04).
+ */
+function windowSizeReason(detail: string | undefined): string | null {
+  const m = detail?.match(/^roof window (\d+): width and height must be between ([\d.]+) and ([\d.]+) m$/);
+  if (!m) return null;
+  const f = (x: string) => new Intl.NumberFormat(numberLocale(), { useGrouping: false, maximumFractionDigits: 3 }).format(+x);
+  return t("opening.err.windowSize", { o: t("prob.item.window", { n: +m[1] + 1 }), min: f(m[2]), max: f(m[3]) });
+}
+
 /** A translated description of an error from `action`. */
 export function describeError(e: unknown, action?: Action): Described {
   const err = toAppError(e);
@@ -200,6 +212,8 @@ export function describeError(e: unknown, action?: Action): Described {
   if (named && (named.over || named.by_tower || named.kind === "dormer")) {
     return { code: err.code, title, message: offRoofReason(named), detail: err.detail };
   }
+  const windowSize = code === "out_of_range" ? windowSizeReason(err.detail) : null;
+  if (windowSize) return { code: err.code, title, message: windowSize, detail: err.detail };
   const jobName = code === "out_of_range" ? jobNameReason(err.detail) : null;
   if (jobName) return { code: err.code, title, message: jobName, detail: err.detail };
   // An object with a value no roof has (`edit::values`), also on a revert.

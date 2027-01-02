@@ -8,7 +8,7 @@
   import type { CalcResult, EdgeDef, PitchBreak, Project, Selection } from "./types";
   import { HALF_HIP_PITCH, aboveRidge, breakDefault, breakDefaultPitch, breakFits, halfHipDefault, isUnusual, maybePercent, ridgeOf, steepPitch } from "./plausible";
   import { num, plain } from "./format";
-  import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker } from "./types";
+  import { GABLE_PITCH, buildingHeight as heightOf, isGable, isMarker, isUpright } from "./types";
   import { materialIds, materialName } from "./materials";
   import { numeric } from "./numeric.svelte";
   import { settled, stored } from "./ticked";
@@ -251,7 +251,9 @@
    */
   function setPitch(v: number): unknown {
     // 90° is a gable, chosen with the Eave / Gable switch.
-    if (Math.abs(v - GABLE_PITCH) <= 0.001) return t("edge.pitch90");
+    if (v === GABLE_PITCH) return t("edge.pitch90");
+    // The core reads it as a gable too: no pitch of an eave (INP-007, FIELD-07).
+    if (isUpright(v)) return t("edge.pitchRange", { min: PITCH.min });
     if (!(v > 0 && v < GABLE_PITCH)) return false;
     // Refused by the core (an overlap, INP-005): its reason, for the field.
     return onchange({ pitch_deg: v }) ?? true;

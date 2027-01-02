@@ -8,6 +8,7 @@
   import { mayLeave } from "./leave";
   import { LOCALES, i18n, t } from "./i18n.svelte";
   import { radiogroup } from "./tabs";
+  import { within } from "./limits";
   import { numeric } from "./numeric.svelte";
   import { app, loadSettings, presets, prefs, savePrefs, updateSettings } from "./settings.svelte";
   import { ui, type Theme } from "./theme.svelte";
@@ -65,8 +66,13 @@
   /** Allowed range of each roof default (the same the settings file accepts). */
   const RANGE = { pitch_deg: [2, 89], eave_height: [0, 1000], overhang: [0, 20] } as const;
   type DefaultKey = keyof typeof RANGE;
-  /** Why the last value typed in a default field was refused (its allowed range). */
-  let refused = $state<Partial<Record<DefaultKey, string>>>({});
+  /** Why the last value typed in a default field was refused: the reason, not its text, which follows the language (HOME-20). */
+  let refused = $state<Partial<Record<DefaultKey, "nan" | "range">>>({});
+  const refusedText = (key: DefaultKey): string => {
+    if (refused[key] !== "range") return t("num.nan");
+    const why = within(NaN, { min: RANGE[key][0], max: RANGE[key][1] });
+    return why === true ? "" : why;
+  };
 
   function saveDefault(key: DefaultKey, v: number) {
     const [min, max] = RANGE[key];
@@ -74,14 +80,23 @@
       errors.roof_defaults = "invalid_value";
       return false;
     }
-    delete refused[key];
-    if (!Object.keys(refused).length && errors.roof_defaults === "invalid_value") delete errors.roof_defaults;
-    save("roof_defaults", { [key]: v });
+    // A value that was not saved: the field shows the stored one again, the
+    // line under the fields says why (ERRUI-09).
+    return save("roof_defaults", { [key]: v });
   }
 
   function refuseDefault(key: DefaultKey, why: string) {
-    refused[key] = why;
+    // A failed save has said its own reason.
+    if (errors.roof_defaults && errors.roof_defaults !== "invalid_value") return;
+    if (why === t("num.nan")) refused[key] = "nan";
+    else if (why === within(NaN, { min: RANGE[key][0], max: RANGE[key][1] })) refused[key] = "range";
     errors.roof_defaults = "invalid_value";
+  }
+
+  /** The field is being corrected: its last refusal says nothing about what is typed now, also when that is the stored value (FIELD-06). */
+  function correctDefault(key: DefaultKey) {
+    delete refused[key];
+    if (!Object.keys(refused).length) delete errors.roof_defaults;
   }
 
   const defaultField = (key: DefaultKey, step: number) => ({
@@ -91,6 +106,7 @@
     max: RANGE[key][1],
     onchange: (v: number) => saveDefault(key, v),
     onrefuse: (why: string) => refuseDefault(key, why),
+    ontyping: () => correctDefault(key),
     // The dialog says why under the field itself: no second note over it,
     // and its own aria-describedby stays (review r2 UI-102).
     note: false,
@@ -211,7 +227,7 @@
             <input type="text" use:numeric={defaultField("pitch_deg", 0.5)} aria-describedby={refused.pitch_deg ? "range-pitch_deg" : undefined} />
             <em>°</em>
           </div>
-          {#if refused.pitch_deg}<small class="range" id="range-pitch_deg">{refused.pitch_deg}</small>{/if}
+          {#if refused.pitch_deg}<small class="range" id="range-pitch_deg">{refusedText("pitch_deg")}</small>{/if}
         </label>
         <label title={t("edge.eaveHeightPresetHint")}>
           <span>{t("edge.eaveHeight")}</span>
@@ -219,7 +235,7 @@
             <input type="text" use:numeric={defaultField("eave_height", 0.05)} aria-describedby={refused.eave_height ? "range-eave_height" : undefined} />
             <em>m</em>
           </div>
-          {#if refused.eave_height}<small class="range" id="range-eave_height">{refused.eave_height}</small>{/if}
+          {#if refused.eave_height}<small class="range" id="range-eave_height">{refusedText("eave_height")}</small>{/if}
         </label>
         <label>
           <span>{t("edge.overhang")}</span>
@@ -227,7 +243,7 @@
             <input type="text" use:numeric={defaultField("overhang", 0.05)} aria-describedby={refused.overhang ? "range-overhang" : undefined} />
             <em>m</em>
           </div>
-          {#if refused.overhang}<small class="range" id="range-overhang">{refused.overhang}</small>{/if}
+          {#if refused.overhang}<small class="range" id="range-overhang">{refusedText("overhang")}</small>{/if}
         </label>
       </div>
       {#if errors.roof_defaults}<small class="err" role="alert">{errText(errors.roof_defaults)}</small>{/if}

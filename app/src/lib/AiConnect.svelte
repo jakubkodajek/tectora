@@ -10,7 +10,7 @@
   import { notifyError } from "./notify.svelte";
   import { t } from "./i18n.svelte";
   import { tabIds, tablist } from "./tabs";
-  import { prefs, savePrefs, updateSettings } from "./settings.svelte";
+  import { prefs, updateSettings } from "./settings.svelte";
   import { afterConnect, checkerKept, checkerMark, connectButton, copySettings } from "./aiconnect";
   import type { AiAssistant, AiAssistantId } from "./types";
 
@@ -58,6 +58,16 @@
     } finally {
       busy = null;
       await refresh();
+    }
+  }
+
+  /** Stores the tick; one that was not saved shows what is stored again (ERRUI-02, as in Settings). */
+  async function follow(box: HTMLInputElement) {
+    try {
+      await updateSettings({ follow_ai: box.checked });
+    } catch (e) {
+      box.checked = prefs.followAi;
+      notifyError(e, "settings");
     }
   }
 
@@ -164,7 +174,7 @@
     <li>{t("conn.how3")}</li>
   </ol>
   <label class="check">
-    <input type="checkbox" bind:checked={prefs.followAi} onchange={() => { savePrefs(); updateSettings({ follow_ai: prefs.followAi }).catch((e) => notifyError(e, "settings")); }} />
+    <input type="checkbox" checked={prefs.followAi} onchange={(e) => follow(e.currentTarget)} />
     {t("conn.follow")}
   </label>
 </Modal>

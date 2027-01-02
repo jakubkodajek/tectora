@@ -190,6 +190,7 @@
     "lib/hscroll.ts": { "no_data": "scrolling" },
     "lib/i18n.svelte.ts": { "no_data": "translations" },
     "lib/inflight.ts": { "no_data": "pending actions" },
+    "lib/dormerreach.ts": { "mcp": ["update_dormer"], "note": "the range said when a front wall, depth or ridge typed in the dormer window would put the eave out of the core's range" },
     "lib/dormershape.ts": { "mcp": ["update_dormer"], "note": "asks item_geometry dormer_shape for a dormer given another kind or pitch in the bar or the dormer window" },
     "lib/carry.ts": { "mcp": ["transform_items", "place_item", "update_dormer"], "note": "asks carry_dormer after the editor's edit of a dormer" },
     "lib/items.ts": { "mcp": ["get_project", "transform_items", "delete_items"] },

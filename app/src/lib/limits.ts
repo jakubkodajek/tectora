@@ -45,6 +45,8 @@ export function tierWidthMax(tower: { shape?: string | null; width: number; dept
 
 /** Most characters of a covering's name (core `edit::MAX_LABEL_CHARS`): MCP refuses a longer one, reading the job cuts it (FIELD-05). */
 export const COVERING_NAME_MAX = 200;
+/** Longest label of a hand-drawn line or face, characters: the core cuts what is longer (`edit::clean_line`), MCP refuses it. */
+export const LABEL_MAX = 200;
 
 /** Copies one transform adds, as the core takes them (`edit::transform::MAX_COPIES`). */
 export const COPIES: Bounds = { min: 0, max: 50 };
