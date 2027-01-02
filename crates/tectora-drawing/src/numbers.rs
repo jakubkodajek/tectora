@@ -7,6 +7,16 @@ const DIGIT_WIDTH: f64 = 0.8;
 /// Most characters of a dimension's text.
 const MAX_CHARS: usize = 12;
 
+/// Where a text stands on the sheet.
+#[derive(Clone, Debug)]
+pub(crate) struct Label {
+    /// The middle of the text, mm.
+    pub(crate) mid: [f64; 2],
+    pub(crate) angle_deg: f64,
+    /// Half its length and half its height, mm.
+    pub(crate) half: [f64; 2],
+}
+
 /// A number that can be the length of a dimension.
 #[derive(Clone, Debug)]
 pub(crate) struct Number {
@@ -19,6 +29,8 @@ pub(crate) struct Number {
     /// The size of a thing, as `78/118`: a window's label is written like the
     /// dimensions of an opening.
     pub(crate) is_size: bool,
+    /// Its text among the labels.
+    pub(crate) label: usize,
 }
 
 /// Fewest numbers that look like lengths on a sheet whose dimensions have
@@ -32,29 +44,42 @@ pub(crate) fn are_lengths(numbers: &[Number]) -> bool {
     numbers.iter().filter(like_one).count() >= MIN_LENGTHS
 }
 
-/// The dimension numbers among `texts`.
-pub(crate) fn numbers(texts: &[TextItem]) -> Vec<Number> {
-    texts.iter().filter_map(number).collect()
+/// Where each of `texts` stands, without those of no size.
+pub(crate) fn labels(texts: &[TextItem]) -> Vec<(Label, &str)> {
+    let placed = texts.iter().filter_map(|t| {
+        let (s, c) = t.angle_deg.to_radians().sin_cos();
+        // `end` is where the last glyph starts.
+        let run = (t.end[0] - t.at[0]) * c + (t.end[1] - t.at[1]) * s;
+        let half = [(run + DIGIT_WIDTH * t.size) / 2.0, t.size / 2.0];
+        let mid = [
+            t.at[0] + half[0] * c + half[1] * s,
+            t.at[1] + half[0] * s - half[1] * c,
+        ];
+        let is_number = half.iter().chain(&mid).all(|v| v.is_finite());
+        let fits = is_number && half[0] > 0.0 && half[1] > 0.0;
+        let label = Label {
+            mid,
+            angle_deg: t.angle_deg,
+            half,
+        };
+        fits.then_some((label, t.text.as_str()))
+    });
+    placed.collect()
 }
 
-fn number(t: &TextItem) -> Option<Number> {
-    let value = value(&t.text)?;
-    let (s, c) = t.angle_deg.to_radians().sin_cos();
-    // `end` is where the last glyph starts.
-    let run = (t.end[0] - t.at[0]) * c + (t.end[1] - t.at[1]) * s;
-    let half = [(run + DIGIT_WIDTH * t.size) / 2.0, t.size / 2.0];
-    let mid = [
-        t.at[0] + half[0] * c + half[1] * s,
-        t.at[1] + half[0] * s - half[1] * c,
-    ];
-    let fits = half.iter().chain(&mid).all(|v| v.is_finite()) && half[0] > 0.0 && half[1] > 0.0;
-    fits.then_some(Number {
-        value,
-        mid,
-        angle_deg: t.angle_deg,
-        half,
-        is_size: t.text.contains('/'),
-    })
+/// The dimension numbers among `labels`.
+pub(crate) fn numbers(labels: &[(Label, &str)]) -> Vec<Number> {
+    let number = |(i, (l, text)): (usize, &(Label, &str))| {
+        Some(Number {
+            value: value(text)?,
+            mid: l.mid,
+            angle_deg: l.angle_deg,
+            half: l.half,
+            is_size: text.contains('/'),
+            label: i,
+        })
+    };
+    labels.iter().enumerate().filter_map(number).collect()
 }
 
 /// The length a dimension's text gives, in whatever unit: `12 000`, `3,25`,

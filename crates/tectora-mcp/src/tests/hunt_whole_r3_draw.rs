@@ -318,3 +318,110 @@ fn the_note_counts_the_patterns_left_out() {
         "{told}"
     );
 }
+
+/// A4 with the lines `drawn`, mm from the top left, and texts 2.5 mm high
+/// that start at their places.
+fn page(drawn: &[Line], texts: &[(&str, f64, f64)]) -> Vec<u8> {
+    const MM: f64 = 72.0 / 25.4;
+    let mut content = String::new();
+    for (a, b) in drawn {
+        let [x, y, u, v] = [a[0], 297.0 - a[1], b[0], 297.0 - b[1]].map(|v| v * MM);
+        content += &format!("0.5 w {x:.3} {y:.3} m {u:.3} {v:.3} l S\n");
+    }
+    for (text, x, y) in texts {
+        let (x, y) = (x * MM, (297.0 - y) * MM);
+        content += &format!("BT /F1 10.1 Tf {x:.3} {y:.3} Td ({text}) Tj ET\n");
+    }
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".into(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+    ];
+    let (mut out, mut table) = (String::from("%PDF-1.4\n"), String::new());
+    for (i, o) in objects.iter().enumerate() {
+        table += &format!("{:010} 00000 n \n", out.len());
+        out += &format!("{} 0 obj\n{o}\nendobj\n", i + 1);
+    }
+    let xref = out.len();
+    out += &format!(
+        "xref\n0 6\n0000000000 65535 f \n{table}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    );
+    out.into_bytes()
+}
+
+/// A window schedule gave the rules under 1200 and 900 as dimensions.
+#[test]
+fn the_rules_of_a_window_schedule_are_counted_and_not_listed() {
+    let mut s = server();
+    let xs = [100.0, 110.0, 122.0, 140.0, 150.0];
+    let mut drawn: Vec<Line> = (0..=6)
+        .map(|i| 200.0 + 6.0 * f64::from(i))
+        .map(|y| ([100.0, y], [150.0, y]))
+        .collect();
+    drawn.extend(xs.map(|x| upright(x, 200.0, 236.0)));
+    let (wide, high) = (
+        ["1200", "900", "1200", "600", "1500", "1200"],
+        ["1500", "1200", "1800", "900", "1800", "750"],
+    );
+    let mut texts = Vec::new();
+    for i in 0..6 {
+        let y = 204.5 + 6.0 * i as f64;
+        texts.extend([("O", 102.0, y), (wide[i], 112.0, y), (high[i], 127.0, y)]);
+        texts.push(("2", 144.0, y));
+    }
+    let path = file(&s, "schedule.pdf", &page(&drawn, &texts));
+    let args = json!({ "path": path, "scale": 100 });
+    let r = call(&mut s, "drawing_dimensions", args);
+    assert_eq!(r["chains"], json!([]), "{r:#}");
+    assert!(r["searched"]["table_lines"].as_u64() > Some(0), "{r:#}");
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("lines are rules of tables"), "{note}");
+    // Beside a plan only the plan is listed.
+    drawn.extend(chain(&[40.0, 90.0, 160.0]));
+    texts.extend([("5000", 61.0, 89.0), ("7000", 121.0, 89.0)]);
+    let path = file(&s, "both.pdf", &page(&drawn, &texts));
+    let args = json!({ "path": path, "scale": 100 });
+    let r = call(&mut s, "drawing_dimensions", args);
+    assert_eq!(r["chains"].as_array().unwrap().len(), 1, "{r:#}");
+    assert!(r["chains"][0].get("by_numbers").is_none(), "{r:#}");
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("lines are rules of tables"), "{note}");
+    cleanup(&s);
+}
+
+/// A chain that exists only by its numbers is never silent, and a chain
+/// without a number is not called a wall for sure.
+#[test]
+fn a_chain_read_from_its_numbers_is_flagged() {
+    let mut s = server();
+    let mut drawn = chain(&[40.0, 90.0, 160.0]);
+    // Lines across the sheet are no marks by themselves.
+    drawn.push(([40.0, 200.0], [160.0, 200.0]));
+    drawn.extend([40.0, 120.0, 160.0].map(|x| upright(x, 160.0, 240.0)));
+    let texts = [
+        ("5000", 61.0, 89.0),
+        ("7000", 121.0, 89.0),
+        ("8000", 76.0, 199.0),
+        ("4000", 136.0, 199.0),
+    ];
+    let path = file(&s, "by_numbers.pdf", &page(&drawn, &texts));
+    let args = json!({ "path": path, "scale": 100 });
+    let r = call(&mut s, "drawing_dimensions", args);
+    let told: Vec<bool> = (r["chains"].as_array().unwrap().iter())
+        .filter(|c| c.get("no_text").is_none())
+        .map(|c| c["by_numbers"] == true)
+        .collect();
+    assert_eq!(told, [false, true], "{r:#}");
+    let note = r["note"].as_str().unwrap();
+    assert!(note.contains("read from the numbers beside it"), "{note}");
+    let d = described("drawing_dimensions");
+    for part in [
+        "read from the numbers beside it, its marks were not recognised: look at the sheet",
+        "it can also be a dimension not drawn to scale or one of a detail at another scale",
+    ] {
+        assert!(d.contains(part), "{d}");
+    }
+    cleanup(&s);
+}

@@ -679,3 +679,423 @@ fn a_number_is_of_the_dimension_it_lies_over() {
     assert_eq!(found.len(), 3);
     assert!(found.iter().all(|c| !c.no_text), "{found:?}");
 }
+
+/// A level text 2.5 mm high whose middle is at `x`, on the line at `y`.
+fn text(t: &str, x: f64, y: f64) -> TextItem {
+    let run = 2.0 * (t.chars().count() - 1) as f64;
+    let from = x - run / 2.0 - 1.0;
+    TextItem {
+        text: t.into(),
+        at: [from, y],
+        size: 2.5,
+        angle_deg: 0.0,
+        end: [from + run, y],
+    }
+}
+
+/// Adds a chain 1:100 over a wall at y 100 with the numbers `told`, its
+/// extension lines 1.5 mm over its line.
+fn add_chain(c: &mut PageContent, marks: &[f64], y: f64, told: &[&str]) {
+    let (first, last) = (marks[0], marks[marks.len() - 1]);
+    c.segments.push(line([first, y], [last, y], 0.18));
+    (c.segments).extend(marks.iter().map(|&x| line([x, 99.0], [x, y - 1.5], 0.18)));
+    let mids = marks.windows(2).map(|w| (w[0] + w[1]) / 2.0);
+    let texts = told.iter().zip(mids).filter(|(t, _)| !t.is_empty());
+    c.numbers.extend(texts.map(|(t, x)| text(t, x, y - 1.0)));
+}
+
+/// A plan 1:100 with two chains, and its walls at 100.
+fn small_plan() -> PageContent {
+    let mut c = PageContent::default();
+    add_chain(&mut c, &[100.0, 220.0], 73.0, &["12000"]);
+    let parts = [100.0, 140.0, 180.0, 220.0];
+    add_chain(&mut c, &parts, 82.0, &["4000", "4000", "4000"]);
+    c
+}
+
+/// A table at (`x`, `y`) with columns `cols` wide and rows `row` high.
+fn add_table(c: &mut PageContent, [x, y]: [f64; 2], cols: &[f64], row: f64, cells: &[&[&str]]) {
+    let ends = |from: f64, steps: &mut dyn Iterator<Item = f64>| -> Vec<f64> {
+        let mut all = vec![from];
+        all.extend(steps.scan(from, |at, s| {
+            *at += s;
+            Some(*at)
+        }));
+        all
+    };
+    let xs = ends(x, &mut cols.iter().copied());
+    let ys = ends(y, &mut cells.iter().map(|_| row));
+    let (right, low) = (xs[xs.len() - 1], ys[ys.len() - 1]);
+    (c.segments).extend(ys.iter().map(|&y| line([x, y], [right, y], 0.25)));
+    (c.segments).extend(xs.iter().map(|&x| line([x, y], [x, low], 0.25)));
+    for (r, cells) in cells.iter().enumerate() {
+        for (w, t) in xs.windows(2).zip(*cells) {
+            (c.numbers).push(text(t, (w[0] + w[1]) / 2.0, ys[r + 1] - 1.5));
+        }
+    }
+}
+
+/// A window schedule: 1200 in a column 12 mm wide and 900 in one of 18 mm are
+/// as long as their cells at 1:100 and 1:50. A title block, a timber list.
+fn tables() -> [(&'static str, PageContent); 3] {
+    let none = PageContent::default;
+    let mut windows = none();
+    let rows: [&[&str]; 6] = [
+        &["O1", "1200", "1500", "2", "1,80"],
+        &["O2", "900", "1200", "4", "1,08"],
+        &["O3", "1200", "1200", "1", "1,44"],
+        &["O4", "600", "900", "2", "0,54"],
+        &["O5", "1500", "1500", "3", "2,25"],
+        &["O6", "1200", "750", "1", "0,90"],
+    ];
+    add_table(
+        &mut windows,
+        [300.0, 60.0],
+        &[10.0, 12.0, 18.0, 8.0, 15.0],
+        6.0,
+        &rows,
+    );
+    let mut title = none();
+    let rows: [&[&str]; 4] = [
+        &["TERRAN", "2026", "1:50"],
+        &["Strecha", "4500", "A3"],
+        &["02", "06/2026", "1500"],
+        &["Vykres", "3000", "7"],
+    ];
+    add_table(&mut title, [300.0, 200.0], &[30.0, 45.0, 15.0], 5.0, &rows);
+    let mut timber = none();
+    let rows: [&[&str]; 5] = [
+        &["1", "80/160", "2500", "12"],
+        &["2", "100/200", "4150", "8"],
+        &["3", "120/120", "2500", "4"],
+        &["4", "60/140", "3350", "22"],
+        &["5", "80/200", "6400", "2"],
+    ];
+    add_table(
+        &mut timber,
+        [300.0, 60.0],
+        &[12.0, 20.0, 25.0, 12.0],
+        7.0,
+        &rows,
+    );
+    [("windows", windows), ("title", title), ("timber", timber)]
+}
+
+/// The rules of a table became chains by the numbers in its cells, as the
+/// dimensions of a sheet without one.
+#[test]
+fn a_table_is_no_dimension() {
+    for (name, table) in tables() {
+        for deg in [0.0, 90.0] {
+            let c = turned_round(&table, deg, false);
+            let found = c.find_dimensions(None);
+            let sure: Vec<_> = (found.chains.iter()).filter(|c| !c.no_text).collect();
+            assert!(sure.is_empty(), "{name} alone, {deg}: {sure:?}");
+        }
+        let mut c = small_plan();
+        c.segments.extend(table.segments);
+        c.numbers.extend(table.numbers);
+        for deg in [0.0, 90.0] {
+            let c = turned_round(&c, deg, false);
+            let found = c.find_dimensions(None);
+            let sure = found.chains.iter().filter(|c| !c.no_text);
+            let got = sorted(sure.map(lengths));
+            let want = sorted([vec![120.0], vec![40.0; 3]]);
+            assert_eq!(got, want, "{name} beside a plan, {deg}");
+            assert!(found.chains.iter().all(|c| !c.by_numbers), "{name}");
+        }
+    }
+    let [(_, windows), ..] = tables();
+    let found = windows.find_dimensions(None);
+    assert!(
+        found.chains.is_empty() && found.table_lines > 0,
+        "{found:?}"
+    );
+}
+
+/// A page whose texts are no lengths: the rules with marks of their own say
+/// that nothing tells them.
+#[test]
+fn the_rules_of_a_table_without_numbers_are_in_doubt() {
+    let mut c = PageContent::default();
+    let rows: [&[&str]; 4] = [&["Strecha", "TERRAN", "A3"]; 4];
+    add_table(&mut c, [300.0, 60.0], &[12.0, 15.0, 35.0], 5.0, &rows);
+    let found = c.find_dimensions(None);
+    assert!(!found.chains.is_empty());
+    assert!(found.chains.iter().all(|c| c.no_text), "{found:?}");
+}
+
+/// Lines that only their numbers tell say so, and the others do not.
+#[test]
+fn a_chain_read_from_its_numbers_says_so() {
+    let mut c = small_plan();
+    // Its marks are 30 mm long and more: no marks by themselves.
+    c.segments.push(line([60.0, 180.0], [60.0, 260.0], 0.18));
+    (c.segments).extend([180.0, 230.0, 260.0].map(|y| line([20.0, y], [140.0, y], 0.13)));
+    let upright = |t: &str, y: f64| TextItem {
+        text: t.into(),
+        at: [59.0, y + 4.0],
+        size: 2.5,
+        angle_deg: -90.0,
+        end: [59.0, y - 2.0],
+    };
+    c.numbers
+        .extend([upright("5000", 205.0), upright("3000", 245.0)]);
+    let found = c.dimensions(None);
+    let told: Vec<_> = (found.iter().filter(|c| c.by_numbers))
+        .map(lengths)
+        .collect();
+    assert_eq!(sorted(told), [[30.0, 50.0]], "{found:?}");
+    assert_eq!(
+        found.iter().filter(|c| !c.by_numbers && !c.no_text).count(),
+        2
+    );
+}
+
+/// One number is no scale: a line between two others with a number that
+/// happens to fit is no dimension.
+#[test]
+fn two_numbers_tell_no_chain_on_a_sheet_without_one() {
+    let mut c = PageContent::default();
+    for y in [60.0, 120.0] {
+        c.segments.push(line([60.0, y], [110.0, y], 0.18));
+        (c.segments).extend([60.0, 110.0].map(|x| line([x, y - 26.0], [x, y + 26.0], 0.13)));
+        c.numbers.push(text("5000", 85.0, y - 1.0));
+    }
+    let found = c.dimensions(None);
+    assert!(found.iter().all(|c| !c.by_numbers), "{found:?}");
+}
+
+/// A dimension without its number, with another one or with a word: the
+/// extension line of the next chain that crosses it does not divide it.
+#[test]
+fn a_dimension_without_its_number_stays_whole() {
+    for number in ["", "4350", "EQ", "4000"] {
+        for cut in [150.0, 165.0, 175.5] {
+            let mut c = PageContent::default();
+            let inner = [100.0, 145.0, 185.0, 220.0];
+            add_chain(&mut c, &inner, 80.0, &["4500", number, "3500"]);
+            let outer = [cut - 100.0, 220.0 - cut].map(|v| format!("{:.0}", v * 100.0));
+            let outer = [outer[0].as_str(), outer[1].as_str()];
+            // Its extension line is too long for a mark of the inner chain.
+            add_chain(&mut c, &[100.0, cut, 220.0], 72.0, &outer);
+            for (marks, y) in [(&inner[..], 80.0), (&[100.0, cut, 220.0], 72.0)] {
+                let slash = |&x: &f64| line([x - 1.1, y + 1.1], [x + 1.1, y - 1.1], 0.25);
+                c.segments.extend(marks.iter().map(slash));
+            }
+            let found = c.dimensions(None);
+            let got = sorted(found.iter().map(lengths));
+            let want = sorted([vec![45.0, 40.0, 35.0], vec![cut - 100.0, 220.0 - cut]]);
+            assert_eq!(got, want, "{number:?} cut at {cut}: {found:?}");
+            let whole = found.iter().find(|c| c.dimensions.len() == 3);
+            let named = &whole.expect("the inner one").possible_marks;
+            if number != "4000" {
+                assert_eq!(named.len(), 1, "{number:?} at {cut}: {found:?}");
+            }
+        }
+    }
+}
+
+/// A number that fits one half of a dimension does not divide it: the other
+/// half has none.
+#[test]
+fn a_number_for_one_part_divides_no_dimension() {
+    let drawn = |more: &[(&str, f64)]| {
+        let mut c = PageContent::default();
+        add_chain(
+            &mut c,
+            &[100.0, 145.0, 185.0, 220.0],
+            80.0,
+            &["4500", "", "3500"],
+        );
+        // A line of the plan that is no mark by itself.
+        c.segments.push(line([165.0, 60.0], [165.0, 140.0], 0.13));
+        c.numbers
+            .extend(more.iter().map(|(t, x)| text(t, *x, 79.0)));
+        c.dimensions(None)
+    };
+    let found = drawn(&[("2000", 155.0)]);
+    assert_eq!(sorted(found.iter().map(lengths)), [[35.0, 40.0, 45.0]]);
+    assert_eq!(found[0].possible_marks, [[165.0, 80.0]], "{found:?}");
+    let found = drawn(&[("2000", 155.0), ("2000", 175.0)]);
+    assert_eq!(
+        sorted(found.iter().map(lengths)),
+        [[35.0, 20.0, 20.0, 45.0]]
+    );
+    assert!(found[0].possible_marks.is_empty(), "{found:?}");
+}
+
+/// A chain with slashes, whose extension lines end on it.
+fn add_slashed(c: &mut PageContent, marks: &[f64], y: f64) {
+    let (first, last) = (marks[0], marks[marks.len() - 1]);
+    (c.segments).push(line([first - 1.5, y], [last + 1.5, y], 0.18));
+    for w in marks.windows(2) {
+        let number = format!("{:.0}", (w[1] - w[0]) * 100.0);
+        // 10 pt Helvetica.
+        let run = 1.985 * (number.len() - 1) as f64;
+        let from = (w[0] + w[1] - run) / 2.0 - 1.0;
+        c.numbers.push(TextItem {
+            text: number,
+            at: [from, y - 1.0],
+            size: 3.57,
+            angle_deg: 0.0,
+            end: [from + run, y - 1.0],
+        });
+    }
+    for &x in marks {
+        c.segments.push(line([x, 99.0], [x, y], 0.18));
+        (c.segments).push(line([x - 1.2, y + 1.2], [x + 1.2, y - 1.2], 0.35));
+    }
+}
+
+/// A dimension as long as the chains are apart: its number went to the piece
+/// of the extension line between two chains, and the chain lost a mm to a
+/// mark of the outer one.
+#[test]
+fn a_short_dimension_keeps_its_length() {
+    for apart in [5.0, 6.0, 7.0, 8.0] {
+        for short in [apart, apart + 1.0] {
+            let mut c = PageContent::default();
+            add_slashed(&mut c, &[100.0, 150.0, 150.0 + short, 220.0], 80.0);
+            add_slashed(&mut c, &[100.0, 150.0, 220.0], 80.0 - apart);
+            let beside = 149.0 + short;
+            add_slashed(&mut c, &[100.0, beside, 220.0], 80.0 - 2.0 * apart);
+            for deg in [0.0, 90.0] {
+                let found = turned_round(&c, deg, false).dimensions(None);
+                let got = sorted(found.iter().map(lengths));
+                let want = [
+                    vec![50.0, short, 70.0 - short],
+                    vec![50.0, 70.0],
+                    vec![beside - 100.0, 220.0 - beside],
+                ];
+                assert_eq!(got, sorted(want), "{apart} {short} {deg}: {found:?}");
+            }
+        }
+    }
+}
+
+/// A number is not of the axis it lies beside and is written across, though
+/// two chains cut a span of its length off that.
+#[test]
+fn a_number_written_across_an_axis_is_not_of_it() {
+    let mut c = PageContent::default();
+    let marks = [210.0, 242.0, 262.0, 270.0];
+    let ys = [130.0, 146.0, 226.0, 250.0, 290.0];
+    // The axes, dash and dot, through the walls and the chains.
+    for (along, from, to) in (marks.iter().map(|x| ([1.0, 0.0], [*x, 60.0], 242.0)))
+        .chain(ys.iter().map(|y| ([0.0, -1.0], [340.0, *y], 142.0)))
+    {
+        let (mut t, mut dash) = (-0.3f64, 25.0);
+        while t < to {
+            let at = |t: f64| [from[0] + along[1] * t, from[1] + along[0] * t];
+            c.segments
+                .push(line(at(t.max(0.0)), at((t + dash).min(to)), 0.13));
+            t += dash + 3.0;
+            dash = 28.0 - dash;
+        }
+    }
+    for (a, b) in [
+        ([210.0, 130.0], [270.0, 290.0]),
+        ([270.0, 290.0], [210.0, 130.0]),
+    ] {
+        c.segments.push(line(a, [b[0], a[1]], 0.7));
+        c.segments.push(line(a, [a[0], b[1]], 0.7));
+    }
+    let ends = [130.0, 290.0];
+    for (at, off, level) in [
+        (&marks[..], 102.0, true),
+        (&[210.0, 270.0], 94.0, true),
+        (&ys, 298.0, false),
+        (&[130.0, 226.0, 290.0], 306.0, false),
+        (&ends, 314.0, false),
+    ] {
+        let p = |t: f64, off: f64| if level { [t, off] } else { [off, t] };
+        let (base, over) = if level {
+            (128.5, off - 1.0)
+        } else {
+            (271.5, off + 1.0)
+        };
+        (c.segments).push(line(p(at[0], off), p(at[at.len() - 1], off), 0.13));
+        (c.segments).extend(at.iter().map(|&t| line(p(t, base), p(t, over), 0.13)));
+        for w in at.windows(2) {
+            let number = format!("{:.0}", (w[1] - w[0]) * 100.0);
+            let run = 1.985 * (number.len() - 1) as f64;
+            let half = if level {
+                run / 2.0 + 1.0
+            } else {
+                -run / 2.0 - 1.0
+            };
+            let from = (w[0] + w[1]) / 2.0 - half;
+            let to = from + if level { run } else { -run };
+            c.numbers.push(TextItem {
+                text: number,
+                at: p(from, off - 1.0),
+                size: 3.57,
+                angle_deg: if level { 0.0 } else { -90.0 },
+                end: p(to, off - 1.0),
+            });
+        }
+    }
+    let found = c.dimensions(None);
+    let sure = found.iter().filter(|c| !c.no_text).map(lengths);
+    let want = [
+        vec![8.0, 20.0, 32.0],
+        vec![40.0, 24.0, 80.0, 16.0],
+        vec![60.0],
+        vec![64.0, 96.0],
+        vec![160.0],
+    ];
+    assert_eq!(sorted(sure), sorted(want), "{found:?}");
+}
+
+/// The spans of a chain follow each other from one end to the other and add
+/// up to its length, whatever its numbers say.
+#[test]
+fn the_spans_of_a_chain_add_up_to_its_length() {
+    let mut all = told_sheets();
+    all.extend(random_sheets(200));
+    for (name, s) in all {
+        let c = s.content();
+        let mut odd = c.clone();
+        for (i, t) in odd
+            .numbers
+            .iter_mut()
+            .enumerate()
+            .filter(|(i, _)| i % 3 == 0)
+        {
+            t.text = if i % 2 == 0 {
+                "EQ".into()
+            } else {
+                "4350".into()
+            };
+        }
+        for c in [c, odd] {
+            for chain in c.dimensions(None) {
+                let d = &chain.dimensions;
+                let sum: f64 = d.iter().map(|d| d.sheet_mm).sum();
+                let whole = dist(d[0].from, d[d.len() - 1].to);
+                assert!(
+                    (sum - whole).abs() < 0.01 * d.len() as f64,
+                    "{name}: {chain:?}"
+                );
+                let meet = d.windows(2).all(|w| dist(w[0].to, w[1].from) < 0.01);
+                assert!(meet, "{name}: {chain:?}");
+            }
+        }
+    }
+}
+
+/// Level numbers 2 mm beside an upright chain are of it.
+#[test]
+fn level_numbers_beside_an_upright_chain_count() {
+    let mut c = PageContent::default();
+    let marks = [90.0, 140.0, 152.0, 180.0];
+    c.segments.push(line([88.0, 90.0], [88.0, 180.0], 0.18));
+    (c.segments).extend(marks.map(|y| line([99.0, y], [86.5, y], 0.18)));
+    for (t, y) in [("5000", 115.0), ("1200", 146.0), ("2800", 166.0)] {
+        c.numbers.push(text(t, 88.0 - 2.0 - 4.0, y + 1.25));
+    }
+    let found = c.dimensions(None);
+    assert_eq!(sorted(found.iter().map(lengths)), [[28.0, 12.0, 50.0]]);
+    assert!(!found[0].no_text, "{found:?}");
+}
