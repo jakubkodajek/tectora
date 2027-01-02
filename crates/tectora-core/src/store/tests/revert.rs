@@ -1670,3 +1670,42 @@ fn a_revert_still_stops_at_two_possible_stored_results() {
     assert_eq!(store.load(&id).unwrap(), now);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// OUTB-02: the AI moved a corner to (14, 8), the user then to (14, 10). The
+/// revert took the AI's x back and left the user's y: a corner nobody gave.
+#[test]
+fn a_revert_of_a_corner_the_user_moved_on_is_refused_and_changes_nothing() {
+    let store = temp_store("corner");
+    let design = examples::find("gable").unwrap().project();
+    let id = store.save_as(None, &design, USER_ACTOR, "Made").unwrap();
+    assert_eq!(design.parts[0].edges[2].start, Point2::new(12.0, 8.0));
+    let mut p = design.clone();
+    p.parts[0].edges[2].start.x = 14.0;
+    store
+        .save_as(Some(id.clone()), &p, "claude", "Corner")
+        .unwrap();
+    p.parts[0].edges[2].start.y = 10.0;
+    store.save(Some(id.clone()), &p).unwrap();
+    let file = || fs::read(store.dir.join(format!("{id}.tectora"))).unwrap();
+    let (before, entries) = (file(), store.activity(&id).unwrap().len());
+    let refused = |e: StoreError| {
+        assert_eq!(e.code(), "revert_conflict", "{e}");
+        let detail = e.detail().unwrap();
+        assert!(detail.contains("parts[0].edges[2].start"), "{detail}");
+    };
+    refused(store.revert_last(&id, USER_ACTOR, None).unwrap_err());
+    let since = store
+        .pending_review(&id)
+        .unwrap()
+        .expect("open")
+        .since_ts_ms;
+    refused(
+        store
+            .revert_review(&id, since, USER_ACTOR, None)
+            .unwrap_err(),
+    );
+    assert_eq!(file(), before);
+    assert_eq!(store.activity(&id).unwrap().len(), entries);
+    assert!(store.pending_review(&id).unwrap().is_some());
+    let _ = fs::remove_dir_all(&store.dir);
+}

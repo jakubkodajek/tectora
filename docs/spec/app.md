@@ -1016,6 +1016,17 @@ list is a conflict: the review stays open and the revert is refused
 (`revert_conflict`) and writes nothing. A revert that says it undid a change
 changed that and nothing else.
 
+A merge never makes a place or an outline nobody gave. A point is one value: its
+`x`, `y` and `z` (a corner, a roof window, a chimney, an opening, the centre of a
+tower, an end of a hand-drawn line) are taken together from the side that changed
+it, and both sides changing it, not to the same point, is a conflict there, also
+when one changed `x` only and the other `y` only. The outline of one building or
+dormer is one value: where both sides moved a corner of it, the same one or
+another, and the two outlines differ, every corner that differs is a conflict. The
+other values of a wall (pitch, overhang, kind) merge with the other side's new
+outline. Of two AIs that do so at once the second is refused (`edit_conflict`) and
+nothing of it is written.
+
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
 of one writes over it. Each ends with the operating system's error and logs
@@ -1032,7 +1043,16 @@ in their answer (`repaired`); a save that answers with the job's id only
   (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
   cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for the
   bounded wait (hunt 2026-12-31, WR-08; 2.6 to 3 s measured for a save at the
-  limits of a job)
+  limits of a job) and for the point and the outline (hunt 2026-12-31, OUTB-02:
+  houses of 12 x 2 and 2 x 8 m given at once were stored as one of 2 x 2 m)
+- Oracle: `crates/tectora-core/src/merge.rs::a_point_both_sides_moved_is_a_conflict_and_never_one_neither_gave`
+- Oracle: `crates/tectora-core/src/merge.rs::a_point_one_side_moved_or_both_alike_is_taken`
+- Oracle: `crates/tectora-core/src/merge.rs::two_outlines_of_one_building_are_never_put_together`
+- Oracle: `crates/tectora-core/src/merge.rs::two_outlines_of_one_dormer_are_never_put_together`
+- Oracle: `crates/tectora-core/src/merge.rs::a_new_outline_takes_the_other_sides_wall_values`
+- Oracle: `crates/tectora-core/src/merge.rs::an_outline_listed_from_another_corner_is_the_same_outline`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_of_a_corner_the_user_moved_on_is_refused_and_changes_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/two_outlines.rs`
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
 - Oracle: `crates/tectora-core/src/store/tests/busy.rs`
