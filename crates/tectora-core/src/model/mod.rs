@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::geom::{Point2, signed_area};
+use crate::own::{DRAWN_EPS, LEVEL_SLACK};
 
 mod evidence;
 mod limits;
@@ -640,7 +641,7 @@ impl EdgeDef {
         let breaks_low = self
             .breaks
             .iter()
-            .any(|b| tectora_roof::predicates::lower(b.height, self.eave_height));
+            .any(|b| self.eave_height - b.height > DRAWN_EPS + LEVEL_SLACK);
         let breaks_dup = self.breaks.iter().enumerate().any(|(i, a)| {
             self.breaks[..i]
                 .iter()
