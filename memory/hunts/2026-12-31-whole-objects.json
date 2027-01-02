@@ -117,7 +117,7 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "reopened",
+    "status": "fixed",
     "decision": "refuse",
     "decision_text": "dormer_below_roof also refuses a front corner under a roof that is higher there than the plane under the middle of the front (a valley); a dormer turned on one plain face stays accepted; a stored dormer stays",
     "package": "DORM",
@@ -125,7 +125,8 @@
       "a_dormer_with_a_front_corner_under_the_roof_is_refused",
       "a_front_turned_on_one_face_is_taken",
       "a_stored_dormer_with_a_corner_under_the_roof_stays_editable",
-      "a_dormer_across_a_valley_is_refused_and_saves_nothing"
+      "a_dormer_across_a_valley_is_refused_and_saves_nothing",
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused"
     ],
     "reopened_because": "The valley repro is refused, but three dormers without a valley are refused too: a front corner under a taller neighbour's overhang, a turned front on a mansard face near the break, a straight front beside a hip of unequal pitches (verify-fixed/dorm/d03.py, d06.py)"
   },
@@ -554,8 +555,10 @@
     "decision": "fix",
     "decision_text": "Same rework as DORM-02 reopened: the roof over a corner is read at the corner and counts only when it belongs to another wall whose building holds the corner",
     "package": "DORM",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused"
+    ],
+    "status": "fixed"
   },
   {
     "id": "CODE-002",
@@ -605,11 +608,14 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-01)",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "INP-007: the default direction is the straight one whenever the middle of the straight front lies on no face; the dormer is then refused with object_off_roof instead of being turned onto a roof (edit/dormers.rs default_angle). A middle on another face still takes a direction that suits that face",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_front_whose_middle_lies_beside_the_roof_is_not_turned",
+      "a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction"
+    ]
   },
   {
     "id": "R2A-02",
@@ -629,11 +635,14 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-03)",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "Same as DORM-02 third pass (A-1): a corner is judged unless it lies on the dormer own face",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
+      "a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley"
+    ]
   },
   {
     "id": "R2A-04",
@@ -665,11 +674,14 @@
     "severity": "C",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-06)",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "INP-007: on a curved wall (facets found by edit::arcs::arc_run) a front corner lying no more than 5 cm under the next facet of the same arc is not refused; deeper stays refused. Old code accepted all of these, so the 1.6 to 3.9 cm cases are a regression of DORM-02",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_front_across_the_seam_of_a_curved_wall_is_taken",
+      "a_front_deep_under_a_curved_wall_is_refused"
+    ]
   },
   {
     "id": "R2A-07",
