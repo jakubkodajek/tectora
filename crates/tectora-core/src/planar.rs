@@ -224,12 +224,35 @@ pub(crate) fn window_laid_on(face: Option<&RoofFace>, w: &RoofWindow) -> Vec<Poi
 /// where the buildings' hold nothing of it. One with its foot on a ridge has a
 /// face too, though nothing of it lies there.
 pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usize, usize)> {
+    window_face_within(geos, w, STANDS)
+}
+
+/// How far from a face a window's corner may lie and still stand on it
+/// (`INP-006`), with its end in every pose, as the core has it.
+const STANDS: f64 = crate::own::WindowPlan::REACH + crate::own::POINT_EPS;
+
+/// The plan a window is judged by (`INP-006`): as it is drawn
+/// ([`window_outline`]), or one on no face as if it stood on the nearest.
+pub(crate) fn window_judged(geos: &[RoofGeometry], w: &RoofWindow) -> Vec<Point2> {
+    let host = window_face(geos, w).or_else(|| window_face_within(geos, w, f64::INFINITY));
+    window_laid_on(host.and_then(|(g, k)| geos.get(g)?.faces.get(k)), w)
+}
+
+/// Whether `p`, a corner of a window, lies farther from every face than a
+/// window may reach past the roof (`INP-006`).
+pub(crate) fn corner_past(geos: &[RoofGeometry], p: Point2) -> bool {
+    let mut faces = geos.iter().flat_map(|g| &g.faces);
+    !faces.any(|f| corner_away(f, p, STANDS).is_some())
+}
+
+/// [`window_face`] with the faces up to `by` metres from the corner.
+fn window_face_within(geos: &[RoofGeometry], w: &RoofWindow, by: f64) -> Option<(usize, usize)> {
     let corner = Point2::new(w.x, w.y);
     // By dormer or not: the faces near the corner with their distances.
     let mut near: [Vec<((usize, usize), f64)>; 2] = Default::default();
     for (g, geo) in geos.iter().enumerate() {
         for (k, face) in geo.faces.iter().enumerate() {
-            if let Some(away) = window_reaches(face, corner) {
+            if let Some(away) = corner_away(face, corner, by) {
                 near[usize::from(face.edge == usize::MAX)].push(((g, k), away));
             }
         }
@@ -244,14 +267,11 @@ pub(crate) fn window_face(geos: &[RoofGeometry], w: &RoofWindow) -> Option<(usiz
     (any.filter(|(_, held)| *held > 0.0).or(house).or(any)).map(|(at, _)| at)
 }
 
-/// How far a window's corner `p` lies from `face`, 0 on it; `None` where it is
-/// too far off to stand on it.
-fn window_reaches(face: &RoofFace, p: Point2) -> Option<f64> {
-    use crate::own::{POINT_EPS, WindowPlan};
+/// How far a window's corner `p` lies from `face`, 0 on it; `None` where that is
+/// more than `by`.
+fn corner_away(face: &RoofFace, p: Point2, by: f64) -> Option<f64> {
     let poly = plan(face);
     crate::work::tick(poly.len());
-    // The limit with its end in every pose, as the core has it.
-    let by = WindowPlan::REACH + POINT_EPS;
     let beyond = |of: fn(&Point2) -> f64| {
         poly.iter().all(|q| of(q) - of(&p) > by) || poly.iter().all(|q| of(&p) - of(q) > by)
     };

@@ -308,3 +308,33 @@ fn a_stored_faulty_object_excuses_no_other_one_in_any_tool() {
     taken(&mut s, "transform_items", &copy);
     assert_eq!(s.store.load(&id).unwrap().chimneys.len(), 3);
 }
+
+/// CUT-01C: 2.01 cm past the south eave or the west verge a window was saved
+/// with nothing deducted, past the other two refused. The house is 14 x 9 m
+/// without an overhang; a window's foot is at the west on the south slope and
+/// at the east on the north slope.
+#[test]
+fn a_window_over_2_cm_past_any_edge_is_refused_and_not_saved() {
+    let mut s = server();
+    let id = house(&mut s);
+    let window = |[x, y]: [f64; 2]| json!({ "id": id, "kind": "window", "x": x, "y": y, "width": 0.78, "height": 1.18, "summary": "x" });
+    let at: [fn(f64) -> [f64; 2]; 4] = [
+        |by| [3.0, -by],
+        |by| [6.0, 9.0 + by],
+        |by| [-by, 2.0],
+        |by| [14.0 + by, 7.0],
+    ];
+    for at in at {
+        for by in [0.0201, 0.0205, 0.05] {
+            refused(
+                &mut s,
+                "add_object",
+                &window(at(by)),
+                "object_off_roof: roof window",
+            );
+        }
+    }
+    for at in at {
+        taken(&mut s, "add_object", &window(at(0.02)));
+    }
+}

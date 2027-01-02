@@ -969,7 +969,13 @@ window across a ridge, hip or valley lies on the roof and is not refused
 (owner decision 2026-12-22: the text export counts it whole).
 A window whose foot lies up to 2 cm past the edge of a face, on whichever side of
 the roof, is drawn, judged and deducted on that face (`MODEL-019`); the strip past
-the edge is the sliver above, and nothing is deducted for it.
+the edge is the sliver above, and nothing is deducted for it. A window with a
+corner more than 2 cm past the edge, eave or verge, is off the roof on every side
+and however the building is turned, also where the strip past the edge is a sliver
+by its mean width; the one allowance is the rounding of the arithmetic, 0.1 µm
+(`POINT_EPS`, as in `MODEL-019`). One whose foot lies farther than that from every
+face is judged as if it stood on the nearest, so that a stored one comes nearer by
+the same steps on every side; all of it past the edge counts then, slivers too.
 
 - Status: enforced
 - Kind: decision
@@ -978,6 +984,8 @@ the edge is the sliver above, and nothing is deducted for it.
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_farther_past_an_eave_is_refused_on_both_sides`
+- Oracle: `crates/tectora-core/tests/window_past_edge.rs`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_window_over_2_cm_past_any_edge_is_refused_and_not_saved`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`

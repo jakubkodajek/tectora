@@ -117,7 +117,8 @@ included) is refused with `object_off_roof`, naming the object and the m²
 off the roof; place it within the roof. The inside of a tower's shaft is
 no roof either (the message says "inside the shaft of tower N"). A sliver
 under 2 cm beyond an eave or verge, or between the facets of a curved
-roof, does not count. A job that already has such an
+roof, does not count; a window with a corner more than 2 cm beyond an eave
+or verge is refused on every side. A job that already has such an
 object stays editable around it, and moving it onto the roof works.
 A building whose roof failed (its `error`) has no roof to judge against:
 what lies within its walls or overhang is not refused, the objects of the
