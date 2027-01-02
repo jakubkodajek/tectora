@@ -566,8 +566,10 @@
     "decision": "fix",
     "decision_text": "The rule says what the core does and lists the callers as Open (sections mcp and ui)",
     "package": "DORM",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "another_number_of_segments_keeps_the_front_wall"
+    ],
+    "status": "fixed"
   },
   {
     "id": "CODE-003",
@@ -582,7 +584,8 @@
       "a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses",
       "a_shaft_side_along_a_verge_needs_roof_under_and_before_it"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "PAIR-07",
@@ -595,5 +598,125 @@
     "package": "R2",
     "oracle": [],
     "status": "decided"
+  },
+  {
+    "id": "R2A-01",
+    "title": "A dormer added on the roof without a direction is still turned (25 to 40 degrees) so that its front passes, where the straight one is refused",
+    "severity": "B",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-01)",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "INP-007: the default direction is the straight one whenever the middle of the straight front lies on no face; the dormer is then refused with object_off_roof instead of being turned onto a roof (edit/dormers.rs default_angle). A middle on another face still takes a direction that suits that face",
+    "package": "DORM",
+    "oracle": []
+  },
+  {
+    "id": "R2A-02",
+    "title": "SPEC GAP: a dormer front that hangs up to 0.6 m past the verge is accepted without a word when it is turned by 5 to 40 degrees one way, and refused straight or turned the other way",
+    "severity": "B",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-02)",
+    "status": "decided",
+    "decision": "refuse",
+    "decision_text": "INP-006 extended: for an edit, front of a dormer wider than 2 cm that lies outside the roof outline (past a verge or an eave) counts as beside the building, also where the line backwards meets the outline (a turned dormer). MODEL-020 and the figures stay; a stored fault may stay and not grow",
+    "package": "R2",
+    "oracle": []
+  },
+  {
+    "id": "R2A-03",
+    "title": "SPEC GAP: a dormer across a valley is accepted without a word when its front stands in the eave overhang before the wall",
+    "severity": "B",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-03)",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "Same as DORM-02 third pass (A-1): a corner is judged unless it lies on the dormer own face",
+    "package": "DORM",
+    "oracle": []
+  },
+  {
+    "id": "R2A-04",
+    "title": "One stored fault excuses another object of the same size: a second dormer is moved into the valley, a second chimney raised to 40 m",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-04)",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "INP-007: a stored faulty object excuses only itself. With the list length unchanged an object is compared with itself by position; a copy of a faulty object stays allowed (same fault, not worse). Same answer on every route (edit/values.rs bad_dormer, bad_top, bad_box)",
+    "package": "R2",
+    "oracle": []
+  },
+  {
+    "id": "R2A-05",
+    "title": "An outline thinner than 2 cm in the mean is accepted wholly off the roof, 10 m beside the house",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-05)",
+    "status": "owner",
+    "decision": "owner",
+    "decision_text": "With CUT-08: slivers. A 5 x 5 cm chimney 3.3 cm past the verge is accepted because the 2 cm bound is read on the mean width of the strip. Recommended: read the largest width. Left for the owner together with the 5 cm minimum side that section mcp is adding",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2A-06",
+    "title": "SPEC GAP: on an inward curved wall a pointed dormer (default front wall 0) is always refused as crossing a valley",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-06)",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "INP-007: on a curved wall (facets found by edit::arcs::arc_run) a front corner lying no more than 5 cm under the next facet of the same arc is not refused; deeper stays refused. Old code accepted all of these, so the 1.6 to 3.9 cm cases are a regression of DORM-02",
+    "package": "DORM",
+    "oracle": []
+  },
+  {
+    "id": "R2A-07",
+    "title": "A second equal dormer beside the building is excused when the save carries an Undo payload that holds the job's own state",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-07)",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Not reachable from the editor (it asks object_off_roof without the payload first); the core route accepts two dormers only with an Undo payload that lives until the next save. commands.rs belongs to section jobs: noted there (take the larger count, not the sum)",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2B-01",
+    "title": "SPEC GAP (GEO-015): the cladding of a tower shaft flush with a dormer's front or a taller building's wall jumps by up to 2.9 m2 when the building is only turned",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/r2b.md",
+    "repro": "target/work/2026-12-31-whole-objects/r2b/f01.py",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "GEO-015: the 5 mm is asked per roof face; a roof that does not go on for 5 mm before the side is none for that side",
+    "package": "TOW",
+    "oracle": []
+  },
+  {
+    "id": "R2B-02",
+    "title": "SPEC GAP (INP-006): the user's Revert of an AI change puts a chimney, window or dormer back wholly beside the roof when its building was moved since",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/r2b.md",
+    "repro": "target/work/2026-12-31-whole-objects/r2b/f02.py",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Not a defect (verifier): the revert is taken and told. Owner question: should INP-006 say so in words",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2B-03",
+    "title": "SPEC GAP (GEO-014): one rectangular tower lists 11 m of pitch break or none, depending on which side is entered as width",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-objects/r2b.md",
+    "repro": "target/work/2026-12-31-whole-objects/r2b/f03.py",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "GEO-014: a rectangular tower seam is judged on both pairs of sides; the whole ring is listed when either folds more than 0.5 degrees",
+    "package": "TOW",
+    "oracle": []
   }
 ]
