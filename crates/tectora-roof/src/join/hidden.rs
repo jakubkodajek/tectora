@@ -12,7 +12,9 @@ use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::{Line, LineKind};
 
 use super::pairs::{is_abutment, is_edge};
-use super::prepare::{Part, one_askew_surface, one_plane_measured_square, overhangs_meet};
+use super::prepare::{
+    Part, ends_under, one_askew_surface, one_plane_measured_square, overhangs_meet,
+};
 use super::strips::{CORNER_SIN, ended};
 
 /// The stretch `s` to `t` of the line `l` of building `a`, in pieces, each
@@ -1123,13 +1125,23 @@ fn building_hides(
             && !on_walls
             && at == Where::Inside
             && z < h - SURFACE_EPS
-            && mine
-                .iter()
-                .any(|&fi| overhangs_meet(&parts[me], fi, pb, gi))
+            && mine.iter().any(|&fi| {
+                overhangs_meet(&parts[me], fi, pb, gi) || ends_at(&parts[me], fi, pb, gi, p)
+            })
         {
             return true;
         }
         false
+    })
+}
+
+/// The overhang of face `fi` of `pa` ends at `p` under that of face `gi` of `pb`
+/// though the two do not cross (see [`ends_under`]).
+fn ends_at(pa: &Part, fi: usize, pb: &Part, gi: usize, p: V2) -> bool {
+    ends_under(pa, fi, pb, gi).iter().any(|t| {
+        crate::work::tick(t.len());
+        let plan: Vec<V2> = t.iter().map(|(q, _)| *q).collect();
+        locate(&plan, p) != Where::Outside
     })
 }
 
