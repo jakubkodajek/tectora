@@ -760,7 +760,7 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
 
 /// A library error for an AI client, with its stable code in front where
 /// the client is to act on it: `revert_stale` (look at the history again)
-/// and `busy` (another program holds the job's lock; nothing was done, try
+/// and `busy` (another program holds the job's or the library's lock; nothing was done, try
 /// again in a moment, audit 2026-11-23 ERR-1002), `revert_out_of_limits`
 /// (the earlier version is outside the limits; the job is unchanged) and
 /// `revert_out_of_limits_damaged` (the same, while the job file itself
@@ -776,6 +776,7 @@ pub(crate) fn coded(e: StoreError) -> String {
         StoreError::RevertStale { .. }
         | StoreError::RevertOutside { .. }
         | StoreError::Busy(_)
+        | StoreError::LibraryBusy
         | StoreError::TooMany { .. }
         | StoreError::RevertOutOfLimits { .. }
         | StoreError::RevertOutOfLimitsDamaged { .. }

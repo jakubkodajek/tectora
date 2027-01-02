@@ -708,7 +708,8 @@ impl Server {
         // A refused copy leaves no new job (ARCH-602).
         let new_id = self
             .store
-            .copy_job(&id, &p, with_files, Some((&self.client, summary)))?;
+            .copy_job(&id, &p, with_files, Some((&self.client, summary)))
+            .map_err(coded_file)?;
         self.live_follow(
             "copied",
             Some(&p.name),

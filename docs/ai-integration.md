@@ -665,7 +665,8 @@ zákazku 2026-014 v Tectore." (sk), "Check job 2026-014 in Tectora." (en),
   revert (then it is stale) or after it (then it waits for review), never
   in between (audit 2026-11-23 ERR-1002). Revert, Revert all, the
   put-back of the offer's figures and Accept wait for that lock at most a
-  few seconds (`REFRESH_LOCK_WAIT`), then answer `busy` with nothing
+  few seconds (`REFRESH_LOCK_WAIT`), every other write ten
+  (`WRITE_LOCK_WAIT`), then answer `busy` with nothing
   written; Revert all also returns how many entries it undid
   (`revert_changes` gives `{ project, undone }`).
 - An AI's reason always ends its revert or put-back entry: the core cuts

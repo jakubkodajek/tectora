@@ -706,12 +706,10 @@ impl Server {
         let (id, before, project, review_not_written) = match (id, before) {
             (Some(id), Some(before)) => self.save_merged(id, before, project, summary)?,
             _ => {
-                let (id, not_written) = self.store.save_as_reported(
-                    id.map(str::to_string),
-                    project,
-                    &self.client,
-                    summary,
-                )?;
+                let (id, not_written) = self
+                    .store
+                    .save_as_reported(id.map(str::to_string), project, &self.client, summary)
+                    .map_err(crate::present::coded)?;
                 (id, before.cloned(), project.clone(), not_written)
             }
         };
@@ -916,11 +914,10 @@ impl Server {
                          change was made, and nothing was saved. Do not create it again \
                          unless the user asks; call list_projects to see the ids"
                     ),
-                    // A check began while this change was made (ADR 0011).
-                    e @ (StoreError::CheckOpen { .. } | StoreError::FixRoundsUsed(_)) => {
-                        crate::present::coded(e)
-                    }
-                    e => e.to_string(),
+                    // With its code: a check began while this change was
+                    // made (ADR 0011), or another program holds the job's
+                    // lock (`busy`, hunt 2026-12-31 WR-08).
+                    e => crate::present::coded(e),
                 })?;
             match saved {
                 CheckedSave::Saved {

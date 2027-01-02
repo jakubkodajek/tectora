@@ -281,12 +281,12 @@ fn settings_lock(path: &Path) -> Result<Option<fs::File>, SettingsError> {
     // Never through a link or a pipe put in its place (HUNT-402), and a
     // folder with files there refuses the change instead of going on
     // unlocked (HUNT-501).
-    crate::store::take_lock_file_within(&path.with_extension("json.lock"), Some(LOCK_WAIT)).map_err(
-        |e| match e.kind() {
+    crate::store::take_lock_file_within(&path.with_extension("json.lock"), LOCK_WAIT).map_err(|e| {
+        match e.kind() {
             std::io::ErrorKind::WouldBlock => SettingsError::Busy,
             _ => SettingsError::Io(e.to_string()),
-        },
-    )
+        }
+    })
 }
 
 impl Settings {

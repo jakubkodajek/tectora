@@ -51,3 +51,51 @@ fn a_bundle_imported_again_is_answered_as_a_named_copy() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Hunt 2026-12-31 WR-08: while another program holds the library's lock the
+/// import gave no answer; it ends with its text and a code of failure after
+/// the store's write wait (10 s, which this test sits out).
+#[test]
+fn an_import_ends_with_busy_while_another_program_holds_the_librarys_lock() {
+    use tectora_core::store::Store;
+    let dir = std::env::temp_dir().join(format!(
+        "tectora-cli-busy-{}-{}",
+        std::process::id(),
+        tectora_core::store::now_ms()
+    ));
+    let src = Store::new(dir.join("src")).unwrap();
+    let p = tectora_core::examples::find("gable").unwrap().project();
+    let id = src.save(None, &p).unwrap();
+    let file = dir.join("job.tectorajob");
+    tectora_core::bundle::export(&src, &id, &file).unwrap();
+    let lib = Store::new(dir.join("lib")).unwrap();
+    std::fs::create_dir_all(lib.activity_dir()).unwrap();
+    let held = std::fs::File::create(lib.activity_dir().join(".new.lock")).unwrap();
+    held.try_lock().unwrap();
+    let mut run = Command::new(env!("CARGO_BIN_EXE_tectora"))
+        .arg("import-job")
+        .arg(&file)
+        .arg("--dir")
+        .arg(&lib.dir)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while run.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() > limit {
+            run.kill().unwrap();
+            panic!("no answer within 60 s");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let out = run.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout).to_string()
+        + &String::from_utf8_lossy(&out.stderr);
+    assert!(text.contains("nothing was done, try again"), "{text}");
+    assert!(lib.list().is_empty());
+    drop(held);
+    import(&file, &lib.dir);
+    let _ = std::fs::remove_dir_all(dir);
+}

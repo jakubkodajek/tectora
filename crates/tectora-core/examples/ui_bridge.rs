@@ -1199,13 +1199,13 @@ fn action_wait(var: Option<&str>) -> Result<Option<std::time::Duration>, String>
     }
 }
 
-/// The library in `dir`, its short actions waiting as `TECTORA_ACTION_WAIT_MS`
-/// says (checked once in `main`).
+/// The library in `dir`, its short actions and its writes waiting as
+/// `TECTORA_ACTION_WAIT_MS` says (checked once in `main`).
 fn open_store(dir: PathBuf) -> std::io::Result<Store> {
     let store = Store::new(dir)?;
     let var = std::env::var("TECTORA_ACTION_WAIT_MS").ok();
     Ok(match action_wait(var.as_deref()) {
-        Ok(Some(wait)) => store.with_action_wait(wait),
+        Ok(Some(wait)) => store.with_action_wait(wait).with_write_wait(wait),
         _ => store,
     })
 }
@@ -1294,6 +1294,65 @@ mod tests {
         for bad in ["0", "-5", "1.5", "30s", "600001", "99999999999999999999"] {
             assert!(action_wait(Some(bad)).is_err(), "{bad}");
         }
+    }
+
+    /// Hunt 2026-12-31 WR-08: what the app gets from its writes, the autosave
+    /// first, while another program holds the job's lock: the code `busy`.
+    #[test]
+    fn the_apps_writes_answer_busy_while_another_program_holds_the_lock() {
+        let dir = std::env::temp_dir().join(format!(
+            "tectora-ui-bridge-busy-{}-{}",
+            std::process::id(),
+            tectora_core::store::now_ms()
+        ));
+        let wait = std::time::Duration::from_millis(100);
+        let store = Store::new(dir.clone())
+            .unwrap()
+            .with_write_wait(wait)
+            .with_action_wait(wait);
+        let base = examples::find("gable").unwrap().project();
+        let id = store.save(None, &base).unwrap();
+        let base = store.load(&id).unwrap();
+        let mut project = base.clone();
+        project.notes = "Typed".into();
+        let hold = |name: String| {
+            let f = std::fs::File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(store.activity_dir().join(name))
+                .unwrap();
+            f.try_lock().unwrap();
+            f
+        };
+        let held = [hold(format!("{id}.lock")), hold(".new.lock".into())];
+        let file = std::fs::read(store.path(&id).unwrap()).unwrap();
+        for (command, args) in [
+            (
+                "save_project_checked",
+                json!({ "id": id, "project": project, "base": base }),
+            ),
+            ("save_project", json!({ "id": id, "project": project })),
+            ("save_project", json!({ "id": null, "project": project })),
+            ("delete_project", json!({ "id": id })),
+            ("duplicate_project", json!({ "id": id, "name": "Copy" })),
+        ] {
+            let Err(Fail(e)) = handle(&store, command, &args) else {
+                panic!("{command}: done under a held lock");
+            };
+            assert_eq!(e["code"], "busy", "{command}: {e}");
+            let detail = e["detail"].as_str().unwrap();
+            assert!(detail.contains("nothing was done"), "{command}: {e}");
+        }
+        assert_eq!(std::fs::read(store.path(&id).unwrap()).unwrap(), file);
+        assert_eq!(store.list().len(), 1);
+        drop(held);
+        let args = json!({ "id": id, "project": project, "base": base });
+        let Ok(saved) = handle(&store, "save_project_checked", &args) else {
+            panic!("not saved");
+        };
+        assert_eq!(saved["status"], "saved");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// auto-check (plan decision 1, AC 10 and 14): the preview mirrors the

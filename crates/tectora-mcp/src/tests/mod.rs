@@ -2,6 +2,7 @@
 
 mod bounds;
 mod buildable;
+mod busy;
 mod check;
 mod check_mode;
 mod check_panel;

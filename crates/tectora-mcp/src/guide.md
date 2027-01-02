@@ -429,7 +429,10 @@ The tools cover every operation of the Tectora editor:
   A revert, `revert_to` and `restore_offer_result` wait a few seconds at
   most for another program saving the same job; then they answer "busy"
   and nothing was done: call `get_history` again and try once more in a
-  moment.
+  moment. Every other write waits about ten seconds (another program may be
+  saving a large roof), then its refusal begins with `busy:` too: nothing was
+  saved or left behind, so send the same call again in a moment, and tell the
+  user when it stays busy.
   `restore_offer_result` puts an offer's own stored figures back in place
   of Tectora's recalculation of them (see "Stored result" below). `get_review`
   tells whether the user has accepted your changes yet and how they changed

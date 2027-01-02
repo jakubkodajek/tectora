@@ -992,7 +992,13 @@ review that waited when Tectora was updated ends once the job is as before.
 
 Saves are compare-and-swap under the job's lock. A lock file that may only be
 read (another user of the computer made it) locks as well; only where it can be
-neither made nor opened does a save go on without a lock. A revert merges onto the
+neither made nor opened does a save go on without a lock. No act waits for a
+held lock without an end: the recalculation on open and the user's short acts
+(Revert, Accept, the answer to a finding) wait 3 s (`REFRESH_LOCK_WAIT`), every
+other write of a job or of a new job (save, delete, restore, copy, import, files,
+check session) 10 s (`WRITE_LOCK_WAIT`), as the holder may be a save that
+calculates a large roof. Then the recalculation is left for the next open, and
+every other act answers `busy` and has done and left nothing. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
@@ -1024,9 +1030,15 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
   the file that cannot be read; decision 2026-12-31 for the items of a list
   (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
-  cannot be written (hunt 2026-12-31, ERRJ-01)
+  cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for the
+  bounded wait (hunt 2026-12-31, WR-08; 2.6 to 3 s measured for a save at the
+  limits of a job)
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
+- Oracle: `crates/tectora-core/src/store/tests/busy.rs`
+- Oracle: `crates/tectora-mcp/src/tests/busy.rs::every_write_tool_answers_busy_while_another_program_holds_the_lock`
+- Oracle: `crates/tectora-core/examples/ui_bridge.rs::the_apps_writes_answer_busy_while_another_program_holds_the_lock`
+- Oracle: `crates/tectora-cli/tests/import_job.rs::an_import_ends_with_busy_while_another_program_holds_the_librarys_lock`
 - Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
 - Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
 - Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
