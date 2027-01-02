@@ -1,13 +1,17 @@
 //! A building's outline given anew (MCP `set_outline`): which of its old
 //! walls each new wall is (`INP-007`).
 
+use std::collections::HashMap;
 use std::f64::consts::TAU;
 
-use crate::geom::Point2;
-use crate::model::{EdgeDef, MARKER_LEN, RoofPart, taken_outline};
+use crate::geom::{Point2, signed_area};
+use crate::model::{EdgeDef, MARKER_LEN, MAX_PART_WALLS, RoofPart, taken_outline};
 
 /// Corners this near are one, m: a corner written to millimetres.
 const SAME_CORNER: f64 = 1e-3;
+/// A corner of a building that was moved lands on one this near, m: each of the
+/// two is written to millimetres.
+const LANDS: f64 = 2.0 * SAME_CORNER;
 /// Walls this far apart lie along one line, m: corners written to centimetres.
 const SAME_LINE: f64 = 0.01;
 /// Cosine of the turn up to which two walls run one way (2.5 degrees).
@@ -78,6 +82,10 @@ pub fn default_wall(part: &RoofPart) -> Option<EdgeDef> {
 /// definition of the wall of `old` it is, and returns the walls that are no
 /// old one, which take `fresh`.
 ///
+/// A building that was moved is matched where it stands now ([`moved_onto`]),
+/// so an outline moved and changed in one call is the one changed in place and
+/// then moved.
+///
 /// The same corners are the same building. An outline that is the old one
 /// moved, turned, scaled, mirrored or corrected (`whole`) keeps its walls in
 /// their order, direction changes too. Else each wall is the one between the
@@ -94,6 +102,9 @@ pub fn default_wall(part: &RoofPart) -> Option<EdgeDef> {
 pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<usize> {
     let mut old = old.clone();
     old.normalize_ccw();
+    if let Some(moved) = moved_onto(&old, new) {
+        old = moved;
+    }
     let corners = new.outline();
     if let Some(edges) = same_corners(&old, &corners) {
         new.edges = edges;
@@ -112,6 +123,150 @@ pub fn keep_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> Vec<us
     let pieces = continue_in_place(&old, new);
     fresh_ones.retain(|k| !pieces.contains(k));
     fresh_ones
+}
+
+/// `old` where `new` stands, if it was moved: by the shift that puts the most
+/// of its corners on corners of `new` of the same kind. `None` where it is
+/// [`still_there`], or where that is no shift or puts fewer than two there. A
+/// corner that lands is the new one to the last digit. O(n m).
+pub(crate) fn moved_onto(old: &RoofPart, new: &RoofPart) -> Option<RoofPart> {
+    let (was, to) = (Walls::of(old).corners, Walls::of(new).corners);
+    // More corners than a building may have are refused later on.
+    if to.len() > MAX_PART_WALLS || !was.iter().chain(&to).all(finite) {
+        return None;
+    }
+    let (corners, now) = (Corner::of(&was), Corner::of(&to));
+    if still_there(&corners, &now) {
+        return None;
+    }
+    let by = shift(&corners, &now)?;
+    crate::work::tick(old.edges.len() * to.len());
+    let mut out = old.clone();
+    for e in &mut out.edges {
+        let at = Point2::new(e.start.x + by.x, e.start.y + by.y);
+        let nearest = to
+            .iter()
+            .min_by(|a, b| at.distance(**a).total_cmp(&at.distance(**b)));
+        e.start = nearest
+            .filter(|c| at.distance(**c) <= LANDS)
+            .copied()
+            .unwrap_or(at);
+    }
+    Some(out)
+}
+
+/// A corner of a building. Two are of the same kind where the wall that ends
+/// there and the one that starts there run the same ways.
+struct Corner {
+    at: Point2,
+    /// Which way the wall that ends there and the one that starts there run.
+    ways: [[f64; 2]; 2],
+}
+
+impl Corner {
+    /// The corners of the outline `p`, the building on the left of its walls
+    /// whichever way round `p` goes.
+    fn of(p: &[Point2]) -> Vec<Self> {
+        let mut p = p.to_vec();
+        if signed_area(&p) < 0.0 {
+            p.reverse();
+        }
+        let n = p.len();
+        // No number for a wall without length, which runs no way.
+        let way = |a: Point2, b: Point2| {
+            let long = a.distance(b);
+            [(b.x - a.x) / long, (b.y - a.y) / long]
+        };
+        (0..n)
+            .map(|i| Self {
+                at: p[i],
+                ways: [way(p[(i + n - 1) % n], p[i]), way(p[i], p[(i + 1) % n])],
+            })
+            .collect()
+    }
+
+    fn same_kind(&self, other: &Self) -> bool {
+        (self.ways.iter().zip(&other.ways)).all(|(a, b)| a[0] * b[0] + a[1] * b[1] > PARALLEL)
+    }
+}
+
+/// Whether the building `was` still stands in `now`: a wall lies between the
+/// same two corners, the building on the same side, or a corner of the same
+/// kind is where it was. One moved by just its own width has old corners too,
+/// but of another kind, as it lies on their other side.
+fn still_there(was: &[Corner], now: &[Corner]) -> bool {
+    crate::work::tick(was.len() * now.len());
+    let (n, m) = (was.len(), now.len());
+    let near = |i: usize, j: usize| was[i].at.distance(now[j].at) <= SAME_CORNER;
+    (0..n).any(|i| {
+        (0..m).any(|j| {
+            let (next, end) = ((i + 1) % n, (j + 1) % m);
+            let long = now[j].at.distance(now[end].at) > LANDS;
+            near(i, j) && (was[i].same_kind(&now[j]) || (long && near(next, end)))
+        })
+    })
+}
+
+/// The shift of [`moved_onto`] between the corners `was` and `now`: every pair
+/// of an old and a new corner of the same kind votes for the shift between
+/// them. Of several with as many votes, none among them, it is the shortest,
+/// then the first by (x, y).
+fn shift(was: &[Corner], now: &[Corner]) -> Option<Point2> {
+    // Each vote is counted in its square and in those beside it.
+    crate::work::tick(10 * was.len() * now.len());
+    let square = |v: Point2| ((v.x / LANDS).floor() as i64, (v.y / LANDS).floor() as i64);
+    let mut votes: HashMap<(i64, i64), Vec<(usize, Point2)>> = HashMap::new();
+    for (i, a) in was.iter().enumerate() {
+        for b in now.iter().filter(|b| a.same_kind(b)) {
+            let by = Point2::new(b.at.x - a.at.x, b.at.y - a.at.y);
+            votes.entry(square(by)).or_default().push((i, by));
+        }
+    }
+    // The votes of one shift may lie on both sides of a border between
+    // squares: they are gathered round the middle of one square's, and again
+    // round theirs.
+    let gathered = |at: Point2| -> Vec<(usize, Point2)> {
+        let (x, y) = square(at);
+        (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| (x.saturating_add(dx), y.saturating_add(dy))))
+            .filter_map(|s| votes.get(&s))
+            .flatten()
+            .filter(|(_, by)| by.distance(at) <= LANDS)
+            .copied()
+            .collect()
+    };
+    let mean = |of: &[(usize, Point2)]| {
+        let points: Vec<Point2> = of.iter().map(|v| v.1).collect();
+        middle(&points)
+    };
+    let mut counted: Vec<(usize, Point2)> = Vec::new();
+    for square in votes.values() {
+        let first = gathered(mean(square));
+        if first.len() < 2 {
+            continue;
+        }
+        let at = mean(&first);
+        // An old corner lands once, however many new ones lie there.
+        let mut corners: Vec<usize> = gathered(at).iter().map(|v| v.0).collect();
+        corners.sort_unstable();
+        corners.dedup();
+        counted.push((corners.len(), at));
+    }
+    let most = counted.iter().map(|c| c.0).max().filter(|&n| n >= 2)?;
+    let mut best: Vec<Point2> = (counted.iter().filter(|c| c.0 == most))
+        .map(|c| c.1)
+        .collect();
+    // Figures that differ by the rounding of the corners only are equal, and
+    // the order of the votes in memory decides nothing.
+    let long = |v: &Point2| v.x.hypot(v.y);
+    let keys: [&dyn Fn(&Point2) -> f64; 3] = [&long, &|v| v.x, &|v| v.y];
+    for key in keys {
+        let least = best.iter().map(key).fold(f64::INFINITY, f64::min);
+        best.retain(|v| key(v) <= least + SAME_CORNER);
+    }
+    let by = (best.into_iter()).min_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)))?;
+    // So near to none it is no move.
+    (long(&by) > 2.0 * LANDS).then_some(by)
 }
 
 /// Whether the outlines `a` and `b` are one line in the plan: the corners of
