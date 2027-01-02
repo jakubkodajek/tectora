@@ -137,8 +137,11 @@ struct Wall {
     index: usize,
     line: Seg,
     eave: Option<Seg>,
+    /// The unit normal, outwards.
+    normal: [f64; 2],
     /// The overhang, m (0 without an eave line).
     overhang: f64,
+    gable: bool,
     line_pieces: Vec<Seg>,
     eave_pieces: Vec<Seg>,
 }
@@ -224,7 +227,13 @@ fn whole_walls(project: &Project) -> (Vec<Wall>, Vec<Outlines>) {
                 index: i,
                 line,
                 eave,
+                normal: {
+                    let (len, side) = (seg_len(line.0, line.1), if ccw { 1.0 } else { -1.0 });
+                    let (dx, dy) = (line.1.x - line.0.x, line.1.y - line.0.y);
+                    [dy / len * side, -dx / len * side]
+                },
                 overhang: ov,
+                gable: part.edges[i].is_gable(),
                 line_pieces: Vec::new(),
                 eave_pieces: Vec::new(),
             });
@@ -526,7 +535,7 @@ pub(super) fn items(
         let roof_plan = known.is_some_and(|s| s.role == SheetRole::RoofPlan);
         let tol_m = tol * fit.scale / 1000.0;
         let mut measured: Vec<Measured> = Vec::new();
-        for w in &walls {
+        for (place, w) in walls.iter().enumerate() {
             if w.line_pieces.is_empty() && w.eave_pieces.is_empty() {
                 // Wholly under the other buildings (MATH-001).
                 continue;
@@ -534,7 +543,7 @@ pub(super) fn items(
             let on_wall = pieces_share(lines_of, fit, &w.line_pieces, tol);
             let on_eave = pieces_share(lines_of, fit, &w.eave_pieces, tol);
             measured.push(Measured {
-                wall: w,
+                wall: place,
                 on_wall,
                 on_eave,
             });
@@ -634,32 +643,53 @@ pub(super) fn items(
                 fit,
                 tol_m,
             };
-            at_the_roof_edge(&sheet, &walls, &measured, &roof_of, out);
+            at_the_roof_edge(&sheet, project, &walls, &lines, &measured, &roof_of, out);
         }
     }
 }
 
-/// What `walls_on_roof_edge` says in its `detail`.
-pub const WALLS_ON_ROOF_EDGE: &str = "on a roof plan the outer drawn line is the roof edge: these walls lie on it, nothing is drawn along their eave lines, and they have an overhang, so they may have been entered at the roof edge and the roof is then bigger by the overhang. Where the drawn line is the roof edge, move the walls in by their overhang (ridges and hips that lie beside the drawn ones can come from the same mistake); where the sheet says that it is the wall line, leave them and say so in the notes";
+/// How the `detail` of `walls_on_roof_edge` begins.
+pub const WALLS_ON_ROOF_EDGE: &str = "on a roof plan the outer drawn line is the roof edge: these walls lie on a drawn line and have an overhang, so they may have been entered at the roof edge and the roof is then bigger by the overhang.";
 
-/// What `overhang_off_drawing` says in its `detail`, before the distances.
-pub const OVERHANG_OFF_DRAWING: &str = "these walls lie on drawn lines and the drawn roof edge lies outside them, but not at their overhang: check the overhang on the drawing and leave the walls where they are";
+/// How it goes on when the drawn roof lines end on the walls' line.
+const ROOF_LINES_END: &str =
+    " The drawn ridges, hips or valleys end on this line, so it is the roof edge.";
 
-/// The nearest line outside a wall taken for a roof edge, m: a line nearer
-/// than this is a gutter's or a fascia's.
+/// What it says to do.
+const MOVE_THEM_IN: &str = " Where the drawn line is the roof edge, move the walls in by their overhang (ridges and hips that lie beside the drawn ones can come from the same mistake); where the sheet says that it is the wall line, leave them and say so in the notes";
+
+/// How the `detail` of `overhang_off_drawing` begins, before the distances.
+pub const OVERHANG_OFF_DRAWING: &str = "these walls lie on drawn lines and the drawn roof edge is not at their overhang: check the overhang on the drawing and leave the walls where they are";
+
+/// The nearest line outside a wall taken for a roof edge where no roof line
+/// ends on it, m: a line nearer than this is a gutter's or a fascia's.
 pub const MIN_DRAWN_OVERHANG_M: f64 = 0.25;
-/// The farthest such line, m: beyond it lie other buildings and the frame.
+/// The farthest line outside a wall that is looked for, m: beyond it lie
+/// other buildings and the frame.
 pub const MAX_DRAWN_OVERHANG_M: f64 = 2.0;
-/// Most walls of a sheet a drawn roof edge is looked for outside of, the
-/// longest first: each asks some sixty shares of the drawing.
-const MAX_SEARCHED_WALLS: usize = 30;
+/// Most walls of a sheet that are judged by what is drawn around them, the
+/// longest first: each asks some three hundred shares of the drawing.
+const MAX_SEARCHED_WALLS: usize = 60;
 /// Most walls whose distance a `detail` names.
 const MAX_NAMED_WALLS: usize = 8;
+/// How far inside the walls a roof line has to be drawn to tell where it
+/// ends, m.
+const INSIDE_M: f64 = 1.0;
+/// Just past a line, mm on the sheet: a roof line that runs on is drawn
+/// there, the extension line of a dimension keeps a gap.
+const JUST_PAST_MM: [f64; 2] = [0.4, 0.9];
+/// The share of a roof line's way outside the walls that has to be drawn.
+const RUNS_ON: f64 = 0.75;
+/// How far past an eave wall the edge of a flush gable has to run, m.
+const VERGE_M: f64 = 0.4;
+/// Distance under which a calculated roof line ends on the roof edge, m.
+const ENDS_ON_M: f64 = 0.02;
 
 /// A wall with the shares of its wall line and of its eave line on the
 /// drawing.
-struct Measured<'a> {
-    wall: &'a Wall,
+struct Measured {
+    /// Its place among the walls.
+    wall: usize,
     on_wall: f64,
     on_eave: f64,
 }
@@ -678,6 +708,55 @@ impl Sheet<'_> {
         let tol = self.tol_m * 1000.0 / self.fit.scale;
         on(pieces_share(self.lines, self.fit, pieces, tol))
     }
+
+    /// The share of `seg` on lines at most `tol_m` beside it.
+    fn part_drawn(&self, seg: Seg, tol_m: f64) -> f64 {
+        let tol = tol_m * 1000.0 / self.fit.scale;
+        share(self.lines, self.fit, seg.0, seg.1, tol)
+    }
+
+    /// Whether the line from `p` along `u` is drawn just past `p`.
+    fn just_past(&self, p: Point2, u: [f64; 2], tol_m: f64) -> bool {
+        let m = JUST_PAST_MM.map(|mm| mm * self.fit.scale / 1000.0);
+        self.part_drawn((ahead(p, u, m[0]), ahead(p, u, m[1])), tol_m) >= 0.7
+    }
+
+    /// The distances outside a wall that are looked at, m: bands as wide as
+    /// the tolerance that just overlap and cover all from the wall's own
+    /// band to [`MAX_DRAWN_OVERHANG_M`], that distance itself too.
+    fn distances(&self) -> Vec<f64> {
+        let first = 2.01 * self.tol_m;
+        let last = (MAX_DRAWN_OVERHANG_M - 0.95 * self.tol_m).max(first);
+        let steps = ((last - first) / (1.9 * self.tol_m))
+            .ceil()
+            .clamp(1.0, 100.0) as usize;
+        (0..=steps)
+            .map(|k| first + (last - first) * k as f64 / steps as f64)
+            .collect()
+    }
+
+    /// The line along wall `w` in the band `d` m outside it, measured by the
+    /// bands beside that one that hold it as well.
+    fn line_at(&self, w: &Wall, d: f64) -> Option<Line> {
+        let step = 0.25 * self.tol_m;
+        let holds: Vec<i32> = (-4..=4)
+            .filter(|&j| self.drawn(&moved_out(w, d + step * f64::from(j))))
+            .collect();
+        let (first, last) = (*holds.first()?, *holds.last()?);
+        // The line lies one tolerance from the last band that holds it.
+        let off = if last == 4 { first + 4 } else { last - 4 };
+        holds.contains(&0).then_some(Line {
+            at: d + step * f64::from(off),
+            give: step,
+        })
+    }
+}
+
+/// A line drawn along a wall: its distance and how exact that is, m.
+#[derive(Clone, Copy, Default)]
+struct Line {
+    at: f64,
+    give: f64,
 }
 
 /// The share as it is printed reaches the threshold (MATH-004).
@@ -689,68 +768,66 @@ fn length_of(pieces: &[Seg]) -> f64 {
     pieces.iter().map(|(a, b)| seg_len(*a, *b)).sum()
 }
 
-/// The unit direction of wall `w` and the unit normal to the side of its
-/// eave line; none without an overhang.
-fn directions(w: &Wall) -> Option<([f64; 2], [f64; 2])> {
-    let (eave, (a, b)) = (w.eave?, w.line);
+fn ahead(p: Point2, u: [f64; 2], by: f64) -> Point2 {
+    Point2::new(p.x + u[0] * by, p.y + u[1] * by)
+}
+
+/// The unit direction from `a` to `b`.
+fn towards(a: Point2, b: Point2) -> [f64; 2] {
     let len = seg_len(a, b);
-    let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);
-    let side = ((eave.0.x - a.x) * uy - (eave.0.y - a.y) * ux).signum();
-    Some(([ux, uy], [uy * side, -ux * side]))
+    [(b.x - a.x) / len, (b.y - a.y) / len]
+}
+
+fn dot(u: [f64; 2], v: [f64; 2]) -> f64 {
+    u[0] * v[0] + u[1] * v[1]
+}
+
+/// Wall `w`'s line moved `out` m outwards.
+fn line_out(w: &Wall, out: f64) -> Seg {
+    (
+        ahead(w.line.0, w.normal, out),
+        ahead(w.line.1, w.normal, out),
+    )
 }
 
 /// The pieces of wall `w`'s line moved `out` m outwards.
 fn moved_out(w: &Wall, out: f64) -> Vec<Seg> {
-    let Some((_, n)) = directions(w) else {
-        return Vec::new();
-    };
-    let moved = |p: Point2| Point2::new(p.x + n[0] * out, p.y + n[1] * out);
     (w.line_pieces.iter())
-        .map(|&(p, q)| (moved(p), moved(q)))
+        .map(|&(p, q)| (ahead(p, w.normal, out), ahead(q, w.normal, out)))
         .collect()
 }
 
-/// The pieces of the line `out` m outside wall `w` past the wall's two ends,
-/// each as long as the eave line runs past that end: the corners of the
-/// roof. `None` at an end where it does not (a recess, a neighbour with no
-/// overhang that can be told, a wall in line) or where the corner lies in
-/// another building.
-fn past_the_ends(w: &Wall, out: f64, tol_m: f64) -> [Option<Seg>; 2] {
-    let (Some(eave), Some((u, n))) = (w.eave, directions(w)) else {
+/// How far the roof edge of wall `w` runs past its two ends, m. `None` at an
+/// end where it does not (a recess, a neighbour with no overhang that can be
+/// told, a wall in line) or where the corner lies in another building.
+fn past_the_ends(w: &Wall, tol_m: f64) -> [Option<f64>; 2] {
+    let Some(eave) = w.eave else {
         return [None, None];
     };
-    let piece = |foot: Point2, corner: Point2, way: f64| {
-        let past = ((corner.x - foot.x) * u[0] + (corner.y - foot.y) * u[1]) * way;
-        let seen =
-            (w.eave_pieces.iter()).any(|(p, q)| seg_len(*p, corner).min(seg_len(*q, corner)) < EPS);
-        (past > tol_m + EPS && seen).then(|| {
-            let at = Point2::new(foot.x + n[0] * out, foot.y + n[1] * out);
-            let by = past * way;
-            (at, Point2::new(at.x + u[0] * by, at.y + u[1] * by))
-        })
+    let u = towards(w.line.0, w.line.1);
+    let past = |foot: Point2, corner: Point2, way: f64| {
+        let past = dot([corner.x - foot.x, corner.y - foot.y], u) * way;
+        (past > tol_m + EPS && ends_at(&w.eave_pieces, corner)).then_some(past)
     };
-    [piece(w.line.0, eave.0, -1.0), piece(w.line.1, eave.1, 1.0)]
+    [past(w.line.0, eave.0, -1.0), past(w.line.1, eave.1, 1.0)]
 }
 
-/// The nearest drawn line outside wall `w` that runs along it and past both
-/// its ends, as a roof edge does, between [`MIN_DRAWN_OVERHANG_M`] and
-/// [`MAX_DRAWN_OVERHANG_M`]: its distance, m, to the tolerance. Every share
-/// is asked whatever the others are (the caller may only record them).
-fn drawn_outside(sheet: &Sheet, w: &Wall) -> Option<f64> {
-    // Two bands side by side just overlap.
-    let step = 1.9 * sheet.tol_m;
-    let mut found = None;
-    let mut d = MIN_DRAWN_OVERHANG_M + sheet.tol_m;
-    while d <= MAX_DRAWN_OVERHANG_M {
-        let along = sheet.drawn(&moved_out(w, d));
-        let ends = past_the_ends(w, d, sheet.tol_m).map(|e| e.map(|s| sheet.drawn(&[s])));
-        let past = ends.iter().flatten().all(|&e| e) && ends.iter().any(Option::is_some);
-        if found.is_none() && along && past {
-            found = Some(d);
-        }
-        d += step;
-    }
-    found
+/// Whether a line `out` m outside wall `w` is drawn `by` m past its ends,
+/// all but `left` of it; at no end to judge by, `None`.
+fn drawn_past(sheet: &Sheet, w: &Wall, out: f64, by: [Option<f64>; 2], left: f64) -> Option<bool> {
+    let u = towards(w.line.0, w.line.1);
+    let end = |foot: Point2, by: Option<f64>, way: f64| {
+        let at = ahead(foot, w.normal, out);
+        by.map(|by| sheet.part_drawn((at, ahead(at, u, by * way)), sheet.tol_m) >= 1.0 - left)
+    };
+    let ends = [end(w.line.0, by[0], -1.0), end(w.line.1, by[1], 1.0)];
+    let known: Vec<bool> = ends.into_iter().flatten().collect();
+    (!known.is_empty()).then(|| known.iter().all(|&e| e))
+}
+
+/// Whether one of `pieces` ends at `p`.
+fn ends_at(pieces: &[Seg], p: Point2) -> bool {
+    (pieces.iter()).any(|(a, b)| seg_len(*a, p).min(seg_len(*b, p)) < 1e-4)
 }
 
 /// How far walls entered at the roof edge can push a ridge, hip or valley of
@@ -758,7 +835,8 @@ fn drawn_outside(sheet: &Sheet, w: &Wall) -> Option<f64> {
 /// pitch `p` and overhang `o` rises by `o tan p`, and where two planes meet
 /// moves by the difference of their rises over the difference of their
 /// slopes, which is at least the steeper one's for walls at a right angle or
-/// facing each other. Nothing for equal pitches and overhangs.
+/// facing each other (an obtuse corner can push a hip farther; it then
+/// counts as not drawn). Nothing for equal pitches and overhangs.
 fn roof_lines_pushed(part: &crate::model::RoofPart) -> f64 {
     let mut planes: Vec<(f64, f64)> = (part.edges.iter())
         .filter(|e| !e.is_gable() && e.pitch_deg > 0.0 && e.overhang.is_finite())
@@ -777,106 +855,462 @@ fn roof_lines_pushed(part: &crate::model::RoofPart) -> f64 {
     most
 }
 
-/// Which of `walls`' eave lines are drawn as a roof edge, beside their share
-/// (`PAR-013`): a line that runs past the wall at both ends, or meets the
-/// drawn eave line of the wall beside it at a corner. A dimension line at
-/// the distance of the overhang ends at the wall's ends. By part and wall.
-fn eaves_as_edges(sheet: &Sheet, walls: &[Wall]) -> BTreeMap<(usize, usize), bool> {
-    let ends: Vec<[Option<bool>; 2]> = (walls.iter())
-        .map(|w| past_the_ends(w, w.overhang, sheet.tol_m).map(|e| e.map(|s| sheet.drawn(&[s]))))
-        .collect();
-    let mut out = BTreeMap::new();
-    let mut from = 0;
-    while from < walls.len() {
+/// The place in `walls` of the wall before and of the wall after each wall
+/// in its building.
+fn neighbours(walls: &[Wall]) -> Vec<[usize; 2]> {
+    let mut out = Vec::new();
+    while out.len() < walls.len() {
+        let from = out.len();
         let n = (walls[from..].iter())
             .take_while(|w| w.part == walls[from].part)
             .count();
-        for k in 0..n {
-            let own = ends[from + k];
-            let (before, after) = (ends[from + (k + n - 1) % n], ends[from + (k + 1) % n]);
-            let closed = (own[0] == Some(true) && before[1] == Some(true))
-                || (own[1] == Some(true) && after[0] == Some(true));
-            // With no end to judge by, the share alone decides.
-            let runs = own.iter().flatten().all(|&e| e);
-            let w = &walls[from + k];
-            out.insert((w.part, w.index), closed || runs);
-        }
-        from += n;
+        out.extend((0..n).map(|k| [from + (k + n - 1) % n, from + (k + 1) % n]));
     }
     out
 }
 
-/// Warns of the buildings whose walls seem to stand on the drawn roof edge
-/// of `sheet` (`PAR-013`). Judged are the walls with an overhang over the
-/// tolerance (a smaller one cannot be told from its wall on the sheet) whose
-/// wall and eave line both have a piece outside the other buildings, by
-/// length: at least as many of them on a drawn line with no roof edge drawn
-/// along their eave line ([`eaves_as_edges`]) as with both (a plan that
-/// draws the walls under the roof as well). And most of the building's
-/// ridges, hips and valleys (`roof_of`: on the drawing and in all, m) lie on
-/// drawn lines or as far beside them as the mistake can push them
-/// ([`roof_lines_pushed`]), or it has none: a sheet that does not draw them
-/// is no roof plan of this roof. Where most of these walls have a roof edge
-/// drawn at another distance than their overhang ([`drawn_outside`]), the
-/// walls are right and the overhang is not.
-fn at_the_roof_edge(
+/// Where the drawn roof lines end that run to a wall.
+#[derive(Clone, Copy, PartialEq)]
+enum Ends {
+    /// On the wall's own line: the wall lies on the roof edge.
+    On,
+    /// Outside it.
+    Outside,
+}
+
+/// A drawn roof line looked at from the walls outwards: where it ends, and
+/// at which of [`Sheet::distances`] it is drawn up to.
+struct Run {
+    ends: Ends,
+    up_to: Vec<bool>,
+}
+
+/// Where the drawn hip or valley ends that the calculation runs to the
+/// corner of the walls `v` and `w`; `line` is the calculated one, its end at
+/// the corner of the roof first. None when it is not drawn.
+fn corner_run(sheet: &Sheet, v: &Wall, w: &Wall, line: Seg, distances: &[f64]) -> Option<Run> {
+    let tol = sheet.tol_m;
+    let u = towards(line.1, line.0);
+    let back = INSIDE_M.min(0.5 * seg_len(line.0, line.1));
+    let corner = |out: f64| meet(line_out(v, out), line_out(w, out));
+    let at = corner(0.0)?;
+    let inside = on(sheet.part_drawn((ahead(at, u, -back), at), tol));
+    // The calculated line itself, outside the walls: right walls with
+    // overhangs that differ do not send it over their corner.
+    let past = seg_len(at, line.0);
+    let as_calculated =
+        past > 2.0 * tol && sheet.part_drawn((ahead(line.0, u, -past), line.0), tol) >= RUNS_ON;
+    let up_to: Vec<bool> = (distances.iter())
+        .map(|&d| {
+            corner(d).is_some_and(|c| {
+                let long = seg_len(at, c);
+                let whole = sheet.part_drawn((ahead(c, u, -long), c), tol) >= RUNS_ON;
+                reaches(sheet, c, u, long / d, tol) && whole
+            })
+        })
+        .collect();
+    let (ends, drawn) = if as_calculated || up_to.contains(&true) {
+        (Ends::Outside, true)
+    } else {
+        (Ends::On, inside)
+    };
+    drawn.then_some(Run { ends, up_to })
+}
+
+/// Whether the line that comes along `u` is drawn up to `c`, to the
+/// tolerance across the edge there; `slant` is its length per distance from
+/// the wall.
+fn reaches(sheet: &Sheet, c: Point2, u: [f64; 2], slant: f64, tol: f64) -> bool {
+    let t = sheet.tol_m * slant;
+    sheet.part_drawn((ahead(c, u, -3.0 * t), ahead(c, u, -t)), tol) >= 0.6
+}
+
+/// Where the drawn ridge ends that the calculation runs over the gable wall
+/// `w`; `line` is the calculated one, its end at the gable first. `pushed`
+/// is how far the mistake can move it aside.
+fn ridge_run(sheet: &Sheet, w: &Wall, line: Seg, pushed: f64, distances: &[f64]) -> Option<Run> {
+    let tol = sheet.tol_m + pushed;
+    let u = towards(line.1, line.0);
+    let slant = 1.0 / dot(u, w.normal);
+    let at = meet(line, w.line)?;
+    let back = INSIDE_M.min(0.5 * seg_len(line.0, line.1));
+    let inside = on(sheet.part_drawn((ahead(at, u, -back), at), tol));
+    let runs = sheet.just_past(at, u, tol);
+    let up_to: Vec<bool> = (distances.iter())
+        .map(|&d| {
+            let c = ahead(at, u, d * slant);
+            let whole = sheet.part_drawn((at, c), tol) >= RUNS_ON;
+            reaches(sheet, c, u, slant, tol) && whole && runs
+        })
+        .collect();
+    let ends = if runs { Ends::Outside } else { Ends::On };
+    inside.then_some(Run { ends, up_to })
+}
+
+/// What is drawn of the edge of a gable where it meets an eave wall.
+struct Verge {
+    /// It is drawn beside the wall and runs on past the eave wall.
+    runs_on: bool,
+    /// It is drawn beside the wall and ends at the eave wall's line.
+    ends: bool,
+    /// It runs on past it as far as an eave does ([`VERGE_M`]).
+    to_an_eave: bool,
+}
+
+/// The edge of the gable `v`, drawn `out` m outside it, at the wall `w`
+/// beside it.
+fn verge(sheet: &Sheet, v: &Wall, w: &Wall, out: f64) -> Option<Verge> {
+    let at = meet(line_out(v, out), w.line)?;
+    let mut u = towards(v.line.0, v.line.1);
+    if dot(u, w.normal) < 0.0 {
+        u = [-u[0], -u[1]];
+    }
+    let slant = 1.0 / dot(u, w.normal);
+    if !slant.is_finite() || slant > 2.0 {
+        return None;
+    }
+    let tol = sheet.tol_m;
+    let back = INSIDE_M.min(0.5 * seg_len(v.line.0, v.line.1));
+    let beside = on(sheet.part_drawn((ahead(at, u, -back), at), tol));
+    let past = sheet.just_past(at, u, tol);
+    let far = sheet.part_drawn((at, ahead(at, u, VERGE_M * slant)), tol) >= RUNS_ON;
+    Some(Verge {
+        runs_on: beside && past,
+        ends: beside && !past,
+        to_an_eave: beside && past && far,
+    })
+}
+
+/// What the drawing says around one wall.
+#[derive(Clone, Default)]
+struct Around {
+    /// Whether it was looked at ([`MAX_SEARCHED_WALLS`]).
+    searched: bool,
+    /// The lines along it, by distance looked at.
+    along: Vec<Option<Line>>,
+    /// Which of them also run past its ends.
+    past: Vec<bool>,
+    /// How many drawn roof lines end on it, and outside it.
+    votes: [usize; 2],
+    ends: Option<Ends>,
+    /// The roof edge its roof lines end on.
+    edge: Option<Line>,
+}
+
+impl Around {
+    fn decided(&self) -> Option<Ends> {
+        match self.votes[0].cmp(&self.votes[1]) {
+            std::cmp::Ordering::Greater => Some(Ends::On),
+            std::cmp::Ordering::Less => Some(Ends::Outside),
+            std::cmp::Ordering::Equal => None,
+        }
+    }
+
+    /// A roof line that runs to it ends as `run` says.
+    fn count(&mut self, run: &Run) {
+        self.votes[usize::from(run.ends == Ends::Outside)] += 1;
+        let up_to = (self.along.iter().zip(&run.up_to)).filter(|(_, up)| **up);
+        self.edge = self.edge.or(up_to.filter_map(|(l, _)| *l).next_back());
+    }
+
+    /// The nearest line outside it that is no gutter's, and where `corners`
+    /// runs past its ends as well.
+    fn line(&self, corners: bool) -> Option<Line> {
+        (self.along.iter().zip(&self.past))
+            .filter(|(_, past)| **past || !corners)
+            .filter_map(|(l, _)| *l)
+            .find(|l| l.at > MIN_DRAWN_OVERHANG_M - 0.5 * l.give)
+    }
+}
+
+/// The calculated line of one of `kinds` of building `part` with one end
+/// where `end` holds, that end first.
+fn calculated(
+    lines: &[(usize, LineKind, Point2, Point2)],
+    part: usize,
+    kinds: &[LineKind],
+    end: &dyn Fn(Point2) -> bool,
+) -> Option<Seg> {
+    (lines.iter())
+        .filter(|l| l.0 == part && kinds.contains(&l.1))
+        .find_map(|l| match (end(l.2), end(l.3)) {
+            (true, false) => Some((l.2, l.3)),
+            (false, true) => Some((l.3, l.2)),
+            _ => None,
+        })
+}
+
+/// Looks around `walls` (`PAR-013`). Every share is asked whatever the
+/// others are (the caller may only record them).
+fn around(
+    sheet: &Sheet,
+    project: &Project,
+    walls: &[Wall],
+    lines: &[(usize, LineKind, Point2, Point2)],
+) -> Vec<Around> {
+    let distances = sheet.distances();
+    let beside = neighbours(walls);
+    let mut out = vec![Around::default(); walls.len()];
+    let mut longest: Vec<usize> = (0..walls.len())
+        .filter(|&k| !walls[k].line_pieces.is_empty())
+        .collect();
+    longest.sort_by(|&a, &b| {
+        length_of(&walls[b].line_pieces).total_cmp(&length_of(&walls[a].line_pieces))
+    });
+    longest.truncate(MAX_SEARCHED_WALLS);
+    for &k in &longest {
+        let w = &walls[k];
+        // Only a little way: how far the neighbour's overhang goes is not
+        // known from what was entered.
+        let short = 2.0 * sheet.tol_m;
+        let by = past_the_ends(w, sheet.tol_m).map(|p| p.map(|p| p.min(short)));
+        out[k].searched = true;
+        for &d in &distances {
+            out[k].along.push(sheet.line_at(w, d));
+            let past = drawn_past(sheet, w, d, by, 0.5);
+            out[k].past.push(past == Some(true));
+        }
+    }
+    corners_around(sheet, walls, &beside, lines, &longest, &distances, &mut out);
+    // Ridges at the gables.
+    for &k in longest.iter().filter(|&&k| walls[k].gable) {
+        let w = &walls[k];
+        let pieces = if w.eave.is_some() {
+            &w.eave_pieces
+        } else {
+            &w.line_pieces
+        };
+        let near = |p: Point2| {
+            pieces.iter().any(|&(a, b)| {
+                let (u, to) = (towards(a, b), [p.x - a.x, p.y - a.y]);
+                let off = to[0] * u[1] - to[1] * u[0];
+                (0.0..=seg_len(a, b)).contains(&dot(to, u)) && off.abs() <= ENDS_ON_M
+            })
+        };
+        let Some(l) = calculated(lines, w.part, &[LineKind::Ridge], &near) else {
+            continue;
+        };
+        if dot(towards(l.1, l.0), w.normal) < 0.5 {
+            continue;
+        }
+        let pushed = project.parts.get(w.part).map_or(0.0, roof_lines_pushed);
+        if let Some(run) = ridge_run(sheet, w, l, pushed, &distances) {
+            out[k].count(&run);
+        }
+    }
+    verges_around(sheet, walls, &beside, &longest, &distances, &mut out);
+    for a in &mut out {
+        a.ends = a.decided();
+    }
+    // A wall no roof line runs to follows the others of its building where
+    // these agree.
+    let known: Vec<(usize, Option<Ends>)> = (walls.iter().zip(&out))
+        .map(|(w, a)| (w.part, a.ends))
+        .collect();
+    for (w, a) in walls.iter().zip(&mut out) {
+        if a.votes == [0, 0] {
+            let mut of_part = (known.iter())
+                .filter(|(part, _)| *part == w.part)
+                .filter_map(|k| k.1);
+            let first = of_part.next();
+            a.ends = first
+                .filter(|&f| of_part.all(|e| e == f))
+                .filter(|&f| f == Ends::On || a.line(true).is_some());
+        }
+        if a.ends == Some(Ends::Outside) && a.edge.is_none() {
+            // An eave between gables: the nearest line outside it.
+            a.edge = a.along.iter().copied().flatten().next();
+        }
+    }
+    out
+}
+
+/// [`around`] for the hips and valleys, at the corner before each wall.
+fn corners_around(
     sheet: &Sheet,
     walls: &[Wall],
+    beside: &[[usize; 2]],
+    lines: &[(usize, LineKind, Point2, Point2)],
+    longest: &[usize],
+    distances: &[f64],
+    out: &mut [Around],
+) {
+    for &k in longest {
+        let (v, w) = (&walls[beside[k][0]], &walls[k]);
+        let roof = meet(line_out(v, v.overhang), line_out(w, w.overhang));
+        let (Some(roof), Some(at)) = (roof, meet(v.line, w.line)) else {
+            continue;
+        };
+        // Not where another building covers the corner.
+        let seen = |w: &Wall| {
+            ends_at(&w.line_pieces, at) && (w.eave.is_none() || ends_at(&w.eave_pieces, roof))
+        };
+        if !seen(v) || !seen(w) {
+            continue;
+        }
+        let near = |p: Point2| seg_len(p, roof) <= ENDS_ON_M;
+        let kinds = [LineKind::Hip, LineKind::Valley];
+        let Some(l) = calculated(lines, w.part, &kinds, &near) else {
+            continue;
+        };
+        if let Some(run) = corner_run(sheet, v, w, l, distances) {
+            out[beside[k][0]].count(&run);
+            out[k].count(&run);
+        }
+    }
+}
+
+/// [`around`] for the edges of the gables where they meet the eaves: an eave
+/// lies where the edge of the gable beside it ends.
+fn verges_around(
+    sheet: &Sheet,
+    walls: &[Wall],
+    beside: &[[usize; 2]],
+    longest: &[usize],
+    distances: &[f64],
+    out: &mut [Around],
+) {
+    let by_ridge: Vec<Option<Ends>> = out.iter().map(Around::decided).collect();
+    for &k in longest.iter().filter(|&&k| !walls[k].gable) {
+        let w = &walls[k];
+        let mut flush: Vec<bool> = Vec::new();
+        for g in beside[k] {
+            let v = &walls[g];
+            if !v.gable {
+                continue;
+            }
+            let own = out[g].edge.map_or(v.overhang, |l| l.at);
+            let nearest = (distances.iter().enumerate())
+                .min_by(|a, b| (a.1 - own).abs().total_cmp(&(b.1 - own).abs()))
+                .map(|(i, _)| i);
+            let mut to_an_eave = false;
+            // Every distance is asked for; the gable's own is used.
+            for d in [0.0, 0.9 * sheet.tol_m] {
+                to_an_eave |= verge(sheet, v, w, d).is_some_and(|t| t.to_an_eave);
+            }
+            for (i, &d) in distances.iter().enumerate() {
+                let Some(there) = verge(sheet, v, w, d) else {
+                    continue;
+                };
+                to_an_eave |= d < MIN_DRAWN_OVERHANG_M && there.to_an_eave;
+                if by_ridge[g] == Some(Ends::Outside) && Some(i) == nearest {
+                    out[k].votes[1] += usize::from(there.runs_on);
+                    out[k].votes[0] += usize::from(there.ends);
+                }
+            }
+            if by_ridge[g] != Some(Ends::Outside) {
+                flush.push(to_an_eave);
+            }
+        }
+        // At both ends: the dimensions of one side can pass for one.
+        if !flush.is_empty() && flush.iter().all(|&f| f) {
+            out[k].votes[1] += flush.len();
+        }
+    }
+}
+
+/// A wall of the message: index, the line drawn for it and its overhang, m.
+type Told = (usize, Line, f64);
+
+/// What the drawing says of the walls of one building.
+#[derive(Default)]
+struct Building {
+    /// The roof lines end on these walls' line.
+    on_edge: Vec<usize>,
+    /// The same, and a line is drawn all along their eave line.
+    on_edge_with_line: Vec<usize>,
+    /// Nothing tells where their roof edge is and nothing is drawn at their
+    /// eave lines: index and place among the walls.
+    unknown: Vec<(usize, usize)>,
+    /// The roof edge is drawn at another distance than their overhang.
+    off: Vec<Told>,
+    /// A wall of it is on a drawn line and placed right.
+    placed: bool,
+    /// A wall of it is drawn at its eave line alone: its place is right, and
+    /// the others can have no overhang.
+    eave_only: bool,
+    /// By wall: its length and, of it, the length on a line at the eave, m.
+    eaves: BTreeMap<usize, (f64, f64)>,
+}
+
+/// Warns of the buildings whose walls seem to stand on the drawn roof edge
+/// of `sheet`, and of walls whose roof edge is drawn at another distance
+/// than their overhang (`PAR-013`). Judged are the walls on a drawn line
+/// with an overhang over the tolerance (a smaller one cannot be told from
+/// its wall on the sheet) whose wall and eave line both have a piece outside
+/// the other buildings.
+///
+/// Where the drawn ridges, hips, valleys and gable edges end tells the roof
+/// edge from every other line ([`around`]): dimension lines, a pavement or a
+/// gutter outside it change nothing. Where they say nothing, walls with no
+/// line at their eave lines are told, with both readings when another line
+/// lies outside. And most of the building's ridges, hips and valleys
+/// (`roof_of`: on the drawing and in all, m) lie on drawn lines or as far
+/// beside them as the mistake can push them ([`roof_lines_pushed`]), or it
+/// has none: a sheet that does not draw them is no roof plan of this roof.
+fn at_the_roof_edge(
+    sheet: &Sheet,
+    project: &Project,
+    walls: &[Wall],
+    lines: &[(usize, LineKind, Point2, Point2)],
     measured: &[Measured],
     roof_of: &BTreeMap<usize, (f64, f64)>,
     out: &mut Vec<CheckItem>,
 ) {
-    #[derive(Default)]
-    struct Edge {
-        walls: Vec<usize>,
-        /// Their length, and the part of it with a line along the eave, m.
-        length: f64,
-        eave: f64,
-        /// The length of the walls with both lines drawn, m.
-        both: f64,
-        /// The walls with a roof edge drawn at another distance: index, that
-        /// distance and the overhang, m; and their length.
-        outside: Vec<(usize, f64, f64)>,
-        outside_length: f64,
-    }
-    let as_edge = eaves_as_edges(sheet, walls);
-    let mut judged: Vec<&Measured> = (measured.iter())
-        .filter(|m| {
-            m.wall.overhang > sheet.tol_m + EPS
-                && !m.wall.line_pieces.is_empty()
-                && !m.wall.eave_pieces.is_empty()
-        })
-        .collect();
-    judged
-        .sort_by(|a, b| length_of(&b.wall.line_pieces).total_cmp(&length_of(&a.wall.line_pieces)));
-    let mut parts: BTreeMap<usize, Edge> = BTreeMap::new();
-    for (k, m) in judged.into_iter().enumerate() {
-        let w = m.wall;
-        let outside = (k < MAX_SEARCHED_WALLS)
-            .then(|| drawn_outside(sheet, w))
-            .flatten();
-        if !on(m.on_wall) {
+    let around = around(sheet, project, walls, lines);
+    let mut parts: BTreeMap<usize, Building> = BTreeMap::new();
+    for m in measured {
+        let (w, near) = (&walls[m.wall], &around[m.wall]);
+        // Whether the line at the eave line goes up to the roof's corners.
+        let all_along =
+            drawn_past(sheet, w, w.overhang, past_the_ends(w, sheet.tol_m), 0.05) != Some(false);
+        let judged = near.searched
+            && w.overhang > sheet.tol_m + EPS
+            && !w.eave_pieces.is_empty()
+            && on(m.on_wall);
+        if near.searched && !on(m.on_wall) && on(m.on_eave) {
+            parts.entry(w.part).or_default().eave_only = true;
+        }
+        if !judged {
             continue;
         }
+        let b = parts.entry(w.part).or_default();
         let length = length_of(&w.line_pieces);
-        let e = parts.entry(w.part).or_default();
-        if on(m.on_eave) && as_edge.get(&(w.part, w.index)) == Some(&true) {
-            e.both += length;
-            continue;
-        }
-        e.walls.push(w.index);
-        e.length += length;
-        e.eave += m.on_eave * length;
-        if let Some(d) = outside.filter(|d| (d - w.overhang).abs() > sheet.tol_m) {
-            e.outside.push((w.index, d, w.overhang));
-            e.outside_length += length;
+        b.eaves.insert(w.index, (length, m.on_eave * length));
+        let at_eave = on(m.on_eave);
+        match near.ends {
+            Some(Ends::On) if at_eave && all_along => b.on_edge_with_line.push(w.index),
+            Some(Ends::On) => b.on_edge.push(w.index),
+            Some(Ends::Outside) => {
+                b.placed = true;
+                let edge = near.edge.filter(|_| !at_eave);
+                b.off.extend(edge.map(|l| (w.index, l, w.overhang)));
+            }
+            None if at_eave => b.placed = true,
+            None => b.unknown.push((w.index, m.wall)),
         }
     }
-    for (part, mut e) in parts {
+    for (part, mut b) in parts {
         let roof_drawn = (roof_of.get(&part)).is_none_or(|&(on_m, all)| on(on_m / all));
-        if e.walls.is_empty() || e.length < e.both || !roof_drawn {
+        if !roof_drawn {
             continue;
         }
+        let over = |i: usize| project.parts[part].edges[i].overhang;
+        if b.placed {
+            // One wall stands right: the others have another overhang.
+            let here = Line {
+                at: 0.0,
+                give: sheet.tol_m,
+            };
+            let flush = b.on_edge.drain(..).map(|i| (i, here, over(i)));
+            b.off.extend(flush);
+            let found = (b.unknown.drain(..))
+                .filter_map(|(i, k)| Some((i, around[k].line(true)?, over(i))));
+            b.off.extend(found);
+        } else if b.on_edge.is_empty() {
+            b.on_edge.append(&mut b.on_edge_with_line);
+        }
+        b.off.sort_by_key(|o| o.0);
         let item = |code: &'static str, detail: String, mut walls: Vec<usize>| {
             walls.sort_unstable();
             CheckItem {
@@ -890,30 +1324,80 @@ fn at_the_roof_edge(
                 ..CheckItem::new(code, GROUP, Status::Warning)
             }
         };
-        if 2.0 * e.outside_length > e.length {
-            e.outside.sort_by_key(|o| o.0);
-            let mut named: Vec<String> = (e.outside.iter().take(MAX_NAMED_WALLS))
-                .map(|(i, d, o)| {
-                    let (lo, hi) = (d - sheet.tol_m, d + sheet.tol_m);
-                    format!("wall {i}: the edge {lo:.2} to {hi:.2} m outside it, overhang {o:.2} m")
-                })
-                .collect();
-            if e.outside.len() > MAX_NAMED_WALLS {
-                named.push("…".into());
-            }
-            let detail = format!("{OVERHANG_OFF_DRAWING} ({})", named.join("; "));
-            let walls = e.outside.iter().map(|o| o.0).collect();
+        if !b.off.is_empty() {
+            let detail = format!("{OVERHANG_OFF_DRAWING} ({})", distances_of(&b.off));
+            let walls = b.off.iter().map(|o| o.0).collect();
             out.push(item("overhang_off_drawing", detail, walls));
+        }
+        let of_unknown = b.unknown.iter().map(|u| u.0);
+        let named: Vec<usize> = (b.on_edge.iter().copied()).chain(of_unknown).collect();
+        if named.is_empty() {
             continue;
         }
+        let (length, eave) = (named.iter())
+            .map(|i| b.eaves[i])
+            .fold((0.0, 0.0), |s, e| (s.0 + e.0, s.1 + e.1));
+        let share = round(eave / length, 2);
+        let outside: Vec<Told> = (b.unknown.iter())
+            .filter_map(|&(i, k)| Some((i, around[k].line(false)?, over(i))))
+            .collect();
         out.push(CheckItem {
-            actual: Some(round(e.eave / e.length, 2)),
-            threshold: Some(SHARE_THRESHOLD),
+            // Not where a line at the eave lines is none of the roof edge: a
+            // share over the threshold is no warning.
+            actual: (share < SHARE_THRESHOLD).then_some(share),
+            threshold: (share < SHARE_THRESHOLD).then_some(SHARE_THRESHOLD),
             on: Some("wall"),
-            unit: Some("share"),
-            ..item("walls_on_roof_edge", WALLS_ON_ROOF_EDGE.into(), e.walls)
+            unit: (share < SHARE_THRESHOLD).then_some("share"),
+            ..item(
+                "walls_on_roof_edge",
+                why_on_the_edge(&b, share, &outside),
+                named,
+            )
         });
     }
+}
+
+/// The `detail` of `walls_on_roof_edge`: what the sheet says of the walls of
+/// `b` whose eave lines are drawn to `share`, with the lines `outside` them.
+fn why_on_the_edge(b: &Building, share: f64, outside: &[Told]) -> String {
+    let mut detail = WALLS_ON_ROOF_EDGE.to_string();
+    if !b.on_edge.is_empty() {
+        detail.push_str(ROOF_LINES_END);
+        if b.eave_only {
+            detail.push_str(" The roof edge of other walls of the building is drawn at their overhang: if these walls stand right as well, the roof has no overhang over them.");
+        }
+        if !b.on_edge_with_line.is_empty() {
+            let walls: Vec<String> = (b.on_edge_with_line.iter()).map(usize::to_string).collect();
+            detail.push_str(&format!(
+                " A line is drawn at the overhang of wall {} as well: where it is a dimension line, the same is true there.",
+                walls.join(", ")
+            ));
+        }
+    } else if share < SHARE_THRESHOLD {
+        detail.push_str(" Nothing is drawn along their eave lines.");
+    }
+    if b.on_edge.is_empty() && !outside.is_empty() {
+        detail.push_str(&format!(
+            " But another line lies outside them ({}), and no drawn ridge, hip or valley tells which one is the roof edge: if that line is the roof edge, the walls are right and the overhang is its distance; if it is a dimension, gutter or pavement line, the walls lie on the roof edge.",
+            distances_of(outside)
+        ));
+    }
+    detail.push_str(MOVE_THEM_IN);
+    detail
+}
+
+/// The distances of `told` in words.
+fn distances_of(told: &[Told]) -> String {
+    let mut named: Vec<String> = (told.iter().take(MAX_NAMED_WALLS))
+        .map(|(i, l, o)| {
+            let (lo, hi) = ((l.at - l.give).max(0.0), l.at + l.give);
+            format!("wall {i}: the edge {lo:.2} to {hi:.2} m outside it, overhang {o:.2} m")
+        })
+        .collect();
+    if told.len() > MAX_NAMED_WALLS {
+        named.push("…".into());
+    }
+    named.join("; ")
 }
 
 fn status(share: f64) -> Status {

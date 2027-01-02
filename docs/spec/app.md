@@ -1777,42 +1777,57 @@ registers as `roof_plan`:
   across a line (5 cm, at least 0.5 mm on the sheet: a smaller one cannot be told
   from its wall) and a piece of both the wall and its eave line outside the other
   buildings.
-- A wall is *at the edge* when at least half of it lies on drawn lines and no roof
-  edge is drawn along its eave line. A roof edge is drawn there when at least half
-  of the eave line lies on drawn lines and these also cover its pieces past the
-  wall (at least half of each; the eave line is longer than the wall by the
-  overhangs beside it): at both ends, or at one end where the eave line of the next
-  wall is drawn up to the same corner. A dimension line at the distance of the
-  overhang ends at the wall's ends and closes no corner. An end without such a
-  piece (a recess, a neighbour without an overhang, another building) is not
-  judged; with no end to judge the line alone counts. The walls at the edge are
-  together at least as long as the walls with both lines drawn: a plan that draws
-  the walls under the roof too, as a right job has it, is not meant, also where a
-  recess the overhangs close has no eave line.
+- A wall is *at the edge* when at least half of it lies on drawn lines and the
+  drawn roof lines that run to it end on it: a hip or valley at its corner, a ridge
+  on a gable. They tell the roof edge from every other line: where they end on the
+  walls' line, a line farther out (dimension lines, also with their ends past the
+  corners, a pavement, a gutter), even just at the overhang, changes nothing. A wall
+  no roof line runs to (an eave between two gables) goes with the others of its
+  building where these agree.
+- A wall *stands right* when the roof lines are drawn on past it, or when the edge
+  of the gable beside it is (at a flush gable at both ends of the eave and at least
+  0.4 m, without a gap at the wall: the extension line of a dimension keeps one).
+- Where the roof lines decide nothing (none is drawn, as of a shed roof, or none
+  ends near), a wall on a drawn line with nothing drawn at its eave line is told too,
+  and the text says so; when a line lies 0.25 to 2 m outside, it gives both
+  readings (the roof edge: the walls are right; a dimension, gutter or pavement line:
+  they lie on the roof edge) and decides for neither.
 - At least half of the length of the building's ridges, hips and valleys lies on
   drawn lines, or it has none: a sheet that does not draw them is a floor plan,
   whatever it is registered as, and its outer line is the wall. Walls entered at
   the roof edge push these lines off their places where pitches or overhangs differ:
-  for two eaves of the overhangs o, p and the pitches a, b by at most
-  |o tan a − p tan b| / max(tan a, tan b). Here they count as drawn when a drawn
+  for two eaves facing each other or at a right angle, of the overhangs o, p and the
+  pitches a, b, by at most |o tan a − p tan b| / max(tan a, tan b) (more at an obtuse
+  corner, as of a bay: its hips then count as not drawn). Here they count as drawn when a drawn
   line lies within the largest such distance of the building beside the tolerance;
   `roof_lines_on_drawing` still tells them as off.
 
-Where most of the length of the walls at the edge has a roof edge drawn farther
-out at another distance than their overhang (0.25 to 2 m outside the wall, along at
-least half of it and past both its ends as above), the walls are right and the
-overhang is not: the building gets `overhang_off_drawing` instead, with the walls,
-the distance measured to the tolerance and the overhang of the job. A nearer line
-is a gutter's; farther out lie other buildings and the frame. Only the 30 longest
-walls of a sheet are searched.
+Where a wall on a drawn line stands right, or, with no roof line to decide, has its
+own eave line drawn at its overhang, no wall of the building is called at the roof
+edge: those on a drawn line whose eave line is not drawn get `overhang_off_drawing`
+with the distance at which their roof edge is drawn, measured to a quarter of the
+tolerance (0 for a gable the roof ends on), and the overhang of the job. The lines
+up to 2 m outside a wall are looked for, 2 m included. There a wall
+whose eave line is drawn at its overhang is never named, whatever the overhang of its
+neighbour is. Of walls at the edge, one with a line drawn all along its eave line up to
+the corners is named in the text only, as long as another one has none.
 
 A wall without an overhang is never meant (the roof edge modelled as the outline).
-What stays: a roof plan that draws only the wall lines and the ridges, never the
-roof edge, gets the warning for a right job; its text says to leave the walls when
-the sheet calls the line the wall. A floor plan registered as `roof_plan` with a
-wall drawn under the ridge can get it too where the pitches or overhangs of the
-eaves differ. An overhang really under 0.25 m and misread, with the walls drawn, is
-told as walls at the roof edge. The items `outline_on_drawing` stay as they are.
+What stays:
+- A plan that draws the walls and the ridges but not the roof edge: walls entered at
+  the roof edge lie on no drawn line there, which `outline_on_drawing` tells.
+- Flush gables on a plan that does not draw the walls look like gables entered at the
+  roof edge beside right eaves: the gables are told as at the roof edge, and the text
+  names the other case (no overhang there).
+- A roof edge drawn more than 2 m outside right walls is not told.
+- An overhang of less than about 1 mm on the sheet is not told from the wall.
+- Without roof lines, a dimension line just at the overhang passes for the eave line.
+- The extension line of a dimension of the ridge that touches the roof edge passes for
+  the ridge; so does, on a floor plan registered as `roof_plan`, a wall drawn under
+  the ridge.
+- Only the 60 longest walls of a sheet are judged.
+
+The items `outline_on_drawing` stay as they are.
 
 - Status: enforced
 - Kind: decision
@@ -1828,6 +1843,10 @@ told as walls at the roof edge. The items `outline_on_drawing` stay as they are.
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::hips_pushed_off_by_the_mistake_do_not_hide_it`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_misread_overhang_is_not_told_as_walls_at_the_roof_edge`
 - Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_gutter_line_does_not_hide_walls_at_the_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_line_outside_on_which_no_roof_line_ends_is_no_roof_edge`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_misread_overhang_of_the_gables_leaves_the_eaves_alone`
+- Oracle: `crates/tectora-core/tests/hunt_whole_r3_rest.rs::a_shed_without_roof_lines_gets_both_readings`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::thousands_of_shares_of_a_page_full_of_lines_are_read_in_time`
 
 ### PAR-014 A reading is the job's value in the job's terms, and a finding follows all of its target
 
