@@ -4,7 +4,7 @@
 //! walls are meant.
 
 use super::{Drawing, Line, REFITS};
-use crate::predicates::{CM_SHIFT, EXACT_EPS, JOINT_REACH, V2};
+use crate::predicates::{CM_SHIFT, EXACT_EPS, JOINT_REACH, V2, parallel};
 use crate::work;
 
 /// A corner in a straight wall.
@@ -15,12 +15,28 @@ struct Joint {
     points: Vec<usize>,
     /// The corners at the ends of the straight wall.
     ends: [usize; 2],
+    /// The corners before and after it: a joint or an end each.
+    beside: [usize; 2],
+}
+
+impl Joint {
+    /// Whether the walls on its two sides run one way to the kernel with the
+    /// points where `at` has them. No distance says so: a nanometre across a
+    /// short wall is a turn.
+    fn straight(&self, at: &[V2]) -> bool {
+        let [a, b] = self.beside.map(|i| at[i]);
+        let here = at[self.points[0]];
+        match ((here - a).unit(), (b - here).unit()) {
+            (Some(u), Some(v)) => parallel(u, v),
+            _ => true,
+        }
+    }
 }
 
 /// Puts the joints of the `drawing` onto the lines between the ends of their
 /// straight walls, where these have gone: `at` is where each point is on its
-/// `lines`.
-pub(super) fn put_in_line(drawing: &Drawing, lines: &[Option<Line>], at: &mut [V2]) {
+/// `lines`. Whether a joint is in line there that is not as drawn.
+pub(super) fn put_in_line(drawing: &Drawing, lines: &[Option<Line>], at: &mut [V2]) -> bool {
     let joints = joints(drawing, lines);
     // The end of one straight wall may be a joint in that of another building.
     for _ in 0..REFITS {
@@ -34,7 +50,8 @@ pub(super) fn put_in_line(drawing: &Drawing, lines: &[Option<Line>], at: &mut [V
             };
             let to = from + n * (a - from).dot(n);
             let far = (to - drawing.points[joint.points[0]]).len() > CM_SHIFT;
-            if far || (to - from).len() <= EXACT_EPS {
+            let there = (to - from).len() <= EXACT_EPS && joint.straight(at);
+            if far || there || to == from {
                 continue;
             }
             joint.points.iter().for_each(|&i| at[i] = to);
@@ -44,6 +61,7 @@ pub(super) fn put_in_line(drawing: &Drawing, lines: &[Option<Line>], at: &mut [V
             break;
         }
     }
+    (joints.iter()).any(|j| !j.straight(&drawing.points) && j.straight(at))
 }
 
 /// The joints of all outlines. Where straight walls of several cross at one,
@@ -148,6 +166,7 @@ fn of_outline(drawing: &Drawing, walls: &[usize]) -> Vec<Joint> {
             Joint {
                 points,
                 ends: [walls[first % n], walls[last % n]],
+                beside: [walls[(k - 1) % n], walls[(k + 1) % n]],
             }
         }));
     }

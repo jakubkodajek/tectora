@@ -206,9 +206,9 @@ fn on_lines(
         lines.fill(None);
         drawing.points.clone()
     });
-    joints::put_in_line(drawing, &lines, &mut moved);
+    let joined = joints::put_in_line(drawing, &lines, &mut moved);
     let mut both = moved.iter().zip(&drawing.points);
-    if !both.any(|(to, from)| (*to - *from).len() > EXACT_EPS) {
+    if !joined && !both.any(|(to, from)| (*to - *from).len() > EXACT_EPS) {
         return None;
     }
     let mut corners = moved.into_iter().map(|p| p + drawing.middle);

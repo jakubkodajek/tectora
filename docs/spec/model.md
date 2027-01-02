@@ -5855,8 +5855,10 @@ everything after it is exact.
   Where a corner would move by more than `CM_SHIFT` or a wall lose half its
   length, the line there that the fewest walls share is not what is drawn:
   its wall there stays as drawn and the rest goes onto its lines. Nothing
-  moves where no corner would move by more than `EXACT_EPS`, from which on the
-  kernel tells the directions of two walls apart. A dormer that names its wall by the wall's corners
+  moves where no corner would move by more than `EXACT_EPS` and no joint (above)
+  has its two walls turned from each other to the kernel (`PARALLEL_EPS`): over a
+  wall of 0.4 m a nanometre across is such a turn, and a step between two
+  overhangs there would be lost. A dormer that names its wall by the wall's corners
   follows them. The calculation does this once, before anything else looks
   at the walls, in one place (`tectora_core::own::straighten`). What has been
   straightened is an exact drawing and is not straightened again. The step a
@@ -6045,6 +6047,8 @@ Two walls in one line are not two walls that cross: a corner within
 - Oracle: `crates/tectora-roof/tests/joints.rs::a_joint_in_a_wall_at_an_angle_to_the_frame_is_one`
 - Oracle: `crates/tectora-roof/tests/joints.rs::what_is_drawn_at_a_joint_goes_with_it`
 - Oracle: `crates/tectora-roof/tests/joints.rs::a_free_outline_with_a_joint_has_the_roof_it_has_without`
+- Oracle: `crates/tectora-roof/tests/joints.rs::the_walls_beside_a_joint_are_parallel_however_finely_it_is_stored`
+- Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_joint_a_nanometre_off_a_short_wall_keeps_the_step_between_two_overhangs`
 - Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_garage_at_the_joint_leaves_it_in_line_in_every_pose`
 - Oracle: `crates/tectora-core/tests/joints_in_line.rs::a_corner_drawn_beside_the_line_stays_a_corner`
 - Oracle: `crates/tectora-roof/tests/drawn.rs::a_joint_in_line_goes_to_its_whole_centimetre`
