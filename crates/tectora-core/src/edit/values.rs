@@ -6,7 +6,8 @@
 //! and MCP. Only what the write adds is refused. An object that stands as it
 //! stood is not judged, whatever a wall edit did to the roof under it, and
 //! one that broke a rule already may be edited as long as it does not break
-//! it further, so a job that holds such an object can be put right.
+//! it further, so a job that holds such an object can be put right. It excuses
+//! itself and its copies, no other object ([`State::excuses`]).
 
 use serde::Serialize;
 
@@ -19,6 +20,7 @@ use super::facts::above_roof;
 use super::motion::moved_with_building;
 use super::onroof::kind_name;
 use super::openings::opening_box;
+use super::overlap::Was;
 use super::position::{bare_roof, inside, roof_with_dormers};
 use super::probe::{host_height_at, host_plane_at};
 use super::transform::{ItemKind, ItemRef, item_centre};
@@ -68,6 +70,8 @@ struct State<'a> {
     bare: std::cell::OnceCell<Vec<RoofGeometry>>,
     built: std::cell::OnceCell<Vec<RoofGeometry>>,
     above: std::cell::OnceCell<Vec<Option<f64>>>,
+    /// Which of its objects each object of the job after was.
+    was_of: std::cell::OnceCell<Was>,
 }
 
 impl<'a> State<'a> {
@@ -78,6 +82,7 @@ impl<'a> State<'a> {
             bare: std::cell::OnceCell::new(),
             built: std::cell::OnceCell::new(),
             above: std::cell::OnceCell::new(),
+            was_of: std::cell::OnceCell::new(),
         }
     }
 
@@ -98,6 +103,15 @@ impl<'a> State<'a> {
         }
         self.built
             .get_or_init(|| self.measured(|| roof_with_dormers(self.p)))
+    }
+
+    /// Whether what its object `k` broke is no fault of this write in `now` of
+    /// `after`: `k` is the object `now` was, or, where `now` was none of its
+    /// objects, one `now` is a copy of (`alike`). Another object of the same
+    /// size that is edited is judged by itself.
+    fn excuses(&self, k: usize, after: &State, now: ItemRef, alike: impl Fn() -> bool) -> bool {
+        let was = self.was_of.get_or_init(|| Was::new(self.p, after.p));
+        was.of(now).map_or_else(alike, |it| it.index == k)
     }
 
     /// How far the top of its dormer `k` stands above the building.
@@ -160,17 +174,6 @@ fn impossible_value(states: &[&Project], after: &Project) -> Option<BadValue> {
         .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
         .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))
         .or_else(|| bad_top(&states, &after))
-}
-
-/// Whether the edit changed the object `k` of a state in place into `index` of
-/// `has`, the job after: it has that number, and none in `has` is still the `same`
-/// as it was.
-fn in_place<T>(has: &[T], index: usize, k: usize, same: impl Fn(&T) -> bool) -> bool {
-    if k != index {
-        return false;
-    }
-    crate::work::tick(has.len());
-    !has.iter().any(same)
 }
 
 /// The values no roof has ([`BadValue`]) as a refusal, for
@@ -360,7 +363,7 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
             for (k, old) in s.p.dormers.iter().enumerate() {
                 let old: &Dormer = old;
                 let was = parse_dormer(old);
-                if same_dormer(&was, &p) || in_place(&after.p.dormers, index, k, |d| d == old) {
+                if s.excuses(k, after, item(index), || same_dormer(&was, &p)) {
                     stood = true;
                     with_building |=
                         on_roof && same_heights(old, d) && s.took(item(k), after, item(index));
@@ -414,18 +417,17 @@ fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> 
             continue;
         };
         crate::work::tick(states.iter().map(|s| boxes(s.p, kind).len()).sum());
-        let had = (states.iter().flat_map(|s| boxes(s.p, kind))).any(|o| same_outline(o, c));
-        let was_worse = (states.iter())
-            .filter_map(|s| boxes(s.p, kind).get(index))
-            .filter(|o| {
-                in_place(boxes(after.p, kind), index, index, |c| {
-                    c.corners == o.corners
-                })
+        let item = ItemRef { kind, index };
+        let had = states.iter().any(|s| {
+            (boxes(s.p, kind).iter().enumerate()).any(|(k, old)| {
+                let same = same_outline(old, c);
+                s.excuses(k, after, item, || same)
+                    && (same || short_side(old).is_some_and(|was| was <= side))
             })
-            .any(|o| short_side(o).is_some_and(|was| was <= side));
-        if !had && !was_worse {
+        });
+        if !had {
             return Some(BadValue {
-                item: ItemRef { kind, index },
+                item,
                 code: "object_too_small",
                 why: format!(
                     "its shortest side is {side} m; width and depth must be at least {MIN_OBJECT_SIDE} m"
@@ -518,8 +520,7 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
         let mut with_building = false;
         for s in states {
             for (k, old) in s.p.chimneys.iter().enumerate() {
-                let still = |c: &Chimney| c.corners == old.corners;
-                if same_outline(old, c) || in_place(&after.p.chimneys, index, k, still) {
+                if s.excuses(k, after, item(index), || same_outline(old, c)) {
                     with_building |= old.height == c.height && s.took(item(k), after, item(index));
                     for at in [s, after] {
                         had.extend(too_high(at, old));

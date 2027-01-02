@@ -546,7 +546,12 @@ A dormer whose front is of no standard kind is judged by its own values and
 its height, every dormer on a flat roof by its own values only. Refused is
 what the write introduces: an object that stands as it stood is not judged,
 and one that breaks a rule already may be edited, moved and copied as long as it does not break it
-further, measured on its old roof and on the walls as they are now. Undo
+further, measured on its old roof and on the walls as they are now. It excuses
+itself and its copies, no other object: one the job has is compared with itself
+(the one that stands unchanged, else the one of its number, and where the write
+deletes some the one nearest to it), however like a stored faulty one it is, and
+only a new one with the stored one it is a copy of, by its size. Every route
+gives the same answer. Undo
 brings back what was there; a revert is refused only for what neither the job
 nor the version it goes back to had.
 
@@ -723,7 +728,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object)
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -838,6 +843,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/object_values_sweep.rs::a_shed_dormer_has_a_front_pitch_its_roof_carries`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_chimney_or_opening_no_roof_has_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_buried_dormer_excuses_no_other_dormer`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_faulty_chimney_excuses_only_itself_and_its_copies`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_stored_faulty_object_excuses_no_other_one_in_any_tool`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_mixes_two_states_is_judged_too`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs`
@@ -872,27 +880,44 @@ plan (a window's as it is drawn on its face) lies within the plan of the faces
 of the roof without dormers, chimneys, openings and windows, overhangs
 included, up to 1 cm² for rounding and up to slivers narrower than 2 cm (the
 gaps between the facets of a curved roof). A tower's shaft is no roof. A
-dormer stands on its building's roof: no part of its front wider than 2 cm
-lies beside the building, where the dormer has no roof (`DormerBesideBuilding`),
-and it does not stand wholly off the roof (`DormerOffRoof`). The 2 cm are
+dormer stands on its building's roof: no more than 2 cm of its front lie beside
+the building, and it does not stand wholly off the roof (`DormerOffRoof`). Beside
+the building lies what of the front is outside the plan of the roof, past a verge
+or before an eave, also where the dormer is turned so that its lines run back
+over the building: the calculation gives it a roof there (`MODEL-020`) and its
+figures stay, but no edit puts a front in the air. A front less than 2 cm before
+the edge it runs along is on the roof. What the calculation gives no roof
+(`DormerBesideBuilding`) counts too. The 2 cm are
 measured from the building, not from where the dormer stood: a stored one that
-stands further out may stay, move along its building or come back, and no write
-gives it another 2 cm.
+stands further out may stay, move along its building or come back, as below,
+and no write gives it another 2 cm.
 
 A stored fault may stay and be healed, never made worse. An edit of a window,
 chimney or opening that lay partly off the roof is taken when it still lies
 partly on the roof (by more than 1 cm²) and neither the area of it off the roof
 nor the share of its plan off the roof grows (by more than 1e-6, the noise of
 the arithmetic). So it can be brought nearer in steps or made narrower on its
-outer side, not made smaller and put further out. A dormer that stood more than
-2 cm beside its building is refused when 1 mm more of its front or a greater
-part lies beside it. Less is the rounding of its corners to millimetres (up to
-0.71 mm), so it can be moved along the edge of a turned building. It is
-measured from the job just before, so moves of less than a millimetre can add up. A window,
-chimney or opening has no such allowance: there the rounding of a move along
-the edge can be refused.
-An object wholly beside the roof has no nearer place there: it stays as it is
-or is put on the roof. A window, chimney or opening is compared so on the same
+outer side, not made smaller and put further out.
+
+An edit of a dormer that stood more than 2 cm beside its building is taken when
+it then stands within those 2 cm, or when all three hold: it is not wholly off
+the roof (`DormerOffRoof`, also where no roof lies under the middle of its
+front; or no more than 2 cm of its front on it), less than 1 mm more of its front lies beside the building, and the share
+of its front that lies beside, that millimetre taken off, has not grown (by more
+than 1e-6). So it can be brought nearer in steps or made narrower on its outer
+side, not made narrower and put further out. The millimetre is for the rounding
+of its corners to millimetres (up to 0.71 mm), so that it can be moved along the
+edge of a turned building. It is measured from the job just before, so moves of
+less than a millimetre outward can add up, until the dormer would be wholly off.
+A window, chimney or opening has no such allowance: there the rounding of a move
+along the edge can be refused.
+
+An object wholly beside the roof has no nearer place there. A window, chimney or
+opening stays as it is or is put wholly on the roof. A dormer wholly off the roof
+keeps its place in plan, and its height, pitch and covering may still be edited
+there, or it is put on its building, wholly or so that no more metres of its
+front lie beside it than its front was wide; anywhere else off the roof it is
+refused, nearer too. A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
 judged as a new one. What Undo puts back excuses only itself, as it was: one
 edited since is judged against the job.
@@ -924,7 +949,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
@@ -932,6 +957,15 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_verge_of_a_turned_house`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_is_made_narrower_on_its_outer_side_only`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_wholly_beside_its_building_is_only_put_back_on_it`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_comes_back_in_steps`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_turned_dormer_whose_front_passes_the_verge_is_refused`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_whose_front_stands_before_the_eave_is_refused`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_turned_dormer_past_the_verge_comes_back_and_not_out`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_turned_dormer_past_the_verge_is_refused_and_not_saved`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`

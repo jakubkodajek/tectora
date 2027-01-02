@@ -550,3 +550,279 @@ fn a_stored_dormer_moves_along_the_verge_of_a_turned_house() {
         }
     }
 }
+
+/// A house with one dormer `w` wide whose front starts at `x`, its verge at 14.
+fn with_dormer(x: f64, w: f64) -> Project {
+    let mut p = house();
+    let mut d = tectora_core::edit::dormers::parse_dormer(&dormer(x));
+    d.width = w;
+    p.dormers.push(build_dormer(&d));
+    p
+}
+
+/// PAIR-07: a dormer 2 m wide stored 0.5 m beside its house has no more metres
+/// beside it once it is narrow, wherever it is put. It stays partly on the
+/// house, and no larger share of its front lies beside.
+#[test]
+fn a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower() {
+    let stored = with_dormer(12.5, 2.0);
+    for (x, w) in [
+        // Wholly beside the house, far and near.
+        (17.0, 0.5),
+        (14.05, 0.5),
+        (17.0, 0.3),
+        // No roof under its middle.
+        (13.9, 0.5),
+        // Partly on it, 0.2 of 0.5 m and 0.25 of 0.9 m beside.
+        (13.7, 0.5),
+        (13.35, 0.9),
+    ] {
+        refused_as(&stored, &with_dormer(x, w), "object_off_roof: dormer 0");
+    }
+    // Narrower and nearer, and narrower with the same share beside.
+    for (x, w) in [(12.6, 1.6), (13.25, 1.0), (12.0, 1.0)] {
+        assert_eq!(refusal(&stored, &with_dormer(x, w)), None, "{x}, {w} wide");
+    }
+}
+
+/// PAIR-07: narrower from its inner side the same 0.5 m are a larger part of
+/// the dormer, from its outer side less of it lies beside.
+#[test]
+fn a_dormer_past_the_verge_is_made_narrower_on_its_outer_side_only() {
+    let stored = with_dormer(12.5, 2.0);
+    for w in [1.9, 1.5, 1.1, 0.6] {
+        let inner = with_dormer(14.5 - w, w);
+        refused_as(&stored, &inner, "object_off_roof: dormer 0");
+    }
+    for w in [1.9, 1.7, 1.5, 1.0] {
+        assert_eq!(refusal(&stored, &with_dormer(12.5, w)), None, "{w} wide");
+    }
+}
+
+/// PAIR-07: a dormer wholly beside its house stays where it is, whatever else
+/// of it is edited, or is put on the house; it is not moved about beside it.
+#[test]
+fn a_dormer_wholly_beside_its_building_is_only_put_back_on_it() {
+    let stored = with_dormer(16.0, 2.0);
+    for (x, w) in [(16.2, 2.0), (19.0, 2.0), (15.8, 2.0), (16.0, 1.0)] {
+        refused_as(&stored, &with_dormer(x, w), "object_off_roof: dormer 0");
+    }
+    for (x, w) in [(16.0, 2.0), (12.0, 2.0), (3.0, 2.0), (12.5, 2.0)] {
+        assert_eq!(refusal(&stored, &with_dormer(x, w)), None, "{x}, {w} wide");
+    }
+    // Lower, and of another covering, it stands where it stood.
+    let mut edited = stored.clone();
+    for e in &mut edited.dormers[0].edges {
+        e.eave_height -= 0.1;
+        e.material += 1;
+    }
+    assert_ne!(stored, edited);
+    assert_eq!(refusal(&stored, &edited), None);
+}
+
+/// PAIR-07: back onto its house in steps, each refused the other way.
+#[test]
+fn a_dormer_past_the_verge_comes_back_in_steps() {
+    for (from, w, step) in [(12.8, 2.0, 0.2), (12.95, 2.0, 0.05), (13.5, 0.9, 0.1)] {
+        let mut x = from;
+        while x + w > 14.0 + 1e-9 {
+            let (p, next) = (with_dormer(x, w), with_dormer(x - step, w));
+            assert_eq!(refusal(&p, &next), None, "from {x}, {w} wide");
+            if x + w - step > 14.0 - step / 2.0 {
+                refused_as(&next, &p, "object_off_roof: dormer 0");
+            }
+            x -= step;
+        }
+    }
+}
+
+/// A dormer 1.6 m wide, its front from `(x, y)` turned by `deg`, its eave a
+/// metre above the slope under its start.
+fn turned(x: f64, y: f64, deg: f64, kind: DormerKind) -> Dormer {
+    let eave = 3.0 + y.max(0.0) * 42f64.to_radians().tan() + 1.0;
+    let mut d = default_params(kind, Point2::new(x, y), deg.to_radians(), eave);
+    d.width = 1.6;
+    d.overhang = 0.0;
+    d.side_overhang = 0.0;
+    build_dormer(&d)
+}
+
+fn with(d: Dormer) -> Project {
+    let mut p = house();
+    p.dormers.push(d);
+    p
+}
+
+/// R2A-02: turned so that it looks back over the house the front of a dormer
+/// stands as far past the verge, 0.5 m at 0 and 0.16 m at 40 degrees.
+#[test]
+fn a_turned_dormer_whose_front_passes_the_verge_is_refused() {
+    for kind in [DormerKind::Gable, DormerKind::Shed] {
+        for deg in [0.0, 2.0, 3.0, 5.0, 20.0, 40.0] {
+            let past = with(turned(12.9, 1.6, deg, kind));
+            refused_as(&house(), &past, "object_off_roof: dormer 0");
+            // The start past the other verge, turned the other way.
+            let (sin, cos) = f64::to_radians(deg).sin_cos();
+            let start = (1.1 - 1.6 * cos, 1.6 + 1.6 * sin);
+            let west = with(turned(start.0, start.1, -deg, kind));
+            refused_as(&house(), &west, "object_off_roof: dormer 0");
+            let on = with(turned(8.0, 1.6, deg, kind));
+            assert_eq!(refusal(&house(), &on), None, "{kind:?} at {deg}");
+        }
+    }
+}
+
+/// R2A-02: before the eave the front of a dormer that names its wall
+/// (`MODEL-020`) stands in the air too; on the eave, and less than 2 cm before
+/// it, it is on the roof.
+#[test]
+fn a_dormer_whose_front_stands_before_the_eave_is_refused() {
+    for (y, ok) in [(0.0, true), (-0.01, true), (-0.03, false), (-0.5, false)] {
+        let mut d = turned(5.0, y, 0.0, DormerKind::Gable);
+        d.host_wall = Some([Point2::new(0.0, 0.0), Point2::new(14.0, 0.0)]);
+        let p = with(d);
+        let why = refusal(&house(), &p);
+        assert_eq!(why.is_none(), ok, "{y}: {why:?}");
+        assert!(why.is_none_or(|w| w.starts_with("object_off_roof: dormer 0")));
+    }
+}
+
+/// R2A-02: one stored so stays, comes back and goes no further.
+#[test]
+fn a_stored_turned_dormer_past_the_verge_comes_back_and_not_out() {
+    let at = |x: f64, y: f64, deg: f64| with(turned(x, y, deg, DormerKind::Gable));
+    let stored = at(12.9, 1.6, 20.0);
+    for (x, y, deg, ok) in [
+        (12.8, 1.6, 20.0, true),
+        (12.0, 1.6, 20.0, true),
+        (12.9, 1.7, 20.0, true),
+        (12.9, 1.6, 30.0, true),
+        (12.91, 1.6, 20.0, false),
+        (13.1, 1.6, 20.0, false),
+        (12.9, 1.6, 0.0, false),
+    ] {
+        let why = refusal(&stored, &at(x, y, deg));
+        assert_eq!(why.is_none(), ok, "{x}, {y} at {deg}: {why:?}");
+    }
+    // With its house it goes anywhere.
+    let mut moved = stored.clone();
+    let centre = Point2::new(0.0, 0.0);
+    transform_part(&mut moved, 0, PlanMap::Rotate { centre, deg: 33.0 }, 0);
+    assert_eq!(refusal(&stored, &moved), None);
+}
+
+/// The editor's drag and dialog, which ask before they store an edit.
+fn bad_value_code(before: &Project, after: &Project) -> Option<String> {
+    let bad = commands::object_bad_value(before, after).unwrap();
+    bad["code"].as_str().map(str::to_string)
+}
+
+/// Refused as `item` with `code` on the save, in the check of every write and
+/// in what the editor asks.
+fn bad_everywhere(before: &Project, after: &Project, code: &str, item: &str) {
+    refused_as(before, after, &format!("{code}: {item}: "));
+    assert_eq!(bad_value_code(before, after).as_deref(), Some(code));
+}
+
+fn good_everywhere(before: &Project, after: &Project) {
+    assert_eq!(refusal(before, after), None);
+    assert_eq!(bad_value_code(before, after), None);
+}
+
+/// A 12 x 8 m house with a wing across it from x = 3 to 8 as high as it, 40
+/// degrees, and dormers 2 m wide with a wall of 10 cm at the places `at`.
+fn wing_over_dormers(at: &[[f64; 2]]) -> Project {
+    let mut p = Project::new("House");
+    for (name, from, size, pitches) in [
+        ("House", [0.0, 0.0], [12.0, 8.0], [40.0, 90.0]),
+        ("Cross", [3.0, -5.0], [5.0, 9.0], [90.0, 40.0]),
+    ] {
+        p.parts.push(building(name, from, size, pitches));
+    }
+    for &[x, y] in at {
+        let eave = 3.0 + y * 40f64.to_radians().tan() + 0.1;
+        let mut d = default_params(DormerKind::Gable, Point2::new(x, y), 0.0, eave);
+        d.width = 2.0;
+        d.overhang = 0.0;
+        d.side_overhang = 0.0;
+        p.dormers.push(build_dormer(&d));
+    }
+    p
+}
+
+/// R2A-04: dormer 0 is stored with a corner under the wing. A sound one of its
+/// size is not moved there, whichever of the two comes first.
+#[test]
+fn a_stored_buried_dormer_excuses_no_other_dormer() {
+    let (buried, sound, to) = ([2.9, 1.0], [8.8, 1.0], [2.75, 1.02]);
+    let below = "dormer_below_roof";
+    let job = wing_over_dormers;
+    bad_everywhere(&job(&[sound]), &job(&[to]), below, "dormer 0");
+    bad_everywhere(
+        &job(&[buried, sound]),
+        &job(&[buried, to]),
+        below,
+        "dormer 1",
+    );
+    bad_everywhere(
+        &job(&[sound, buried]),
+        &job(&[to, buried]),
+        below,
+        "dormer 0",
+    );
+    let (before, after) = (job(&[buried, sound]), job(&[buried, to]));
+    commands::check_dormer_edit(Some(&before), &after, 1).expect_err("its dialog");
+    // The stored one itself is moved where it is no deeper.
+    good_everywhere(&before, &job(&[to, sound]));
+    // Also when the sound one goes or another one comes in the same write.
+    good_everywhere(&before, &job(&[to]));
+    good_everywhere(&before, &job(&[to, sound, [9.5, 1.5]]));
+}
+
+/// R2A-04: one chimney 40 m high or 4 cm wide lets no other one become so; a
+/// copy of it is no worse than it is and is taken.
+#[test]
+fn a_stored_faulty_chimney_excuses_only_itself_and_its_copies() {
+    let high = |x: f64, height: f64| Chimney {
+        height,
+        ..block(x, 1.0, 0.6, 0.6)
+    };
+    let thin = |x: f64, w: f64| block(x, 1.0, w, 0.5);
+    type Of<'a> = &'a dyn Fn(f64, f64) -> Chimney;
+    for (of, bad, sound, worse, code) in [
+        (&high as Of, 40.0, 7.0, 41.0, "chimney_height"),
+        (&thin as Of, 0.04, 0.5, 0.03, "object_too_small"),
+    ] {
+        let stored = with_chimneys(&[of(3.0, bad), of(6.0, sound)]);
+        let other = with_chimneys(&[of(3.0, bad), of(6.0, bad)]);
+        bad_everywhere(&stored, &other, code, "chimney 1");
+        let turned = with_chimneys(&[of(6.0, sound), of(3.0, bad)]);
+        bad_everywhere(
+            &turned,
+            &with_chimneys(&[of(6.0, bad), of(3.0, bad)]),
+            code,
+            "chimney 0",
+        );
+        // Moved, beside another one that is moved, and copied.
+        for after in [
+            vec![of(4.0, bad), of(6.0, sound)],
+            vec![of(4.0, bad), of(7.0, sound)],
+            vec![of(3.0, bad), of(6.0, sound), of(9.0, bad)],
+            vec![of(4.0, bad)],
+        ] {
+            good_everywhere(&stored, &with_chimneys(&after));
+        }
+        let copy = with_chimneys(&[of(3.0, bad), of(6.0, sound), of(9.0, worse)]);
+        bad_everywhere(&stored, &copy, code, "chimney 2");
+        // An opening has no height; its size is judged alike.
+        if code == "object_too_small" {
+            let openings = |p: &Project| {
+                let mut p = p.clone();
+                p.roof_openings = std::mem::take(&mut p.chimneys);
+                p
+            };
+            let (a, b) = (openings(&stored), openings(&other));
+            bad_everywhere(&a, &b, code, "roof opening 1");
+        }
+    }
+}

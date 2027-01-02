@@ -35,9 +35,9 @@
 //! moved, turned or copied as one with its building, and a job none of whose
 //! roofs is calculated judges nothing. A stored fault may be healed step by
 //! step: an object edited itself is refused only when it lies further off than
-//! it did.
+//! it did, or is made smaller so that a larger share of it does.
 
-use geo::{Area, BooleanOps, MultiPolygon};
+use geo::{Area, BooleanOps, Contains, MultiPolygon};
 use serde::Serialize;
 
 use super::motion::{moved_with_building, window_with_building};
@@ -65,8 +65,10 @@ pub const GROWTH_SLACK: f64 = 0.01;
 const NOISE: f64 = 1e-6;
 
 /// How far out a dormer stored beside its building may come by the rounding of
-/// its corners, m: each to the millimetre, so by up to 0.71 mm. A move of a
-/// whole millimetre out is one.
+/// its corners, m: each to the millimetre, so by up to 0.71 mm. More of its
+/// front beside the building, by a whole millimetre, is a move out. A nudge of
+/// a millimetre along an axis is one on an unturned house only: on a turned one
+/// it goes out by less and is taken.
 const ROUNDED: f64 = 1e-3 - NOISE;
 
 /// Width below which a piece of an object off the roof is a gap between
@@ -95,6 +97,101 @@ pub struct OffRoof {
     /// how wide that part of its front is, m (INP-006).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beside: Option<f64>,
+}
+
+/// What of a dormer's front stands beside its building
+/// ([`Side::dormer_beside`]).
+#[derive(Debug, Clone, Copy, Default)]
+struct Beside {
+    /// How wide that is, m.
+    width: f64,
+    /// Of the whole front, m.
+    front: f64,
+    /// The calculation leaves it out as off the roof (`DormerOffRoof`), or no
+    /// part of its front lies on the roof.
+    wholly: bool,
+}
+
+impl Beside {
+    /// Whether a dormer that stood as `had` goes further off its building by
+    /// standing as `self`, both more than [`MIN_WIDTH`] beside it: wholly off,
+    /// or with more of its front or a larger share of it beside. By the width
+    /// alone one made narrower could be put anywhere. The rounding of its
+    /// corners ([`ROUNDED`]) changes the share too.
+    fn further_than(&self, had: &Beside) -> bool {
+        let share = |width: f64, front: f64| if front > 0.0 { width / front } else { 1.0 };
+        self.wholly
+            || self.width >= had.width + ROUNDED
+            || share(self.width - ROUNDED, self.front) > share(had.width, had.front) + NOISE
+    }
+}
+
+/// The corners of a dormer's front, from the foot of its first cheek to that of
+/// its last.
+fn front_of(d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
+    let starts = d.edges.iter().map(|e| e.start);
+    if d.edges.len() < 3 {
+        return starts.chain([d.end]).collect();
+    }
+    starts.skip(1).collect()
+}
+
+/// How much of the line `front` lies outside `roof`, m: what is off it also
+/// [`MIN_WIDTH`] before and behind the line, for a front on the eave or the
+/// verge is on the roof.
+fn length_outside(front: &[crate::geom::Point2], roof: &MultiPolygon<f64>) -> f64 {
+    use crate::geom::Point2;
+    let rings =
+        || (roof.0.iter()).flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors().iter()));
+    let count: usize = rings().map(|r| r.0.len()).sum();
+    let mut outside = 0.0;
+    for w in front.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let (dx, dy) = (q.x - p.x, q.y - p.y);
+        let len = dx.hypot(dy);
+        if !(len > 0.0 && len.is_finite()) {
+            continue;
+        }
+        let at = |side: f64, t: f64| {
+            let out = side * MIN_WIDTH / len;
+            Point2::new(p.x + dx * t - dy * out, p.y + dy * t + dx * out)
+        };
+        let lines = [-1.0, 0.0, 1.0];
+        // Where the three lines cross a side of the roof.
+        let mut cuts = vec![0.0, 1.0];
+        crate::work::tick(3 * count);
+        for side in lines {
+            let from = at(side, 0.0);
+            for s in rings().flat_map(|r| r.0.windows(2)) {
+                let (ex, ey) = (s[1].x - s[0].x, s[1].y - s[0].y);
+                let (ax, ay) = (s[0].x - from.x, s[0].y - from.y);
+                let den = dx * ey - dy * ex;
+                let (t, u) = ((ax * ey - ay * ex) / den, (ax * dy - ay * dx) / den);
+                // Without a number where they are parallel.
+                if t > 0.0 && t < 1.0 && (-NOISE..=1.0 + NOISE).contains(&u) {
+                    cuts.push(t);
+                }
+            }
+        }
+        cuts.sort_by(f64::total_cmp);
+        crate::work::tick(3 * count * cuts.len());
+        for c in cuts.windows(2).filter(|c| c[1] > c[0]) {
+            let on = |side: f64| {
+                let m = at(side, f64::midpoint(c[0], c[1]));
+                roof.contains(&geo::Point::new(m.x, m.y))
+            };
+            if !lines.into_iter().any(on) {
+                outside += (c[1] - c[0]) * len;
+            }
+        }
+    }
+    outside
+}
+
+/// Whether two dormers have their walls in the same place in plan.
+fn same_walls(a: &crate::model::Dormer, b: &crate::model::Dormer) -> bool {
+    let starts = |d: &crate::model::Dormer| d.edges.iter().map(|e| e.start).collect::<Vec<_>>();
+    a.end == b.end && starts(a) == starts(b)
 }
 
 /// The area of the pieces of `m` that are wider than [`MIN_WIDTH`]: a
@@ -234,6 +331,9 @@ struct Side<'a> {
     bare: std::cell::OnceCell<Vec<crate::roof::RoofGeometry>>,
     /// The roof with its dormers, calculated when first needed.
     full: std::cell::OnceCell<Vec<crate::roof::RoofGeometry>>,
+    /// Where a dormer's front may stand: the plan of the bare roof and what is
+    /// not judged ([`Cover`]), worked out when first needed.
+    ground: std::cell::OnceCell<Option<MultiPolygon<f64>>>,
     /// Every tower's shaft (the objects are judged against these).
     shafts: Vec<(usize, MultiPolygon<f64>)>,
     /// The shafts of the towers without problems (the dormers'), as
@@ -276,6 +376,7 @@ impl<'a> Side<'a> {
             was: false,
             bare: std::cell::OnceCell::new(),
             full: std::cell::OnceCell::new(),
+            ground: std::cell::OnceCell::new(),
             shafts,
             sound,
             seen: std::cell::RefCell::new(std::collections::HashMap::new()),
@@ -289,27 +390,46 @@ impl<'a> Side<'a> {
             .get_or_init(|| self.measured(|| bare_roof(self.p)))
     }
 
-    /// How wide the front of dormer `index` stands beside its building's
-    /// roof, m: its whole width where it stands on no roof at all
-    /// (`DormerOffRoof`), the part beside the building where only that has
-    /// no roof (`DormerBesideBuilding`), else 0.
-    fn dormer_beside(&self, index: usize) -> f64 {
+    /// How much of the front of dormer `index` stands beside its building's
+    /// roof: all of it where it stands on no roof at all (`DormerOffRoof`),
+    /// else the part that lies outside the roof in plan, or the part the
+    /// calculation gives no roof (`DormerBesideBuilding`), whichever is wider.
+    /// The calculation alone counts nothing of a front that is turned to look
+    /// back over the building (`MODEL-020`).
+    fn dormer_beside(&self, index: usize) -> Beside {
         use crate::check::WarningKind;
         let full =
             (self.full).get_or_init(|| self.measured(|| super::judging::roof_or_none(self.p)));
-        let mut beside = 0.0f64;
+        let Some(d) = self.p.dormers.get(index) else {
+            return Beside::default();
+        };
+        let line = front_of(d);
+        let front = Some(line.windows(2).map(|w| w[0].distance(w[1])).sum())
+            .filter(|w: &f64| w.is_finite())
+            .unwrap_or(0.0);
+        let mut beside = Beside {
+            front,
+            ..Beside::default()
+        };
+        // A flat roof has no dormers.
+        if !self.p.flat_roof {
+            beside.width = self.measured(|| {
+                let of = || Cover::of(self).map(|c| c.roof.union(&c.unjudged));
+                (self.ground.get_or_init(of).as_ref()).map_or(0.0, |g| length_outside(&line, g))
+            });
+            beside.wholly = beside.width > 0.0 && beside.width >= front - MIN_WIDTH;
+        }
         for w in full.iter().flat_map(|g| &g.warnings) {
             if w.dormer != Some(index) {
                 continue;
             }
             match w.kind {
                 WarningKind::DormerOffRoof => {
-                    let width = (self.p.dormers.get(index))
-                        .map_or(0.0, |d| super::dormers::parse_dormer(d).width);
-                    beside = beside.max(if width.is_finite() { width } else { 0.0 });
+                    beside.width = beside.width.max(front);
+                    beside.wholly = true;
                 }
                 WarningKind::DormerBesideBuilding if w.value.is_finite() => {
-                    beside = beside.max(w.value);
+                    beside.width = beside.width.max(w.value);
                 }
                 _ => {}
             }
@@ -612,13 +732,18 @@ fn object_off_roof_from(
     // only one the write puts further off than the job had it.
     for &item in judged.iter().filter(|it| it.kind == ItemKind::Dormer) {
         let now = a.dormer_beside(item.index);
-        if now <= MIN_WIDTH {
+        if now.width <= MIN_WIDTH {
             continue;
         }
         // Measured from the building, so that small edits do not take one off
-        // it. One that stood further out may move along it.
-        let had = was_of(item).map_or(0.0, |(b, was)| b.dormer_beside(was.index));
-        let further = had <= MIN_WIDTH || now >= had + ROUNDED;
+        // it. One that stood further out may move along it or come back; one
+        // wholly beside it stays in its place, whatever else of it is edited.
+        let further = was_of(item).is_none_or(|(b, was)| {
+            let had = b.dormer_beside(was.index);
+            let (old, new) = (b.p.dormers.get(was.index), after.dormers.get(item.index));
+            let stays = had.wholly && old.zip(new).is_some_and(|(o, n)| same_walls(o, n));
+            had.width <= MIN_WIDTH || (now.further_than(&had) && !stays)
+        });
         // Taken along by its building it stands as far beside it as it did.
         let taken = || b.as_ref().is_some_and(|b| went_along(b, &a, item));
         if further && !taken() {
@@ -627,7 +752,7 @@ fn object_off_roof_from(
                 off_area: 0.0,
                 tower: None,
                 by_tower: false,
-                beside: Some(now),
+                beside: Some(now.width),
             });
         }
     }
