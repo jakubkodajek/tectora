@@ -4479,6 +4479,10 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left`
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_beside_a_seam_in_one_plane_keeps_its_side`
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_chimney_before_the_wall_a_roof_ends_on_leaves_no_abutment_between`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::roofs_that_meet_just_above_a_common_wall_have_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_across_a_gable_has_one_gutter_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

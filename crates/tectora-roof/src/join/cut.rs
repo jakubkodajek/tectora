@@ -969,14 +969,28 @@ fn cutters_of(
         // eave on the wall, that eave is the line.)
         let drawn = DRAWN_EPS + SURFACE_EPS;
         let buildings = pa.above.is_none() && pb.above.is_none();
-        let meets = |q: V2| {
-            let z = gplane.at(q);
-            (z - plane.at(q)).abs() <= drawn && z > pb.eave[gi] + drawn
+        let level = |q: V2| (gplane.at(q) - plane.at(q)).abs() <= drawn;
+        let over_the_wall = |q: V2| gplane.at(q) > pb.eave[gi] + drawn;
+        // And no line at all where the other roof comes down below this one
+        // again no more than `DRAWN_EPS` behind that wall: this face goes on
+        // there, and the line is where the two meet (MODEL-018).
+        let goes_on = |p: V2, q: V2| {
+            (q - p).unit().is_some_and(|u| {
+                let behind = u.left() * drawn;
+                [p, q]
+                    .iter()
+                    .all(|v| gplane.at(*v + behind) <= plane.at(*v + behind))
+            })
         };
         let no_wall = |mut s: Poly| -> Poly {
             for i in 0..if buildings { s.len() } else { 0 } {
                 let (p, q) = (s[i], s[(i + 1) % s.len()]);
-                if matches!(p.1, Tag::Wall(..)) && meets(p.0) && meets(q.0) {
+                if !matches!(p.1, Tag::Wall(..)) || !level(p.0) || !level(q.0) {
+                    continue;
+                }
+                if goes_on(p.0, q.0) {
+                    s[i].1 = Tag::Inner;
+                } else if over_the_wall(p.0) && over_the_wall(q.0) {
                     s[i].1 = Tag::Plane(b, gi);
                 }
             }

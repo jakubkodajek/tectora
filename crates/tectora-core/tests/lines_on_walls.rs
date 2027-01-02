@@ -748,3 +748,31 @@ fn a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pos
     let area = (117.0 - 5.0 * (y0 - 1.0)) * s40 + 5.6 * (y0 - 0.7) * s15;
     in_every_pose("rising", &job(vec![house(3.0), shed]), area, &want);
 }
+
+/// The two sides of `DRAWN_EPS` of that shed. 5.5 mm above the house's slope on its wall
+/// (`h` = 3.112) the wall shows: the house's plane ends on it, `WV` 5, and at its
+/// two ends, `WS` `(y0 - 1) / cos 40` each, before the gutter. Without an overhang the
+/// shed of 3.108 is over the slope for 1.4 mm only and is no roof: the house alone.
+#[test]
+fn a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn() {
+    let (s40, s15) = (1.0 / cos(40.0), 1.0 / cos(15.0));
+    let y0 = (0.112 + 5.3 * tan(15.0) - 0.5 * tan(40.0)) / (tan(40.0) + tan(15.0));
+    let want = [
+        ("T", 26.0),
+        ("F", 13.0),
+        ("O", 18.0 * s40 + 2.0 * (y0 - 0.7) * s15),
+        ("P", 5.6),
+        ("S", 5.6),
+        ("WV", 5.0),
+        ("WS", 2.0 * (y0 - 1.0) * s40),
+    ];
+    let area = (117.0 - 5.0 * (y0 - 1.0)) * s40 + 5.6 * (y0 - 0.7) * s15;
+    let shed = shed_in_the_slope(3.0, 3.112);
+    figures_in(exact_poses(&shed), "the wall shows", area, &want, EXACT);
+
+    let g = (G, 3.108, 0.0);
+    let shed = block("Shed", 3.0, 1.0, 5.0, 4.0, [g, g, (15.0, 3.108, 0.0), g]);
+    let want = [("T", 26.0), ("F", 13.0), ("O", 18.0 * s40)];
+    let bare = job(vec![house(3.0), shed]);
+    in_every_pose("no overhang", &bare, 117.0 * s40, &want);
+}
