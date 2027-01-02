@@ -460,10 +460,14 @@
   "source": "target/work/2026-12-31-whole-core/joined.md",
   "repro": "target/work/2026-12-31-whole-core/joined/repro/01_wing_depth5.tectora",
   "decision": "fix",
-  "decision_text": "MODEL-018 bullet 2 is read for the eaves as a whole: two level buildings of one pitch that overlap give the roof of the one building with their common outline (191.89 m2 on the repro, at any wing depth); no loose strip under a verge.",
+  "decision_text": "MODEL-018 bullet 2 is read for the eaves as a whole: two level buildings of one pitch that overlap give the roof of the one building with their common outline (191.89 m2 on the repro, at any wing depth); no loose strip under a verge. As built: the strip under the verge is gone at every depth; 191.89 m2 holds while the wing lies under the house's roof (2.5 to 5 m deep and drawn through); where the wing's own gable stands out of the house's slope both roofs count (MODEL-018 bullet 1), by hand ((d-5)^2 - max(d-5.5,0)^2)/cos 40 more.",
   "package": "cross",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_level_wing_flush_with_a_gable_has_no_strip_under_the_verge_at_any_depth",
+   "a_level_wing_under_the_roof_of_the_house_has_the_area_of_one_outline",
+   "a_flush_wing_is_level_a_millimetre_off_and_not_six"
+  ],
+  "status": "fixed"
  },
  {
   "id": "JOIN-R1-02",
@@ -537,8 +541,12 @@
   "decision": "fix",
   "decision_text": "Decided with JOIN-R1-01 (the same question from the other side): MODEL-018 says where a level overhang ends under the neighbour's higher overhang and which code that edge carries.",
   "package": "cross",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_level_overhang_ends_below_the_verge_over_it_in_an_abutment",
+   "every_edge_of_two_level_buildings_carries_a_line",
+   "a_valley_on_the_diagonal_of_a_square_building_is_whole"
+  ],
+  "status": "fixed"
  },
  {
   "id": "WIN-R1-01",
