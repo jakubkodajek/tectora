@@ -690,8 +690,9 @@ The tools cover every operation of the Tectora editor:
   0-100 m and ends 0-200 m wide, `overhang` 0-10 m; no tier reaches more
   than 20 m out from the shaft (`tower_tier_size`); at most 24 tiers a
   tower, 50 towers and 120 tiers of all towers in a job.
-- A refusal of a rule ends with its code in parentheses; a missing or
-  malformed argument has none. Towers: a problem's code (`tower_size`, `tower_tier_size`,
+- A refusal of a rule ends with its code in parentheses (`tower_over_object`
+  and `object_off_roof` stand at its start); a missing or malformed argument
+  has none. Towers: a problem's code (`tower_size`, `tower_tier_size`,
   `tower_bulge`, `tower_overhang`, …), `(tower_limit)` (a job has at most 50
   towers), `(tower_tiers_limit)` (at most 120 tiers in all towers of a job),
   `(tower_label)` (a label too long or with a line break),

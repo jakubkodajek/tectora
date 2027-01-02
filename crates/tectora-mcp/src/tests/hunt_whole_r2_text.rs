@@ -190,6 +190,20 @@ fn no_tool_is_promised_a_code_for_every_refusal() {
     };
     let tower = json!({ "center": [5, 4], "width": 0, "base_height": 9, "preset": "cone" });
     assert!(refusal("set_tower", tower).ends_with("(tower_size)"));
+    // The one that begins with its code, as the guide says.
+    let chimney = json!({ "kind": "chimney", "x": 5, "y": 2 });
+    call(&mut s, &id, "add_object", chimney).unwrap();
+    let mut refusal = |tool: &str, args: Value| {
+        let e = call(&mut s, &id, tool, args.clone());
+        e.expect_err(&format!("{tool} {args}"))
+    };
+    let over = json!({ "center": [5.2, 2.2], "width": 2, "base_height": 9, "preset": "cone" });
+    assert!(refusal("set_tower", over).starts_with("tower_over_object: "));
+    says(
+        "towers",
+        &guide(json!({ "topic": "towers" })),
+        "(`tower_over_object` and `object_off_roof` stand at its start)",
+    );
     let bare = json!({ "width": 2, "base_height": 9, "preset": "cone" });
     assert!(!refusal("set_tower", bare).ends_with(')'));
     let reading = json!({ "kind": "pitch", "value": 40, "part": 7, "wall": 0 });
