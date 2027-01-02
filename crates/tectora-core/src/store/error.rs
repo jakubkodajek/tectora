@@ -60,13 +60,20 @@ pub enum StoreError {
     #[error("{id}: the job changed meanwhile ({detail})")]
     RevertStale { id: String, detail: String },
     /// Another program holds the job's lock (an AI save that calculates,
-    /// the recalculation on open) for longer than a short action waits
-    /// ([`REFRESH_LOCK_WAIT`]): nothing is done, the caller may try again
-    /// (audit 2026-11-23 ERR-1002, ARCH-1001).
+    /// the recalculation on open) for longer than a short action
+    /// ([`REFRESH_LOCK_WAIT`]) or a write ([`WRITE_LOCK_WAIT`]) waits:
+    /// nothing is done, the caller may try again (audit 2026-11-23 ERR-1002,
+    /// ARCH-1001; hunt 2026-12-31 WR-08).
     #[error(
         "{0}: the job is being saved by another program; nothing was done, try again in a moment"
     )]
     Busy(String),
+    /// [`StoreError::Busy`] for the library's lock, under which a new job
+    /// (made, copied, imported, restored) gets its id.
+    #[error(
+        "another program is adding a job to the library; nothing was done, try again in a moment"
+    )]
+    LibraryBusy,
     /// The file holds what no job may (`Project::check_extra_depth`): it is
     /// not opened, as a bundle with it is not imported (audit 2026-11-23
     /// ERR-1202, ARCH-1201). Code `too_many`, as the calculation's refusal.
@@ -192,7 +199,7 @@ impl StoreError {
             StoreError::NoSuchChange { .. } => "no_such_change",
             StoreError::RevertConflict { .. } => "revert_conflict",
             StoreError::RevertStale { .. } => "revert_stale",
-            StoreError::Busy(_) => "busy",
+            StoreError::Busy(_) | StoreError::LibraryBusy => "busy",
             StoreError::TooMany { .. } => "too_many",
             StoreError::RevertOutOfLimits { .. } => "revert_out_of_limits",
             StoreError::RevertOutOfLimitsDamaged { .. } => "revert_out_of_limits_damaged",
@@ -236,6 +243,7 @@ impl StoreError {
             | StoreError::FileJobInTrash { id, .. }
             | StoreError::FileNotLinked { id, .. } => Some(id),
             StoreError::Io { id, .. } => id.as_deref(),
+            StoreError::LibraryBusy => None,
         }
     }
 

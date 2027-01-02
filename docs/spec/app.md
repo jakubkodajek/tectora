@@ -1123,7 +1123,13 @@ review that waited when Tectora was updated ends once the job is as before.
 
 Saves are compare-and-swap under the job's lock. A lock file that may only be
 read (another user of the computer made it) locks as well; only where it can be
-neither made nor opened does a save go on without a lock. A revert merges onto the
+neither made nor opened does a save go on without a lock. No act waits for a
+held lock without an end: the recalculation on open and the user's short acts
+(Revert, Accept, the answer to a finding) wait 3 s (`REFRESH_LOCK_WAIT`), every
+other write of a job or of a new job (save, delete, restore, copy, import, files,
+check session) 10 s (`WRITE_LOCK_WAIT`), as the holder may be a save that
+calculates a large roof. Then the recalculation is left for the next open, and
+every other act answers `busy` and has done and left nothing. A revert merges onto the
 current file and is refused as stale or on conflict; neither the user's nor
 the AI's edits disappear without a message.
 
@@ -1161,11 +1167,16 @@ in their answer (`repaired`); a save that answers with the job's id only
   the file that cannot be read; decision 2026-12-31 for the items of a list
   (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
   cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for entries
-  of Tectora 0.5 (issue #150)
+  of Tectora 0.5 (issue #150) and for the bounded wait (hunt 2026-12-31, WR-08;
+  2.6 to 3 s measured for a save at the limits of a job)
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_entry_without_its_result_is_not_undone_over_a_later_edit`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_edit_in_what_an_entry_without_its_result_added_is_not_lost`
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
+- Oracle: `crates/tectora-core/src/store/tests/busy.rs`
+- Oracle: `crates/tectora-mcp/src/tests/busy.rs::every_write_tool_answers_busy_while_another_program_holds_the_lock`
+- Oracle: `crates/tectora-core/examples/ui_bridge.rs::the_apps_writes_answer_busy_while_another_program_holds_the_lock`
+- Oracle: `crates/tectora-cli/tests/import_job.rs::an_import_ends_with_busy_while_another_program_holds_the_librarys_lock`
 - Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
 - Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_finds_the_wall_of_a_mirrored_building`
 - Oracle: `crates/tectora-mcp/src/tests/review_moved.rs::a_revert_over_mcp_never_changes_the_copy_of_the_building_it_changed`
@@ -1183,14 +1194,22 @@ job has the id by now; when it is no longer known which job it was, because the
 file's note could not be updated (`DATA-004`), the file stays in the trash and
 the refusal says where (`file_not_linked`). A trash folder that cannot be read,
 or a link or a file in its place, is an error, never an empty trash; a missing
-one is empty.
+one is empty. A job whose file in the trash cannot be opened (damaged, or saved by
+a newer Tectora) comes back as it is, as the file is the user's, and stands among
+the library's broken files; the restore says so: to the app with the reason
+(`unreadable`), to an AI with `restored_unreadable`, the reason's `code` and a
+`note` that names the file, and by the live line `restored_unreadable`.
 
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; hunt 2026-12-31 LIB-04, ERRJ-05, ERRJ-06,
-  SES-06
+  SES-06; decision 2027-01-02 for the job that comes back unreadable (hunt
+  2026-12-31, JOBS-R4-01)
 - Oracle: `crates/tectora-core/src/store/tests/trash.rs`
 - Oracle: `crates/tectora-mcp/src/tests/trash.rs`
+- Oracle: `crates/tectora-core/src/store/tests/trash.rs::a_job_that_comes_back_unreadable_is_restored_and_said`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::a_restored_job_that_cannot_be_opened_is_told_with_its_file`
+- Oracle: `crates/tectora-core/examples/ui_bridge.rs::the_apps_restore_says_that_the_job_cannot_be_opened`
 
 ### DATA-004 A sidecar file never blocks the user's own act
 

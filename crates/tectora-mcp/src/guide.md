@@ -435,7 +435,10 @@ The tools cover every operation of the Tectora editor:
   A revert, `revert_to` and `restore_offer_result` wait a few seconds at
   most for another program saving the same job; then they answer "busy"
   and nothing was done: call `get_history` again and try once more in a
-  moment.
+  moment. Every other write waits about ten seconds (another program may be
+  saving a large roof), then its refusal begins with `busy:` too: nothing was
+  saved or left behind, so send the same call again in a moment, and tell the
+  user when it stays busy.
   `restore_offer_result` puts an offer's own stored figures back in place
   of Tectora's recalculation of them (see "Stored result" below). `get_review`
   tells whether the user has accepted your changes yet and how they changed
@@ -530,7 +533,10 @@ The tools cover every operation of the Tectora editor:
   A file whose job is in the trash too is refused `file_job_in_trash`: restore
   the job first (the entry the text names), then the file. `file_not_linked`:
   it is no longer known which job the file belongs to; tell the user where it
-  lies. An answer with `trash_note_not_written: true` is done; tell the user
+  lies. `restored_unreadable: true`: the job is back in the library, but its
+  file cannot be opened (`code`: `unreadable`, damaged, or `newer_format`, saved
+  by a newer Tectora); tell the user what the `note` says and do not make a new
+  job in its place. An answer with `trash_note_not_written: true` is done; tell the user
   what its `note` says.
   When the user deletes a job while your change to it is being saved, the
   change is refused with "no design with id …" and nothing is written: the

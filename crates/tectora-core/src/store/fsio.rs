@@ -328,10 +328,35 @@ pub(crate) fn open_regular_for_write(
 /// How often [`take_lock_file_within`] starts again when its lock path changed.
 const LOCK_TRIES: usize = 8;
 
-/// [`take_lock_file_within`] with no limit.
+/// How often a held lock is tried again.
+const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(5);
+
+/// [`take_lock_file_within`] a minute.
 #[cfg(test)]
 pub(crate) fn take_lock_file(path: &Path) -> std::io::Result<Option<fs::File>> {
-    take_lock_file_within(path, None)
+    take_lock_file_within(path, std::time::Duration::from_secs(60))
+}
+
+/// Locks `file`, waiting for another process until `deadline`, then fails
+/// with [`std::io::ErrorKind::WouldBlock`]. `Ok(false)`: this file system has
+/// no locks. The one place the store waits for a lock: `File::lock` waits
+/// without an end and is used nowhere in it (hunt 2026-12-31 WR-08).
+fn lock_until(file: &fs::File, deadline: std::time::Instant) -> std::io::Result<bool> {
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(true),
+            Err(fs::TryLockError::WouldBlock) => {
+                if std::time::Instant::now() >= deadline {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        "the lock is held by another process",
+                    ));
+                }
+                std::thread::sleep(LOCK_POLL);
+            }
+            Err(fs::TryLockError::Error(_)) => return Ok(false),
+        }
+    }
 }
 
 /// Takes the lock file at `path` (created when missing), held until the
@@ -346,36 +371,14 @@ pub(crate) fn take_lock_file(path: &Path) -> std::io::Result<Option<fs::File>> {
 /// still name the locked file, else it starts again: a lock on a file
 /// another process has just replaced locks nobody out (HUNT-502).
 ///
-/// It waits for a lock another process holds for at
-/// most `wait` (forever with `None`), then fails with
+/// It waits for a lock another process holds for at most `wait`, then fails with
 /// [`std::io::ErrorKind::WouldBlock`]: opening a job must not hang on a
 /// writer that never lets go (audit 2026-11-22 ERR-803).
 pub(crate) fn take_lock_file_within(
     path: &Path,
-    wait: Option<std::time::Duration>,
+    wait: std::time::Duration,
 ) -> std::io::Result<Option<fs::File>> {
-    let deadline = wait.map(|w| std::time::Instant::now() + w);
-    // `Ok(false)`: this file system has no locks.
-    let lock = |file: &fs::File| -> std::io::Result<bool> {
-        let Some(deadline) = deadline else {
-            return Ok(file.lock().is_ok());
-        };
-        loop {
-            match file.try_lock() {
-                Ok(()) => return Ok(true),
-                Err(fs::TryLockError::WouldBlock) => {
-                    if std::time::Instant::now() >= deadline {
-                        return Err(std::io::Error::new(
-                            std::io::ErrorKind::WouldBlock,
-                            "the job's lock is held by another process",
-                        ));
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(20));
-                }
-                Err(fs::TryLockError::Error(_)) => return Ok(false),
-            }
-        }
-    };
+    let deadline = std::time::Instant::now() + wait;
     let open_for_write = || {
         #[cfg(test)]
         if FAIL_LOCK_WRITE.with(std::cell::Cell::get) && fs::symlink_metadata(path).is_ok() {
@@ -401,7 +404,7 @@ pub(crate) fn take_lock_file_within(
     for _ in 0..LOCK_TRIES {
         match open() {
             Ok(file) => {
-                if !lock(&file)? {
+                if !lock_until(&file, deadline)? {
                     return Ok(None);
                 }
                 if names_file(path, &file) {
@@ -414,7 +417,7 @@ pub(crate) fn take_lock_file_within(
             // made nor opened, not even for reading, leaves the save
             // unlocked: in a read-only folder the write reports its own error.
             Err(_) => match fs::symlink_metadata(path) {
-                Ok(m) if !m.file_type().is_file() => replace_odd_lock(path)?,
+                Ok(m) if !m.file_type().is_file() => replace_odd_lock_within(path, deadline)?,
                 _ => {}
             },
         }
@@ -450,13 +453,23 @@ fn names_file(path: &Path, file: &fs::File) -> bool {
     }
 }
 
+/// [`replace_odd_lock_within`] a minute.
+#[cfg(test)]
+pub(super) fn replace_odd_lock(path: &Path) -> std::io::Result<()> {
+    replace_odd_lock_within(
+        path,
+        std::time::Instant::now() + std::time::Duration::from_secs(60),
+    )
+}
+
 /// Removes the link, pipe, device or empty folder at the lock path `path`,
 /// so a plain lock file can be made. One process at a time, under the
 /// lock of `<path>.fix`, and only while the entry is still odd: a process
 /// that saw it odd before another one replaced it must never remove that
 /// one's live lock file (HUNT-502: both then held "the lock" on two files
-/// and a change was lost). A folder with files in it is refused.
-pub(super) fn replace_odd_lock(path: &Path) -> std::io::Result<()> {
+/// and a change was lost). A folder with files in it is refused. Its turn is
+/// waited for until `deadline`, as the lock itself ([`lock_until`]).
+fn replace_odd_lock_within(path: &Path, deadline: std::time::Instant) -> std::io::Result<()> {
     let mut fix = path.as_os_str().to_owned();
     fix.push(".fix");
     let fix = PathBuf::from(fix);
@@ -467,7 +480,7 @@ pub(super) fn replace_odd_lock(path: &Path) -> std::io::Result<()> {
             .truncate(false)
             .write(true),
     )?;
-    let _ = guard.lock();
+    lock_until(&guard, deadline)?;
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() => {
             if fs::remove_dir(path).is_err() && is_own_folder(path) {

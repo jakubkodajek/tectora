@@ -16,7 +16,7 @@ use crate::args::{
 };
 use crate::present::{
     TRASH_NOTE_NOT_WRITTEN, calc_error_in, coded, coded_file, describe_part, low_buildings_into,
-    not_written_into, placements_with_facts, quantities_of, round,
+    not_written_into, placements_with_facts, quantities_of, restored_unreadable_note, round,
 };
 use crate::server::{ROOF_TOO_LONG, SAVED_VISIBLE, ToolResult};
 use crate::tools::objects::describe_dormer;
@@ -262,7 +262,7 @@ pub(crate) fn list_deleted_tool() -> Value {
 pub(crate) fn restore_project_tool() -> Value {
     json!({
         "name": "restore_project",
-        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id, a file whose name is taken under a new name; returns the id (for a file also `file`, the name it has now), with `roof_trouble`, `warnings` and `input_notices` as calc would give them.",
+        "description": "Bring a deleted job (with its history and files) or a removed attached file back from the trash. A job whose id is taken by now comes back under a new id, a file whose name is taken under a new name; returns the id (for a file also `file`, the name it has now), with `roof_trouble`, `warnings` and `input_notices` as calc would give them. `restored_unreadable: true`: the job is back, but its file cannot be opened; `code` and `note` say why, tell the user.",
         "inputSchema": schema(json!({ "entry": { "type": "string", "description": "`entry` from list_deleted or from the delete_project / remove_file reply." }, "summary": summary_prop() }), &["entry", "summary"]),
     })
 }
@@ -779,8 +779,9 @@ impl Server {
         };
         // A removed file, with the names its job has now.
         let trashed = self.store.trash().into_iter().find(|t| t.entry == entry);
+        let was_named = trashed.as_ref().map(|t| t.name.clone());
         let file = trashed.and_then(|t| Some((t.file?, names(&t.id))));
-        let (id, not_written) = self.store.restore_reported(entry, &self.client).map_err(|e| match (e, &file) {
+        let back = self.store.restore_reported(entry, &self.client).map_err(|e| match (e, &file) {
             (StoreError::NotFound(job), Some((f, _))) => format!(
                 "the job `{job}` the file {f} was attached to is not in the library, so nothing was restored; if list_deleted has the job, restore it first, then the file"
             ),
@@ -789,19 +790,37 @@ impl Server {
             ),
             (e, _) => coded(e),
         })?;
-        let name = self
-            .store
-            .load(&id)
-            .map(|p| p.name)
-            .unwrap_or_else(|_| id.clone());
-        self.live_written(
-            not_written,
-            "restored",
-            Some(&name),
-            format!("Restored “{name}”: {summary}"),
-            &id,
-        );
+        let (id, not_written) = (back.id, back.trash_note_not_written);
+        let name = (self.store.load(&id).ok().map(|p| p.name))
+            .or(was_named.filter(|n| !n.is_empty()))
+            .unwrap_or_else(|| id.clone());
         let mut out = json!({ "id": id, "restored": true });
+        if let Some(broken) = &back.unreadable {
+            out["code"] = json!(broken.code);
+            not_written_into(
+                &mut out,
+                true,
+                "restored_unreadable",
+                &restored_unreadable_note(&id, broken),
+            );
+            // Not followed: the app has nothing to open.
+            if !not_written {
+                self.live(
+                    "restored_unreadable",
+                    Some(&name),
+                    format!("Restored “{name}”, whose file cannot be opened: {summary}"),
+                    Some(&id),
+                );
+            }
+        } else {
+            self.live_written(
+                not_written,
+                "restored",
+                Some(&name),
+                format!("Restored “{name}”: {summary}"),
+                &id,
+            );
+        }
         if let Some((file, had)) = file {
             // The file goes back under a free name (SES-09).
             let new: Vec<String> = (names(&id).into_iter())

@@ -443,6 +443,16 @@ export interface TrashEntry {
   summary: string;
 }
 
+/** What came back from the trash (core `store::Restored`). */
+export interface Restored {
+  /** The job's id, a new one when the old id was taken meanwhile. */
+  id: string;
+  /** The trash note of a file removed from the job earlier could not be updated. */
+  trash_note_not_written?: boolean;
+  /** The job is back, but its file is damaged or a newer Tectora's and cannot be opened. */
+  unreadable?: BrokenFile;
+}
+
 export interface ExampleInfo {
   id: string;
   name: string;

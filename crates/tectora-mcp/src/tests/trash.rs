@@ -133,3 +133,46 @@ fn the_list_has_the_roof_state_of_calc_and_no_hidden_files() {
     assert_eq!(states.len(), 3, "{states:?}");
     let _ = std::fs::remove_dir_all(&s.store.dir);
 }
+
+/// Hunt 2026-12-31 JOBS-R4-01: `restore_project` answered `restored: true` and
+/// no more for a job no tool could open afterwards.
+#[test]
+fn a_restored_job_that_cannot_be_opened_is_told_with_its_file() {
+    let mut s = server();
+    let p = tectora_core::examples::find("gable").unwrap().project();
+    for (code, text, said) in [
+        ("unreadable", "{ x", "damaged"),
+        (
+            "newer_format",
+            r#"{"schema_version": 999}"#,
+            "newer Tectora",
+        ),
+    ] {
+        let id = s.store.save_as(None, &p, "user", "Made.").unwrap();
+        let entry = delete(&mut s, &id)["trash"]["entry"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let file = s.store.trash_dir().join(&entry);
+        std::fs::write(file.join(format!("{id}.tectora")), text).unwrap();
+        let r = restore(&mut s, &entry).unwrap();
+        assert_eq!((&r["id"], &r["restored"]), (&json!(id), &json!(true)));
+        assert_eq!(r["restored_unreadable"], true, "{r}");
+        assert_eq!(r["code"], code, "{r}");
+        let note = r["note"].as_str().expect("a note");
+        assert!(note.contains(&format!("{id}.tectora")), "{note}");
+        assert!(note.contains(said), "{note}");
+        // The app's live line names the job and does not open it.
+        let line = s.store.live().expect("a live line");
+        assert_eq!(line.kind.as_deref(), Some("restored_unreadable"));
+        assert_eq!(line.name.as_deref(), Some(p.name.as_str()));
+        assert!(!line.follow);
+        std::fs::remove_file(s.store.path(&id).unwrap()).unwrap();
+    }
+    let id = s.store.save_as(None, &p, "user", "Made.").unwrap();
+    let entry = delete(&mut s, &id)["trash"]["entry"].clone();
+    let r = restore(&mut s, entry.as_str().unwrap()).unwrap();
+    assert!(r.get("restored_unreadable").is_none(), "{r}");
+    assert!(r.get("code").is_none() && r.get("note").is_none(), "{r}");
+    let _ = std::fs::remove_dir_all(&s.store.dir);
+}

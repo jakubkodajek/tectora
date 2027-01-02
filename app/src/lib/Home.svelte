@@ -27,7 +27,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { firstPress } from "./dblclick";
   import { sequence } from "./latest";
-  import type { BrokenFile, ExampleInfo, JobStatus, ProjectSummary, TrashEntry } from "./types";
+  import type { BrokenFile, ExampleInfo, JobStatus, ProjectSummary, Restored, TrashEntry } from "./types";
   import { JOB_STATUSES, isAi } from "./types";
 
   let {
@@ -270,9 +270,9 @@
    *  double click must not restore and then report the entry missing (UI-001). */
   const restore = (e: TrashEntry) =>
     once(`trash:${e.entry}`, async () => {
-      let id: string | undefined;
+      let back: Restored | undefined;
       try {
-        id = await api.restoreDeleted(e.entry);
+        back = await api.restoreDeleted(e.entry);
       } catch (err) {
         // The entry left the trash meanwhile (an AI or another window
         // restored or removed it): say that, not "the job is no longer in
@@ -283,11 +283,16 @@
           onchanged();
         } else notifyError(err, "restore");
       }
-      if (!id) return loadTrash();
+      if (!back) return loadTrash();
       dropDeleteToast(e.entry);
       trash = trash.filter((x) => x.entry !== e.entry);
-      notify({ kind: "info", title: t("home.restored", { name: e.name }) });
-      selectedId = id;
+      if (back.unreadable) {
+        // The file is back among the broken ones; there is no job to select (JOBS-R4-01).
+        notify({ kind: "warning", code: back.unreadable.code, title: t("home.restoredUnreadable", { name: e.name || back.id }), message: describeBroken(back.unreadable), detail: back.unreadable.detail });
+      } else {
+        notify({ kind: "info", title: t("home.restored", { name: e.name }) });
+        selectedId = back.id;
+      }
       onchanged();
       loadTrash();
     });
