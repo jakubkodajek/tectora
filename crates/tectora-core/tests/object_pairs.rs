@@ -550,3 +550,88 @@ fn a_stored_dormer_moves_along_the_verge_of_a_turned_house() {
         }
     }
 }
+
+/// A house with one dormer `w` wide whose front starts at `x`, its verge at 14.
+fn with_dormer(x: f64, w: f64) -> Project {
+    let mut p = house();
+    let mut d = tectora_core::edit::dormers::parse_dormer(&dormer(x));
+    d.width = w;
+    p.dormers.push(build_dormer(&d));
+    p
+}
+
+/// PAIR-07: a dormer 2 m wide stored 0.5 m beside its house has no more metres
+/// beside it once it is narrow, wherever it is put. It stays partly on the
+/// house, and no larger share of its front lies beside.
+#[test]
+fn a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower() {
+    let stored = with_dormer(12.5, 2.0);
+    for (x, w) in [
+        // Wholly beside the house, far and near.
+        (17.0, 0.5),
+        (14.05, 0.5),
+        (17.0, 0.3),
+        // No roof under its middle.
+        (13.9, 0.5),
+        // Partly on it, 0.2 of 0.5 m and 0.25 of 0.9 m beside.
+        (13.7, 0.5),
+        (13.35, 0.9),
+    ] {
+        refused_as(&stored, &with_dormer(x, w), "object_off_roof: dormer 0");
+    }
+    // Narrower and nearer, and narrower with the same share beside.
+    for (x, w) in [(12.6, 1.6), (13.25, 1.0), (12.0, 1.0)] {
+        assert_eq!(refusal(&stored, &with_dormer(x, w)), None, "{x}, {w} wide");
+    }
+}
+
+/// PAIR-07: narrower from its inner side the same 0.5 m are a larger part of
+/// the dormer, from its outer side less of it lies beside.
+#[test]
+fn a_dormer_past_the_verge_is_made_narrower_on_its_outer_side_only() {
+    let stored = with_dormer(12.5, 2.0);
+    for w in [1.9, 1.5, 1.1, 0.6] {
+        let inner = with_dormer(14.5 - w, w);
+        refused_as(&stored, &inner, "object_off_roof: dormer 0");
+    }
+    for w in [1.9, 1.7, 1.5, 1.0] {
+        assert_eq!(refusal(&stored, &with_dormer(12.5, w)), None, "{w} wide");
+    }
+}
+
+/// PAIR-07: a dormer wholly beside its house stays where it is, whatever else
+/// of it is edited, or is put on the house; it is not moved about beside it.
+#[test]
+fn a_dormer_wholly_beside_its_building_is_only_put_back_on_it() {
+    let stored = with_dormer(16.0, 2.0);
+    for (x, w) in [(16.2, 2.0), (19.0, 2.0), (15.8, 2.0), (16.0, 1.0)] {
+        refused_as(&stored, &with_dormer(x, w), "object_off_roof: dormer 0");
+    }
+    for (x, w) in [(16.0, 2.0), (12.0, 2.0), (3.0, 2.0), (12.5, 2.0)] {
+        assert_eq!(refusal(&stored, &with_dormer(x, w)), None, "{x}, {w} wide");
+    }
+    // Lower, and of another covering, it stands where it stood.
+    let mut edited = stored.clone();
+    for e in &mut edited.dormers[0].edges {
+        e.eave_height -= 0.1;
+        e.material += 1;
+    }
+    assert_ne!(stored, edited);
+    assert_eq!(refusal(&stored, &edited), None);
+}
+
+/// PAIR-07: back onto its house in steps, each refused the other way.
+#[test]
+fn a_dormer_past_the_verge_comes_back_in_steps() {
+    for (from, w, step) in [(12.8, 2.0, 0.2), (12.95, 2.0, 0.05), (13.5, 0.9, 0.1)] {
+        let mut x = from;
+        while x + w > 14.0 + 1e-9 {
+            let (p, next) = (with_dormer(x, w), with_dormer(x - step, w));
+            assert_eq!(refusal(&p, &next), None, "from {x}, {w} wide");
+            if x + w - step > 14.0 - step / 2.0 {
+                refused_as(&next, &p, "object_off_roof: dormer 0");
+            }
+            x -= step;
+        }
+    }
+}

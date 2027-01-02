@@ -182,3 +182,31 @@ fn a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof() {
     let set = json!({ "id": id, "chimneys": list, "summary": "x" });
     refused(&mut s, "set_openings", &set, off);
 }
+
+/// PAIR-07: made narrower a dormer stored 0.5 m past the verge at 14 is not put
+/// 3 m beside the house, and one wholly beside it is not moved further out.
+#[test]
+fn a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof() {
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer =
+        json!({ "id": id, "kind": "gable", "start": [12, 1.6], "width": 2, "summary": "x" });
+    taken(&mut s, "add_dormer", &dormer);
+    // Stored further out as no tool would.
+    let stored = |s: &mut Server, by: f64| {
+        let mut p = s.store.load(&id).unwrap();
+        let d = &mut p.dormers[0];
+        d.edges.iter_mut().for_each(|e| e.start.x += by);
+        d.end.x += by;
+        s.store.save(Some(id.clone()), &p).unwrap();
+    };
+    stored(&mut s, 0.5);
+    let off = "object_off_roof: dormer 0";
+    let to = |x: f64, w: f64| json!({ "id": id, "index": 0, "start": [x, 1.6], "width": w, "summary": "x" });
+    refused(&mut s, "update_dormer", &to(17.0, 0.5), off);
+    refused(&mut s, "update_dormer", &to(13.0, 1.5), off);
+    taken(&mut s, "update_dormer", &to(12.5, 1.8));
+    stored(&mut s, 4.0);
+    refused(&mut s, "update_dormer", &to(19.5, 1.8), off);
+    taken(&mut s, "update_dormer", &to(12.0, 1.8));
+}

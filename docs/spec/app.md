@@ -841,23 +841,35 @@ dormer stands on its building's roof: no part of its front wider than 2 cm
 lies beside the building, where the dormer has no roof (`DormerBesideBuilding`),
 and it does not stand wholly off the roof (`DormerOffRoof`). The 2 cm are
 measured from the building, not from where the dormer stood: a stored one that
-stands further out may stay, move along its building or come back, and no write
-gives it another 2 cm.
+stands further out may stay, move along its building or come back, as below,
+and no write gives it another 2 cm.
 
 A stored fault may stay and be healed, never made worse. An edit of a window,
 chimney or opening that lay partly off the roof is taken when it still lies
 partly on the roof (by more than 1 cm²) and neither the area of it off the roof
 nor the share of its plan off the roof grows (by more than 1e-6, the noise of
 the arithmetic). So it can be brought nearer in steps or made narrower on its
-outer side, not made smaller and put further out. A dormer that stood more than
-2 cm beside its building is refused when 1 mm more of its front or a greater
-part lies beside it. Less is the rounding of its corners to millimetres (up to
-0.71 mm), so it can be moved along the edge of a turned building. It is
-measured from the job just before, so moves of less than a millimetre can add up. A window,
-chimney or opening has no such allowance: there the rounding of a move along
-the edge can be refused.
-An object wholly beside the roof has no nearer place there: it stays as it is
-or is put on the roof. A window, chimney or opening is compared so on the same
+outer side, not made smaller and put further out.
+
+An edit of a dormer that stood more than 2 cm beside its building is taken when
+it then stands within those 2 cm, or when all three hold: it is not wholly off
+the roof (`DormerOffRoof`, also where no roof lies under the middle of its
+front), less than 1 mm more of its front lies beside the building, and the share
+of its front that lies beside, that millimetre taken off, has not grown (by more
+than 1e-6). So it can be brought nearer in steps or made narrower on its outer
+side, not made narrower and put further out. The millimetre is for the rounding
+of its corners to millimetres (up to 0.71 mm), so that it can be moved along the
+edge of a turned building. It is measured from the job just before, so moves of
+less than a millimetre outward can add up, until the dormer would be wholly off.
+A window, chimney or opening has no such allowance: there the rounding of a move
+along the edge can be refused.
+
+An object wholly beside the roof has no nearer place there. A window, chimney or
+opening stays as it is or is put wholly on the roof. A dormer wholly off the roof
+keeps its place in plan, and its height, pitch and covering may still be edited
+there, or it is put on its building, wholly or so that no more metres of its
+front lie beside it than its front was wide; anywhere else off the roof it is
+refused, nearer too. A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
 judged as a new one. What Undo puts back excuses only itself, as it was: one
 edited since is judged against the job.
@@ -889,7 +901,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
@@ -897,6 +909,11 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_verge_of_a_turned_house`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_is_made_narrower_on_its_outer_side_only`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_wholly_beside_its_building_is_only_put_back_on_it`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_comes_back_in_steps`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`
