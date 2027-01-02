@@ -26,11 +26,32 @@ write that introduces a violation, from the app, the bars, apply-to-all, MCP
 merged saves and reverts (`edit::check_written`). A stored violation only
 warns, and Undo or a revert back to it is never refused.
 
+A pitch break is below the eave when it is lower by more than the last digits of
+the two heights (`LEVEL_SLACK`, `MODEL-013`). One a job was stored with up to 5 mm
+(`DRAWN_EPS`) below its eave stops neither opening nor calculating: it is
+calculated as the break at the eave (`MODEL-006`), and it has no warning of its
+own. One stored farther below is a wrong input, and its building has no roof
+(`break_below_eave`). A half-hip counts as below the eave from 5 mm on: nearer,
+its roof differs from the one at the eave by no more than those millimetres.
+An eave height given to a whole building takes the breaks along: one at the eave
+is at the new eave as typed, and one above it is not below that, though other
+moved heights are stored to the millimetre.
+
 - Status: partial ("at" the eave is accepted on main: audit 2026-12-13
   HUNT-001)
 - Kind: decision
-- Source: owner decision 2026-12-01
+- Source: owner decision 2026-12-01; orchestrator decision 2026-12-31 (a break up
+  to 5 mm below the eave, MATH-R1-02)
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::each_rule_a_write_introduces_is_refused`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_write_refuses_a_break_a_hair_below_the_eave`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_edit`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_break_at_the_eave_stays_there_when_the_eave_height_is_moved`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_break_at_an_eave_finer_than_a_millimetre_stays_there_when_moved_again`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along`
+- Oracle: `crates/tectora-core/tests/break_at_eave.rs::a_stored_half_hip_a_hair_below_the_eave_is_nearly_the_one_at_the_eave`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_break_a_hair_below_the_eave_is_refused_on_every_route`
+- Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_stored_break_a_hair_below_the_eave_stops_no_other_tool`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::roof_continues_belongs_to_a_plain_gable_of_a_building`
 - Oracle: `crates/tectora-core/src/edit/wallrules.rs::a_stored_break_passes_an_unrelated_edit_a_move_and_a_copy`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_breaks_a_wall_rule_is_refused`
@@ -946,12 +967,25 @@ whose roof failed has no roof to judge against: an object within its walls or
 its overhang is not judged, while the objects of the other buildings are. A
 window across a ridge, hip or valley lies on the roof and is not refused
 (owner decision 2026-12-22: the text export counts it whole).
+A window whose foot lies up to 2 cm past the edge of a face, on whichever side of
+the roof, is drawn, judged and deducted on that face (`MODEL-019`); the strip past
+the edge is the sliver above, and nothing is deducted for it. A window with a
+corner more than 2 cm past the edge, eave or verge, is off the roof on every side
+and however the building is turned, also where the strip past the edge is a sliver
+by its mean width; the one allowance is the rounding of the arithmetic, 0.1 µm
+(`POINT_EPS`, as in `MODEL-019`). One whose foot lies farther than that from every
+face is judged as if it stood on the nearest, so that a stored one comes nearer by
+the same steps on every side; all of it past the edge counts then, slivers too.
 
 - Status: enforced
 - Kind: decision
 - Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
+- Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_farther_past_an_eave_is_refused_on_both_sides`
+- Oracle: `crates/tectora-core/tests/window_past_edge.rs`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_window_over_2_cm_past_any_edge_is_refused_and_not_saved`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
@@ -1717,6 +1751,13 @@ a wall past that wall's own end.
 Where walls that follow each other all continue, in line or turning, the pieces
 of the building's own outer roof edge that join their edges at the corner they
 share (the step) are left out with them, whatever their code: P, OL, OR, OS or T.
+They are found by following the roof's outer boundary in plan from the end of the
+one wall's edge to the start of the next one's. Where more than one edge starts at
+a point (within `POINT_EPS`), the boundary goes on along the outermost, never
+along one that runs back over a lower roof of the building, and of edges over each
+other in plan along the continuing wall's own; so the step is left out in every
+pose (decided 2026-12-31, MATH-R1-03: at the inside corner of a T house a step of
+0.3 m was counted as drawn, T 37.2 m, and left out turned by 0.37 degrees, 36.9).
 Walls follow each other as neighbours in the order of the building's outline, not
 because they share a point, as two do where an outline touches itself. An eave (T)
 is left out only as such a step, never one of a wall that does not continue. So a gable end stepped by
@@ -1817,6 +1858,7 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_rectangle_whose_gables_all_continue_counts_no_verge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_on_the_wall_line_keeps_its_edges`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_at_the_end_of_the_gables_edge_keeps_its_side`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_dormer_on_the_wall_line_keeps_its_verges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_step_between_two_continuing_walls_is_left_out_with_them`
@@ -1829,6 +1871,11 @@ matching of `set_outline`).
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_an_eave_is_left_out_like_one_along_a_top_edge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_along_a_verge_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_bent_end_of_unequal_overhangs_counts_nothing_when_it_all_continues`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_beside_a_verge_at_its_end_is_left_out_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_of_swapped_overhangs_is_left_out_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::equal_overhangs_at_an_inside_corner_have_no_step`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::the_eave_of_a_jog_that_does_not_continue_stays_counted_in_every_pose`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_that_does_not_cut_this_roof_changes_nothing`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::walls_that_only_share_a_point_leave_out_no_eave`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_near_the_work_bound_calculates_with_a_continuing_wall_too`

@@ -1,0 +1,688 @@
+[
+ {
+  "id": "CUT-01",
+  "title": "A roof window with its foot on an eave, verge or pitch break loses its whole deduction when the building is turned",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/from-objects/objects-cut.md",
+  "repro": "target/work/2026-12-31-whole-core/from-objects/objects-verify-cut.md",
+  "decision": "fix",
+  "decision_text": "A roof window whose foot corner lies on no face but within INP-006's 2 cm of a face's edge stands on that nearest face; MODEL-019 takes off what lies on the face.",
+  "package": "win",
+  "oracle": [
+   "a_window_on_an_eave_or_a_verge_is_deducted_in_every_pose",
+   "a_window_on_a_pitch_break_is_deducted_from_the_upper_plane_in_every_pose",
+   "a_window_on_a_hip_is_deducted_from_one_plane_in_every_pose",
+   "a_window_a_hair_past_the_edge_stands_on_the_face_behind_it",
+   "a_window_a_hair_beside_a_hip_lies_on_the_same_plane"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (repro, old-code run, other roofs and poses; the case at the 2 cm bound is CUT-01C)"
+ },
+ {
+  "id": "CUT-01B",
+  "title": "A roof window a hair over the north eave is refused as wholly off the roof, over the south eave saved with nothing deducted",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/from-objects/objects-cut.md",
+  "repro": "target/work/2026-12-31-whole-core/from-objects/objects-verify-cut.md",
+  "decision": "fix",
+  "decision_text": "planar::window_face and the kernel's window_plan give the same face for the same window in every direction; no laying towards +y as on a level roof within the 2 cm.",
+  "package": "win",
+  "oracle": [
+   "a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side",
+   "a_window_farther_past_an_eave_is_refused_on_both_sides",
+   "a_window_is_drawn_on_the_face_it_is_deducted_from"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (repro, old-code run, other roofs and poses; the case at the 2 cm bound is CUT-01C)"
+ },
+ {
+  "id": "DORM-09",
+  "title": "calc reports dormers, chimneys and windows as on_roof in a job with no building",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/from-objects/objects-cut.md",
+  "repro": "target/work/2026-12-31-whole-core/from-objects/objects-for-other-sections.md",
+  "decision": "other_thread",
+  "decision_text": "The on_roof counts of calc in a job without a building are results code (section export / objects); returned to the main thread.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread"
+ },
+ {
+  "id": "WALLS-01",
+  "title": "A flat roof with two walls almost in line and different overhangs explodes when turned (64.95 m2 becomes 295.11 m2, 4822 m of eave)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/from-mcp/README.md",
+  "repro": "target/work/2026-12-31-whole-core/from-mcp/w01.json",
+  "decision": "fix",
+  "decision_text": "The eave outline of a flat roof is MODEL-002's eave outline of the pitched roof on the same walls; walls nearly in line are handled as there, so no figure depends on the pose.",
+  "package": "flat",
+  "oracle": [
+   "a_flat_roof_with_a_joint_has_the_same_figures_in_every_pose",
+   "a_joint_typed_off_the_line_leaves_a_sane_flat_roof"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "WALLS-02",
+  "title": "A flat roof with two walls exactly in line and different overhangs gets a slanting eave, 0.8 to 1 % too much area",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/from-mcp/README.md",
+  "repro": "target/work/2026-12-31-whole-core/from-mcp/w02.json",
+  "decision": "fix",
+  "decision_text": "At a joint in a straight wall with two overhangs the flat roof's eave steps at the joint as the pitched roof's does; it never slants.",
+  "package": "flat",
+  "oracle": [
+   "the_eave_of_a_flat_roof_steps_at_a_joint_between_two_overhangs",
+   "objects_on_a_flat_roof_follow_the_step",
+   "a_flat_roof_of_walls_that_touch_steps_at_a_joint_too",
+   "a_recess_the_overhangs_close_is_closed_on_a_flat_roof"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "WALLS-03",
+  "title": "An outline without right angles with a joint in a straight wall gains 3.9 to 6.5 m of hip and ridge when turned",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/from-mcp/README.md",
+  "repro": "target/work/2026-12-31-whole-core/from-mcp/w03.json",
+  "decision": "fix",
+  "decision_text": "MODEL-012 wins over MODEL-026's 'as drawn': a corner within the reach of the millimetre rounding of the line through its neighbours is a joint in a straight wall in every pose, whatever the frame's wall count and the walls' definitions.",
+  "package": "drawn",
+  "oracle": [
+   "a_joint_in_a_straight_wall_adds_no_hip_when_the_house_is_turned",
+   "a_joint_between_two_overhangs_is_one_in_every_pose",
+   "a_joint_between_two_kinds_of_wall_is_one_in_every_pose",
+   "a_joint_goes_back_onto_its_wall_where_no_frame_says_so",
+   "a_free_outline_with_a_joint_has_the_roof_it_has_without",
+   "a_corner_drawn_beside_the_line_stays_a_corner"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (every single turn; several turns in a row is DRAWN-R1-01, listed Open in MODEL-026)"
+ },
+ {
+  "id": "WALLS-04",
+  "title": "Four eaves at 89.998 degrees save a roof of 2,836,261.94 m2 with only uncovered_plan (seen by the mcp verifier, not judged)",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/from-mcp/README.md",
+  "repro": "target/work/2026-12-31-whole-core/from-mcp/README.md",
+  "decision": "owner",
+  "decision_text": "No rule bounds how steep an eave may be; 89.998 degrees gives a true but absurd roof with the uncovered_plan notice. An upper bound on the pitch is a bound with no evidence either way: the owner's decision.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "ROOF-R1-01",
+  "title": "A gable set back from its neighbour by no more than its overhang gets a loose piece of roof metres above the house: 6.9 m of verge too much, up to 3.5 m too much ridge height",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/roof.md",
+  "repro": "target/work/2026-12-31-whole-core/roof/repro/setback_0.5.tectora",
+  "decision": "fix",
+  "decision_text": "Reading B (MODEL-017, level eaves: the roof a gable upright on its eave line gives), which the core already builds once the jog wall has 0.2 mm of overhang: one roof inside and outside the walls, no mix of two sweeps.",
+  "package": "layers",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "ROOF-R1-02",
+  "title": "A hipped wing in front of a gable of a house with higher eaves: 7.9 m of eave too much, the wing's end plane runs as a band across the whole gable",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/roof.md",
+  "repro": "target/work/2026-12-31-whole-core/roof/repro/wing_2.6_verge_0.5.tectora",
+  "decision": "fix",
+  "decision_text": "A hipped wing before a gable of a house with higher eaves runs under the verge (MODEL-017, in front of a gable): its end plane is no band across the gable; T 30.20 and 143.563 m2 on the repro.",
+  "package": "layers",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "ROOF-R1-03",
+  "title": "A house with a cut corner is refused, or gets roof outside its eave line, as soon as any other wall is 1 cm higher or has a half-hip",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/roof.md",
+  "repro": "target/work/2026-12-31-whole-core/roof/repro/cut_corner_0.3_halfhip.tectora",
+  "decision": "fix",
+  "decision_text": "A correct sweep is not refused through missing_layers because the definition's roof failed; MODEL-017 'Front' gets the sentence on the cut at an obtuse corner; no plan outside the eave line.",
+  "package": "layers",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "ROOF-R1-04",
+  "title": "A plain gable house with an oblique end is told that part of its overhang has no roof; nothing is missing",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/roof.md",
+  "repro": "target/work/2026-12-31-whole-core/roof/repro/trapezoid_gable_flush.tectora",
+  "decision": "fix",
+  "decision_text": "overhang_left_out is not told for a gable's eave (MODEL-017 defines it as the lowest eave of the planes over it, MODEL-024's exemption applies).",
+  "package": "layers",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "ROOF-R1-05",
+  "title": "A wall of exactly 1 cm is refused or accepted depending on where it lies",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/roof.md",
+  "repro": "target/work/2026-12-31-whole-core/roof/repro/jog_1cm_at_8.00.tectora",
+  "decision": "no_change",
+  "decision_text": "Duplicate of MATH-R1-04 (same defect found by another finder); decided and fixed there.",
+  "package": "",
+  "oracle": [],
+  "status": "no_change"
+ },
+ {
+  "id": "MATH-01",
+  "title": "A chimney or tower shaft flush with an eave, ridge or verge books other T / F / OL and WV figures by the building's pose after millimetre rounding",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/from-objects/objects-for-other-sections.md",
+  "repro": "target/work/2026-12-31-whole-core/from-objects/objects-verify-math.md",
+  "decision": "fix",
+  "decision_text": "A chimney or tower shaft flush with an eave, ridge or verge (within DRAWN_EPS) leaves no strip: MODEL-018's 5 mm rule is applied after the blocks are cut out; closes the Open sentences of MODEL-018 and MODEL-019; no figure depends on the pose.",
+  "package": "abut",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "MATH-03",
+  "title": "A dormer that names no host wall and runs on over a pitch break is calculated with a raised end where MODEL-020 says refused by name",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/from-objects/objects-for-other-sections.md",
+  "repro": "target/work/2026-12-31-whole-core/from-objects/objects-verify-math.md",
+  "decision": "owner",
+  "decision_text": "MODEL-020 refuses by name a dormer on a host wall whose roof runs on beyond its stretch; a dormer that names no wall (every editor and add_dormer dormer) follows the raised-end sentence and is calculated with the warning dormer_end_above_roof. Refusing it would take away 19 of 20 positions on a mansard's steep part: the owner decides which holds.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "WALL-R1-01",
+  "title": "A pitch break above a half-hip that lies inside the gable overhang removes the plane below the break",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/01_halfhip_flare_oh044.tectora",
+  "decision": "fix",
+  "decision_text": "A pitch break of the gable's neighbour that lies in the gable overhang is kept (MODEL-006/007): the direct construction's `straight` gives way where a piece leaves its profile segment; MODEL-017's 'goes on over it as the same plane' gets the sentence that a break in the overhang is kept.",
+  "package": "gables",
+  "oracle": [
+   "a_break_of_the_wall_beside_a_gable_is_kept_in_its_overhang",
+   "a_gables_overhang_is_roofed_the_same_in_every_pose"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "WALL-R1-02",
+  "title": "A neighbour's pitch break that is reached only beyond the gable's wall line is lost when the eaves are not level",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/02_gable_front_eave_10cm_lower.tectora",
+  "decision": "fix",
+  "decision_text": "Same cause and fix as WALL-R1-01: the steeper plane does not go on above its break beyond the gable's wall line.",
+  "package": "gables",
+  "oracle": [
+   "a_break_of_a_half_hip_in_its_overhang_is_kept",
+   "a_gables_overhang_is_roofed_the_same_in_every_pose"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "WALL-R1-03",
+  "title": "A pitch break up to 5 mm below its eave is accepted and swaps the two pitches",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/03_break_1mm_below.tectora",
+  "decision": "no_change",
+  "decision_text": "Duplicate of MATH-R1-02 (same defect found by another finder); decided and fixed there.",
+  "package": "",
+  "oracle": [],
+  "status": "no_change"
+ },
+ {
+  "id": "WALL-R1-04",
+  "title": "Moving a house by whole metres gives it another roof (half-hip in its overhang at an inside corner)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/04_house.tectora",
+  "decision": "fix",
+  "decision_text": "The choice between `straight` and `bent` is not made on an exact comparison; where two hips meet on the gable's eave line the sweep's roof stands (MODEL-017), in every pose, and no triangle of the gable's overhang is left without a face.",
+  "package": "gables",
+  "oracle": [
+   "hips_that_meet_on_a_gables_eave_line_give_one_roof_in_every_pose",
+   "no_part_of_a_gables_overhang_is_bare"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "WALL-R1-05",
+  "title": "A low roof with a step has no roof when its eave is at or near 0, with a false reason",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/05_step_1m_5deg_eave0.tectora",
+  "decision": "fix",
+  "decision_text": "A low roof with a step whose merged eave comes out below 0 is calculated as the kernel calculates it (MODEL-027); it is no problem of the job and never 'outline is not valid'.",
+  "package": "oneplane",
+  "oracle": [
+   "a_gable_house_with_a_step_has_its_roof_at_every_eave_height",
+   "a_hipped_house_with_a_step_has_its_roof_at_every_eave_height",
+   "a_low_house_with_a_step_is_joined_as_one_higher_up",
+   "an_eave_drawn_under_zero_is_refused_also_where_planes_are_merged"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "WALL-R1-06",
+  "title": "A building with a wall of 1 to 1.1 cm is accepted, and has no roof in many poses",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/06_step_10mm_as_drawn.tectora",
+  "decision": "owner",
+  "decision_text": "Same bound as MATH-R1-04: a 1 to 1.1 cm wall that straightening puts under 1 cm has no roof; needs the owner's decision on the 1 cm bound's slack and its test.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "WALL-R1-07",
+  "title": "edit_walls on a building without walls panics; the answer is a raw overflow text",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/07_no_walls.tectora",
+  "decision": "other_thread",
+  "decision_text": "Panic text from crates/tectora-mcp/src/args.rs:570 on a building without walls: section mcp.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread",
+  "for_section": "mcp"
+ },
+ {
+  "id": "WALL-R1-08",
+  "title": "The overhang at a very sharp corner reaches tens of metres past the house, without a notice (spec gap)",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/08_corner_near_wall.tectora",
+  "decision": "owner",
+  "decision_text": "Spec gap: at a very sharp corner the overhang reaches tens of metres past the house (figures follow MODEL-002). Question: a notice for an eave corner far from its wall corner, and from what distance.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "WALL-R1-09",
+  "title": "A wall drawn exactly 1 cm long is refused or taken depending on where it lies",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/walls.md",
+  "repro": "target/work/2026-12-31-whole-core/walls/repro/mcp_replay.sh",
+  "decision": "no_change",
+  "decision_text": "Duplicate of MATH-R1-04 (same defect found by another finder); decided and fixed there.",
+  "package": "",
+  "oracle": [],
+  "status": "no_change"
+ },
+ {
+  "id": "MATH-R1-01",
+  "title": "Two facing overhangs exactly 5 mm short of each other close the recess or not by pose (T 42.0 or 46.0 m, K 0 or 9.46 m)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/R1-01_recess_as_drawn.tectora",
+  "decision": "fix",
+  "decision_text": "MODEL-002's closure of facing overhangs is decided alike in every pose: the comparison on DRAWN_EPS carries the slack drawn_level has, and is made on the straightened drawing (MODEL-026) so a turn stored to the millimetre does not flip it.",
+  "package": "layers",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "MATH-R1-02",
+  "title": "A pitch break up to 5 mm below the eave is accepted and turned round: 104.43 m2 and 10 m of break line where 112.85 m2 belongs",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/R1-02_break_hair_below_eave.tectora",
+  "decision": "refuse",
+  "decision_text": "INP-002 as written: a new pitch break below its eave is refused (break_below_eave) with float slack only; a stored break up to 5 mm below the eave may stay and is calculated as the break at the eave.",
+  "package": "model",
+  "oracle": [
+   "a_stored_break_a_hair_below_the_eave_is_the_break_at_the_eave",
+   "a_stored_break_a_hair_below_the_half_hip_is_the_break_at_it",
+   "a_write_refuses_a_break_a_hair_below_the_eave",
+   "a_break_a_hair_below_the_eave_is_refused_on_every_route",
+   "a_stored_break_a_hair_below_the_eave_stops_no_other_edit",
+   "a_break_at_the_eave_stays_there_when_the_eave_height_is_moved",
+   "a_break_at_an_eave_finer_than_a_millimetre_stays_there_when_moved_again",
+   "an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along",
+   "an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along"
+  ],
+  "status": "fixed",
+  "reopened_because": "With a break at the eave, set_part_height with an eave not on a whole millimetre (3.0004, 3.1234) is refused with break_below_eave: edit/height.rs shift rounds the moved break to the millimetre (target/work/2026-12-31-whole-core/verify-fixed-1.md). Package rev1."
+ },
+ {
+  "id": "MATH-R1-03",
+  "title": "The step between two continuing walls at a square inside corner is counted as drawn (T 37.2) and left out when the house is turned (T 36.9)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/R1-03_continues_as_drawn.tectora",
+  "decision": "fix",
+  "decision_text": "The step between two continuing walls is left out in every pose: where several outer pieces start at the corner, the choice follows the geometry (the piece along the next continuing wall's edge), never the list order.",
+  "package": "cont",
+  "oracle": [
+   "a_step_beside_a_verge_at_its_end_is_left_out_in_every_pose",
+   "a_step_of_swapped_overhangs_is_left_out_in_every_pose",
+   "a_step_made_by_the_wall_beyond_the_wing_is_left_out_in_every_pose",
+   "the_eave_of_a_jog_that_does_not_continue_stays_counted_in_every_pose",
+   "equal_overhangs_at_an_inside_corner_have_no_step"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "MATH-R1-04",
+  "title": "A wall of exactly 1 cm is a wall as drawn and zero_length_wall once the house is moved or turned; turning it in the editor is refused",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/R1-04_wall_1cm_as_drawn.tectora",
+  "decision": "owner",
+  "decision_text": "A wall of exactly 1 cm is refused or taken by pose; any slack breaks point_walls.rs::a_wall_the_calculation_takes_as_without_length_is_refused (row 0.01.next_down()), and the editor's millimetre rounding needs a slack near 1.5 mm, a change of the bound: owner decides the test and the bound.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "MATH-R1-05",
+  "title": "The notice doubled_line depends on the order the buildings are listed in",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/R1-05_inside_as_drawn.tectora",
+  "decision": "other_thread",
+  "decision_text": "check/joins.rs::doubled_lines is results code (section export); reported to the main thread under 'For section export'.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread",
+  "for_section": "results"
+ },
+ {
+  "id": "GAP-MATH-R1-01",
+  "title": "An area on half a hundredth (5.005 m2) is shown as 5.00 or 5.01 by where the house lies; lengths settle, areas do not",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/GAP-01_area_5.005_as_drawn.tectora",
+  "decision": "other_thread",
+  "decision_text": "Rounding of an area on half a hundredth lives in snapshot.rs (results, section export) and needs a GEO-009 sentence; reported to the main thread.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread",
+  "for_section": "results"
+ },
+ {
+  "id": "GAP-MATH-R1-02",
+  "title": "A plane with a hole is cut into another number of faces in each pose (7 or 5, one of 1 cm2); totals equal",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/math.md",
+  "repro": "target/work/2026-12-31-whole-core/math/findings/GAP-02_cross_as_drawn.tectora",
+  "decision": "owner",
+  "decision_text": "Spec gap: how many pieces a plane round a hole is kept in (changes list rows, no total). Listed as a spec question in the report.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "JOIN-R1-01",
+  "title": "A wing flush with the gable of a level house gets a loose strip of roof under the house's verge once it is drawn deeper than the ridge: up to 3.5 m of eave and 6.5 m of WV more, and none again at full depth",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/repro/01_wing_depth5.tectora",
+  "decision": "fix",
+  "decision_text": "MODEL-018 bullet 2 is read for the eaves as a whole: two level buildings of one pitch that overlap give the roof of the one building with their common outline (191.89 m2 on the repro, at any wing depth); no loose strip under a verge.",
+  "package": "cross",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "JOIN-R1-02",
+  "title": "A lean-to whose top edge lies on the wall of a higher house books a free top edge P (7.0 m) instead of the wall abutment WV; 1 mm into the wall it is WV as drawn and P in 68 of 72 turns",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/repro/02_leanto_at_wall.tectora",
+  "decision": "fix",
+  "decision_text": "The top edge of a roof that lies on a higher building's wall (within DRAWN_EPS, as the rule has it for eaves) is a wall abutment WV, not a shed top P.",
+  "package": "abut",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "JOIN-R1-03",
+  "title": "A higher building whose wall stands on the ridge of a lower one: 6.15 m of wall abutment WV is booked as ridge F (21.0 for 14.85 m)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/repro/03_wall_on_ridge.tectora",
+  "decision": "fix",
+  "decision_text": "A ridge on which a higher building's wall stands (within DRAWN_EPS) is an abutment WV along the wall and a ridge beside it; MODEL-010's 'named first stays' does not turn an abutment into a ridge.",
+  "package": "abut",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "JOIN-R1-04",
+  "title": "Two roofs that meet within 4 mm above a common wall: 5 m of break is booked beside the gutter, and with the buildings listed the other way round 5 m of the gutter is lost",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/repro/04_shed_flush.tectora",
+  "decision": "fix",
+  "decision_text": "Two roofs meeting above a common wall have one gutter and no break line c, in either order of the buildings (MODEL-018: any order).",
+  "package": "abut",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "JOIN-R1-05",
+  "title": "A Z-shaped wing at an angle loses a wall abutment (up to 3.9 m of WS) when its outline starts at one certain corner",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/repro/05_z_wing_start4.tectora",
+  "decision": "fix",
+  "decision_text": "geom/poly.rs::triangles takes no ear without area (two walls on one line), so the wall keeps its tag and WS does not depend on the outline's start corner.",
+  "package": "poly",
+  "oracle": [
+   "a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner",
+   "walls_in_one_line_are_cut_into_triangles_that_have_an_area"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "GAP-JOIN-R1-01",
+  "title": "Where a level overhang is cut away under the other building's higher overhang, the roof ends on an edge that is no line, and no rule names it",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/joined.md",
+  "repro": "target/work/2026-12-31-whole-core/joined/repro/gap_edge_without_line.tectora",
+  "decision": "fix",
+  "decision_text": "Decided with JOIN-R1-01 (the same question from the other side): MODEL-018 says where a level overhang ends under the neighbour's higher overhang and which code that edge carries.",
+  "package": "cross",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "WIN-R1-01",
+  "title": "A flat roof deducts nothing for a roof window whose corner is a hair outside the outline, so a turn can lose it as on a pitched roof (seen by the win fixer, by reading)",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/reports/win.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "A roof window whose corner is within INP-006's 2 cm outside a flat roof's outline is on the roof, as on a pitched one (MODEL-019's new sentence); fixed with FLAT-R1-01.",
+  "package": "flat2",
+  "oracle": [
+   "a_window_on_the_eave_of_a_flat_roof_is_on_it_in_every_pose",
+   "a_window_stands_on_a_flat_roof_up_to_2_cm_past_its_eave",
+   "a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them",
+   "a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "GAP-CONT-R1-01",
+  "title": "PROD-013 does not say what an eave along a continuing gable's own edge is (U house whose three recess walls continue: counted with an overhang on the back, left out without)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/cont-d/",
+  "repro": "target/work/2026-12-31-whole-core/cont-d/65_0.tectora",
+  "decision": "owner",
+  "decision_text": "Spec gap seen by the cont fixer; now the same in every pose and to the counted side. The owner or the spec decides whether such an eave is left out.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "MODEL-R1-01",
+  "title": "A stored pitch break up to 5 mm below its eave is now calculated as the break at the eave without any notice",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/reports/",
+  "repro": "",
+  "decision": "owner",
+  "decision_text": "No warning code for a stored wall-rule violation exists apart from the problem code, and a new code with texts in four languages is the owner's call; the figures are the right ones.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "MODEL-R1-02",
+  "title": "Height and pitch helpers and the dormer profile read a break exactly at the eave with the wall's pitch where the roof uses the break's (edit/calc.rs::profile and ::triangle, edit/dormers.rs::profile, app/src/lib/dormers.ts)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/reports/",
+  "repro": "",
+  "decision": "other_thread",
+  "decision_text": "Older than this run; edit/calc.rs and edit/dormers.rs belong to sections export and objects, dormers.ts to ui: reported to the main thread.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread"
+ },
+ {
+  "id": "HEIGHT-DEC",
+  "title": "set_part_height 3.1235 stores the height unrounded and the eaves rounded (edit/height.rs:199-202); from section ui",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/reports/",
+  "repro": "",
+  "decision": "other_thread",
+  "decision_text": "edit/height.rs is outside section core's code (model/, wallrules, corners, own, roof kernel); returned to the main thread.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread"
+ },
+ {
+  "id": "FLAT-R1-01",
+  "title": "A flat roof counts shared plan twice where overhangs close the mouth of a courtyard (114 m2 for 112 by hand) and where two rooms meet at a corner",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/flat-kernel.rs",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "The flat roof takes the kernel's own eave outline through one function in own/ (INP-004: the kernel is called from own/ only), which replaces the second offset routine in flat.rs; MODEL-002's Open sentence on the two shapes is closed. WIN-R1-01 (a window a hair outside a flat roof's outline) is judged on the same outline.",
+  "package": "flat2",
+  "oracle": [
+   "a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof",
+   "a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "DRAWN-R1-01",
+  "title": "After several turns in a row a joint drifts past the rounding reach and the hip comes back (0.2 % after two turns, 1.3 % after three, 11 % after seven); a corner drawn 2 mm off becomes a joint in 3.5 % of turns",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/reports/",
+  "repro": "target/work/2026-12-31-whole-core/verify-fixed-2.md",
+  "decision": "owner",
+  "decision_text": "Every turn stores corners rounded to the millimetre, so turns in a row add up (verifier: 0.12 % after two, 2.2 % after three, 10.5 % after seven). No reach of the kernel can absorb an unbounded sum; the cure is in what a turn stores (exact coordinates, or the building's angle), which changes the job file: the owner's decision.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "REV1-01",
+  "title": "A flat roof with a recess whose sides converge a hair towards its mouth gets kilometres of eave (105.72 m2 / T 167 m for 99.0 / 40.0), worse than before this run's flat outline",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/review-batch1.md",
+  "repro": "target/work/2026-12-31-whole-core/review1/REV1-01.tectora",
+  "decision": "fix",
+  "decision_text": "The flat roof's eave is the kernel's eave outline (MODEL-002), as package flat2 builds it; both review files become regression tests.",
+  "package": "flat2",
+  "oracle": [
+   "a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof",
+   "a_closed_recess_without_right_angles_has_its_figures_in_every_turn"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "REV1-02",
+  "title": "A stored break exactly 5 mm below the eave leaves the building without a roof at 12 of 60 eave heights",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/review-batch1.md",
+  "repro": "target/work/2026-12-31-whole-core/review1/REV1-02.tectora",
+  "decision": "fix",
+  "decision_text": "INP-002 and MODEL-006 as written: the stored-break check compares with LEVEL_SLACK as the calculation does.",
+  "package": "rev1",
+  "oracle": [
+   "a_stored_break_five_millimetres_below_has_its_roof_at_every_eave_height"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "REV1-03",
+  "title": "A joint up to 1e-9 m off its wall is left off it and a step between two overhangs disappears (nine-decimal input)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-core/review-batch1.md",
+  "repro": "target/work/2026-12-31-whole-core/review1/REV1-03-turned.tectora",
+  "decision": "fix",
+  "decision_text": "MODEL-026: a joint goes onto its line whenever the walls beside it are not parallel by the kernel's own test; only a move of nothing is skipped.",
+  "package": "rev1",
+  "oracle": [
+   "a_joint_a_nanometre_off_a_short_wall_keeps_the_step_between_two_overhangs",
+   "the_walls_beside_a_joint_are_parallel_however_finely_it_is_stored"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "REV1-04",
+  "title": "Unnamed and duplicated tolerances in the second copy of the window rule (planar.rs)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/review-batch1.md",
+  "repro": "target/work/2026-12-31-whole-core/review-batch1.md",
+  "decision": "fix",
+  "decision_text": "MODEL-013: use the kernel's public constants; no behaviour change.",
+  "package": "flat2",
+  "oracle": [
+   "a_window_is_drawn_on_the_face_it_is_deducted_from"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "CUT-01C",
+  "title": "A window stored exactly 2 cm past a face edge loses its deduction in some turns; 2.01 to 2.05 cm past, south and west sides are saved with window_off_roof while north and east are refused",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-core/verify-fixed-1.md",
+  "repro": "target/work/2026-12-31-whole-core/verify-fixed-1/",
+  "decision": "other_thread",
+  "decision_text": "The pose dependence exactly at the bound is what any bound has (1.95 cm holds in every turn). The uneven refusal just past it is the placement check of edit/openings.rs: for section objects.",
+  "package": "",
+  "oracle": [],
+  "status": "other_thread"
+ },
+ {
+  "id": "GABLE-R1-01",
+  "title": "After the gable fix, 236 of 20,000 random houses with half-hips at inside corners are refused ('one of two roofs over each other is missing') where they had a roof before, 86 of them with a bare triangle and the others lacking part of the second layer; the carried overhang over the lower roof seems lost",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/reports/gables",
+  "repro": "/home/user/tectora-hunt-gables/target/work/",
+  "decision": "fix",
+  "decision_text": "A refusal is right while the roof cannot be given whole (MODEL-017), a silently short area was not; the missing layer is to be built: with the layers package (outside/bands.rs, layers.rs).",
+  "package": "layers",
+  "oracle": [],
+  "status": "decided"
+ },
+ {
+  "id": "GABLE-R1-02",
+  "title": "Seen by fixers, not judged: house 2 loses 0.27 m2 on reaching overhang 1.0 (upright step inside the walls, MODEL-008); 0.045 m2 bare before an eave wall on random house 7281; 0.93 m2 drop between half-hip heights 4.52 and 4.53; a leaning gable end of two walls in line gets a ridge of 4.96 m for about 11 m; a merge that raises a front eave past a break just above it would be refused as break_below_eave (read only)",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-core/",
+  "repro": "/home/user/tectora-hunt-gables/target/work/r7281.w",
+  "decision": "",
+  "decision_text": "",
+  "package": "",
+  "oracle": [],
+  "status": "open"
+ }
+]

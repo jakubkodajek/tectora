@@ -15,7 +15,9 @@
 //! curved roof (apse, rounded corner, many-sided cone) do not share their
 //! apex exactly (up to 0.8 mm), so the union of the faces has slivers
 //! between them; a piece of the object off the roof thinner than
-//! [`MIN_WIDTH`] (2 cm, `INP-006`) is such a gap, not an edge. A tower's
+//! [`MIN_WIDTH`] (2 cm, `INP-006`) is such a gap, not an edge. A roof
+//! window with a corner farther than that past the roof is off it, however
+//! narrow the strip ([`Cover::beside`]). A tower's
 //! shaft is not roof: an object within it is off the roof.
 //! A dormer is judged by its calculated roof (`INP-006`): a new or moved
 //! dormer that stands beside its building's roof (`DormerOffRoof`,
@@ -47,7 +49,9 @@ use super::transform::{ItemKind, ItemRef, window_alongs_on};
 use super::values::buildings_at;
 use crate::check::same_place::{Places, SamePlace};
 use crate::check::to_geo;
+use crate::geom::Point2;
 use crate::model::Project;
+use crate::planar::{corner_past, window_judged};
 
 /// Plan area of an object that may lie beyond the roof's outline, m²
 /// (1 cm²: the rounding of a corner placed on the eave or a verge).
@@ -883,21 +887,58 @@ impl Cover {
         })
     }
 
-    /// The plan area of `item`, m², and what of it lies beside `roof`, this one
-    /// or this one with the shafts cut out; `None` for an object without a plan.
-    fn beside(
-        &self,
-        side: &Side,
-        item: ItemRef,
-        roof: &MultiPolygon<f64>,
-    ) -> Option<(f64, MultiPolygon<f64>)> {
-        let pts = outline(side.p, side.bare(), item).filter(|pts| pts.len() >= 3)?;
+    /// What of `item` lies beside `roof`, this one or this one with the shafts
+    /// cut out; `None` for an object without a plan.
+    fn beside(&self, side: &Side, item: ItemRef, roof: &MultiPolygon<f64>) -> Option<Off> {
+        let bare = side.bare();
+        let mut pts = outline(side.p, bare, item).filter(|pts| pts.len() >= 3)?;
+        let mut past = false;
+        if item.kind == ItemKind::Window {
+            pts = window_judged(bare, side.p.windows.get(item.index)?);
+            let judged = |q: Point2| !self.unjudged.contains(&geo::Point::new(q.x, q.y));
+            past = pts.iter().any(|&q| corner_past(bare, q) && judged(q));
+        }
         let plan = MultiPolygon::new(vec![to_geo(&pts)]);
         let mut off = plan.difference(roof);
         if !self.unjudged.0.is_empty() {
             off = off.difference(&self.unjudged);
         }
-        Some((plan.unsigned_area(), off))
+        let area = if past {
+            off.unsigned_area()
+        } else {
+            solid_area(&off)
+        };
+        Some(Off {
+            all: plan.unsigned_area(),
+            off,
+            area,
+            past,
+        })
+    }
+}
+
+/// What of an object lies beside the roof ([`Cover::beside`]).
+struct Off {
+    /// The plan area of the whole object, m².
+    all: f64,
+    off: MultiPolygon<f64>,
+    /// The area of `off` that counts, m²: without the gaps between faces
+    /// ([`solid_area`]), of a window with a corner past the roof all of it.
+    area: f64,
+    /// It is a window with a corner more than [`MIN_WIDTH`] past the roof.
+    past: bool,
+}
+
+impl Off {
+    fn is_off(&self) -> bool {
+        self.past || self.area > SLACK
+    }
+
+    /// What of it lies off the roof, m² and as a share of it: only of one that
+    /// lies on it in part.
+    fn in_part(&self) -> Option<(f64, f64)> {
+        let on = self.all - self.off.unsigned_area();
+        (on > SLACK).then_some((self.area, self.area / self.all))
     }
 }
 
@@ -918,14 +959,8 @@ fn objects_off<'s>(
         cut = cut.difference(s);
     }
     let cover_before = std::cell::OnceCell::new();
-    // What of an object lies off the roof, m² and as a share of it: only of one
-    // that lies on it in part.
-    let in_part = |(all, off): (f64, MultiPolygon<f64>)| -> Option<(f64, f64)> {
-        let area = solid_area(&off);
-        (all - off.unsigned_area() > SLACK).then_some((area, area / all))
-    };
-    // The same of the object it was in the job before, on the same walls: how
-    // far off another roof it lay says nothing here.
+    // What of the object it was in the job before lay off the roof, on the same
+    // walls: how far off another roof it lay says nothing here.
     let had = |item: ItemRef| -> Option<(f64, f64)> {
         let (b, was) = was_of(item)?;
         if b.p.parts != a.p.parts || b.p.flat_roof != a.p.flat_roof {
@@ -935,13 +970,13 @@ fn objects_off<'s>(
             let cover = cover_before.get_or_init(|| Cover::of(b)).as_ref()?;
             cover.beside(b, was, &cover.roof)
         })
-        .and_then(in_part)
+        .and_then(|was| was.in_part())
     };
     // Whether what lay partly on the roof still does, no larger area and no
     // larger share of it beside: by its area alone one made smaller could be put
     // anywhere.
-    let no_further = |item: ItemRef, now: (f64, MultiPolygon<f64>)| {
-        in_part(now).is_some_and(|(area, share)| {
+    let no_further = |item: ItemRef, now: &Off| {
+        now.in_part().is_some_and(|(area, share)| {
             had(item).is_some_and(|(a, s)| area <= a + NOISE && share <= s + NOISE)
         })
     };
@@ -950,22 +985,18 @@ fn objects_off<'s>(
             let o = a.overlap(item);
             grew(b, a, item, o.total)
         };
-        let (all, off) = cover.beside(a, item, if into_shaft { &cut } else { &cover.roof })?;
-        let off_area = solid_area(&off);
+        let now = cover.beside(a, item, if into_shaft { &cut } else { &cover.roof })?;
         // A stored fault may stay as large as it is or be healed, and taken
         // along by its building the object lies as far off as it did.
-        let stood = || {
-            !into_shaft
-                && (no_further(item, (all, off.clone()))
-                    || b.is_some_and(|b| went_along(b, a, item)))
-        };
-        (off_area > SLACK && !stood()).then(|| OffRoof {
+        let stood =
+            || !into_shaft && (no_further(item, &now) || b.is_some_and(|b| went_along(b, a, item)));
+        (now.is_off() && !stood()).then(|| OffRoof {
             item,
-            off_area,
+            off_area: now.area,
             tower: into_shaft
                 .then(|| {
                     (a.shafts.iter())
-                        .find(|(_, s)| off.intersection(s).unsigned_area() > SLACK)
+                        .find(|(_, s)| now.off.intersection(s).unsigned_area() > SLACK)
                         .map(|&(i, _)| i)
                 })
                 .flatten(),

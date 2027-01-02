@@ -2,8 +2,8 @@
 //! what of the roof is seen in it from above.
 
 use crate::geom::boxes::{apart, span};
-use crate::geom::poly::{Plane, Poly, Tag, Where, all_without, area, clip, common, locate};
-use crate::predicates::{SURFACE_EPS, V2};
+use crate::geom::poly::{Plane, Poly, Tag, all_without, area, clip, common, distance_within};
+use crate::predicates::{MM_ALIGNED, POINT_EPS, SURFACE_EPS, V2};
 
 use super::{Joined, Piece, WindowCut};
 
@@ -36,6 +36,14 @@ pub struct WindowPlan {
 }
 
 impl WindowPlan {
+    /// A window whose corner lies on no face stands on the one it lies this
+    /// near to (`MODEL-019`), metres: past the edge by no more it is on the
+    /// roof (`INP-006`).
+    pub const REACH: f64 = 0.02;
+    /// Its corner lies on the line between two faces where it is no more than
+    /// this farther from the one than from the other (`MODEL-019`), metres.
+    pub const ON_LINE: f64 = MM_ALIGNED;
+
     /// `w` laid along the eave of the face of `host`; `None` on a level face.
     fn on(host: &Piece, w: &Window) -> Option<WindowPlan> {
         let plane = Plane::of(&host.polygon)?;
@@ -77,8 +85,19 @@ impl WindowPlan {
     }
 }
 
+/// [`WindowPlan::REACH`] with its end, wherever the roof stands.
+const REACHED: f64 = WindowPlan::REACH + POINT_EPS;
+
 fn plan(p: &Piece) -> Vec<V2> {
     p.polygon.iter().map(|q| V2::new(q[0], q[1])).collect()
+}
+
+/// Of faces with their distances from a corner those it lies as near to as to
+/// the nearest: on a line of the roof rounding to millimetres puts it to
+/// either side (`MODEL-012`).
+fn as_near_as_the_nearest<K>(faces: &mut Vec<(K, f64)>) {
+    let least = faces.iter().map(|(_, d)| *d).fold(f64::INFINITY, f64::min);
+    faces.retain(|(_, d)| *d <= least + WindowPlan::ON_LINE);
 }
 
 /// The plan of `p` as an outline of cuts that are no line.
@@ -91,7 +110,8 @@ impl Joined {
     /// both in the roof plane, from its lower corner `(x, y)` at the start
     /// of the eave: the face it lies on and how much of it lies on that
     /// face. Where the corner lies on a line of the roof, the face is the
-    /// one that holds most of the window. `None` where the window has no
+    /// one that holds most of the window; where it lies on no face, the
+    /// nearest within [`WindowPlan::REACH`]. `None` where the window has no
     /// size or nothing of it lies on a sloped face.
     pub fn window(&self, x: f64, y: f64, width: f64, height: f64) -> Option<WindowCut> {
         Some(self.window_plan(x, y, width, height)?.1)
@@ -107,12 +127,16 @@ impl Joined {
         height: f64,
     ) -> Option<(WindowPlan, WindowCut)> {
         let w = Window::new(x, y, width, height)?;
-        // Every face the corner lies in or on, once; the one that holds
-        // most of the window.
+        // Every face the corner lies in or on, or as near to as any, once; the
+        // one that holds most of the window.
+        let mut near: Vec<(&Piece, f64)> = (self.pieces.iter())
+            .filter_map(|p| Some((p, distance_within(&plan(p), w.corner, REACHED)?)))
+            .collect();
+        as_near_as_the_nearest(&mut near);
         let mut best: Option<(WindowPlan, WindowCut)> = None;
         let mut tried: Vec<(usize, usize)> = Vec::new();
-        for p in &self.pieces {
-            if tried.contains(&(p.part, p.face)) || locate(&plan(p), w.corner) == Where::Outside {
+        for (p, _) in near {
+            if tried.contains(&(p.part, p.face)) {
                 continue;
             }
             tried.push((p.part, p.face));
@@ -212,19 +236,23 @@ impl FromAbove<'_> {
     }
 
     /// The part and face seen at the lower corner of the window `w`, `under`
-    /// which lie these pieces; on a line of the roof the one that holds most
-    /// of the window.
+    /// which lie these pieces, by the rule of [`Joined::window_plan`]: on a line
+    /// of the roof the one that holds most of the window.
     pub fn at_corner(&self, w: &WindowPlan, under: &[(usize, f64)]) -> Option<(usize, usize)> {
         let face = |i: usize| (self.roof.pieces[i].part, self.roof.pieces[i].face);
+        let mut near: Vec<(usize, f64)> = (under.iter())
+            .filter_map(|&(i, _)| {
+                let away = |p: &Poly| {
+                    let corners: Vec<V2> = p.iter().map(|(q, _)| *q).collect();
+                    distance_within(&corners, w.corner, REACHED)
+                };
+                let least = self.seen[i].iter().filter_map(away).reduce(f64::min)?;
+                Some((i, least))
+            })
+            .collect();
+        as_near_as_the_nearest(&mut near);
         let mut best: Option<((usize, usize), f64)> = None;
-        for &(i, _) in under {
-            let holds = self.seen[i].iter().any(|p| {
-                let corners: Vec<V2> = p.iter().map(|(q, _)| *q).collect();
-                locate(&corners, w.corner) != Where::Outside
-            });
-            if !holds {
-                continue;
-            }
+        for (i, _) in near {
             let held: f64 = (under.iter().filter(|(k, _)| face(*k) == face(i)))
                 .map(|(_, a)| a)
                 .sum();
