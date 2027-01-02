@@ -494,8 +494,19 @@ pub(super) fn stand_back(groups: &mut [Group], reach: u8) {
                 .fold(f64::INFINITY, f64::min)
         };
         let corner = |o: usize| if o == (k + 1) % m { g.b } else { g.a };
+        // A gable set back behind the wall `o`, level with its planes, by no
+        // more than its overhang: its eave line reaches the line of the wall
+        // beyond, which runs in its direction, and nothing comes in under the
+        // verge between the two.
+        let covers = |o: usize| {
+            let beyond = &groups[if o == (k + 1) % m { o + 1 } else { o + m - 1 } % m];
+            !g.eave_wall
+                && same_direction(beyond.u, g.u)
+                && g.u.left().dot(beyond.a - g.a).abs() <= g.overhang + POINT_EPS
+                && eave_of(&groups[o]).is_some_and(|z| crate::predicates::level(z, level))
+        };
         let runs_in = |o: usize| {
-            let top = if groups[o].overhang <= POINT_EPS {
+            let top = if groups[o].overhang <= POINT_EPS && !covers(o) {
                 over(corner(o))
             } else {
                 level

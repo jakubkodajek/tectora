@@ -1721,7 +1721,21 @@ heights, nothing lies under the verge: the wall's plane ends on the gable's eave
 line, with a wall valley there, and the roof is the one a gable upright on its
 eave line gives (h/2026/257, 1548 and 2616: wall valleys of 5.425 / cos 19, 4.7 /
 cos 38 and 4.6 / cos 50, each beside a face with the same eave). The sweeps build
-both.
+both. So it is, inside the walls as in the overhang, where that wall has no
+overhang and the gable is set back behind the wall beyond it by no more than the
+gable's: its eave line reaches that wall's line (decided 2026-12-31, ROOF-R1-01). A
+house of `12 x 14` m, every wall 30 degrees from 3.0 without an overhang, the
+northern 6 m of its west side a gable 0.5 m further back with an overhang of 0.5,
+has 193.990 m², 46 m of eaves, `6 / cos 30°` of verge and 6 m of shed top; with the
+north wall at 50 degrees 207.978 m² and its highest point at `3 + 12 tan 30°` =
+9.928. Until then the roof inside the walls was the one of the gable on its wall
+line, with a ridge at 6.464, and only the strip of the overhang had the other's,
+202.101 m² with a piece of roof 3.5 m above the house.
+Open: where the eave of the wall between is not level with the planes over the gable
+the two sweeps still give one roof inside the walls and another in the overhang
+(in that house 202.445 m² with that eave at 2.8 and 202.101 at 3.5); and where
+the gable is set back by more than its overhang from a wall without one, the plane
+of the wall between still runs under the verge to the gable's wall.
 
 **A half-hip at an inside corner** (Fable decision 2026-12-23, math review
 own-core-83, GAP-MATH-002). There too the half-hip is an eave wall with eave
@@ -2262,7 +2276,8 @@ Over a gable the planes from round its outside corners pass, and they rise
 along it. So at its other end, an inside corner, what counts is not their
 eave but how high they are there: an eave wall round that corner whose
 eave is below them comes in under the verge, however its eave compares
-with theirs. Where that wall has no overhang of its own the gable's face
+with theirs (but not a wall level with them that the gable's overhang covers, as
+above). Where that wall has no overhang of its own the gable's face
 goes on from the corner along its wall line, as the cheek between the two
 roofs, and the verge goes on above it over the lower roof. Where it has
 an overhang the two overhangs cross at the corner, and the wall still
@@ -3645,6 +3660,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose`
 - Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_gable_set_back_by_no_more_than_its_overhang_has_one_roof`
 - Oracle: `crates/tectora-core/tests/roof_layers.rs::a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_cut_off_below_the_overhangs_that_never_comes_in_does_not_refuse_the_roof`
