@@ -1670,3 +1670,96 @@ fn a_revert_still_stops_at_two_possible_stored_results() {
     assert_eq!(store.load(&id).unwrap(), now);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// DATA-002, issue #150: an entry of Tectora 0.5 has no `after`. It is undone
+/// while the job is still what the entry made of it; once the user edited the
+/// job, by an autosave without an entry, the revert is refused, also of a
+/// later entry together with it, and the edit stays.
+#[test]
+fn an_entry_without_its_result_is_not_undone_over_a_later_edit() {
+    for (edited, later) in [(false, false), (true, false), (false, true), (true, true)] {
+        let what = format!("edited {edited}, a later entry {later}");
+        let store = temp_store("revert-no-after");
+        let first = examples::find("gable").unwrap().project();
+        let id = store.save(None, &first).unwrap();
+        let mut p = first.clone();
+        p.name = "AI rename".into();
+        p.parts[0].edges[0].overhang += 0.1;
+        store
+            .save_as(Some(id.clone()), &p, "assistant", "Rename")
+            .unwrap();
+        fs::remove_file(store.baseline_path(&id).unwrap()).unwrap();
+        let path = store.activity_path(&id).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let mut entry: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+        assert!(entry.as_object_mut().unwrap().remove("after").is_some());
+        fs::write(&path, format!("{entry}\n")).unwrap();
+        let ts = store.activity(&id).unwrap()[0].ts_ms;
+        if edited {
+            p.notes = "the user's note".into();
+            store.save(Some(id.clone()), &p).unwrap();
+        }
+        if later {
+            p.job.number = "A-2".into();
+            store
+                .save_as(Some(id.clone()), &p, "assistant", "Number")
+                .unwrap();
+        }
+        let before = store.load(&id).unwrap();
+        let r = store.revert_to(&id, ts, USER_ACTOR, None);
+        if edited {
+            let e = r.unwrap_err();
+            assert_eq!(e.code(), "revert_conflict", "{what}");
+            assert!(e.to_string().contains("notes"), "{what}: {e}");
+            assert_eq!(store.load(&id).unwrap(), before, "{what}");
+        } else {
+            r.unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(store.load(&id).unwrap(), first, "{what}");
+        }
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// DATA-002: of a building or a corner it added an entry without its result
+/// names only the name or the place, so an edit in it since cannot be told from
+/// what the entry made: nothing is undone and nothing is lost (#150).
+#[test]
+fn an_edit_in_what_an_entry_without_its_result_added_is_not_lost() {
+    for corner in [false, true] {
+        let store = temp_store("revert-no-after-added");
+        let first = examples::find("gable").unwrap().project();
+        let id = store.save(None, &first).unwrap();
+        let mut p = first.clone();
+        let (part, wall) = if corner {
+            let edges = &mut p.parts[0].edges;
+            let mut e = edges[0].clone();
+            e.start.x = (e.start.x + edges[1].start.x) / 2.0;
+            e.start.y = (e.start.y + edges[1].start.y) / 2.0;
+            edges.insert(1, e);
+            (0, 1)
+        } else {
+            let mut garage = p.parts[0].clone();
+            garage.name = "Garage".into();
+            garage.edges.iter_mut().for_each(|e| e.start.x += 30.0);
+            p.parts.push(garage);
+            (1, 0)
+        };
+        store
+            .save_as(Some(id.clone()), &p, "assistant", "Add")
+            .unwrap();
+        fs::remove_file(store.baseline_path(&id).unwrap()).unwrap();
+        let path = store.activity_path(&id).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let mut entry: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+        assert!(entry.as_object_mut().unwrap().remove("after").is_some());
+        fs::write(&path, format!("{entry}\n")).unwrap();
+        let ts = store.activity(&id).unwrap()[0].ts_ms;
+        p.parts[part].edges[wall].overhang += 0.25;
+        store.save(Some(id.clone()), &p).unwrap();
+        let before = store.load(&id).unwrap();
+        let e = store.revert_to(&id, ts, USER_ACTOR, None).unwrap_err();
+        assert_eq!(e.code(), "revert_conflict", "corner {corner}");
+        assert_eq!(store.load(&id).unwrap(), before, "corner {corner}");
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}

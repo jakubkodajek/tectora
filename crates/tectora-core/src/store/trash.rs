@@ -26,6 +26,22 @@ pub struct TrashEntry {
     pub job_in_trash: Option<String>,
 }
 
+/// What [`Store::restore_reported`] brought back.
+#[derive(Debug, Clone, Serialize)]
+pub struct Restored {
+    /// The job's id, a new one when the old id was taken meanwhile.
+    pub id: String,
+    /// The note of a file removed from the job earlier could not be updated
+    /// in the trash (`DATA-004`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub trash_note_not_written: bool,
+    /// The job is back in the library and cannot be opened: why, as the
+    /// library lists it under its broken files (`unreadable`, damaged, or
+    /// `newer_format`, saved by a newer Tectora).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unreadable: Option<BrokenFile>,
+}
+
 /// In the trash folder of a deleted job: the files removed from it earlier
 /// that lie in the trash too. Written before the job moves, so whose files
 /// they are is known also when their own notes cannot be updated
@@ -392,12 +408,13 @@ impl Store {
     /// a job an AI may not change now (`check_open`, `fix_rounds_used`),
     /// decided under the job's lock (ARCH-003). The user is never gated.
     pub fn restore_as(&self, entry: &str, actor: &str) -> Result<String, StoreError> {
-        self.restore_reported(entry, actor).map(|(id, _)| id)
+        self.restore_reported(entry, actor).map(|r| r.id)
     }
 
-    /// [`Store::restore_as`] that also says whether the note of a file
-    /// removed from the job earlier could not be updated (`DATA-004`).
-    pub fn restore_reported(&self, entry: &str, actor: &str) -> Result<(String, bool), StoreError> {
+    /// [`Store::restore_as`] that also says what the user has to know of it:
+    /// a trash note that could not be updated (`DATA-004`), and a job that is
+    /// back but cannot be opened (`DATA-003`, hunt 2026-12-31 JOBS-R4-01).
+    pub fn restore_reported(&self, entry: &str, actor: &str) -> Result<Restored, StoreError> {
         let gone = || StoreError::NotFound(entry.to_string());
         let Some((folder, info)) = self.trash_folder(entry) else {
             // A trash that cannot be read may well hold it.
@@ -456,7 +473,11 @@ impl Store {
                 return Err(io(e));
             }
             let _ = fs::remove_dir_all(&folder);
-            return Ok((info.id, false));
+            return Ok(Restored {
+                id: info.id,
+                trash_note_not_written: false,
+                unreadable: None,
+            });
         }
         let job_file = folder.join(format!("{}.{EXTENSION}", info.id));
         if !job_file.is_file() {
@@ -554,8 +575,17 @@ impl Store {
                 }
             }
         }
-        let not_written = self.notes_or_notice(&id, &failed);
-        Ok((id, not_written))
+        // Back as it was, damaged or too new as well: the file is the user's.
+        let unreadable = self.load(&id).err().map(|e| BrokenFile {
+            id: id.clone(),
+            code: e.code(),
+            detail: e.to_string(),
+        });
+        Ok(Restored {
+            trash_note_not_written: self.notes_or_notice(&id, &failed),
+            unreadable,
+            id,
+        })
     }
 }
 

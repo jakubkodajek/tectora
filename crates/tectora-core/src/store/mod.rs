@@ -116,10 +116,21 @@ pub fn reserved_actor(name: &str) -> Option<&'static str> {
 pub fn is_reserved_actor(name: &str) -> bool {
     reserved_actor(name).is_some()
 }
-/// How long the recalculation on open waits for the job's lock before the
-/// job opens as it is (audit 2026-11-22 ERR-803) [no source: a save holds
-/// the lock for well under a second].
+// How long the store waits for a lock another process holds (`DATA-002`).
+// These two are all there is: nothing in the store waits without an end.
+
+/// The short wait: of the recalculation on open, before the job opens as it
+/// is (audit 2026-11-22 ERR-803), and of the user's short actions (Revert,
+/// Accept, the answer to a finding), before they answer `busy` (audit
+/// 2026-11-23 ERR-1002) [no source: a save of an ordinary job holds the lock
+/// for well under a second].
 const REFRESH_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+/// The write wait: of every other route that takes a job's or the library's
+/// lock (saves, deletes, restores, copies, imports, files, the check
+/// session), before it answers `busy`. Longer, as the holder may be a save
+/// that calculates a large roof: 2.6 to 3 s measured for a job at the limits
+/// (hunt 2026-12-31, WR-08).
+const WRITE_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// Activity entries kept per project (each holds a full previous version).
 pub(crate) const ACTIVITY_KEEP: usize = 50;
 /// Deleted jobs and removed attachments, one folder per deletion
@@ -185,6 +196,9 @@ pub struct Store {
     /// answers [`StoreError::Busy`], [`REFRESH_LOCK_WAIT`] (shorter in
     /// tests).
     action_wait: std::time::Duration,
+    /// How long every other write waits for the job's or the library's lock
+    /// before it answers `busy`, [`WRITE_LOCK_WAIT`] (shorter in tests).
+    write_wait: std::time::Duration,
 }
 
 /// The text of a caught panic payload.
@@ -227,6 +241,7 @@ impl Store {
             summary_budget: SUMMARY_BUDGET,
             activity_window: MAX_ACTIVITY_FILE,
             action_wait: REFRESH_LOCK_WAIT,
+            write_wait: WRITE_LOCK_WAIT,
         }
     }
 
@@ -241,6 +256,14 @@ impl Store {
     /// job's lock ([`Store::lock_briefly`]), for tests.
     pub fn with_action_wait(mut self, wait: std::time::Duration) -> Self {
         self.action_wait = wait;
+        self
+    }
+
+    /// The same store whose other writes wait at most `wait` for the job's
+    /// and the library's lock ([`Store::lock`], [`Store::creation_lock`]),
+    /// for tests.
+    pub fn with_write_wait(mut self, wait: std::time::Duration) -> Self {
+        self.write_wait = wait;
         self
     }
 
@@ -313,18 +336,18 @@ impl Store {
     /// [`Store::creation_lock`]: `Ok(None)` where no lock can be had (no
     /// library, a read-only folder), an error for a link in place of
     /// `.activity` or a lock path that cannot be made a lock file
-    /// ([`take_lock_file_within`]).
+    /// ([`take_lock_file_within`]). Waits at most the store's write wait
+    /// ([`WRITE_LOCK_WAIT`]) for a lock that is held, then `busy`.
     fn lock_file(&self, id: Option<&str>, name: &str) -> Result<Option<fs::File>, StoreError> {
-        self.lock_file_within(id, name, None)
+        self.lock_file_within(id, name, self.write_wait)
     }
 
-    /// [`Store::lock_file`] waiting at most `wait` for a lock that is held
-    /// ([`take_lock_file_within`]).
+    /// [`Store::lock_file`] waiting at most `wait` for a lock that is held.
     fn lock_file_within(
         &self,
         id: Option<&str>,
         name: &str,
-        wait: Option<std::time::Duration>,
+        wait: std::time::Duration,
     ) -> Result<Option<fs::File>, StoreError> {
         if self.library_present().is_err() {
             return Ok(None);
@@ -335,11 +358,10 @@ impl Store {
             Err(e) if is_foreign(&e) => return Err(StoreError::io(id, e)),
             Err(_) => return Ok(None),
         }
-        take_lock_file_within(&dir.join(name), wait).map_err(|e| match id {
-            // Only the bounded wait gives up with `WouldBlock`.
-            Some(id) if wait.is_some() && e.kind() == std::io::ErrorKind::WouldBlock => {
-                StoreError::Busy(id.to_string())
-            }
+        take_lock_file_within(&dir.join(name), wait).map_err(|e| match (e.kind(), id) {
+            // Only the wait for the lock gives up with `WouldBlock`.
+            (std::io::ErrorKind::WouldBlock, Some(id)) => StoreError::Busy(id.to_string()),
+            (std::io::ErrorKind::WouldBlock, None) => StoreError::LibraryBusy,
             _ => StoreError::io(id, e),
         })
     }
@@ -349,7 +371,9 @@ impl Store {
     /// writing the next one is one step for every process saving the job.
     /// Best effort: where the folder cannot hold a lock file (read-only,
     /// a file system without locks), saving goes on without it and the
-    /// write reports its own error.
+    /// write reports its own error. Held by another process for longer than
+    /// the write wait ([`WRITE_LOCK_WAIT`]) it is [`StoreError::Busy`] and
+    /// nothing is done (hunt 2026-12-31, WR-08: it waited forever).
     fn lock(&self, id: &str) -> Result<Option<fs::File>, StoreError> {
         self.path(id)?;
         self.lock_file(Some(id), &format!("{id}.lock"))
@@ -361,6 +385,6 @@ impl Store {
     /// and nothing is done (audit 2026-11-23 ERR-1002, ARCH-1001).
     fn lock_briefly(&self, id: &str) -> Result<Option<fs::File>, StoreError> {
         self.path(id)?;
-        self.lock_file_within(Some(id), &format!("{id}.lock"), Some(self.action_wait))
+        self.lock_file_within(Some(id), &format!("{id}.lock"), self.action_wait)
     }
 }

@@ -129,23 +129,37 @@ pub(super) fn clad_gables(
                 .iter()
                 .find(|e| height(e, mid) < height(top, mid) - CLAD_EPS);
             let foot = |x: f64| under.map_or(z0, |e| height(e, x).max(z0));
+            // That plane may rise above the gable's own eave height on the
+            // way: the foot bends there.
+            let bend = under.and_then(|e| {
+                let (a, b) = (height(e, s) - z0, height(e, t) - z0);
+                (a * b < 0.0).then(|| (s + (t - s) * a / (a - b), z0))
+            });
             // The stretch in the wall's own plane, `(along, up)`, cut off
             // at the eave height.
-            let quad = [
-                (s, foot(s)),
-                (t, foot(t)),
-                (t, height(top, t)),
-                (s, height(top, s)),
-            ];
-            let mut shown: Vec<(f64, f64)> = Vec::with_capacity(6);
-            for i in 0..4 {
-                let (a, b) = (quad[i], quad[(i + 1) % 4]);
+            let whole: Vec<(f64, f64)> = std::iter::once((s, foot(s)))
+                .chain(bend)
+                .chain([(t, foot(t)), (t, height(top, t)), (s, height(top, s))])
+                .collect();
+            let mut shown: Vec<(f64, f64)> = Vec::with_capacity(whole.len() + 2);
+            for i in 0..whole.len() {
+                let (a, b) = (whole[i], whole[(i + 1) % whole.len()]);
                 if a.1 >= z0 {
                     shown.push(a);
                 }
                 if (a.1 > z0 && b.1 < z0) || (a.1 < z0 && b.1 > z0) {
                     shown.push((a.0 + (b.0 - a.0) * (z0 - a.1) / (b.1 - a.1), z0));
                 }
+            }
+            // Where the roof starts below the eave height the cut runs out along
+            // it and back: no face stands there.
+            while let Some(i) = (0..shown.len()).find(|&i| {
+                let n = shown.len();
+                let (a, b, c) = (shown[(i + n - 1) % n], shown[i], shown[(i + 1) % n]);
+                let level = a.1 == b.1 && b.1 == c.1;
+                n > 2 && level && (b.0 - a.0) * (c.0 - b.0) <= 0.0
+            }) {
+                shown.remove(i);
             }
             let twice: f64 = (0..shown.len())
                 .map(|i| {

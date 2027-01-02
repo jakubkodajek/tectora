@@ -26,7 +26,7 @@ pub struct LiveStatus {
 
 /// The codes of [`LiveStatus::kind`] (the app has a sentence for each, in
 /// every UI language: `ai.live.<kind>`).
-pub const LIVE_KINDS: [&str; 30] = [
+pub const LIVE_KINDS: [&str; 31] = [
     "changed",
     "settings",
     "browsing",
@@ -41,6 +41,8 @@ pub const LIVE_KINDS: [&str; 30] = [
     "copied",
     "deleted",
     "restored",
+    // Back from the trash, but its file cannot be opened (`DATA-003`).
+    "restored_unreadable",
     "attached",
     "removed",
     "exported",

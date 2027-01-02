@@ -1387,6 +1387,33 @@ fn as_read(version: Option<&Project>) -> Option<Project> {
     Some(p)
 }
 
+/// Whether `c` says all there is of what it changed: of a new building it has
+/// only the name, of a new corner the place, of the evidence how much there is and
+/// of the stored result nothing, so an edit of one of these since would not show.
+fn says_all(c: &Change) -> bool {
+    let named = matches!(
+        c.field.as_str(),
+        "part" | "edge" | "evidence" | "result_snapshot"
+    );
+    c.kind == crate::diff::ChangeKind::Removed || !named
+}
+
+/// Whether two lists of changes say the same, in whatever order.
+fn same_changes(a: &[Change], b: &[Change]) -> bool {
+    a.len() == b.len() && a.iter().all(|c| b.contains(c))
+}
+
+/// The names of the job's values that differ between `a` and `b`.
+fn differing(a: &serde_json::Value, b: &serde_json::Value) -> Vec<String> {
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        (v.as_object().into_iter().flat_map(|o| o.keys().cloned())).collect()
+    };
+    let names: std::collections::BTreeSet<String> = keys(a).into_iter().chain(keys(b)).collect();
+    (names.into_iter())
+        .filter(|k| a.get(k) != b.get(k))
+        .collect()
+}
+
 /// The job `current` without the entries `log[pos..]` (the user's
 /// put-back of the offer's figures after `pos` kept): the inverse of each
 /// is merged onto it, latest first, with the version it saved as the base,
@@ -1397,6 +1424,11 @@ fn as_read(version: Option<&Project>) -> Option<Project> {
 /// `current` was read without a stored result no roof has, so the versions
 /// of the log are compared and merged without theirs too (INP-003): a file
 /// and an entry with the same one looked like an edit made since.
+///
+/// An entry of Tectora 0.5 or older (no `after`) is undone only while the job
+/// still is what it made of it, told by its list of changes where that says all;
+/// else an edit made since could be lost and the revert is a conflict
+/// (`DATA-002`).
 pub(super) fn undo_onto(
     id: &str,
     log: &[ActivityEntry],
@@ -1426,8 +1458,20 @@ pub(super) fn undo_onto(
                     detail: e.to_string(),
                 })?
             }
-            // Unchanged since, written by Tectora 0.5 or older (no
-            // `after`), or no readable file: the version before it.
+            // Written by Tectora 0.5 or older: what the change saved is not
+            // known, but what it changed is. A job that differs from the
+            // version before it in anything else was edited since.
+            (None, Some(cur))
+                if *cur != earlier
+                    && !(entry.changes.iter().all(says_all)
+                        && same_changes(&diff(&earlier, cur), &entry.changes)) =>
+            {
+                return Err(StoreError::RevertConflict {
+                    id: id.to_string(),
+                    detail: differing(&value(&earlier)?, &value(cur)?).join(", "),
+                });
+            }
+            // Unchanged since, or no readable file: the version before it.
             _ => earlier,
         };
         current = Some(undone.clone());

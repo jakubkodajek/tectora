@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 // A difference counts as within a tolerance where it is no more than
 // the tolerance and `SURFACE_EPS` (MODEL-018): typed to the
 // tolerance, every pose answers alike.
+use geo::{Distance, Euclidean};
 use tectora_roof::predicates::{DRAWN_EPS, SURFACE_EPS};
 use tectora_roof::{
     Block, BlockKind, Building, FaceCut, FromAbove, Joined, Joiner, LineKind as K, NearLevel,
@@ -13,7 +14,7 @@ use tectora_roof::{
 };
 
 use crate::check::same_place::on_plans;
-use crate::check::{self, RoofWarning, WarningKind};
+use crate::check::{self, RoofWarning, WarningKind, clip};
 use crate::geom::Point2;
 use crate::model::{Project, RoofPart};
 use crate::result::{Opening, OpeningKind, RoofFace, RoofGeometry, WindowCut};
@@ -26,7 +27,7 @@ use super::lines::{JOIN_EPS, ROOF_EPS, whole_and_drawn};
 use super::near_level::{self, TOLD_BELOW};
 use super::outlines::{
     LOST_NEAR, OUTLINE_EPS, Outlines, hidden_under, merged, outlines_of, plan_lost, plan_overlay,
-    plan_union, seamless, upright_under,
+    plan_union, seamless, seamless_plans, upright_under,
 };
 use super::part::clad_gables;
 use super::walls::{
@@ -749,36 +750,37 @@ fn dormer_footprint(
     // host plane, a piece of a lower building hidden under
     // the roof there and in the open beyond counted whole,
     // or not at all, as the join had cut it).
-    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
-    let hidden: Vec<geo::MultiPolygon<f64>> = left.iter().map(|p| hidden_under(p, &gone)).collect();
-    let hidden = hidden.iter().any(|h| !h.0.is_empty()).then(|| {
-        let all = hidden
-            .iter()
-            .fold(geo::MultiPolygon::new(Vec::new()), |a, h| {
-                geo::BooleanOps::union(&a, h)
-            });
-        let seen =
-            left.iter()
-                .zip(&hidden)
-                .fold(geo::MultiPolygon::new(Vec::new()), |a, (p, h)| {
-                    let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
-                    geo::BooleanOps::union(&a, &geo::BooleanOps::difference(&plan, h))
-                });
-        geo::BooleanOps::difference(&all, &seen)
-    });
-    // The pieces before and after the cut share their sides
-    // only up to rounding: made seamless first, or the
-    // difference keeps slits along those sides that run
-    // round a piece the dormer left.
+    //
+    // The pieces before and after the cut share their sides only up to rounding:
+    // made seamless first, and again after each step of the clipper, which
+    // rounds to a grid; or slits stay along those sides that run round a piece
+    // the dormer left, and the clipper takes seconds (INP-004).
     let [gone, new, over] = seamless([gone, new, over]);
     let (gone, new, over) = (as_slices(&gone), as_slices(&new), as_slices(&over));
-    // In one overlay, so that every corner is rounded
-    // to one grid: a union built up one piece at a time
-    // rounds each step to a grid of its own and leaves
-    // slits between pieces that share a side.
-    let mut lost = plan_overlay(gone.iter().copied(), new.iter().chain(&over).copied());
-    if let Some(hidden) = hidden {
-        lost = geo::BooleanOps::union(&lost, &hidden);
+    let left: Vec<&[[f64; 3]]> = new.iter().chain(&over).copied().collect();
+    let hidden: Vec<(usize, geo::MultiPolygon<f64>)> = (left.iter().enumerate())
+        .map(|(i, p)| (i, hidden_under(p, &gone)))
+        .filter(|(_, h)| !h.0.is_empty())
+        .collect();
+    // Each in one overlay, so that every corner is rounded to one grid: a union
+    // built up one piece at a time rounds each step to a grid of its own.
+    let mut lost = plan_overlay(gone.iter().copied(), left.iter().copied());
+    if !hidden.is_empty() {
+        let mut seen = Vec::new();
+        for (i, p) in left.iter().enumerate() {
+            let plan = plan_overlay(std::iter::once(*p), std::iter::empty());
+            match hidden.iter().find(|(k, _)| *k == i) {
+                Some((_, h)) => {
+                    let [plan, h] = seamless_plans([plan, h.clone()]);
+                    seen.extend(clip::overlay(&plan, &h).0);
+                }
+                None => seen.extend(plan.0),
+            }
+        }
+        let all = hidden.into_iter().flat_map(|(_, h)| h.0).collect();
+        let [all, seen] = seamless_plans([all, seen].map(geo::MultiPolygon::new));
+        let [was, hidden] = seamless_plans([lost, clip::overlay(&all, &seen)]);
+        lost = clip::union(&was, &hidden);
     }
     let corners: Vec<Point2> = gone
         .iter()
@@ -1699,6 +1701,19 @@ fn windows(s: &Scene<'_>, j: &Joins<'_>, outlines: &Outlines, out: &mut [RoofGeo
     }
 }
 
+/// The line an upright face stands on in plan: between its two corners
+/// farthest apart.
+fn foot(piece: &[[f64; 3]]) -> Option<geo::Line<f64>> {
+    let at = |c: &[f64; 3]| geo::coord! { x: c[0], y: c[1] };
+    let first = piece.first()?;
+    let far = |from: [f64; 3]| {
+        let d = |c: &&[f64; 3]| (c[0] - from[0]).hypot(c[1] - from[1]);
+        piece.iter().max_by(|a, b| d(a).total_cmp(&d(b)))
+    };
+    let a = far(*first)?;
+    Some(geo::Line::new(at(a), at(far(*a)?)))
+}
+
 // Clad gables (MODEL-022). What of one stays where another building
 // or a dormer stands against it is not in the model yet (MODEL-015).
 fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), OwnError> {
@@ -1710,28 +1725,16 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
     } = *s;
     let parts = &project.parts;
     let joined = j.joined;
-    type Box4 = (f64, f64, f64, f64);
-    let grown = |b: Box4, x: f64, y: f64| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
-    let empty: Box4 = (
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    );
-    let boxes: Vec<Box4> = roofs
+    let plan = |pts: Vec<Point2>| check::to_geo(&pts);
+    let outlines: Vec<geo::Polygon<f64>> = roofs
         .iter()
-        .map(|r| r.outline.iter().fold(empty, |b, p| grown(b, p.x, p.y)))
+        .map(|r| plan(r.outline.iter().map(|p| Point2::new(p.x, p.y)).collect()))
         .collect();
     // A dormer is where its pieces of the joined roof are.
-    let mut dormer_boxes = vec![empty; project.dormers.len()];
-    for p in &joined.pieces {
-        if let Some(d) = p.part.checked_sub(parts.len()) {
-            dormer_boxes[d] = p
-                .polygon
-                .iter()
-                .fold(dormer_boxes[d], |b, c| grown(b, c[0], c[1]));
-        }
-    }
+    let dormers: Vec<geo::Polygon<f64>> = (joined.pieces.iter())
+        .filter(|p| p.part >= parts.len())
+        .map(|p| plan(p.polygon.iter().map(|c| Point2::new(c[0], c[1])).collect()))
+        .collect();
     for (k, part) in parts.iter().enumerate() {
         let mut geo = RoofGeometry::default();
         let faces: Vec<Vec<[f64; 3]>> = roofs[k].faces.iter().map(|f| f.polygon.clone()).collect();
@@ -1739,26 +1742,17 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
         if geo.clad_faces.is_empty() {
             continue;
         }
-        // The gable reaches into the box round another building's eave
-        // outline or round a dormer.
+        // The gable reaches another building's eave outline or a dormer, in
+        // plan: told by the distance, so it does not depend on the pose
+        // (MODEL-012).
         let met = geo.clad_faces.iter().find(|c| {
-            let own = c
-                .pieces
-                .iter()
-                .flatten()
-                .fold(empty, |b, c| grown(b, c[0], c[1]));
-            boxes
-                .iter()
-                .enumerate()
-                .filter(|&(j, _)| j != k)
-                .map(|(_, b)| b)
-                .chain(&dormer_boxes)
-                .any(|b| {
-                    own.0 <= b.2 + MARKER_EPS
-                        && own.2 >= b.0 - MARKER_EPS
-                        && own.1 <= b.3 + MARKER_EPS
-                        && own.3 >= b.1 - MARKER_EPS
-                })
+            (c.pieces.iter().filter_map(|piece| foot(piece))).any(|face| {
+                (outlines.iter().enumerate())
+                    .filter(|&(j, _)| j != k)
+                    .map(|(_, o)| o)
+                    .chain(&dormers)
+                    .any(|o| Euclidean.distance(&face, o) <= DRAWN_EPS + SURFACE_EPS)
+            })
         });
         if let Some(c) = met {
             return Err(OwnError::NotCovered(Gap::CladGable {
@@ -1815,12 +1809,12 @@ fn joined_with(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) {
                 .filter(|p| p.part == k)
                 .map(|p| p.polygon.as_slice()),
         );
-        let lost = geo::BooleanOps::difference(&alone, &left);
+        let lost = clip::difference(&alone, &left);
         if geo::Area::unsigned_area(&lost) <= JOIN_EPS {
             continue;
         }
         for j in asked {
-            let shared = geo::BooleanOps::intersection(&lost, &outline[j]);
+            let shared = clip::intersection(&lost, &outline[j]);
             if geo::Area::unsigned_area(&shared) > JOIN_EPS {
                 for (a, b) in [(k, j), (j, k)] {
                     if !out[a].joined_with.contains(&b) {

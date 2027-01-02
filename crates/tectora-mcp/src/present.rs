@@ -1021,6 +1021,23 @@ pub(crate) fn not_written_into(out: &mut Value, not_written: bool, key: &str, to
 /// from the job earlier could not be updated.
 pub(crate) const TRASH_NOTE_NOT_WRITTEN: &str = "The note of a file that was removed from this job earlier could not be updated in the trash (.trash in the jobs folder): the file is kept there and may not go back into the job. Tell the user that this folder cannot be written.";
 
+/// What a restore answers when the job is back but cannot be opened
+/// (`DATA-003`): why, and where its file is.
+pub(crate) fn restored_unreadable_note(
+    id: &str,
+    broken: &tectora_core::store::BrokenFile,
+) -> String {
+    let why = match broken.code {
+        "newer_format" => "was saved by a newer Tectora, which alone can open it",
+        "unreadable" => "is damaged and could not be read",
+        _ => "could not be read",
+    };
+    format!(
+        "The job is back in the library, but its file {id}.tectora in the jobs folder {why} ({}): tell the user, no tool can open this job.",
+        broken.detail
+    )
+}
+
 /// `quantities` of roofs already calculated: one request calculates the
 /// roof once and hands it to every total (review ARCH-006).
 pub(crate) fn quantities_of(geos: &[RoofGeometry], project: &Project) -> Value {
