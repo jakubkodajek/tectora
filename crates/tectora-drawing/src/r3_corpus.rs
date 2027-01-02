@@ -1,4 +1,4 @@
-//! Sheets with the dimensions written on them: every kind of sheet the three
+//! Sheets with the dimensions written on them: the kinds of sheet the three
 //! rounds of hunt `2026-12-31-whole-mcp` found a wrong reading on. A change
 //! of the dimension reader has to read all of them
 //! (`hunt_whole_r3_draw::every_sheet_is_read_as_written`).
@@ -39,6 +39,21 @@ struct Style {
     /// Whether it has extension lines.
     lines: bool,
 }
+
+/// How the numbers of a dimension are written: their height, how far they
+/// stand off the line, and on which side.
+#[derive(Clone, Copy)]
+struct Numbers {
+    size: f64,
+    gap: f64,
+    under: bool,
+}
+
+const OVER: Numbers = Numbers {
+    size: 2.5,
+    gap: 1.0,
+    under: false,
+};
 
 const PLAIN: Style = Style {
     dim: 0.18,
@@ -125,15 +140,25 @@ impl Sheet {
 
     /// Writes the numbers of a chain 1:100 over its line, 2.5 mm high.
     fn number(&mut self, marks: &[f64], at: f64, upright: bool) {
+        self.number_as(marks, at, upright, OVER);
+    }
+
+    /// Writes the numbers of a chain 1:100 as `n` says.
+    fn number_as(&mut self, marks: &[f64], at: f64, upright: bool, n: Numbers) {
         for w in marks.windows(2) {
             let text = format!("{:.0}", (w[1] - w[0]) * 100.0);
-            let (size, mid) = (2.5, (w[0] + w[1]) / 2.0);
+            let (size, mid) = (n.size, (w[0] + w[1]) / 2.0);
+            let at = if n.under {
+                at + n.gap + size
+            } else {
+                at - n.gap
+            };
             let run = 0.8 * size * (text.len() - 1) as f64;
             let half = (run + 0.8 * size) / 2.0;
             let (from, to, angle_deg) = if upright {
-                ([at - 1.0, mid + half], [at - 1.0, mid + half - run], -90.0)
+                ([at, mid + half], [at, mid + half - run], -90.0)
             } else {
-                ([mid - half, at - 1.0], [mid - half + run, at - 1.0], 0.0)
+                ([mid - half, at], [mid - half + run, at], 0.0)
             };
             self.texts.push(TextItem {
                 text,
@@ -644,7 +669,7 @@ fn roof_plan() -> Sheet {
     d
 }
 
-/// The sheets of the verifiers of round 3, all with numbers.
+/// Sheets after those of the verifiers of round 3, all with numbers.
 fn verified() -> Vec<(String, Sheet)> {
     let mut all: Vec<(String, Sheet)> = Vec::new();
     let mut add = |name: String, s: Sheet| all.push((name, s));
@@ -1061,4 +1086,268 @@ pub(crate) fn every_style() -> Vec<(String, Sheet)> {
         }
     }
     all
+}
+
+/// A house of 140 x 80 mm with `stacks` over it and `sides` left of it, the
+/// first `off` mm away and the others `step` mm apart.
+struct House<'a> {
+    stacks: &'a [&'a [f64]],
+    sides: &'a [&'a [f64]],
+    off: f64,
+    step: f64,
+    below: bool,
+}
+
+const LEFT: f64 = 130.0;
+const TOP: f64 = 130.0;
+const RIGHT: f64 = 270.0;
+const LOW: f64 = 210.0;
+
+impl House<'_> {
+    fn draw(&self, d: &mut Sheet, style: Style, n: Numbers) {
+        d.rect(LEFT, TOP, RIGHT - LEFT, LOW - TOP, 0.5);
+        for (i, marks) in self.stacks.iter().enumerate() {
+            let away = self.off + self.step * i as f64;
+            let (at, base) = if self.below {
+                (LOW + away, LOW)
+            } else {
+                (TOP - away, TOP)
+            };
+            d.chain(marks, at, false, base, style);
+            d.number_as(marks, at, false, n);
+        }
+        for (i, marks) in self.sides.iter().enumerate() {
+            let at = LEFT - self.off - self.step * i as f64;
+            d.chain(marks, at, true, LEFT, style);
+            d.number_as(marks, at, true, n);
+        }
+    }
+}
+
+/// Sheets whose chains only their numbers tell, by the names the last verifier
+/// of round 3 gave them or after these.
+pub(crate) fn told_sheets() -> Vec<(String, Sheet)> {
+    let mut all: Vec<(String, Sheet)> = Vec::new();
+    let mut add = |name: String, d: Sheet| all.push((name, d));
+    let slashes = Style {
+        tick: true,
+        ..PLAIN
+    };
+    // Five columns on axes of a thinner pen, drawn stroke by stroke.
+    for dist in [18.0, 20.0, 22.0, 24.0, 24.4] {
+        for (start, pattern) in [(70.0, [12.0, 1.5, 1.5]), (67.0, [19.0, 3.2, 3.2])] {
+            let mut d = Sheet::default();
+            let columns = [100.0, 160.0, 220.0, 280.0, 340.0];
+            for x in columns {
+                d.dashes([x, start], [x, 240.0], 0.13, pattern);
+            }
+            for (marks, at) in [
+                (&columns[..], 116.0 - dist),
+                (&[100.0, 340.0], 108.0 - dist),
+            ] {
+                d.numbered(marks, at, false, 116.0, slashes);
+            }
+            add(format!("dist{dist}_{start}"), d);
+        }
+    }
+    // Axes in the pen of the extension lines through four stacked chains.
+    let mut d = Sheet::default();
+    let columns = [130.0, 174.0, 210.0, 226.0, 246.0, 270.0];
+    let rows = [130.0, 166.0, 174.0, 210.0];
+    for x in columns {
+        d.dashes([x, 60.0], [x, 222.0], 0.18, [12.0, 1.5, 0.3]);
+    }
+    for y in rows {
+        d.dashes([60.0, y], [282.0, y], 0.18, [12.0, 1.5, 0.3]);
+    }
+    let house = House {
+        stacks: &[
+            &columns,
+            &[130.0, 210.0, 246.0, 270.0],
+            &[130.0, 198.0, 270.0],
+            &[130.0, 270.0],
+        ],
+        sides: &[&rows, &[130.0, 210.0]],
+        off: 28.0,
+        step: 6.0,
+        below: false,
+    };
+    let small = Numbers { size: 2.0, ..OVER };
+    house.draw(&mut d, slashes, small);
+    add("f21_60_axes".into(), d);
+    // Numbers as near to the next line of the stack as to their own.
+    for (step, size, gap) in [
+        (5.0, 2.5, 1.5),
+        (6.0, 3.5, 1.25),
+        (6.0, 3.5, 1.5),
+        (7.0, 3.5, 1.75),
+        (7.0, 3.5, 2.0),
+    ] {
+        for (below, under) in [(false, false), (true, false), (false, true), (true, true)] {
+            let house = House {
+                stacks: &[
+                    &[130.0, 160.0, 175.0, 205.0, 220.0, 270.0],
+                    &[130.0, 175.0, 220.0, 270.0],
+                    &[130.0, 270.0],
+                ],
+                sides: &[],
+                off: 10.0,
+                step,
+                below,
+            };
+            let mut d = Sheet::default();
+            let style = Style {
+                over: 1.25,
+                ..PLAIN
+            };
+            house.draw(&mut d, style, Numbers { size, gap, under });
+            add(format!("st{step}_th{size}_gap{gap}_{below}_{under}"), d);
+        }
+    }
+    // Shared extension lines over 25 mm long that end on the outermost line.
+    for (pen, over) in [(0.18, 0.0), (0.13, 0.0), (0.25, 0.3)] {
+        for off in [12.0, 14.0, 20.0, 28.0] {
+            let house = House {
+                stacks: &[
+                    &[130.0, 162.0, 210.0, 270.0],
+                    &[130.0, 210.0, 270.0],
+                    &[130.0, 270.0],
+                ],
+                sides: &[&[130.0, 154.0, 190.0, 210.0], &[130.0, 210.0]],
+                off,
+                step: 7.0,
+                below: false,
+            };
+            let mut d = Sheet::default();
+            let style = Style {
+                over,
+                ..pens(0.18, pen)
+            };
+            house.draw(&mut d, style, OVER);
+            add(format!("O_ew{pen}_over{over}_d{off}"), d);
+        }
+    }
+    // The same over the ribs of a roof.
+    let mut d = Sheet::default();
+    for i in 1..46 {
+        let x = 130.0 + 3.0 * f64::from(i);
+        d.line([x, 130.0], [x, 210.0], 0.09);
+    }
+    let house = House {
+        stacks: &[
+            &[130.0, 154.0, 178.0, 198.0, 210.0, 270.0],
+            &[130.0, 178.0, 210.0, 270.0],
+            &[130.0, 270.0],
+        ],
+        sides: &[&[130.0, 138.0, 146.0, 210.0], &[130.0, 210.0]],
+        off: 28.0,
+        step: 10.0,
+        below: false,
+    };
+    house.draw(&mut d, Style { over: 0.0, ..PLAIN }, OVER);
+    add("keep_tiles36".into(), d);
+    // Two roof windows with their size in cm beside them.
+    let mut d = Sheet::default();
+    for x in [160.0, 210.0] {
+        d.rect(x, 155.0, 7.8, 11.8, 0.25);
+        d.texts.push(TextItem {
+            text: "78/118".into(),
+            at: [x - 0.5, 153.5],
+            size: 1.8,
+            angle_deg: 0.0,
+            end: [x + 6.7, 153.5],
+        });
+    }
+    let house = House {
+        stacks: &[&[130.0, 160.0, 167.8, 210.0, 217.8, 270.0], &[130.0, 270.0]],
+        sides: &[&[130.0, 155.0, 166.8, 210.0]],
+        off: 10.0,
+        step: 7.0,
+        below: false,
+    };
+    house.draw(&mut d, slashes, OVER);
+    add("H3_window_labels".into(), d);
+    all
+}
+
+/// Houses with stacked chains, with and without axes through them, in every
+/// mix of pens, distances and ways to write the numbers, as the verifier's
+/// `fuzz3.py` and `fuzz4.py` draw them: the same ones each time.
+pub(crate) fn random_sheets(count: u64) -> Vec<(String, Sheet)> {
+    (0..count)
+        .map(|i| (format!("random {i}"), random(i)))
+        .collect()
+}
+
+fn random(seed: u64) -> Sheet {
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5DEE_CE66;
+    let mut next = move |n: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize % n
+    };
+    macro_rules! one_of {
+        ($($v:expr),+ $(,)?) => {{
+            let all = [$($v),+];
+            all[next(all.len())]
+        }};
+    }
+    let mut d = Sheet::default();
+    let style = Style {
+        dim: one_of!(0.13, 0.18),
+        ext: one_of!(0.13, 0.18, 0.25),
+        tick: one_of!(true, false),
+        over: one_of!(0.0, 1.0, 1.5, 2.0),
+        gap: one_of!(0.5, 1.0, 1.5, 2.0),
+        lines: true,
+    };
+    let n = Numbers {
+        size: one_of!(1.8, 2.5, 3.5),
+        gap: one_of!(0.4, 0.8, 1.0, 1.5, 2.0),
+        under: one_of!(false, false, true),
+    };
+    let mut inner: Vec<f64> = (0..1 + next(4))
+        .map(|_| LEFT + 4.0 * (3 + next(28)) as f64)
+        .collect();
+    inner.sort_by(f64::total_cmp);
+    // A dimension under 12 mm has no room for its number over it.
+    inner.dedup_by(|a, b| *a - *b < 12.0);
+    let columns: Vec<f64> = [LEFT].into_iter().chain(inner).chain([RIGHT]).collect();
+    let second: Vec<f64> = (columns.iter().enumerate())
+        .filter(|(i, _)| i % 2 == 0 || i + 1 == columns.len())
+        .map(|(_, x)| *x)
+        .collect();
+    let rows = [TOP, TOP + 4.0 * (3 + next(6)) as f64, LOW - 20.0, LOW];
+    if one_of!(true, true, false) {
+        let pen = one_of!(0.13, 0.18);
+        let pattern = one_of!(
+            [12.0, 1.5, 1.5],
+            [12.0, 1.5, 0.3],
+            [8.0, 2.0, 1.0],
+            [19.0, 3.2, 3.2],
+            [4.0, 1.5, 0.0],
+            [6.0, 2.0, 0.0],
+            [25.0, 3.0, 3.0],
+        );
+        let start = 50.0 + next(100) as f64 / 10.0;
+        for x in &columns {
+            d.dashes([*x, start], [*x, LOW + 12.0], pen, pattern);
+        }
+        for y in rows {
+            d.dashes([start, y], [RIGHT + 12.0, y], pen, pattern);
+        }
+    }
+    let all = [&columns[..], &second[..], &[LEFT, RIGHT]];
+    let mut stacks: Vec<&[f64]> = all[next(2)..].to_vec();
+    stacks.dedup();
+    let house = House {
+        stacks: &stacks,
+        sides: &[&rows, &[TOP, LOW]],
+        off: one_of!(8.0, 10.0, 12.0, 15.0, 20.0, 22.0, 25.0, 28.0),
+        step: one_of!(5.0, 6.0, 7.0, 8.0, 10.0),
+        below: false,
+    };
+    house.draw(&mut d, style, n);
+    d
 }

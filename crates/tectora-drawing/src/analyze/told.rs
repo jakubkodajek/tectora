@@ -58,7 +58,7 @@ struct Beside {
     /// Its index among the lines, and how far along it the number lies, mm.
     line: usize,
     t: f64,
-    /// How far the number is from it, mm.
+    /// How far the number is from it, or over it, mm.
     off: f64,
     /// The number is written along it, and on its upper side as it is read.
     along: bool,
@@ -463,7 +463,8 @@ fn beside(on: &[usize], lines: &[Segment], numbers: &[Number]) -> Vec<Vec<Beside
                 let it = Beside {
                     line: on[k],
                     t,
-                    off: off.max(0.0),
+                    // One that lies over the line is not written for it.
+                    off: off.abs(),
                     along,
                     above: -foot[0] * s + foot[1] * c > 0.0,
                 };

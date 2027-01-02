@@ -289,6 +289,10 @@ impl PageContent {
         let here: Vec<bool> = (lines.iter())
             .map(|s| region.is_none_or(|r| r.touches(s)))
             .collect();
+        let is_long = |(s, here): (&Segment, &bool)| *here && s.length() >= MIN_DIM_LINE_MM;
+        if !lines.iter().zip(&here).any(is_long) {
+            return search;
+        }
         // What a number tells, the whole sheet tells: its scale, and whether
         // dimensions have numbers at all.
         let numbers = numbers(&self.numbers);
