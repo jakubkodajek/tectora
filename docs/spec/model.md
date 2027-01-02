@@ -3920,8 +3920,8 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   Where a level overhang ends so and the other roof's edge above it stands more than
   `DRAWN_EPS` higher somewhere along it, it ends there as on a wall: the edge is the
   wall abutment of `MODEL-010`, `WS` on a slope, `WV` at the top of its plane, `WH` at
-  its bottom (decided 2027-01-02, hunt GAP-JOIN-R1-01; DACAD books such edges `WS`:
-  captured M3_0127 and M3_0327). A hipped house of 11 x 7 m, 25 degrees, 1 m beside the
+  its bottom (decided 2027-01-02, hunt GAP-JOIN-R1-01; DACAD books such edges `WS`
+  on captured M3_0127 and M3_0327 and none on M3_0020 and M3_0195). A hipped house of 11 x 7 m, 25 degrees, 1 m beside the
   gable of a garage of 4 m, 30 degrees, 0.8 m of overhang, has `WH` `5.6 - 2 · 0.6 tan
   25 / tan 30` = 4.631 m below the garage's verge. An edge that the other roof covers on
   both sides is in the roof and no line, and one no higher than that is one surface with
@@ -4438,7 +4438,7 @@ entries above. So too two pitches: the wing above at 35 degrees keeps its strip 
 the house's ridge, `1.5 · 0.5 / cos 35` m² at 5 m. And where a level roof goes on under a
 verge inside its own walls but its overhang beyond them crosses that verge's, a slot
 is left between its wall line and the verge's edge, however narrow, and the edge is an
-abutment.
+abutment: on the wing above `WV` has `2 (d - 5)` m more from just past 7.5 m deep to 8.
 
 Open: at which angle a garage's strip under a house's verge ends. A hipped
 garage of 3 x 5 m and 20 degrees 0.8 m beside a gable house of 14 x 9 m and 35
