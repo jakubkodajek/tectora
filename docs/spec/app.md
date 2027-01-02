@@ -529,16 +529,20 @@ wall: the calculated face under the middle of the front, or another stretch of t
 same wall's profile (a pitch break), is the dormer's own, so the uphill corner of a
 front turned there is not judged.
 
-- A roof that hangs in the air over the corner is left out: an overhang that,
-  followed along the front to its middle, ends in the air and does not come down
-  onto a roof below it. No valley is formed there. This holds on the dormer's own
-  face and off it (past a hip or a verge), and for another wall of the same
-  building as for another building: a taller house's overhang beside the dormer, a
-  wing's whose eave is higher than the roof there. An overhang is a roof with
-  another one under it or outside the walls of its building; a front that runs into
-  the walls of a taller building is under no such. Nor does a roof end in the air
-  where its eave meets that of the dormer's own in an inner corner and the front
-  passes the corner no more than 2 cm (`MIN_WIDTH`) outside.
+- Followed along the front from the corner to its middle, an overhang over the
+  corner is left out when it stays above the top of the dormer's front wall and
+  above the roof the dormer stands on all the way, by more than the rounding, and so
+  never meets the two: it hangs in the air, high above the middle too or ending
+  before it. It is judged when on that way it comes down to the top of the front
+  wall or below it (the wall goes up through it), or onto the roof the dormer stands
+  on (a valley). This holds on the dormer's own face and off it (past a hip or a
+  verge), and for another wall of the same building as for another building: a taller
+  house's overhang beside the dormer, a wing's whose eave is higher than the roof
+  there. An overhang is a roof with another one under it or outside the walls of its
+  building; a front that runs into the walls of a taller building is under no such.
+  A roof comes down onto the dormer's own also where the eaves of the two meet in an
+  inner corner and the front passes the corner no more than 2 cm (`MIN_WIDTH`)
+  outside.
 - Every other roof is judged: the corner is refused where it lies under it, and the
   roof is higher there than the plane the middle stands on (past a hip it mostly
   falls). So a wing whose roof comes down onto the dormer's face is a valley,
@@ -803,7 +807,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 and L-2 (the facets of a curved wall, 2027-01-02), N-1 and N-2 (one rule for an overhang in the air, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object), MODEL-R1-02 (a break at the eave, 2027-01-02), R2C-01 (past a deleted one); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 and L-2 (the facets of a curved wall, 2027-01-02), N-1, N-2, N-3 and P-1 (one rule for an overhang in the air, measured against the dormer's front wall too, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object), MODEL-R1-02 (a break at the eave, 2027-01-02), R2C-01 (past a deleted one); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
 - Oracle: `crates/tectora-core/src/store/tests/summary.rs::a_card_has_the_roof_state_calc_gives`
 - Oracle: `crates/tectora-mcp/src/tests/trash.rs::the_list_has_the_roof_state_of_calc_and_no_hidden_files`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
@@ -908,7 +912,10 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_a_hip_under_a_neighbours_overhang_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_its_verge_under_a_neighbours_overhang_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_that_cuts_the_corner_of_two_eaves_is_under_the_other_roof`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_wall_up_through_a_wings_overhang_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_all_along_under_an_overhang_high_above_it_is_taken`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_up_through_a_wings_overhang_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall`
 - Oracle: `crates/tectora-core/src/edit/dormers.rs::a_break_at_the_eave_is_read_from_the_eave_up`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`

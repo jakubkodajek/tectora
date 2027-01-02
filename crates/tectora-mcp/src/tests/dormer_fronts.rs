@@ -97,6 +97,53 @@ fn a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing() {
     call(&mut s, &id, "add_dormer", at(0.4)).unwrap();
 }
 
+/// P-1: the front wall goes up through the overhang of the wing, in one outline
+/// and where the wing is a building of its own.
+#[test]
+fn a_dormer_up_through_a_wings_overhang_is_refused_and_saves_nothing() {
+    let (main, gable) = (json!({ "pitch_deg": 40 }), json!({ "gable": true }));
+    let wing = json!({ "pitch_deg": 60, "eave_height": 3.6 });
+    let part = |name: &str, points: Value, edges: Value| {
+        json!({
+            "name": name, "points": points, "edges": edges,
+            "defaults": { "pitch_deg": 40, "eave_height": 3, "overhang": 0.5 },
+        })
+    };
+    let one = part(
+        "House",
+        json!([
+            [0, 0],
+            [3, 0],
+            [3, -5],
+            [8, -5],
+            [8, 0],
+            [12, 0],
+            [12, 8],
+            [0, 8]
+        ]),
+        json!([main, wing, gable, wing, main, gable, main, gable]),
+    );
+    let house = part(
+        "House",
+        json!([[0, 0], [12, 0], [12, 8], [0, 8]]),
+        json!([main, gable, main, gable]),
+    );
+    let apart = part(
+        "Wing",
+        json!([[3, -5], [8, -5], [8, 4], [3, 4]]),
+        json!([gable, wing, gable, wing]),
+    );
+    for parts in [json!([one]), json!([house, apart])] {
+        let mut s = server();
+        let job = json!({ "name": "T", "parts": parts, "summary": "start" });
+        let made = s.call_tool("create_project", &job).unwrap();
+        let id = made["id"].as_str().unwrap().to_string();
+        let at = |x: f64| json!({ "kind": "gable", "start": [x, 0.1], "width": 2, "angle_deg": 0, "wall_height": 0.3 });
+        refused(&mut s, &id, "dormer_below_roof", "add_dormer", at(0.99));
+        call(&mut s, &id, "add_dormer", at(0.4)).unwrap();
+    }
+}
+
 /// DORM-02: added, and moved there.
 #[test]
 fn a_dormer_across_a_valley_is_refused_and_saves_nothing() {
