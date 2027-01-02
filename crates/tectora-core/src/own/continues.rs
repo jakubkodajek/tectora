@@ -62,6 +62,11 @@ pub(super) fn uncount(
     let holes: Vec<Vec<Point2>> = (job.roof_openings.iter())
         .map(|o| o.corners.clone())
         .collect();
+    // What takes a stretch out of a line of the roof; the towers' shafts are
+    // among the chimneys.
+    let cuts: Vec<Vec<Point2>> = (holes.iter().cloned())
+        .chain(job.chimneys.iter().map(|c| c.corners.clone()))
+        .collect();
     let unopened = OnceCell::new();
     for (k, geo) in geos.iter_mut().enumerate() {
         if geo.error.is_some() {
@@ -101,7 +106,7 @@ pub(super) fn uncount(
         for line in &geo.lines {
             parts_of(line, &along, &roof, &mut pieces);
         }
-        leave_out_joints(&mut pieces, &roof);
+        leave_out_joints(&mut pieces, &roof, &cuts);
         let (out, counted): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(|p| p.left_out);
         geo.lines = counted.into_iter().map(|p| p.line).collect();
         geo.uncounted_lines = out.into_iter().map(|p| p.line).collect();
@@ -227,7 +232,9 @@ fn one_line(a: V2, b: V2) -> bool {
 /// Leaves out what joins the edges of two continuing walls of one run: the
 /// pieces of the roof's outer edge between them, whatever their code. Another
 /// wall's edge is never between them, for the walls of a run follow each other.
-fn leave_out_joints(pieces: &mut [Piece], roof: &Own) {
+/// Where a chimney or an opening of `cuts` took a stretch out of the edge, the
+/// edge goes on over it.
+fn leave_out_joints(pieces: &mut [Piece], roof: &Own, cuts: &[Vec<Point2>]) {
     let places = || pieces.iter().filter_map(|p| p.of).flatten();
     if !places().any(|a| places().any(|b| a.run == b.run && a.at != b.at)) {
         return;
@@ -257,6 +264,8 @@ fn leave_out_joints(pieces: &mut [Piece], roof: &Own) {
             });
         }
     }
+    let n = pieces.len();
+    roof.bridge(cuts, &mut outer);
     for start in &outer {
         let Some(from) = start.of else { continue };
         let (mut last, mut between) = (start, Vec::new());
@@ -278,7 +287,8 @@ fn leave_out_joints(pieces: &mut [Piece], roof: &Own) {
             to[0].run == from[1].run && from[1].at <= to[0].at && from[0].at < to[1].at
         };
         if to.is_some_and(joins) {
-            for i in between {
+            // A stretch that was taken out is no piece.
+            for i in between.into_iter().filter(|i| *i < n) {
                 use LineKind::{Eave, Pult, Verge};
                 let line = &pieces[i].line;
                 if matches!(line.kind, Verge | Pult | Eave) && roof.makes(line) {
@@ -352,6 +362,59 @@ impl Own<'_> {
         (sides[0] != sides[1]).then_some(sides[1])
     }
 
+    /// Adds to `outer` the stretches of this roof's outer edge that one of
+    /// `cuts` took out of the lines, numbered after every piece there is.
+    fn bridge(&self, cuts: &[Vec<Point2>], outer: &mut Vec<Outer>) {
+        if cuts.is_empty() {
+            return;
+        }
+        let corners: usize = cuts.iter().map(Vec::len).sum();
+        let lines = outer.len();
+        for f in &self.faces {
+            for i in 0..f.polygon.len() {
+                let (mut a, mut b) = (f.polygon[i], f.polygon[(i + 1) % f.polygon.len()]);
+                let long = (flat(b) - flat(a)).len();
+                crate::work::tick(corners + lines);
+                if long <= ON_LINE || !(cuts.iter()).any(|c| meets(c, flat(a), flat(b))) {
+                    continue;
+                }
+                let side = |a: [f64; 3], b: [f64; 3]| RoofLine::new(LineKind::Eave, a, b);
+                let Some(turned) = self.turned(&side(a, b)) else {
+                    continue;
+                };
+                if turned {
+                    (a, b) = (b, a);
+                }
+                let whole = side(a, b);
+                // What of the side no line has.
+                let mut free = vec![(0.0, 1.0)];
+                for o in &outer[..lines] {
+                    let ends = o.ends.map(|p| Point2::new(p.x, p.y));
+                    if let Some((s, t)) = beside(&whole, ends) {
+                        free = (free.into_iter())
+                            .flat_map(|(u, v): (f64, f64)| [(u, v.min(s)), (u.max(t), v)])
+                            .filter(|(u, v)| (v - u) * long > ON_LINE)
+                            .collect();
+                    }
+                }
+                for (s, t) in free {
+                    let m = lerp3(a, b, (s + t) / 2.0);
+                    let m = Point2::new(m[0], m[1]);
+                    if !(cuts.iter()).any(|c| on_or_in(c, m)) {
+                        continue;
+                    }
+                    let (p, q) = (lerp3(a, b, s), lerp3(a, b, t));
+                    outer.push(Outer {
+                        ends: [flat(p), flat(q)],
+                        heights: [p[2], q[2]],
+                        of: None,
+                        piece: usize::MAX - (outer.len() - lines),
+                    });
+                }
+            }
+        }
+    }
+
     /// Whether `line`, an outer edge, is this building's own and no opening's.
     fn makes(&self, line: &RoofLine) -> bool {
         let Some(turned) = self.turned(line) else {
@@ -392,6 +455,21 @@ impl Own<'_> {
         }
         left
     }
+}
+
+/// Whether the box round the outline `c` reaches that round `a`-`b`.
+fn meets(c: &[Point2], a: V2, b: V2) -> bool {
+    let apart = |of: fn(&Point2) -> f64, a: f64, b: f64| {
+        c.iter().all(|p| of(p) < a.min(b) - ON_LINE) || c.iter().all(|p| of(p) > a.max(b) + ON_LINE)
+    };
+    !apart(|p| p.x, a.x, b.x) && !apart(|p| p.y, a.y, b.y)
+}
+
+/// Whether `m` lies in the outline `c` or on a side of it.
+fn on_or_in(c: &[Point2], m: Point2) -> bool {
+    let at = |p: Point2| [p.x, p.y, 0.0];
+    inside(c, m)
+        || (0..c.len()).any(|i| off_side(at(m), at(c[i]), at(c[(i + 1) % c.len()])) <= ON_LINE)
 }
 
 /// The part of `line` that lies along `side` in plan, longer than is drawn.

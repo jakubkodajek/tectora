@@ -2055,14 +2055,17 @@ the wall's line or on its roof edge itself. An opening in another building or
 beside the roof cuts nothing here and changes nothing, also where its side lies
 on the building's edge. Which it is the roof without the openings tells; where
 calculating that goes over its bound (`INP-004`), the edge on an opening's side
-is taken as the opening's and stays counted, and the job calculates. Chimneys and towers make no verge. A line that runs past an end of
+is taken as the opening's and stays counted, and the job calculates. A chimney, a
+tower or an opening on the step takes its own stretch out of it, and the rest of
+the step is left out all the same. Chimneys and towers make no verge. A line that runs past an end of
 the wall's edge is cut there; a stretch no longer than a line that is drawn
 (`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
 lies. So counted and uncounted lengths together are the lengths without the flag,
 code by code.
 
 An uncounted stretch is in no total: not in the totals by code or by kind, a
-building's or the job's, not in a covering's lines (`PROD-007`), the stored result
+building's or the job's, not in a covering's lines (`PROD-007`), also where a
+building of another covering stands right beside it, the stored result
 (`DATA-009`), the Calculation tab, the plan sheet's foot or the price list, which
 does not contain it. It is drawn dashed and muted in the plan, in 3D and on the
 plan sheet, and muted in a drawing overlay, without a length label (in the plan
@@ -2146,6 +2149,8 @@ a building that looks the same turned may be the one that continues.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::each_of_two_walls_drawn_nearly_in_line_leaves_out_its_own_stretch`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_on_the_wall_line_keeps_its_edges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::an_opening_at_the_end_of_the_gables_edge_keeps_its_side`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_uncounted_edge_beside_another_covering_is_in_no_covering`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_dormer_on_the_wall_line_keeps_its_verges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_wall_at_the_top_of_a_shed_leaves_out_its_top_edge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_step_between_two_continuing_walls_is_left_out_with_them`
