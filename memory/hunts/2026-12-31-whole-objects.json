@@ -101,11 +101,15 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "default_angle for a start off the roof looks straight out of the nearest eave wall and never turns the dormer to fit; INP-007 dormer_direction says so",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall",
+      "a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
   },
   {
     "id": "DORM-02",
@@ -113,11 +117,20 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "refuse+warn",
-    "decision_text": "dormer_below_roof judges both front corners as well as the middle, same outcome as the middle has today; a stored dormer stays",
+    "status": "reopened",
+    "decision": "refuse",
+    "decision_text": "dormer_below_roof also refuses a front corner under a roof that is higher there than the plane under the middle of the front (a valley); a dormer turned on one plain face stays accepted; a stored dormer stays",
     "package": "DORM",
-    "oracle": []
+    "oracle": [
+      "a_dormer_with_a_front_corner_under_the_roof_is_refused",
+      "a_front_turned_on_one_face_is_taken",
+      "a_stored_dormer_with_a_corner_under_the_roof_stays_editable",
+      "a_dormer_across_a_valley_is_refused_and_saves_nothing",
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
+      "a_wing_of_the_same_outline_with_a_higher_eave_is_judged",
+      "a_corner_past_a_hip_under_a_neighbours_overhang_is_taken"
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm4.md): N-1 and N-2 closed; P-1 a front wall raised through a wing overhang is taken 0.646 m under the wing roof (one outline); N-3 a 1 cm wide false refusal where an overhang covers the front as far as its middle"
   },
   {
     "id": "DORM-03",
@@ -161,10 +174,10 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "Changing segments keeps the front wall where it is, like kind or pitch (INP-007)",
-    "package": "DORM",
+    "status": "other_thread",
+    "decision": "other_thread",
+    "decision_text": "The core keeps the front wall (test another_number_of_segments_keeps_the_front_wall, INP-007 text); the callers do not ask it: section mcp tools/objects.rs:1485, section ui DormerBar.svelte:92 and DormerDialog.svelte:231",
+    "package": "",
     "oracle": []
   },
   {
@@ -173,10 +186,10 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "object_off_roof for a dormer must not call the width of the front without roof a distance beside; if the text is not in the core, section ui",
-    "package": "DORM",
+    "status": "other_thread",
+    "decision": "other_thread",
+    "decision_text": "The text is in the app: section ui i18n.svelte.ts opening.dormerOffRoof; the English core message at edit/onroof.rs:745 follows in round 2",
+    "package": "",
     "oracle": []
   },
   {
@@ -345,8 +358,13 @@
     "decision": "refuse",
     "decision_text": "The dormer filter joins the boxes of every building the dormer's walls meet, the named host wall's building and the nearest one; objects_overlap on every route",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_object_half_in_a_dormer_is_refused_beside_a_nearer_wing_too",
+      "a_tower_over_a_dormers_back_is_refused_beside_a_nearer_wing_too",
+      "an_object_half_in_a_dormer_beside_a_wing_is_refused_and_saves_nothing"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "PAIR-02",
@@ -355,10 +373,15 @@
     "source": "target/work/2026-12-31-whole-objects/pair.md",
     "repro": "target/work/2026-12-31-whole-objects/pair/pair02_06.py",
     "decision": "refuse",
-    "decision_text": "The 2 cm of INP-006 for a dormer beside its building is absolute, not granted again per write",
+    "decision_text": "The 2 cm of INP-006 for a dormer beside its building is absolute, not granted again per write. Second verifier 2027-01-01: the creep within 2 cm and the false refusal along a turned verge are fixed; it withheld 'fixed' for a variation that the code before the hunt had too (PAIR-07). A dormer stored out can still go 0.7 to 0.99 mm per millimetre nudge on a turned house (accepted limit)",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_dormer_does_not_creep_off_its_building",
+      "a_dormer_nudged_past_the_verge_is_stopped_and_not_saved",
+      "a_stored_dormer_moves_along_the_verge_of_a_turned_house"
+    ],
+    "status": "fixed",
+    "reopened_because": "The creep is stopped, but a stored dormer moved along the verge of a house turned by 7 or 33 degrees is refused in 11 of 20 moves by millimetre rounding (verify-fixed/pair/var.py)"
   },
   {
     "id": "PAIR-03",
@@ -369,8 +392,12 @@
     "decision": "fix",
     "decision_text": "A write that deletes one object and pulls a stored overlapping pair apart is accepted whatever the list order",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_stored_pair_comes_apart_while_another_object_is_deleted",
+      "a_deletion_excuses_no_deeper_and_no_other_pair"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "PAIR-04",
@@ -381,8 +408,12 @@
     "decision": "refuse",
     "decision_text": "A stored object off the roof excuses one equal object, not any number",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_stored_object_off_the_roof_excuses_no_copy",
+      "a_copy_of_a_chimney_stored_off_the_roof_is_refused_and_not_saved"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "PAIR-05",
@@ -391,10 +422,17 @@
     "source": "target/work/2026-12-31-whole-objects/pair.md",
     "repro": "target/work/2026-12-31-whole-objects/pair/pair02_06.py",
     "decision": "fix",
-    "decision_text": "An edit of an object partly off the roof is refused only when the area off the roof grows (memory/decisions.md: may be edited towards better)",
+    "decision_text": "An edit of an object partly off the roof is refused only when the area off the roof grows (memory/decisions.md: may be edited towards better). Holds when the object lay partly on the roof, the write leaves the walls alone and the object is not one Undo put back and that was edited since (INP-006)",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "an_object_partly_off_the_roof_comes_nearer_and_goes_no_further",
+      "a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step",
+      "an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller",
+      "a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof"
+    ],
+    "status": "verified",
+    "reopened_because": "A chimney 0.8 x 0.8 lying 0.4 m past the verge, made 0.5 x 0.5 and moved to x 15 in one write, is saved 5 m beside the house (verify-fixed/pair/hole.py)",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
   },
   {
     "id": "PAIR-06",
@@ -405,8 +443,11 @@
     "decision": "warn",
     "decision_text": "calc warns of an overlap by the definition the edit refuses by (INP-005)",
     "package": "PAIR",
-    "oracle": [],
-    "status": "decided"
+    "oracle": [
+      "a_tower_in_a_dormer_is_told_exactly_when_it_is_refused"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
   },
   {
     "id": "MATH-01",
@@ -494,5 +535,400 @@
     ],
     "status": "verified",
     "verified_by": "tectora-finding-verifier FIXED 2026-12-31"
+  },
+  {
+    "id": "FIELD-02",
+    "title": "Turning a chimney or opening drifts its size",
+    "severity": "C",
+    "source": "/mnt/project-files/whole-app-test-2026-12-31/ui-for-other-sections.md (section ui, verified there)",
+    "repro": "MCP update_opening rotation_deg 0.1 to 10 in steps of 0.1: 0.6 x 0.45 becomes 0.6093 x 0.4545",
+    "decision": "other_thread",
+    "decision_text": "A core-only fix (commit abd250b7, branch hunt/2026-12-31-whole-objects-open, reverted on this branch) held a rectangle's size over MCP but the verifier found it made the editor's object bar drift more for long thin objects (0.3 x 5 m: 0.366 wide after 20 turns of 1 degree, before 0.297), because app/src/lib/openings.ts openingBox reads the box otherwise than the core, and it changed the stored corners of 89 of 1,001 resizes of turned objects. The fix needs one reading of the box in the core and the editor in the same change: main thread, sections ui and objects together. Main thread 2027-01-01: section ui owns the joint change and brings abd250b7 back with the editor's part",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread"
+  },
+  {
+    "id": "CODE-001",
+    "title": "dormer_below_roof refuses dormers that cross no valley (neighbour's overhang, concave pitch break, hip of unequal pitches)",
+    "severity": "B",
+    "source": "target/review/objects-r1/code.md",
+    "repro": "target/review/objects-r1/tests/tests/c.rs",
+    "decision": "fix",
+    "decision_text": "Same rework as DORM-02 reopened: the roof over a corner is read at the corner and counts only when it belongs to another wall whose building holds the corner",
+    "package": "DORM",
+    "oracle": [
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
+      "a_wing_of_the_same_outline_with_a_higher_eave_is_judged",
+      "a_corner_past_a_hip_under_a_neighbours_overhang_is_taken"
+    ],
+    "status": "reopened",
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm4.md): N-1 and N-2 closed; P-1 a front wall raised through a wing overhang is taken 0.646 m under the wing roof (one outline); N-3 a 1 cm wide false refusal where an overhang covers the front as far as its middle"
+  },
+  {
+    "id": "CODE-002",
+    "title": "INP-007 says MCP and the editor keep a round dormer's front wall when segments change; they do not",
+    "severity": "C",
+    "source": "target/review/objects-r1/code.md",
+    "repro": "verify-fixed/dorm/d03.py block E",
+    "decision": "fix",
+    "decision_text": "The rule says what the core does and lists the callers as Open (sections mcp and ui)",
+    "package": "DORM",
+    "oracle": [
+      "another_number_of_segments_keeps_the_front_wall"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "CODE-003",
+    "title": "A shaft side at under 5.7 degrees to a roof edge is cut at the wrong place; a shaft 3 mm beyond the verge is clad from the roof",
+    "severity": "C",
+    "source": "target/review/objects-r1/code.md",
+    "repro": "target/review/objects-r1/tests/tests/b.rs",
+    "decision": "fix",
+    "decision_text": "A side is cut where the roof outlines cross its own line at any angle; GEO-015 states the 5 mm cases",
+    "package": "TOW",
+    "oracle": [
+      "a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses",
+      "a_shaft_side_along_a_verge_needs_roof_under_and_before_it"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "PAIR-07",
+    "title": "A dormer stored beside its building is made narrower and put wholly beside the house in one write",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/pair2.md",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/pair2/c.py (last block)",
+    "decision": "refuse",
+    "decision_text": "The rule of PAIR-05 for dormers too: a dormer stored beside its building must still stand partly on it after the write, and neither the width beside the building nor its share of the front may grow (beyond the 1 mm of rounding)",
+    "package": "R2",
+    "oracle": [
+      "a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower",
+      "a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof"
+    ],
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2A-01",
+    "title": "A dormer added on the roof without a direction is still turned (25 to 40 degrees) so that its front passes, where the straight one is refused",
+    "severity": "B",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-01)",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "INP-007: the default direction is the straight one whenever the middle of the straight front lies on no face; the dormer is then refused with object_off_roof instead of being turned onto a roof (edit/dormers.rs default_angle). A middle on another face still takes a direction that suits that face",
+    "package": "DORM",
+    "oracle": [
+      "a_front_whose_middle_lies_beside_the_roof_is_not_turned",
+      "a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2A-02",
+    "title": "SPEC GAP: a dormer front that hangs up to 0.6 m past the verge is accepted without a word when it is turned by 5 to 40 degrees one way, and refused straight or turned the other way",
+    "severity": "B",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-02)",
+    "status": "verified",
+    "decision": "refuse",
+    "decision_text": "INP-006 extended: for an edit, front of a dormer wider than 2 cm that lies outside the roof outline (past a verge or an eave) counts as beside the building, also where the line backwards meets the outline (a turned dormer). MODEL-020 and the figures stay; a stored fault may stay and not grow",
+    "package": "R2",
+    "oracle": [
+      "a_turned_dormer_whose_front_passes_the_verge_is_refused",
+      "a_turned_dormer_past_the_verge_is_refused_and_not_saved"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2A-03",
+    "title": "SPEC GAP: a dormer across a valley is accepted without a word when its front stands in the eave overhang before the wall",
+    "severity": "B",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-03)",
+    "status": "reopened",
+    "decision": "fix",
+    "decision_text": "Same as DORM-02 third pass (A-1): a corner is judged unless it lies on the dormer own face",
+    "package": "DORM",
+    "oracle": [
+      "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
+      "a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley",
+      "a_wing_of_the_same_outline_with_a_higher_eave_is_judged",
+      "a_corner_past_a_hip_under_a_neighbours_overhang_is_taken"
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm4.md): N-1 and N-2 closed; P-1 a front wall raised through a wing overhang is taken 0.646 m under the wing roof (one outline); N-3 a 1 cm wide false refusal where an overhang covers the front as far as its middle"
+  },
+  {
+    "id": "R2A-04",
+    "title": "One stored fault excuses another object of the same size: a second dormer is moved into the valley, a second chimney raised to 40 m",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-04)",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "INP-007: a stored faulty object excuses only itself. With the list length unchanged an object is compared with itself by position; a copy of a faulty object stays allowed (same fault, not worse). Same answer on every route (edit/values.rs bad_dormer, bad_top, bad_box)",
+    "package": "R2",
+    "oracle": [
+      "a_stored_buried_dormer_excuses_no_other_dormer",
+      "a_stored_faulty_object_excuses_no_other_one_in_any_tool"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2A-05",
+    "title": "An outline thinner than 2 cm in the mean is accepted wholly off the roof, 10 m beside the house",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-05)",
+    "status": "owner",
+    "decision": "owner",
+    "decision_text": "With CUT-08: slivers. A 5 x 5 cm chimney 3.3 cm past the verge is accepted because the 2 cm bound is read on the mean width of the strip. Recommended: read the largest width. Left for the owner together with the 5 cm minimum side that section mcp is adding",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2A-06",
+    "title": "SPEC GAP: on an inward curved wall a pointed dormer (default front wall 0) is always refused as crossing a valley",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-06)",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "INP-007: on a curved wall (facets found by edit::arcs::arc_run) a front corner lying no more than 5 cm under the next facet of the same arc is not refused; deeper stays refused. Old code accepted all of these, so the 1.6 to 3.9 cm cases are a regression of DORM-02",
+    "package": "DORM",
+    "oracle": [
+      "a_front_across_the_seam_of_a_curved_wall_is_taken",
+      "a_front_deep_under_a_curved_wall_is_refused"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2A-07",
+    "title": "A second equal dormer beside the building is excused when the save carries an Undo payload that holds the job's own state",
+    "severity": "C",
+    "source": "hunt 2026-12-31-whole-objects round 2, R2A",
+    "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-07)",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Not reachable from the editor (it asks object_off_roof without the payload first); the core route accepts two dormers only with an Undo payload that lives until the next save. commands.rs belongs to section jobs: noted there (take the larger count, not the sum)",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2B-01",
+    "title": "SPEC GAP (GEO-015): the cladding of a tower shaft flush with a dormer's front or a taller building's wall jumps by up to 2.9 m2 when the building is only turned",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/r2b.md",
+    "repro": "target/work/2026-12-31-whole-objects/r2b/f01.py",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "GEO-015: the 5 mm is asked per roof face; a roof that does not go on for 5 mm before the side is none for that side",
+    "package": "TOW",
+    "oracle": [
+      "a_shaft_before_a_dormers_front_is_clad_from_the_dormer_at_every_turn",
+      "a_shaft_side_on_a_taller_houses_wall_is_clad_from_that_house_at_every_turn"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2B-02",
+    "title": "SPEC GAP (INP-006): the user's Revert of an AI change puts a chimney, window or dormer back wholly beside the roof when its building was moved since",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/r2b.md",
+    "repro": "target/work/2026-12-31-whole-objects/r2b/f02.py",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Not a defect (verifier): the revert is taken and told. Owner question: should INP-006 say so in words",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2B-03",
+    "title": "SPEC GAP (GEO-014): one rectangular tower lists 11 m of pitch break or none, depending on which side is entered as width",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-objects/r2b.md",
+    "repro": "target/work/2026-12-31-whole-objects/r2b/f03.py",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "GEO-014: a rectangular tower seam is judged on both pairs of sides; the whole ring is listed when either folds more than 0.5 degrees",
+    "package": "TOW",
+    "oracle": [
+      "a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width",
+      "a_rectangular_tower_is_the_same_whichever_side_is_the_width"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CUT-01C",
+    "title": "A roof window 2.01 to 2.05 cm past a face edge is saved with window_off_roof on the south and west sides and refused on the north and east",
+    "severity": "C",
+    "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
+    "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md CUT-01C; needs section core's batch 4e88b004",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "INP-006: the placement check of edit/openings.rs gives the same answer on every side of the roof and in every pose: a window corner more than 2 cm (WindowPlan::REACH) past the face edge is refused on all four sides, up to 2 cm it is taken",
+    "package": "CUT",
+    "oracle": [
+      "a_window_over_2_cm_past_an_edge_is_refused_on_every_side_in_every_pose",
+      "a_window_over_2_cm_past_any_edge_is_refused_and_not_saved"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "MODEL-R1-02",
+    "title": "The dormer profile reads a pitch break exactly at the eave with the wall's pitch where the roof uses the break's",
+    "severity": "C",
+    "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
+    "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md MODEL-R1-02",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "edit/dormers.rs::profile reads a pitch break at the eave height as the roof does (the break's pitch from the eave up); edit/calc.rs and app/src/lib/dormers.ts belong to sections export and ui",
+    "package": "DORM",
+    "oracle": [
+      "a_break_at_the_eave_is_read_from_the_eave_up",
+      "a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R3-TOOLS-10",
+    "title": "A dormer 0.099 m wide is taken though INP-007 refuses a front under 0.1 m",
+    "severity": "C",
+    "source": "section mcp round 3, via the main thread 2027-01-02",
+    "repro": "add_dormer width 0.099",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Deliberate allowance: edit/dormers.rs:688 compares with MIN_DORMER_WIDTH less 1.5 mm of plan rounding, so a 0.1 m dormer on a turned house stored to the millimetre stays editable; 0.098 is refused. INP-007's table gets the words for the allowance",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R3-TOOLS-06",
+    "title": "On a roof with a pitch break a window just under the ridge is deducted from one face while placements lists the other, and place_item refuses to bring it down",
+    "severity": "C",
+    "source": "section mcp round 3, via the main thread 2027-01-02",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/mcp-r3-tools-06/ (README.md, 06-window-over-ridge.json, mcp.py)",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "MODEL-019: the placement of a window (edit/position.rs: wall, pitch, from_eave) is read on the face that holds its lower corner, the face calc deducts it from; place_item then moves it on that face",
+    "package": "POS",
+    "oracle": [
+      "a_window_is_measured_on_the_face_it_is_deducted_from",
+      "a_window_over_the_ridge_is_placed_on_the_face_of_its_foot"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2C-01",
+    "title": "One write that deletes a sound object and moves a stored faulty one past the deleted one's place is refused",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (N-1)",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w04b.py",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "INP-007: where a write makes the list shorter, an object that is not excused by the stored object matched to it is still excused by a stored faulty object of the same kind that is alike and is matched to no other object of the write (edit/values.rs excuses); one stored fault still excuses one object only",
+    "package": "R3",
+    "oracle": [
+      "a_faulty_object_goes_past_a_deleted_one",
+      "a_faulty_chimney_goes_past_a_deleted_one_in_one_call"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "R2C-02",
+    "title": "A stored dormer that stands before its eave (names its wall, or stood on an overhang since removed) cannot be moved along or nearer to the roof",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (Refused now, accepted before 1 and 2)",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w02.py",
+    "status": "reopened",
+    "decision": "fix",
+    "decision_text": "INP-006: a stored fault may stay and be healed, never made worse: a stored dormer whose front stands before the eave may be edited and moved when no more of its front lies outside the roof and it stands no farther before the eave than before (1 mm of rounding); placing a new one there stays refused",
+    "package": "R3",
+    "oracle": [
+      "a_stored_dormer_before_the_eave_moves_along_it_and_nearer",
+      "a_stored_dormer_before_the_eave_is_moved_along_and_not_out"
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/last.md): D-1 on a turned house a front ending on the verge line can be moved up to 4 m further out (before_roof in edit/onroof.rs); D-2 the kind that names its wall still cannot be moved by the tools (accepted limit)"
+  },
+  {
+    "id": "EXP-TOW-01",
+    "title": "tower::lines_by_material still gives the pitch break to an empty tier",
+    "severity": "C",
+    "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Not reproduced: lines_by_material already books the break through tier_below since TOW-02 (d6b85b09); guarded by a_pitch_break_passes_over_a_tier_of_no_size",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "EXP-TOW-02",
+    "title": "A stone flat top standing on an empty stone tier has area but no line row",
+    "severity": "C",
+    "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
+    "status": "reopened",
+    "decision": "fix",
+    "decision_text": "A flat top with area has its line row by its own material whatever the tier under it holds",
+    "package": "TOW",
+    "oracle": [
+      "a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering"
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/last.md) T-1: with two empty tiers the price list loses the row Zlom 8,000m that the parent listed (export/list.rs:699 reads l.tier - 1, now an empty tier)"
+  },
+  {
+    "id": "EXP-TOW-03",
+    "title": "MCP calc lists a 0 m2 row at pitch 0 in area_by_pitch_m2 for an empty tier of a tower",
+    "severity": "C",
+    "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
+    "status": "verified",
+    "decision": "fix",
+    "decision_text": "A tier without area gives no row in the areas by pitch",
+    "package": "TOW",
+    "oracle": [
+      "a_tier_of_no_size_gives_no_row_by_pitch"
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "EXP-WIN-01",
+    "title": "The plan area and outline of a roof window on a dormer use the house's pitch (read in the code by section export, not tested)",
+    "severity": "C",
+    "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
+    "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Reproduced and correct under MODEL-019: a window has one place in plan, on a dormer the same rectangle by the house pitch (own/joined.rs:1678, test own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn); the deduction and slope area are taken off the dormer face and do not depend on the pitch (0.12 m2 at 45 and 25 degrees). Changing it would be a MODEL-019 change for section core and the owner",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "CUT-01D",
+    "title": "SPEC GAP: a window on a dormer's own roof where that roof overhangs the house's eave is refused from 2.01 cm past the house's eave; a stored one is deducted and gets no notice",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/cut01c.md",
+    "repro": "12 x 8 m gable house, 45 degrees, overhang 0.5; gable dormer start (5,-0.3) width 2.4 angle 0 wall height 1.2 overhang 0.3; window 0.5 x 0.5 at (6.4,-0.5201)",
+    "status": "owner",
+    "decision": "owner",
+    "decision_text": "INP-006 judges the roof without dormers, so the part of a dormer's roof that hangs past the house's eave is no roof for a window. Recommended: count a dormer's own roof as roof for a window that stands on it",
+    "package": "",
+    "oracle": []
+  },
+  {
+    "id": "S-1",
+    "title": "Some add_dormer calls on turned jobs with two buildings take 6 to 60 s (optimised build); time goes into own::joined::dormer_footprint",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/dorm4.md",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/dorm4.md (S-1)",
+    "status": "other_thread",
+    "decision": "other_thread",
+    "decision_text": "Section core: own/joined.rs dormer_footprint (boolean operations); older than this hunt (slow on d7e576ff too)",
+    "package": "",
+    "oracle": []
   }
 ]

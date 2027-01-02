@@ -430,6 +430,11 @@ pub struct TowerLine {
     /// drawn point rounded to the millimetre (audit r3 MATH-004).
     #[serde(skip)]
     pub at_bottom: bool,
+    /// The edge of the flat top: it counts for the top's covering, which is
+    /// the last tier's also where that tier has no size and `tier` is the one
+    /// under it ([`line_coverings`]).
+    #[serde(skip)]
+    pub at_top: bool,
 }
 
 /// How finely a tower's rings, lines and hips are given to draw.

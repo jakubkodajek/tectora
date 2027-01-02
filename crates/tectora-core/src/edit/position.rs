@@ -22,6 +22,11 @@
 //!   the face (a verge, a hip, a valley, the end of a joined roof) to the
 //!   object's outline, at the height of the object's lowest point.
 //!
+//! The face an object stands on is the one under its middle; a roof window's is
+//! the one that holds its foot, as the calculation takes it off (`MODEL-019`,
+//! [`crate::planar::window_face`]), also where most of it reaches past a ridge,
+//! a hip or a pitch break.
+//!
 //! The object's outline: a dormer's walls in plan (front and cheeks), a
 //! chimney's or opening's corners, a roof window's outline in the face.
 
@@ -30,7 +35,7 @@ use serde::Serialize;
 use super::transform::{ItemKind, ItemRef, follow_roof};
 use crate::geom::Point2;
 use crate::model::Project;
-use crate::planar::{slope, window_outline};
+use crate::planar::{plan, slope, to_geo, window_face, window_outline};
 use crate::result::RoofGeometry;
 
 /// An object's place on its roof face (see the module). Lengths in m.
@@ -212,7 +217,10 @@ pub(crate) fn locate(
     it: ItemRef,
 ) -> Option<(Placement, usize)> {
     let pts = outline(project, bare, it)?;
-    let (g, k) = host_face(bare, &pts)?;
+    let window = project.windows.get(it.index);
+    let of_window = window.filter(|_| it.kind == ItemKind::Window);
+    let foot = of_window.and_then(|w| window_face(bare, w));
+    let (g, k) = foot.or_else(|| host_face(bare, &pts))?;
     let face = bare.get(g)?.faces.get(k)?;
     let (up, measured) = slope(face);
     if measured <= 0.0 || !measured.is_finite() {
@@ -492,6 +500,38 @@ fn with_deductions(project: &Project, out: &mut Placements, geos: Option<&[RoofG
 /// face, which [`place`] checks after every step.
 pub const MAX_DISTANCE: f64 = 500.0;
 
+/// How far past `face` the middle of roof window `index` lies in plan, 0 on it;
+/// `None` where it does not exist.
+fn middle_past(
+    project: &Project,
+    bare: &[RoofGeometry],
+    face: &crate::result::RoofFace,
+    index: usize,
+) -> Option<f64> {
+    use geo::{Distance, Euclidean};
+    let o = window_outline(bare, project.windows.get(index)?);
+    let mid = geo::Point::new((o[0].x + o[2].x) / 2.0, (o[0].y + o[2].y) / 2.0);
+    Some(Euclidean.distance(&mid, &to_geo(&plan(face))))
+}
+
+/// The distance nearest to `to` that `fits`, in steps from `from`, which does:
+/// to the millimetre, on the side of `from`.
+fn nearest_that_fits(from: f64, to: f64, mut fits: impl FnMut(f64) -> bool) -> f64 {
+    let (mut good, mut bad) = (from, to);
+    // 500 m ([`MAX_DISTANCE`]) halved so often is under a hundredth of a millimetre.
+    for _ in 0..27 {
+        let at = (good + bad) / 2.0;
+        if fits(at) {
+            good = at;
+        } else {
+            bad = at;
+        }
+    }
+    let mm = good * 1000.0;
+    let named = if to > from { mm.floor() } else { mm.ceil() };
+    named / 1000.0
+}
+
 /// How far inside its face an object asked for at the very edge is put, m,
 /// tried in this order. With a corner exactly on a hip or valley the
 /// neighbouring face holds it as well, and the calculation may take it for an
@@ -520,8 +560,9 @@ fn side_advice(at: &Placement, want: f64) -> &'static str {
 /// side, on the face it stands on now. A value left out keeps the
 /// object's position along that direction: the distance from the eave, or
 /// the place along the eave (on a hip or valley face, whose sides slant,
-/// the side distances then change). It must stay on the same face with
-/// each value given reached (to the millimetre: one put at the very edge of
+/// the side distances then change). It must stay on the same face
+/// with its middle on it, or as far past it as a window's already lies, and
+/// with each value given reached (to the millimetre: one put at the very edge of
 /// a face lies a hair inside it, [`EDGE_NUDGES`]), else nothing changes and
 /// an error says why. The object keeps its height above the roof (a dormer's eave
 /// and a chimney's top follow the roof, [`follow_roof`]); a dormer takes
@@ -575,18 +616,46 @@ pub fn place_and_carry(
             "the object would leave its roof face ({what}); {advice}"
         ))
     };
-    let eave_advice = if from_eave.is_some_and(|e| e > 0.0) {
-        "give a smaller distance"
-    } else {
-        "give a larger distance"
+    // A window stands on the face of its foot, and its middle goes no farther
+    // past that face than it lies.
+    let past = |project: &Project| match it.kind {
+        ItemKind::Window => middle_past(project, &bare, face, it.index).unwrap_or(0.0),
+        _ => 0.0,
     };
-    let mut side = eave_advice;
+    let most = past(&before) + 1e-6;
     let on_face = |project: &Project| -> Option<Placement> {
-        locate(project, &bare, it).and_then(|(p, k2)| (k2 == k && p.part == now.part).then_some(p))
+        locate(project, &bare, it)
+            .and_then(|(p, k2)| (k2 == k && p.part == now.part).then_some(p))
+            .filter(|_| past(project) <= most)
     };
+    // What to say of a distance from the eave that takes it off its face; of a
+    // window with the farthest one that does not.
+    let eave_advice = || -> String {
+        let to = from_eave.unwrap_or(0.0);
+        let (ItemKind::Window, Some(w)) = (it.kind, before.windows.get(it.index)) else {
+            return if to > 0.0 {
+                "give a smaller distance".into()
+            } else {
+                "give a larger distance".into()
+            };
+        };
+        let mut trial = before.clone();
+        let named = nearest_that_fits(now.from_eave, to, |e| {
+            let dv = (e - now.from_eave) * cos;
+            trial.windows[it.index].x = w.x + up.x * dv;
+            trial.windows[it.index].y = w.y + up.y * dv;
+            on_face(&trial).is_some_and(|p| (p.from_eave - e).abs() <= 1e-3)
+        });
+        if to > now.from_eave {
+            format!("give a smaller distance, at most {named:.3} m")
+        } else {
+            format!("give a larger distance, at least {named:.3} m")
+        }
+    };
+    let mut side = "";
     if from_left.is_some() || from_right.is_some() {
         let Some(again) = on_face(project) else {
-            return leave(project, "from the eave", eave_advice);
+            return leave(project, "from the eave", &eave_advice());
         };
         // `inwards`: the way from the side it is measured from.
         let (du, want, inwards) = match (from_left, from_right) {
@@ -639,12 +708,11 @@ pub fn place_and_carry(
         }
     }
     let Some(done) = on_face(project) else {
-        let what = if from_left.is_some() || from_right.is_some() {
-            "from the side"
+        return if from_left.is_some() || from_right.is_some() {
+            leave(project, "from the side", side)
         } else {
-            "from the eave"
+            leave(project, "from the eave", &eave_advice())
         };
-        return leave(project, what, side);
     };
     // Each value given is where the object now is (1 mm): a hip face, whose
     // width changes with the height, cannot reach every pair.

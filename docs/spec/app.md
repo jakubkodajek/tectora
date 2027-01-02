@@ -519,15 +519,64 @@ merged onto and a revert.
 
 | Code | Refused |
 | --- | --- |
-| `dormer_below_roof` | the eave lies below the roof under the middle of the front, or under one of its two corners where the roof there is higher than the plane the middle stands on (the front crosses a valley, where no dormer is built), by one tolerance: where a dormer is made or edited, and by a move or a copy. Past a hip or beside the roof a corner has no roof over it, and the uphill corner of a front turned on one face is not judged. One that comes with a job written whole is stored and told |
+| `dormer_below_roof` | the eave lies below the roof under the middle of the front, or a front corner lies under another roof (below), by one tolerance: where a dormer is made or edited, and by a move or a copy. One that comes with a job written whole is stored and told |
 | `dormer_pitch`, `dormer_segments` | a plane under 2 degrees or, from 89.999 (`GABLE_PITCH_DEG`), upright as a gable (`MODEL-005`), the bound of a wall's pitch too: the calculation leaves such a dormer out. One stored with it stays and may be put right |
-| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. What the rounding of its two ends to millimetres turns a front is no fault; no more than that is let through. Not on a level roof. A dormer added without a direction looks straight down the face under its start; where the middle of its front then lies on another face, it takes a direction that suits that one. One whose start lies off the roof looks straight out of the nearest eave wall and is never turned to bring its front onto the roof: in front of the eave it is refused as with that direction given (`object_off_roof`, `INP-006`) (`edit::dormers::default_angle`, the editor and MCP alike) |
+| `dormer_direction` | the front is turned more than 45 degrees off the fall line of the face under its middle, read there and 1 cm before and behind it: the face it suits best counts. What the rounding of its two ends to millimetres turns a front is no fault; no more than that is let through. Not on a level roof. A dormer added without a direction looks straight down the face under its start; where the middle of its front then lies on another face, it takes a direction that suits that one; where it lies on no face, past a verge or an eave, the front stays straight and is judged so (`object_off_roof`). One whose start lies off the roof looks straight out of the nearest eave wall and is never turned to bring its front onto the roof: in front of the eave it is refused as with that direction given (`object_off_roof`, `INP-006`) (`edit::dormers::default_angle`, the editor and MCP alike) |
 | `dormer_too_high` | the top the calculation gives the dormer taken alone (`MODEL-020`, the `dormer_above_roof` it warns of) is more than 2 m above the highest point of its building's roof. A shed roof as steep as the roof or steeper never meets it and rises to the far eave. A shed dormer added, or made one, without a front pitch gets one it is not refused for: 15 degrees where it is then flatter than the roof under its front and not too high; else half that roof's pitch (at most 7.5), halved again down to 2 degrees until it is (`edit::dormers::default_front_pitch`, the editor and MCP alike; a trapezoid dormer only where 15 makes it too high; one of these two kinds made the other keeps the pitch it had where it is not refused with it, `edit::dormers::front_pitch_of_kind`). A pitch that is typed is never changed. Where the building lies does not matter: a dormer the calculation leaves out far from the origin is judged by the height it is calculated with near it, and one left out there too by its own values |
-| `dormer_width` | a front under 0.1 m |
+| `dormer_width` | a front under 0.1 m (less 1.5 mm, the rounding of the plan to the millimetre) |
 | `dormer_overhang` | a front or side overhang over 3 m |
 | `dormer_half_hip` | a half-hip that does not start above the dormer's eave and below its ridge |
-| `object_too_small` | a side under 0.05 m: a typed width or depth as it is typed, at every turn (the corners of a turned object are rounded to millimetres, so a 0.049 cannot be told from them). 0.05 is enough wherever the object stands: a typed rectangle gets its first corner in whole millimetres and the others measured from that one, so its sides do not depend on its place. An outline given by its corners is measured on these, one that is turned with the millimetre its corners are rounded by. A negative size is refused, not turned over. One as small the job holds may be sent back |
+| `object_too_small` | a side under 0.05 m: a typed width or depth as it is typed, at every turn (the corners of a turned object are rounded to millimetres, so a 0.049 cannot be told from them). 0.05 is enough wherever the object stands: a typed rectangle gets its first corner in whole millimetres and the others measured from that one, so its sides do not depend on its place. An outline given by its corners is measured on these, one that is turned with the millimetre its corners are rounded by. A negative size is refused, not turned over. One as small the job holds may be sent back, moved and made larger, not smaller by more than the millimetre its corners are rounded by; it excuses no other object (below) |
 | `chimney_height` | a top under the ground, or more than 20 m above the roof under it (one measure, below). One under the roof (0: no height given) is stored and told |
+
+Over a front corner of a dormer every roof counts that lies over it, of any wall
+of any building, other than the plane the dormer stands on as seen from its own
+wall: the calculated face under the middle of the front, or another stretch of the
+same wall's profile (a pitch break), is the dormer's own, so the uphill corner of a
+front turned there is not judged.
+
+- Followed along the front from the corner to its middle, an overhang over the
+  corner is left out when it stays above the top of the dormer's front wall and
+  above the roof the dormer stands on all the way, by more than the rounding, and so
+  never meets the two: it hangs in the air, high above the middle too or ending
+  before it. It is judged when on that way it comes down to the top of the front
+  wall or below it (the wall goes up through it), or onto the roof the dormer stands
+  on (a valley). This holds on the dormer's own face and off it (past a hip or a
+  verge), and for another wall of the same building as for another building: a taller
+  house's overhang beside the dormer, a wing's whose eave is higher than the roof
+  there. An overhang is a roof with another one under it or outside the walls of its
+  building; a front that runs into the walls of a taller building is under no such.
+  A roof comes down onto the dormer's own also where the eaves of the two meet in an
+  inner corner and the front passes the corner no more than 2 cm (`MIN_WIDTH`)
+  outside.
+- Every other roof is judged: the corner is refused where it lies under it, and the
+  roof is higher there than the plane the middle stands on (past a hip it mostly
+  falls). So a wing whose roof comes down onto the dormer's face is a valley,
+  drawn in one outline with the house or as a building of its own; the calculation
+  keeps the strip of the house's face under the wing's overhang in both.
+
+The roof is read at the corner itself, never a face beside it drawn on to it; at the
+wall of a higher building the front ends at, it is the roof on the front's side. The
+reason is that no dormer is built across a valley; what is judged is the roof of
+another wall at the corner. A curved wall is drawn in
+straight pieces, each a wall: a corner at most 5 cm (`MAX_UNDER_FACET`) under any
+facet of the same arc (`edit::arcs::arc_run`) is not refused, one that lies
+deeper is.
+
+Open: so two fronts are refused that cross no valley, both on a wall with a
+concave pitch break (25 degrees, then 50): one turned so that its corner lies
+past a hip under the steeper face of the other wall (hip ends of 40 degrees), and
+one turned across the joint of two joined row houses, whose roof is one plane
+there but belongs to two walls. And a front across the seam of a curved wall is
+refused, at only 1 cm under the next facet, where the arc is not known for one:
+turned as a whole a house has its corners stored to the millimetre, and of the
+fronts across every inner seam at 18 turns 18 % were refused on facets of 0.58 m
+and 26 % on facets of 0.46 m (none with corners to 0.1 mm) (L-1).
+
+A dormer on a wall with a pitch break at exactly the eave height has the figures and
+the answer it has on a wall of the break's pitch: its roof rises with that from the
+eave up (`MODEL-006`). The profile of a dormer's own cheek is read the same way, a
+break stored up to 5 mm (`DRAWN_EPS`) below its eave as one at the eave.
 
 A dormer added without a height gets a front wall of 1 m; where its top would
 then be too high, its eave comes down by as much, as far as the front wall
@@ -535,12 +584,17 @@ allows (`edit::dormers::fit_default_eave`): it is not refused for a height
 nobody gave. A shed or trapezoid dormer comes down by the rounding of its
 defaults only, up to 3 cm: beyond that its front pitch is the reason.
 
-A dormer given another kind or pitch, or a round one another number of
-segments, keeps its front wall, and its eave, at the
+A dormer given another kind or pitch keeps its front wall, and its eave, at the
 edge of the overhang, follows; a pointed one has no front wall and its eave
 stays on the roof. One core function says so for MCP `update_dormer`, the
 editor's dormer bar and its dormer window (`edit::dormers::reshaped`). An eave
-given with the change is taken as given.
+given with the change is taken as given. The same function keeps the front wall
+of a round dormer given another number of segments.
+
+Open: MCP `update_dormer` and the editor's dormer bar and window do not ask it
+for the segments yet, so there the eave stays and the front wall of a round
+dormer with a side overhang changes (sections mcp and ui of the whole-app test
+2026-12-31).
 
 An edit of the walls that is refused (a length, a corner typed or dragged, a
 corner deleted), also for what it does to the objects,
@@ -565,7 +619,16 @@ A dormer whose front is of no standard kind is judged by its own values and
 its height, every dormer on a flat roof by its own values only. Refused is
 what the write introduces: an object that stands as it stood is not judged,
 and one that breaks a rule already may be edited, moved and copied as long as it does not break it
-further, measured on its old roof and on the walls as they are now. Undo
+further, measured on its old roof and on the walls as they are now. It excuses
+itself and its copies, no other object: one the job has is compared with itself
+(the one that stands unchanged, else the one of its number, and where the write
+deletes some the one nearest to it), however like a stored faulty one it is, and
+only a new one with the stored one it is a copy of, by its size. Which one a
+write deleted is a guess. So where it leaves fewer objects, one that its own
+stored object does not excuse is excused by another faulty one of its size that
+is none of the objects left: a faulty one moved past the place of a deleted
+sound one. One stored fault excuses one object in this way. Every route
+gives the same answer. Undo
 brings back what was there; a revert is refused only for what neither the job
 nor the version it goes back to had.
 
@@ -576,8 +639,8 @@ the building comes under a higher roof, which is told. So does a chimney,
 opening or window a wall edit left partly off the roof: as far off as it was, it
 is no new `object_off_roof`. A window stores no direction, and on a flat roof
 its sides stay along the axes, so that one at the edge may stand over it once
-the building is turned. An edit of the object itself is refused only when it
-lies further off the roof after it (`INP-006`). A chimney that lies under the roof keeps
+the building is turned. An edit of the object itself is judged by how far
+off the roof it lay and lies (`INP-006`). A chimney that lies under the roof keeps
 its depth when it follows the slope, so its height may become less than 0. What
 the rounding of corners to millimetres does, times the slope of the roof in
 height, is no fault.
@@ -841,7 +904,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley), DORM-06 (segments keep the front wall); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 and L-2 (the facets of a curved wall, 2027-01-02), N-1, N-2, N-3 and P-1 (one rule for an overhang in the air, measured against the dormer's front wall too, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments), R2A-04 (a stored fault excuses only its own object), MODEL-R1-02 (a break at the eave, 2027-01-02), R2C-01 (past a deleted one); orchestrator decision 2027-01-02, hunt whole-mcp R2-O3 (a face that covers its area twice)
 - Oracle: `crates/tectora-core/src/store/tests/summary.rs::a_card_has_the_roof_state_calc_gives`
 - Oracle: `crates/tectora-mcp/src/tests/trash.rs::the_list_has_the_roof_state_of_calc_and_no_hidden_files`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
@@ -923,8 +986,35 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_with_a_front_corner_under_the_roof_is_refused`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_on_a_plain_face_or_across_a_hip_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_turned_on_one_face_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_corner_under_a_neighbours_overhang_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_corner_under_a_wings_overhang_past_the_valley_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_with_its_middle_on_the_valley_line_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_wing_with_a_higher_eave_counts_from_where_its_valley_starts`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_turned_over_a_concave_pitch_break_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_turned_front_beside_a_pitch_break_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_corner_beside_an_unequal_hip_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_that_ends_at_a_higher_building_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_stored_dormer_with_a_corner_under_the_roof_stays_editable`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_whose_middle_lies_beside_the_roof_is_not_turned`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_across_the_seam_of_a_curved_wall_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_deep_under_a_curved_wall_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_that_reaches_the_second_facet_of_a_curved_wall_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_deep_under_the_second_facet_of_a_curved_wall_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_across_a_blunt_inner_corner_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_wing_of_the_same_outline_with_a_higher_eave_is_judged`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::an_l_with_an_arm_of_a_higher_eave_is_judged`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_a_hip_under_a_neighbours_overhang_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_its_verge_under_a_neighbours_overhang_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_that_cuts_the_corner_of_two_eaves_is_under_the_other_roof`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_wall_up_through_a_wings_overhang_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_all_along_under_an_overhang_high_above_it_is_taken`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_up_through_a_wings_overhang_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall`
+- Oracle: `crates/tectora-core/src/edit/dormers.rs::a_break_at_the_eave_is_read_from_the_eave_up`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_across_a_valley_is_refused_and_saves_nothing`
@@ -958,6 +1048,12 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r2_final.rs::a_copy_turned_onto_the_original_is_refused`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_p10.rs::a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_dormer_with_a_new_input_problem_is_refused_and_saves_nothing`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_buried_dormer_excuses_no_other_dormer`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_faulty_chimney_excuses_only_itself_and_its_copies`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_stored_faulty_object_excuses_no_other_one_in_any_tool`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_faulty_object_goes_past_a_deleted_one`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_thin_object_gets_no_thinner_and_lets_no_other_be`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_faulty_chimney_goes_past_a_deleted_one_in_one_call`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_merged_job_is_judged_too`
 - Oracle: `crates/tectora-mcp/src/tests/object_values.rs::a_revert_that_mixes_two_states_is_judged_too`
 - Oracle: `crates/tectora-core/tests/special_roofs.rs`
@@ -1055,20 +1151,65 @@ plan (a window's as it is drawn on its face) lies within the plan of the faces
 of the roof without dormers, chimneys, openings and windows, overhangs
 included, up to 1 cm² for rounding and up to slivers narrower than 2 cm (the
 gaps between the facets of a curved roof). A tower's shaft is no roof. A
-dormer stands on its building's roof: no part of its front wider than 2 cm
-lies beside the building, where the dormer has no roof (`DormerBesideBuilding`),
-and it does not stand wholly off the roof (`DormerOffRoof`). The 2 cm are
+dormer stands on its building's roof: no more than 2 cm of its front lie beside
+the building, and it does not stand wholly off the roof (`DormerOffRoof`). Beside
+the building lies what of the front is outside the plan of the roof, past a verge
+or before an eave, also where the dormer is turned so that its lines run back
+over the building: the calculation gives it a roof there (`MODEL-020`) and its
+figures stay, but no edit puts a front in the air. A front less than 2 cm before
+the edge it runs along is on the roof. What the calculation gives no roof
+(`DormerBesideBuilding`) counts too. The 2 cm are
 measured from the building, not from where the dormer stood: a stored one that
-stands further out may stay, move along its building or come back, and no write
-gives it another 2 cm.
+stands further out may stay, move along its building or come back, as below,
+and no write gives it another 2 cm.
 
-A stored fault may stay and be healed, never made worse: a
-window, chimney or opening that lay partly off the roof is refused only when
-the area of it off the roof grows (by more than 1e-6 m², the noise of the
-arithmetic), a dormer only when more of its front lies beside the building. So
-it can be brought nearer in steps, made narrower or moved along the edge.
-An object wholly beside the roof has no nearer place there: it stays as it is
-or is put on the roof. A window, chimney or opening is compared so on the same
+A stored fault may stay and be healed, never made worse. An edit of a window,
+chimney or opening that lay partly off the roof is taken when it still lies
+partly on the roof (by more than 1 cm²) and neither the area of it off the roof
+nor the share of its plan off the roof grows (by more than 1e-6, the noise of
+the arithmetic). So it can be brought nearer in steps or made narrower on its
+outer side, not made smaller and put further out.
+
+An edit of a dormer that stood more than 2 cm beside its building is taken when
+it then stands within those 2 cm, or when all three hold: it is not wholly off
+the roof (`DormerOffRoof`, also where no roof lies under the middle of its
+front; or no more than 2 cm of its front on it), less than 1 mm more of its front lies beside the building, and the share
+of its front that lies beside, that millimetre taken off, has not grown (by more
+than 1e-6). So it can be brought nearer in steps or made narrower on its outer
+side, not made narrower and put further out. The millimetre is for the rounding
+of its corners to millimetres (up to 0.71 mm), so that it can be moved along the
+edge of a turned building. It is measured from the job just before, so moves of
+less than a millimetre outward can add up, until the dormer would be wholly off.
+A window, chimney or opening has no such allowance: there the rounding of a move
+along the edge can be refused.
+
+An object wholly beside the roof has no nearer place there. A window, chimney or
+opening stays as it is or is put wholly on the roof. A dormer wholly off the roof
+keeps its place in plan, and its height, pitch and covering may still be edited
+there, or it is put on its building, wholly or so that no more metres of its
+front lie beside it than its front was wide; anywhere else off the roof it is
+refused, nearer too.
+
+A dormer whose whole front stood before an eave, with the roof behind the middle
+of its front (one that names its wall, or one on an overhang since taken away),
+can be healed: it may be edited, moved along the eave and brought nearer. Its
+front then stands no farther before the eave, no more of it lies outside the
+roof and no more of it past a verge, each up to the same millimetre, and the
+calculation does not leave it out (`DormerOffRoof`) where it did not: one moved
+so that it names no wall any more would lose all its roof. How far
+before the eave it stands is measured square from the line of the eave behind its
+middle, to the end farther from it; so an end on the line of a verge, or past it,
+counts as on any other place. What lies past a verge is what is still outside
+when the front is carried back by as much. A new
+one or a copy is not put there.
+
+Open: a dormer that names its wall and stands before the eave cannot be moved
+along it or nearer by `transform_items`, `update_dormer` or in the editor unless
+it then stands on the roof, for they move the wall it names along with it and the
+calculation would leave it out (accepted limit, 2027-01-02, hunt whole-objects
+D-2).
+
+A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
 judged as a new one. What Undo puts back excuses only itself, as it was: one
 edited since is judged against the job.
@@ -1099,23 +1240,63 @@ window across a ridge, hip or valley lies on the roof and is not refused
 (owner decision 2026-12-22: the text export counts it whole).
 A window whose foot lies up to 2 cm past the edge of a face, on whichever side of
 the roof, is drawn, judged and deducted on that face (`MODEL-019`); the strip past
-the edge is the sliver above, and nothing is deducted for it.
+the edge is the sliver above, and nothing is deducted for it. A window with a
+corner more than 2 cm past the edge, eave or verge, is off the roof on every side
+and however the building is turned, also where the strip past the edge is a sliver
+by its mean width; the one allowance is the rounding of the arithmetic, 0.1 µm
+(`POINT_EPS`, as in `MODEL-019`). One whose foot lies farther than that from every
+face is judged as if it stood on the nearest, so that a stored one comes nearer by
+the same steps on every side; all of it past the edge counts then, slivers too.
+
+A window's place as it is measured (wall, pitch, from the eave, from the sides:
+`edit::position`, the editor's distance fields, `placements` and `place_item` over
+MCP) is read on the building's face that holds its foot, the one the calculation
+takes it off (`MODEL-019`), also where most of it reaches over a ridge, a hip or a
+pitch break; only one on no face is read on the face under its middle. A distance
+moves it on that face: its foot stays on it and its middle goes no farther past it
+than it lay, so a window stands at most half its height below the ridge, and one
+stored farther over it can be brought down, not up. A distance from the eave beyond
+that is refused with the farthest one that is taken. Chimneys, openings and dormers
+are read on the face under their middle.
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02, R2C-02; orchestrator decision 2027-01-02, R3-TOOLS-06 (the face a window is measured on)
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_farther_past_an_eave_is_refused_on_both_sides`
+- Oracle: `crates/tectora-core/tests/window_past_edge.rs`
+- Oracle: `crates/tectora-core/tests/window_placement.rs`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_window_over_the_ridge_is_placed_on_the_face_of_its_foot`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_window_over_2_cm_past_any_edge_is_refused_and_not_saved`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_beside_its_building_may_come_back_and_not_go_out`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_verge_of_a_turned_house`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_nudged_past_the_verge_is_stopped_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_is_made_narrower_on_its_outer_side_only`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_wholly_beside_its_building_is_only_put_back_on_it`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_comes_back_in_steps`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_turned_dormer_whose_front_passes_the_verge_is_refused`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_whose_front_stands_before_the_eave_is_refused`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_turned_dormer_past_the_verge_comes_back_and_not_out`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_turned_dormer_past_the_verge_is_refused_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_before_the_eave_moves_along_it_and_nearer`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_eave_of_a_turned_house`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_on_an_overhang_taken_away_moves_along_and_nearer`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_stored_dormer_before_the_eave_is_moved_along_and_not_out`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_before_the_eave_at_a_verge_goes_nearer_and_not_out`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_past_the_verge_and_before_the_eave_comes_back_without_going_out`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_dormer_before_the_eave_at_the_verge_of_a_turned_house_is_not_moved_out`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_off_the_roof_is_no_nearer_on_other_walls`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_chimney_past_the_verge_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_object_off_the_roof_excuses_no_copy`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::undo_brings_back_two_equal_objects_beside_the_roof`

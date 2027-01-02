@@ -66,7 +66,12 @@ pub(super) fn objects_partly_off(
             }
             rest = clip::difference(&rest, face);
         }
-        let area = wider_than(&rest, MIN_WIDTH);
+        let past = |&q: &Point2| crate::planar::corner_past(geos, q);
+        let area = if kind == ItemKind::Window && pts.iter().any(past) {
+            rest.unsigned_area()
+        } else {
+            wider_than(&rest, MIN_WIDTH)
+        };
         if area <= SLACK {
             continue;
         }

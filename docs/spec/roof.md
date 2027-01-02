@@ -233,7 +233,8 @@ A job total is the sum of its buildings, a building of its faces; rounding
 happens once, at the end. The app, the CLI, the MCP tools, the export and the
 calculation breakdown report the same numbers from the core; no roof figure
 is computed in TypeScript. The lines summed are the counted ones
-(`PROD-013`).
+(`PROD-013`). The areas by pitch have no row for a tier of a tower that
+has no area.
 
 A line length is rounded to the centimetre half away from zero, as the
 decimal number it is: one that is on half a centimetre but for the noise of
@@ -329,7 +330,8 @@ list is the one it was before a window was cut to the roof there (decided
 
 - Status: enforced
 - Kind: invariant
-- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size)
+- Source: `AGENTS.md` (MCP parity, no roof math in TypeScript); owner decision 2026-12-22 (Jakub: the list export stays unchanged and books a roof window's whole size); orchestrator decision 2027-01-02 (hunt whole-objects, EXP-TOW-03: no row for a tier without area)
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_tier_of_no_size_gives_no_row_by_pitch`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::example_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/calc_consistency.rs::generated_roofs_show_the_same_figures_everywhere`
 - Oracle: `crates/tectora-core/tests/own_list.rs::a_window_partly_in_a_chimney_is_listed_as_by_the_port`
@@ -763,8 +765,16 @@ where two roof tiers meet, as long as that ring, when one of these holds:
 
 The first condition lists a break also where two arcs run on in each other
 smoothly with chords of two pitches (a dome entered as two tiers): it is taken
-as a seam of the covering. The pitches are those of the sides at half the
-`width`. Where a roof tier meets a vertical one there is no pitch break but an
+as a seam of the covering.
+
+A rectangular tower that is not square has two pairs of sides, and the same
+tiers rise on each over a run of its own: half the `width` on one pair, half the
+`depth` on the other, an arc drawn in or out by `depth` / `width` with it. Both
+conditions are asked on both pairs. When either pair folds by more than 0.5
+degrees the whole ring is the break; a part of a ring is none. So a tower does
+not depend on which of its sides is entered as the width.
+
+Where a roof tier meets a vertical one there is no pitch break but an
 eave (`T`) or a top edge (`P`), and the edge of a flat top is a pitch break of
 its own.
 
@@ -773,12 +783,26 @@ neither rises nor changes the width has no size and is no neighbour: the break
 belongs to the nearest tier below it that has one (`tower::tier_below`) and to
 that tier's covering.
 
+A flat top has the covering of the last tier, also where that tier has no size.
+Its edge over a roof tier counts for the covering of both, as a break between
+two tiers does; over a vertical tier or the shaft it is the top's own eave and
+counts for the top's covering alone. The edge itself is a line of the last tier
+that has a size (without one, of the first), as every line is of a tier it
+bounds; the price list books it by that tier, as it did.
+
 - Status: enforced
 - Kind: closed-form
-- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02) and 2027-01-02 (the same hunt, R2B-03: both pairs of sides; EXP-TOW-02: the edge of a flat top); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_kink_beside_a_curved_tier_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::the_fold_of_a_flat_ledge_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::the_list_of_a_flat_top_on_empty_tiers_stays_as_it_was`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::every_line_carries_a_tier_that_has_a_size`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_curve_folds_on_the_depth_sides_by_its_drawn_in_arc`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangular_tower_is_the_same_whichever_side_is_the_width`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_square_entered_with_its_depth_is_the_same_square`
 - Oracle: `crates/tectora-core/src/tower/mod.rs::a_spherical_zone_of_an_onion_matches_archimedes`
 
 ### GEO-015 A tower's shaft is clad from the roof under its own sides
@@ -786,19 +810,43 @@ that tier's covering.
 The cladding of a tower's shaft (`shaft.wall_area`) is, side by side, the area
 between the roof under that side's own line and the tower's base height. Where
 no roof lies under the line, beyond an eave or a verge, it is measured from the
-ground (height 0). A side that crosses an eave, a verge, a ridge or a step is
-cut there. Where several faces lie under a side the highest counts, and roof
-above the base height takes nothing off.
+ground (height 0), however near the roof is. A side that crosses an eave, a
+verge, a ridge or a step is cut where its own line crosses it, at any angle.
+Where several faces lie under a side the highest counts, and roof above the base
+height takes nothing off.
 
-The roof under a side is the one that meets it from outside, since the shaft
-itself is cut out of the roof (`MODEL-019`). A strip of roof narrower than 5 mm
-is none (`MODEL-018`), so a side on the eave line, with the shaft inside, is
-clad from the ground; a side with roof before it, however near the eave or the
-ridge, is clad from that roof. The area is part of no roof total and of no list.
+The shaft itself is cut out of the roof (`MODEL-019`), so the roof under a side
+is the one that meets its line from outside. At each place along the side a roof
+counts when it goes on for more than 5 mm before the side, square to it; a strip
+of roof up to and with 5 mm wide is none (`MODEL-018`; the bound is compared with
+a micrometre of allowance, so that the last digits of a turned or far house do
+not decide). This is asked of each roof for itself: a roof goes on over a ridge,
+a valley or a pitch break, but not over a step. So a strip of one roof before a
+step to another is none, also though the other roof lies there, and the side
+stands on that other roof. Where the edge of a roof comes to the side at an angle
+and is more than 5 mm from it elsewhere before the side, the roof narrows to
+nothing there and is no strip: it counts up to the crossing. So:
+
+- a side on the eave or verge line or up to 5 mm inside it, with the shaft
+  inside, is clad from the ground,
+- a side farther inside, or with the shaft beyond the edge and roof under its
+  line, is clad from that roof, on the line too,
+- a side beyond the edge, be it by a millimetre, is clad from the ground,
+- a side on a step, flush with a dormer's front or with the wall of a taller
+  house, is clad from the roof behind the step, as the building may be turned.
+
+The heights of the shaft's corners follow the same rule. The area is part of no
+roof total and of no list.
 
 - Status: enforced
 - Kind: closed-form
-- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01); plane geometry
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01) and 2027-01-01 (review finding CODE-003: the cut at a small angle, the side just beside an edge) and 2027-01-02 (the same hunt, R2B-01: the 5 mm asked of each roof); plane geometry
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_is_clad_from_the_roof_under_its_own_line`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_along_a_verge_needs_roof_under_and_before_it`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_before_a_dormers_front_is_clad_from_the_dormer_at_every_turn`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_on_a_taller_houses_wall_is_clad_from_that_house_at_every_turn`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_at_a_small_angle_to_a_step_is_cut_where_it_crosses`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::the_five_millimetres_before_a_side_do_not_hang_on_the_last_digit`

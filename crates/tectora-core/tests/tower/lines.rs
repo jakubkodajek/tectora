@@ -165,6 +165,150 @@ fn the_fold_of_a_flat_ledge_is_a_pitch_break() {
     );
 }
 
+/// A rectangular tower `w` x `d` turned by `deg`; the seams are given as
+/// shares of the plan, so that the same solid can be entered either way.
+fn rectangle(w: f64, d: f64, deg: f64, tiers: &[(f64, f64)]) -> Tower {
+    let mut t = Tower::pyramid(Point2::new(3.0, 2.0), w, 20.0, 1.0);
+    t.depth = Some(d);
+    t.rotation_deg = deg;
+    t.tiers = tiers.iter().map(|&(r, k)| tier(r, k * w, 0.0)).collect();
+    t
+}
+
+/// GEO-014, R2B-03: a seam of a rectangular tower is a pitch break when
+/// either pair of its sides folds by more than 0.5 degrees, whichever pair is
+/// called the width. The ring at half size is W + D long.
+#[test]
+fn a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width() {
+    for (w, d, r0, r1, want) in [
+        (10.0, 1.0, 0.5, 0.52, 11.0),
+        (6.0, 2.0, 0.5, 0.51, 8.0),
+        (10.0, 1.0, 10.0, 11.0, 11.0),
+        (10.0, 1.0, 0.1, 0.115, 11.0),
+        // Both pairs under half a degree: 0.17 and 0.29.
+        (6.0, 2.0, 0.5, 0.505, 0.0),
+    ] {
+        // The folds from the two pairs' own pitches.
+        let fold = |side: f64| {
+            let p = |r: f64| r.atan2(side / 4.0).to_degrees();
+            (p(r0) - p(r1)).abs()
+        };
+        assert_eq!(fold(w).max(fold(d)) > 0.5, want > 0.0);
+        let tiers = [(r0, 0.5), (r1, 0.0)];
+        for t in [
+            rectangle(w, d, 0.0, &tiers),
+            rectangle(d, w, 90.0, &tiers),
+            rectangle(w, d, 33.0, &tiers),
+            rectangle(d, w, 123.0, &tiers),
+        ] {
+            let c = lines_of(&t).get("c").copied().unwrap_or(0.0);
+            assert!(
+                (c - want).abs() < 1e-9,
+                "{} x {:?}, rises {r0} / {r1}: c {c}, expected {want}",
+                t.width,
+                t.depth
+            );
+        }
+    }
+}
+
+/// GEO-014, R2B-03: on the depth sides a curved tier is its arc with the run
+/// drawn in by depth / width, and so are the directions at its ends. 10 x 1 m,
+/// two tiers of one chord (0.5 up, 2.5 in; 0.25 in on the depth sides), the
+/// lower one an arc: a bulge of 4 mm turns 0.36 degrees at the seam on the
+/// sides at half the width and over half a degree on the others.
+#[test]
+fn a_curve_folds_on_the_depth_sides_by_its_drawn_in_arc() {
+    let (rise, run, share) = (0.5_f64, 2.5_f64, 0.1);
+    for (bulge, want) in [(0.004, 11.0), (0.001, 0.0), (-0.004, 11.0), (0.006, 11.0)] {
+        let end = rise.atan2(run) - 2.0 * (2.0 * bulge / rise.hypot(run)).atan();
+        let width = (rise.atan2(run) - end).to_degrees().abs();
+        let depth = (rise.atan2(run * share) - end.sin().atan2(end.cos() * share))
+            .to_degrees()
+            .abs();
+        assert_eq!(width.max(depth) > 0.5, want > 0.0, "{width} {depth}");
+        let mut t = rectangle(10.0, 1.0, 0.0, &[]);
+        t.tiers = vec![tier(rise, 5.0, bulge), tier(rise, 0.0, 0.0)];
+        let c = lines_of(&t).get("c").copied().unwrap_or(0.0);
+        assert!(
+            (c - want).abs() < 1e-9,
+            "bulge {bulge}: c {c}, folds {width} {depth}"
+        );
+    }
+}
+
+/// GEO-014, R2B-03: square, round and polygonal towers have one pair of
+/// sides; a square entered with its depth is the square to the last bit.
+#[test]
+fn a_square_entered_with_its_depth_is_the_same_square() {
+    use tectora_core::edit::towers::{TOWER_PRESETS, preset};
+    for kind in TOWER_PRESETS {
+        for w in [0.8, 2.0, 4.0, 4.36] {
+            let t = preset(kind, Point2::new(1.0, 2.0), w, 20.0);
+            let mut q = t.clone();
+            q.depth = Some(w);
+            assert_eq!(t.calculate(), q.calculate(), "{kind:?} {w}");
+        }
+    }
+}
+
+/// GEO-014, R2B-03: 200 random towers entered as W x D and as D x W turned
+/// by 90 degrees are one solid: every line, area and hip is equal.
+#[test]
+fn a_rectangular_tower_is_the_same_whichever_side_is_the_width() {
+    let mut seed = 20_270_102_u64;
+    let mut next = |lo: f64, hi: f64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        lo + (hi - lo) * ((seed >> 11) as f64 / (1u64 << 53) as f64)
+    };
+    let mut breaks = 0;
+    for i in 0..200 {
+        let (w, d) = (next(0.5, 12.0), next(0.5, 12.0));
+        let (r, k) = (next(0.1, 4.0), next(0.3, 0.9));
+        // The second tier near the first one's pitch, a third anywhere.
+        let near = r / (1.0 - k) * (k / 2.0) * next(0.97, 1.03);
+        let tiers = [(r, k), (near, k / 2.0), (next(0.0, 3.0), next(0.0, 1.2))];
+        let mut a = rectangle(w, d, 10.0, &tiers);
+        let mut b = rectangle(d, w, 100.0, &tiers);
+        let o = if i % 3 == 0 { next(0.05, 0.5) } else { 0.0 };
+        let round = if i % 4 == 0 {
+            next(0.0, w.min(d) / 2.0)
+        } else {
+            0.0
+        };
+        for t in [&mut a, &mut b] {
+            (t.overhang, t.corner_radius) = (o, round);
+            if !t.problems().is_empty() {
+                t.overhang = 0.0;
+            }
+        }
+        assert_eq!(a.overhang, b.overhang);
+        let (ra, rb) = (a.calculate().unwrap(), b.calculate().unwrap());
+        let (la, lb) = (lines_of(&a), lines_of(&b));
+        let name = format!("{i}: {w} x {d}, {tiers:?}, overhang {o}, radius {round}");
+        assert_eq!(
+            la.keys().collect::<Vec<_>>(),
+            lb.keys().collect::<Vec<_>>(),
+            "{name}"
+        );
+        for (c, v) in &la {
+            assert!(
+                (lb[c] - v).abs() < 1e-6 * v.max(1.0),
+                "{name}: {la:?} {lb:?}"
+            );
+        }
+        assert!(
+            (ra.roof_area() - rb.roof_area()).abs() < 1e-6 * ra.roof_area(),
+            "{name}"
+        );
+        assert!((ra.wall_area() - rb.wall_area()).abs() < 1e-6, "{name}");
+        breaks += usize::from(la.contains_key("c"));
+    }
+    assert!(breaks > 100, "{breaks}");
+}
+
 /// Cases written with `support::tower::preset_tier`: a tier copied from the
 /// pyramid's and `f` reading a missing number as NaN.
 mod with_preset_tiers {
@@ -355,6 +499,202 @@ mod with_material_tiers {
         assert_eq!(tectora_core::tower::tier_below(&t, 1), None);
         assert_eq!(tectora_core::tower::tier_below(&t, 0), None);
         assert_eq!(tectora_core::tower::tier_below(&t, 99), Some(2));
+    }
+
+    /// GEO-014, EXP-TOW-02: the edge of a flat top counts for the top's own
+    /// covering, the last tier's, also where that tier has no size. Square
+    /// 4 m; metal 2, stone 4, tiles 1. The edge of the top is 4 x 2 m, or
+    /// 16 m where the top lies on the shaft's or a vertical tier's width.
+    #[test]
+    pub(super) fn a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering() {
+        let empty = |w: f64, m: u8| tier(0.0, w, 0.0, m);
+        let (roof, wall) = (tier(1.0, 2.0, 0.0, 2), tier(1.0, 4.0, 0.0, 2));
+        for (name, tiers, want) in [
+            // On a roof tier: its upper edge and the top's.
+            (
+                "roof",
+                vec![roof.clone(), empty(2.0, 4)],
+                vec![(2, "T", 16.0), (2, "c", 8.0), (4, "c", 8.0)],
+            ),
+            (
+                "roof, two empty tiers",
+                vec![roof.clone(), empty(2.0, 1), empty(2.0, 4)],
+                vec![(2, "T", 16.0), (2, "c", 8.0), (4, "c", 8.0)],
+            ),
+            // On a vertical tier and on the shaft the edge is the top's eave.
+            ("wall", vec![wall, empty(4.0, 4)], vec![(4, "T", 16.0)]),
+            (
+                "shaft",
+                vec![empty(4.0, 2), empty(4.0, 4)],
+                vec![(4, "T", 16.0)],
+            ),
+            // One covering: one row, as without the empty tier.
+            (
+                "one covering",
+                vec![roof.clone(), empty(2.0, 2)],
+                vec![(2, "T", 16.0), (2, "c", 8.0)],
+            ),
+            (
+                "no empty tier",
+                vec![roof],
+                vec![(2, "T", 16.0), (2, "c", 8.0)],
+            ),
+        ] {
+            let mut p = tectora_core::Project::new("t");
+            let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+            t.tiers = tiers;
+            p.towers.push(t.clone());
+            let r = t.calculate().unwrap();
+            let top = r.cap.as_ref().unwrap();
+            assert!(top.area > 0.0);
+            let mut got: Vec<_> = tectora_core::tower::lines_by_material(&p)
+                .into_iter()
+                .filter(|l| l.1 != "G")
+                .collect();
+            got.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap());
+            assert_eq!(got, want, "{name}");
+            assert!(got.iter().any(|l| l.0 == top.material), "{name}");
+            // The job's own total has the edge once.
+            let c: f64 = (tectora_core::tower::line_totals(&p).iter())
+                .filter(|l| l.0 == "c")
+                .map(|l| l.1)
+                .sum();
+            assert_eq!(
+                c,
+                if name == "wall" || name == "shaft" {
+                    0.0
+                } else {
+                    8.0
+                }
+            );
+        }
+    }
+
+    /// GEO-014, T-1: what the edge of a flat top counts for besides its tier is
+    /// no matter of the price list: with two tiers of no size under the top the
+    /// list is, row by row, the one it was before the top's covering got the
+    /// edge (written down from the revision before it, adbe25ae).
+    #[test]
+    pub(super) fn the_list_of_a_flat_top_on_empty_tiers_stays_as_it_was() {
+        let (tiles, metal) = (1, 2);
+        let on_tiles: &[&str] = &[
+            "x                                                          y",
+            "",
+            "------------------------------------------------------------",
+            "STREŠNÉ PLOCHY",
+            "------------------------------------------------------------",
+            "Z1.01 45,00° 16,971m˛",
+            "------------------------------------------------------------",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "PLOCHY",
+            "------------------------------------------------------------",
+            "Škridla -  16,971m˛",
+            "Plech -  4,000m˛",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "LÍNIE",
+            "------------------------------------------------------------",
+            "2 Nárožie - 6,928m",
+            "6 Odkvap - 16,000m",
+            "Zlom - 8,000m",
+        ];
+        let on_metal: &[&str] = &[
+            "x                                                          y",
+            "",
+            "------------------------------------------------------------",
+            "STREŠNÉ PLOCHY",
+            "------------------------------------------------------------",
+            "Z1.02 0,00° 0,000m˛",
+            "------------------------------------------------------------",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "PLOCHY",
+            "------------------------------------------------------------",
+            "Škridla -  0,000m˛",
+            "Plech -  20,971m˛",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "LÍNIE",
+            "------------------------------------------------------------",
+        ];
+        for (covers, want) in [
+            ([tiles, metal, metal], on_tiles),
+            ([metal, tiles, metal], on_metal),
+        ] {
+            let mut p = tectora_core::Project::new("t");
+            let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+            t.tiers = vec![
+                tier(1.0, 2.0, 0.0, covers[0]),
+                tier(0.0, 2.0, 0.0, covers[1]),
+                tier(0.0, 2.0, 0.0, covers[2]),
+            ];
+            p.towers.push(t);
+            let opts = tectora_core::export::ListOptions::new("x", "y");
+            let list = tectora_core::export::dacad_list(&p, &opts);
+            assert_eq!(list.lines().collect::<Vec<_>>(), want, "{covers:?}");
+            assert!(list.ends_with('\n'));
+        }
+    }
+
+    /// GEO-014, T-1: a line carries the tier it bounds, never one of no size,
+    /// wherever such tiers lie; readers find the roof beside it by the index.
+    #[test]
+    pub(super) fn every_line_carries_a_tier_that_has_a_size() {
+        let empty = |w: f64| tier(0.0, w, 0.0, 4);
+        for (name, tiers) in [
+            ("roof", vec![tier(1.0, 2.0, 0.0, 1), empty(2.0), empty(2.0)]),
+            ("wall", vec![tier(1.0, 4.0, 0.0, 1), empty(4.0), empty(4.0)]),
+            (
+                "between",
+                vec![
+                    empty(4.0),
+                    tier(1.0, 2.0, 0.0, 1),
+                    empty(2.0),
+                    tier(2.0, 1.0, 0.0, 2),
+                    empty(1.0),
+                ],
+            ),
+        ] {
+            let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+            t.tiers = tiers;
+            let r = t.calculate().unwrap();
+            assert!(!r.lines.is_empty());
+            for l in &r.lines {
+                assert!(r.tiers[l.tier].area > 0.0, "{name}: {} {}", l.code, l.tier);
+            }
+        }
+    }
+
+    /// GEO-009, EXP-TOW-03: a tier of no size has no row among the areas by
+    /// pitch; the flat top and a flat ledge keep theirs at pitch 0.
+    #[test]
+    pub(super) fn a_tier_of_no_size_gives_no_row_by_pitch() {
+        for depth in [None, Some(3.0)] {
+            let rows = |tiers: Vec<TowerTier>| {
+                let mut p = tectora_core::Project::new("t");
+                let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+                (t.depth, t.tiers) = (depth, tiers);
+                p.towers.push(t);
+                let rows = tectora_core::tower::area_by_pitch(&p);
+                assert!(rows.iter().all(|r| r.1 > 0.0), "{rows:?}");
+                (rows, tectora_core::quantities::area_by_pitch(&p))
+            };
+            let (low, high) = (tier(1.5, 2.0, 0.0, 1), tier(3.0, 0.0, 0.0, 2));
+            let empty = tier(0.0, 2.0, 0.0, 4);
+            let plain = rows(vec![low.clone(), high.clone()]);
+            assert!(plain.1.iter().all(|r| r.0 > 0.0));
+            assert_eq!(rows(vec![low.clone(), empty.clone(), high]), plain);
+            // A flat top 2 m wide, with the empty tier under it or without.
+            let top = rows(vec![low.clone()]);
+            let area = depth.unwrap_or(4.0);
+            assert_eq!(top.1.first(), Some(&(0.0, area)));
+            assert_eq!(rows(vec![low, empty]), top);
+        }
     }
 
     #[test]

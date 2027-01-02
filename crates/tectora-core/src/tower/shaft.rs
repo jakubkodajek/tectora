@@ -23,6 +23,12 @@ impl PlanFace {
         let (o, [nx, ny, nz]) = (self.o, self.n);
         o[2] - (nx * (p.x - o[0]) + ny * (p.y - o[1])) / nz
     }
+
+    /// The tangent of the face's pitch.
+    fn slope(&self) -> f64 {
+        let [nx, ny, nz] = self.n;
+        nx.hypot(ny) / nz.abs()
+    }
 }
 
 /// The faces of `geos` that are no walls and whose plan `keep` takes.
@@ -198,7 +204,17 @@ pub(super) fn distance_to_outline(poly: &[Point2], p: Point2) -> f64 {
 /// How far outside a shaft's side the roof it stands on is looked for, m:
 /// the roof itself is cut out up to the side. A strip of roof narrower than
 /// this is none: the roof core's `DRAWN_EPS` (`MODEL-013`, `MODEL-018`).
-const BESIDE: f64 = 0.005;
+const STRIP: f64 = 0.005;
+
+/// Where roof wider than [`STRIP`] is looked for, m: a micrometre past it, so
+/// that a strip as wide as it is none whatever the last digits of its
+/// corners, which turning and a far place leave.
+const BESIDE: f64 = STRIP + 1e-6;
+
+/// How far outside a side the roof under its own line is read, m: the roof is
+/// cut out up to the side, so on the line itself only its outline lies. A
+/// hundredth of a millimetre, above the noise of turned coordinates.
+const ON_SIDE: f64 = 1e-5;
 
 /// The faces of `geos` whose plan comes near the shaft `fp`.
 fn faces_near(geos: &[crate::result::RoofGeometry], fp: &[Point2]) -> Vec<PlanFace> {
@@ -216,6 +232,7 @@ fn faces_near(geos: &[crate::result::RoofGeometry], fp: &[Point2]) -> Vec<PlanFa
 }
 
 /// One side's wall of a shaft.
+#[derive(Default)]
 struct SideWall {
     /// Its area from the roof under the side up to the base, m².
     area: f64,
@@ -223,28 +240,58 @@ struct SideWall {
     highest: f64,
 }
 
+impl SideWall {
+    /// The piece `from` to `to` along the side over the highest of `faces`,
+    /// over the ground without one; `at` gives the plan point that far along
+    /// the side and before it.
+    fn add(
+        &mut self,
+        faces: &[&PlanFace],
+        (from, to): (f64, f64),
+        base: f64,
+        at: &impl Fn(f64, f64) -> Point2,
+    ) {
+        // Under several faces the highest counts, which may change on the
+        // way: steps of at most 5 cm, as one plane needs only one.
+        let steps = if faces.len() > 1 {
+            (((to - from) / 0.05).ceil() as usize).clamp(1, 400)
+        } else {
+            1
+        };
+        let roof = |k: usize| {
+            let s = from + (to - from) * k as f64 / steps as f64;
+            highest(faces, at(s, 0.0)).unwrap_or(0.0)
+        };
+        let mut z0 = roof(0);
+        self.highest = self.highest.max(z0);
+        for k in 1..=steps {
+            let z1 = roof(k);
+            self.highest = self.highest.max(z1);
+            self.area += (to - from) / steps as f64 * mean_above(base - z0, base - z1);
+            z0 = z1;
+        }
+    }
+}
+
 /// The wall of the shaft's side `a` to `b`, `out` its outward normal, up to
 /// `base` (`GEO-015`): from the roof under the side's own line, from the
-/// ground where there is none. The faces are found on the line `BESIDE`
-/// outside; between two of its crossings with their outlines they are the
-/// same ones, so an eave, verge or ridge across the side is met where it
-/// lies and not to the next sample.
+/// ground where there is none. The side is cut where the outlines of the
+/// faces meet its own line, at any angle, and where they cross the line
+/// `BESIDE` before it; between two cuts the same faces lie under and before
+/// it. A roof that goes on for no more than `STRIP` before the side is none,
+/// and the side stands on what lies past it.
 fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -> SideWall {
     let len = a.distance(b);
-    let mut wall = SideWall {
-        area: 0.0,
-        highest: 0.0,
-    };
+    let mut wall = SideWall::default();
     if !(len > 1e-9) {
         return wall;
     }
     let u = Point2::new((b.x - a.x) / len, (b.y - a.y) / len);
     let at = |s: f64, d: f64| Point2::new(a.x + u.x * s + out.x * d, a.y + u.y * s + out.y * d);
-    // The crossings as (along the line outside, along the side): an outline
-    // that ends at the shaft is carried on to the side in its own direction,
-    // unless it runs almost along it.
-    let reach = 10.0 * BESIDE;
-    let mut cuts = vec![(-reach, 0.0), (len + reach, len)];
+    // The cuts, m along the side, and the wedges: from where an outline that
+    // comes to the side at an angle is `BESIDE` before it to where it meets
+    // it. The roof in a wedge narrows to nothing and is no strip.
+    let (mut cuts, mut wedges) = (vec![0.0, len], Vec::new());
     for f in faces {
         crate::work::tick(f.plan.len());
         for i in 0..f.plan.len() {
@@ -253,49 +300,64 @@ fn side_wall(faces: &[PlanFace], a: Point2, b: Point2, out: Point2, base: f64) -
                 (x * u.x + y * u.y, x * out.x + y * out.y)
             };
             let (p, q) = (local(f.plan[i]), local(f.plan[(i + 1) % f.plan.len()]));
-            if (p.1 > BESIDE) == (q.1 > BESIDE) {
-                continue;
+            // Where the edge is `d` before the side; an edge that ends short
+            // of it, at its end.
+            let cross = |d: f64| {
+                let s = p.0 + (d - p.1) * (q.0 - p.0) / (q.1 - p.1);
+                s.clamp(p.0.min(q.0), p.0.max(q.0))
+            };
+            let inside = |s: f64| s > 0.0 && s < len;
+            let meets = (p.1 > ON_SIDE) != (q.1 > ON_SIDE);
+            if meets && inside(cross(0.0)) {
+                cuts.push(cross(0.0));
             }
-            let per = (q.0 - p.0) / (q.1 - p.1);
-            let s = p.0 + (BESIDE - p.1) * per;
-            if !(s > -reach && s < len + reach) {
-                continue;
+            if (p.1 > BESIDE) != (q.1 > BESIDE) && inside(cross(BESIDE)) {
+                let (s, e) = (cross(BESIDE), cross(0.0));
+                cuts.push(s);
+                wedges.push((s.min(e), s.max(e)));
             }
-            let shift = BESIDE * per;
-            let own = if shift.abs() <= reach { s - shift } else { s };
-            cuts.push((s, own.clamp(0.0, len)));
         }
     }
-    cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let mut from = 0.0;
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|x, y| *x - *y <= 1e-9);
     for w in cuts.windows(2) {
-        let to = w[1].1;
-        if !(to - from > 1e-9) {
-            continue;
-        }
-        let here = faces_at(faces, at((w[0].0 + w[1].0) / 2.0, BESIDE));
-        // Under several faces the highest counts, which may change on the
-        // way: steps of at most 5 cm, as one plane needs only one.
-        let steps = if here.len() > 1 {
-            (((to - from) / 0.05).ceil() as usize).clamp(1, 400)
+        let (from, to) = (w[0], w[1]);
+        let mid = (from + to) / 2.0;
+        let under = faces_at(faces, at(mid, ON_SIDE));
+        let past = if under.is_empty() {
+            // No roof under the side: nothing before it counts.
+            Vec::new()
         } else {
-            1
+            faces_at(faces, at(mid, BESIDE))
         };
-        let roof = |k: usize| {
-            let s = from + (to - from) * k as f64 / steps as f64;
-            highest(&here, at(s, 0.0)).unwrap_or(0.0)
-        };
-        let mut z0 = roof(0);
-        wall.highest = wall.highest.max(z0);
-        for k in 1..=steps {
-            let z1 = roof(k);
-            wall.highest = wall.highest.max(z1);
-            wall.area += (to - from) / steps as f64 * mean_above(base - z0, base - z1);
-            z0 = z1;
-        }
-        from = to;
+        let ends = [from, to].map(|s| (at(s, 0.0), at(s, BESIDE)));
+        let wedge = wedges.iter().any(|&(s, e)| mid > s && mid < e);
+        let counted: Vec<&PlanFace> = (under.iter().copied())
+            .filter(|f| wedge || goes_on(f, &past, &ends))
+            .collect();
+        let on = if counted.is_empty() { &past } else { &counted };
+        wall.add(on, (from, to), base, &at);
     }
     wall
+}
+
+/// Whether the roof of face `f` goes on from a side to `BESIDE` before it,
+/// where the faces `past` lie: the highest of them there, the one that is
+/// seen (the faces of a house run on under its dormers), is `f`, or so near in
+/// height that the one runs on in the other (a ridge, valley or pitch break in
+/// between) and there is no step. `ends` are the two ends of the piece asked
+/// about, on the side and before it.
+fn goes_on(f: &PlanFace, past: &[&PlanFace], ends: &[(Point2, Point2); 2]) -> bool {
+    ends.iter().all(|&(p, q)| {
+        let top = past
+            .iter()
+            .filter(|g| g.height(q).is_finite())
+            .max_by(|a, b| a.height(q).total_cmp(&b.height(q)));
+        top.is_some_and(|g| {
+            let reach = STRIP + BESIDE * (f.slope() + g.slope());
+            std::ptr::eq(*g, f) || (f.height(p) - g.height(q)).abs() <= reach
+        })
+    })
 }
 
 /// The mean of a height that runs straight from `h0` to `h1`, its part below
@@ -329,11 +391,22 @@ pub fn shaft(t: &Tower, project: &crate::Project, geos: &[crate::result::RoofGeo
     let mut below = false;
     let mut bottom = Vec::with_capacity(n);
     for (i, &p) in fp.iter().enumerate() {
-        // `BESIDE` out from both sides that meet here.
+        // Out from both sides that meet here: the roof at the corner that
+        // goes on, else what lies past it, as under a side (`side_wall`).
         let (u, v) = (out[(i + n - 1) % n], out[i]);
-        let k = BESIDE / (1.0 + u.x * v.x + u.y * v.y).max(0.1);
-        let q = Point2::new(p.x + k * (u.x + v.x), p.y + k * (u.y + v.y));
-        let z = match highest(&faces_at(&faces, q), p) {
+        let k = 1.0 / (1.0 + u.x * v.x + u.y * v.y).max(0.1);
+        let at = |d: f64| Point2::new(p.x + d * k * (u.x + v.x), p.y + d * k * (u.y + v.y));
+        let under = faces_at(&faces, at(ON_SIDE));
+        let past = if under.is_empty() {
+            Vec::new()
+        } else {
+            faces_at(&faces, at(BESIDE))
+        };
+        let ends = [(p, at(BESIDE)); 2];
+        let counted: Vec<&PlanFace> = (under.iter().copied())
+            .filter(|f| goes_on(f, &past, &ends))
+            .collect();
+        let z = match highest(if counted.is_empty() { &past } else { &counted }, p) {
             Some(z) => {
                 on_roof = true;
                 z
