@@ -282,3 +282,42 @@ fn a_stored_break_five_millimetres_below_a_half_hip_is_at_it_at_every_height() {
         assert_eq!((got.area, &got.lines), (at.area, &at.lines), "{eave}");
     }
 }
+
+/// The building's eave height moved carries a break at the eave along, also to
+/// a height finer than the millimetre the moved heights are stored to: it
+/// stays at the eave, and the house keeps its roof. At whole millimetres
+/// nothing is stored otherwise than by the millimetre.
+#[test]
+fn a_break_at_the_eave_stays_there_when_the_eave_height_is_moved() {
+    use tectora_core::edit::height::set_part_eave_height;
+    let was = broken(0, 3.0, 0.0);
+    let flat = |r: &Roof| (r.area, r.lines.clone());
+    let want = flat(&calc(&was));
+    assert!((want.0 - 112.845).abs() < 0.001, "{}", want.0);
+    let finer = (0..20).map(|k| f64::from(200_043_719 + 30_000_000 * k) / 1e8);
+    for eave in [3.0004, 3.1234, 2.7182818].into_iter().chain(finer) {
+        let mut p = was.clone();
+        // And one 2 m above the eave, as the millimetre has it.
+        p.parts[0].edges[2].breaks = to_60(5.0);
+        assert!(set_part_eave_height(&mut p, 0, eave).unwrap(), "{eave}");
+        let e = &p.parts[0].edges[0];
+        assert_eq!(e.eave_height, eave);
+        assert!(e.breaks[0].height >= eave, "{eave}: {:?}", e.breaks);
+        assert!(check_written(Some(&was), &p).is_ok(), "{eave}");
+        let above = p.parts[0].edges[2].breaks[0].height;
+        assert_eq!(above, ((eave + 2.0) * 1000.0).round() / 1000.0);
+        p.parts[0].edges[2].breaks.clear();
+        let got = flat(&calc(&p));
+        assert!((got.0 - want.0).abs() < 1e-6, "{eave}: {} {want:?}", got.0);
+        assert!(got.1.keys().eq(want.1.keys()), "{eave}: {:?}", got.1);
+        for (code, l) in &got.1 {
+            assert!((l - want.1[code]).abs() < 1e-6, "{eave}: {code} {l}");
+        }
+    }
+    for mm in [2000, 2719, 3001, 3123, 4100, 7777] {
+        let eave = f64::from(mm) / 1000.0;
+        let mut p = was.clone();
+        assert!(set_part_eave_height(&mut p, 0, eave).unwrap(), "{eave}");
+        assert_eq!(p.parts[0].edges[0].breaks, to_60(eave));
+    }
+}

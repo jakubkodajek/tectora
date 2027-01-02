@@ -450,6 +450,35 @@ fn a_break_a_hair_below_the_eave_is_refused_on_every_route() {
     assert_eq!(s.store.load(&id).unwrap(), kept);
 }
 
+/// `set_part_height` takes an eave height finer than a millimetre where a
+/// pitch break is at the eave: the break goes along and stays at it.
+#[test]
+fn an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along() {
+    let mut s = server();
+    let id = house(&mut s);
+    let wall = |x: u32, y: u32| json!({ "start": { "x": x, "y": y }, "pitch_deg": 40, "eave_height": 3, "overhang": 0 });
+    let mut front = wall(0, 0);
+    front["breaks"] = json!([{ "height": 3, "pitch_deg": 60 }]);
+    let mut p = s.store.load(&id).unwrap();
+    p.parts[0].edges =
+        serde_json::from_value(json!([front, wall(10, 0), wall(10, 8), wall(0, 8)])).unwrap();
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let finer = (0..20).map(|k| f64::from(200_043_719 + 30_000_000 * k) / 1e8);
+    for eave in [3.0004, 3.1234, 2.7182818].into_iter().chain(finer) {
+        let args = json!({ "part": 0, "eave_height": eave });
+        call(&mut s, &id, "set_part_height", args).unwrap_or_else(|e| panic!("{eave}: {e}"));
+        let p = s.store.load(&id).unwrap();
+        let e = &p.parts[0].edges[0];
+        assert_eq!(e.eave_height, eave);
+        assert!(e.breaks[0].height >= eave, "{eave}: {:?}", e.breaks);
+        let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+        assert_eq!(c["total"]["roof_area_m2"], 112.85, "{eave}");
+        // Each from 3.0 again.
+        let back = json!({ "part": 0, "eave_height": 3 });
+        call(&mut s, &id, "set_part_height", back).unwrap();
+    }
+}
+
 /// A job stored with such a break takes other edits, a move and a copy.
 #[test]
 fn a_stored_break_a_hair_below_the_eave_stops_no_other_tool() {
