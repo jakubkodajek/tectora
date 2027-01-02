@@ -626,8 +626,29 @@ pitch outside 0 to 89.9 degrees (`face_pitch`) are problems of the job
 left out of the figures and makes the job partial.
 
 An outline given anew keeps the roof of each wall, whichever corner it starts at
-and whichever way round it goes (`edit::outline`), by the first of these that
-holds:
+and whichever way round it goes (`edit::outline`). A building that still stands was changed in place and there is
+no shift: a new wall lies between the same two corners as an old one with the
+building on the same side, or an old corner is still a corner of the same kind.
+Corners are of the same kind where the wall that ends there and the wall that
+starts there both run the same ways (within 2.5 degrees), both outlines taken the
+same way round, whichever way they are given. This only rules a shift out; which
+old wall each new one is, the list below says. (A building moved by just its own
+width has old corners and a wall between two of them too, but of another kind and
+on its other side.) Otherwise the building was moved by the shift that puts the
+most old corners on new ones of the same kind (within 2 mm in all, each written to
+millimetres), at least two; of several with as many the shortest counts, then the
+first by x, then y. No shift takes part as one of length 0, and one of up to 4 mm
+counts as none. The shift is taken off first: the old walls are compared with
+the new ones as if they stood shifted, so an outline moved and changed in one
+call gives every wall the definition, and the answer the new walls (`new_walls`)
+and the changes of `roof_continues`, that the same outline changed in place
+gives. Only the answer of `set_outline` tells the changes so; every other list of
+changes, the stored log included, compares the corners as they are. They are
+always those of the building written: where another writer made the list of
+buildings longer or shorter meanwhile, or changed the walls of a building that
+gets another count of them, the call is refused and nothing is saved. The windows,
+chimneys and other objects stay where they are, as after `set_outline` with a move
+alone. Each wall is by the first of these that holds:
 
 1. It has the old corners: nothing changes, direction changes included.
 2. It has as many corners and is the old outline moved, turned by any angle,
@@ -649,6 +670,32 @@ holds:
    is new. Direction changes are dropped.
 4. A wall that is no old one gets the eave most walls of the building have,
    never a gable, and is named in the answer (`new_walls`).
+
+Open, because the corners alone do not say what was meant:
+
+- a building whose corners repeat (a terrace, a stair, two corners inside one
+  straight wall) moved by just one repeat keeps a corner or a wall and is read as
+  changed in place;
+- a building moved and changed so that fewer than two of its corners are left of
+  the same kind (a rectangle with a wall bent and made longer) has no shift and
+  is compared where it stood;
+- an outline changed in place so that neither a wall nor a corner of the same
+  kind stays may be read as moved;
+- an outline moved and changed so that another shift puts as many or more corners
+  on new ones of the same kind is matched under that one (of as many, the
+  shortest). A gable house moved, made longer and with a porch cut from a corner
+  can so give a gable to the short porch wall; the wall that lost it is named
+  (`new_walls`). Where a house is moved and lengthened and a corner is put into a
+  wall past which the roof goes on, `roof_continues` can go there; the loss is
+  told;
+- an outline given with as many corners as before, one dropped and another put
+  into a wall, can give the shorter piece of the cut wall the roof of the wall
+  before it, a gable included, and not name it, in place and moved alike
+  (against 3 and 4);
+- one turned, mirrored or scaled and given other corners in the same call is
+  matched by the corners that happen to fit, under a shift or under none;
+- one moved by 1 to 4 mm with a corner changed may give the roof of a straight
+  wall in two pieces to the other piece.
 
 A tower stands on a building when its centre lies within the walls or on them, a
 corner included, up to 5 cm beside them and however the building is turned
@@ -787,6 +834,34 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::deleting_a_dormer_deletes_what_lies_on_it`
 - Oracle: `crates/tectora-core/tests/outline_anew.rs`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_with_its_roofs`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_that_drops_a_corner_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_put_into_a_wall_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_moved_outline_with_a_corner_in_another_wall_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_t_with_a_wider_stem_keeps_the_gable_that_did_not_move`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_t_with_a_wider_stem_continues_past_the_wall_that_did_not_move`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_z_changed_in_place_keeps_the_wall_that_stands_and_its_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::an_l_changed_in_place_continues_past_the_gable_that_stands`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_bay_put_into_a_terrace_leaves_the_other_bays_as_they_were`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_wall_that_keeps_its_two_corners_keeps_its_roof`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_house_moved_by_its_own_width_that_drops_a_corner_is_the_one_in_place_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::of_two_moves_that_land_as_many_corners_the_shorter_counts`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::the_change_list_of_walls_changed_in_place_tells_no_flag_that_stayed`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_lengthened_and_given_a_corner_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_and_lengthened_continues_past_its_east_gable`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_moved_lengthened_and_losing_a_gable_corner_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_z_enlarged_in_place_with_a_corner_put_in_keeps_its_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_gable_house_lengthened_in_place_with_a_porch_cut_out_keeps_both_gables`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_rectangle_moved_onto_corners_of_another_kind_is_moved`
+- Oracle: `crates/tectora-core/tests/outline_anew.rs::a_house_moved_far_and_made_longer_keeps_every_wall_its_own_roof`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_moved_and_changed_outline_tells_the_flags_as_in_place`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_wider_stem_in_place_leaves_the_west_gable_and_its_verge`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::walls_shifted_with_a_corner_deleted_tell_no_flag_that_stayed`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::an_edit_of_the_walls_tells_only_the_flags_it_changes`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::a_gable_house_moved_lengthened_and_losing_a_corner_keeps_both_gables`
+- Oracle: `crates/tectora-mcp/src/tests/outline_moved.rs::an_outline_given_while_another_writer_changes_the_buildings_saves_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_moves_a_house_and_drops_a_corner_with_its_roofs`
+- Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_that_drops_a_corner_treats_a_window_as_a_plain_move`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_with_the_same_corners_changes_nothing`
 - Oracle: `crates/tectora-mcp/src/tests/special_roofs.rs::set_outline_gives_a_new_wall_an_eave_and_names_it`
 - Oracle: `crates/tectora-core/tests/tower_on_building.rs`
@@ -1651,10 +1726,14 @@ overhangs or right-angled steps nothing stays counted. The error is to the count
 side. The change list compares walls by their number where an edit keeps the
 count of walls (mirrored in place, one corner deleted and another added), so it
 can name `roof_continues` on walls that only moved up, as every other value of a
-wall. An outline that `set_outline` moves and gives another count of corners in
-the same call can hand a wall's whole definition, the flag included, to another
-wall, sometimes without telling it (older than the flag; to be fixed in the
-matching of `set_outline`).
+wall. An outline that `set_outline` turns, mirrors or scales and gives other
+corners in the same call is matched by the corners that happen to fit, and one
+moved and changed so that another shift lands as many or more corners of the same
+kind under that one (`INP-007`, "Open"), so a wall may get the definition of
+another, the flag included, or lose the flag, which is then told. The same can
+happen to one changed in place so that neither a wall nor a corner of the same
+kind stays, and to a terrace moved by just one bay. After a turn the like gable of
+a building that looks the same turned may be the one that continues.
 
 - Status: enforced
 - Kind: decision
