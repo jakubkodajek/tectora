@@ -3,9 +3,9 @@
 
 use crate::geom::boxes::{apart, boxed, span};
 use crate::geom::poly::all_without;
-use crate::geom::poly::{Poly, Tag, area};
+use crate::geom::poly::{Plane, Poly, Tag, area};
 use crate::geom::sets;
-use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat};
+use crate::predicates::{BESIDE_EPS, DRAWN_EPS, POINT_EPS, SURFACE_EPS, V2, flat, square_as_drawn};
 use crate::predicates::{POINT_EPS_SQ, POINT_EPS_X4};
 use crate::roof::{Line, LineKind};
 
@@ -650,6 +650,27 @@ pub(super) fn level_as_a_whole(lines: &mut [JoinedLine], whole: &[Named]) {
         if let Some((lk, nk)) = whole[named[x]] {
             lines[named[x]].line.kind = if level[r] { lk } else { nk };
         }
+    }
+}
+
+/// The name of the line where `plane`, which lies on the side `into` of it
+/// (square to the line), ends on an `upright` face, a wall or a chimney's side,
+/// or at the side of an opening (MODEL-010, MODEL-019): a hole's side is an
+/// edge of the roof, the lower edge of the plane above it, the top of the plane
+/// below it, a verge beside it.
+pub(super) fn ended(plane: &Plane, into: V2, level: bool, upright: bool) -> LineKind {
+    let rises_from_it = plane.g.dot(into) > 0.0;
+    match (upright, level) {
+        (true, false) => LineKind::WallValley,
+        (true, true) if rises_from_it => LineKind::WallRear,
+        (true, true) => LineKind::WallFront,
+        (false, true) if rises_from_it => LineKind::Eave,
+        (false, true) => LineKind::ShedTop,
+        (false, false) => match plane.g.unit() {
+            Some(up) if !square_as_drawn(into, up) => LineKind::VergeOblique,
+            Some(up) if into.dot(up.left()) < 0.0 => LineKind::VergeLeft,
+            _ => LineKind::VergeRight,
+        },
     }
 }
 

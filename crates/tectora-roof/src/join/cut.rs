@@ -7,19 +7,17 @@ use crate::geom::lines::stretch;
 use crate::geom::poly::{Poly, Tag, area, clean, clip, common, triangles, without};
 use crate::geom::poly::{against, all_without, clip_meeting};
 use crate::predicates::POINT_EPS_X16;
-use crate::predicates::{
-    DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area, square_as_drawn,
-};
+use crate::predicates::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat, signed_area};
 use crate::roof::{Line, LineKind, RoofError};
 
-use super::hidden::{Filed, Hiders, Kept, Surface, on_a_roof, seen, sheets};
+use super::hidden::{Filed, Hiders, Kept, Surface, ends_on_a_wall, on_a_roof, seen, sheets};
 use super::pairs::{lying_on_each_other, once, one_as_built, side_by_side, without_stretches};
 use super::prepare::{
     Part, above_host, corner_to_corner, one_askew_surface, one_plane_measured_square,
     overhangs_meet, within,
 };
 use super::strips::{
-    Carry, against_a_block, carried_stretch, level_as_a_whole, onto_the_face_beyond, own_on,
+    Carry, against_a_block, carried_stretch, ended, level_as_a_whole, onto_the_face_beyond, own_on,
     without_narrow_strips,
 };
 use super::{Block, BlockKind, Building, Joined, JoinedLine, Piece, Strip, Taken};
@@ -413,33 +411,9 @@ fn mark_lines(
                     named_whole = Some((lk, LineKind::WallValley));
                     (if level { lk } else { LineKind::WallValley }, b)
                 }
-                Tag::Block(k) if blocks[k].kind == BlockKind::Chimney => {
-                    let kind = if !level {
-                        LineKind::WallValley
-                    } else if plane.g.dot(into) > 0.0 {
-                        LineKind::WallRear
-                    } else {
-                        LineKind::WallFront
-                    };
-                    (kind, a)
-                }
-                Tag::Block(_) => {
-                    // The side of a hole is an edge of the roof:
-                    // the lower edge of the plane above it, the top
-                    // of the plane below it, a verge beside it.
-                    let up = plane.g.unit();
-                    let kind = if level && plane.g.dot(into) > 0.0 {
-                        LineKind::Eave
-                    } else if level {
-                        LineKind::ShedTop
-                    } else if up.is_some_and(|up| !square_as_drawn(u, up.left())) {
-                        LineKind::VergeOblique
-                    } else if up.is_some_and(|up| into.dot(up.left()) < 0.0) {
-                        LineKind::VergeLeft
-                    } else {
-                        LineKind::VergeRight
-                    };
-                    (kind, a)
+                Tag::Block(k) => {
+                    let upright = blocks[k].kind == BlockKind::Chimney;
+                    (ended(plane, into, level, upright), a)
                 }
                 _ => continue,
             };
@@ -586,19 +560,23 @@ fn own_lines(
             for (l, shown) in &each {
                 for &(s, t) in shown {
                     for (s, t, met) in on_a_roof(parts, a, &mine, l, s, t) {
-                        for (s, t, kind) in against_a_block(holes, blocks, l, s, t) {
-                            let mut line = stretch(l, s, t);
-                            if let Some(met) = met {
-                                line.kind = met;
+                        for (s, t, wall) in ends_on_a_wall(parts, a, &mine, l, s, t) {
+                            for (s, t, kind) in against_a_block(holes, blocks, l, s, t) {
+                                let mut line = stretch(l, s, t);
+                                if let Some(kind) = kind.or(wall.map(|w| w.0)).or(met) {
+                                    line.kind = kind;
+                                }
+                                // On a wall it is the line of the one face that
+                                // ends there.
+                                if let Some((_, f)) = wall {
+                                    line.walls = [Some(b.roof.faces[f].wall), None];
+                                }
+                                own.push(JoinedLine { part: a, line });
+                                own_face.push(match mine.as_slice() {
+                                    [f] => Some(*f),
+                                    _ => None,
+                                });
                             }
-                            if let Some(kind) = kind {
-                                line.kind = kind;
-                            }
-                            own.push(JoinedLine { part: a, line });
-                            own_face.push(match mine.as_slice() {
-                                [f] => Some(*f),
-                                _ => None,
-                            });
                         }
                     }
                 }

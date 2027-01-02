@@ -4460,6 +4460,9 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_wing_with_two_walls_in_one_line_has_one_roof_from_every_start_corner`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::walls_in_one_line_are_cut_into_triangles_that_have_an_area`
 - Oracle: `crates/tectora-roof/src/geom/poly.rs::five_hundred_corners_with_joints_are_cut_into_triangles`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_the_ridge_of_a_lower_house_is_an_abutment_in_every_pose`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_stands_on_the_ridge_up_to_drawn_eps_beside_it`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_on_a_pitch_break_is_an_abutment_of_the_plane_that_is_left`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

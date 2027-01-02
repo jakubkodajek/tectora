@@ -5,15 +5,15 @@ use crate::geom::boxes::{apart, boxed};
 use crate::geom::grid::Grid;
 use crate::geom::poly::{Convex, Plane, Poly, Scratch, Where, locate};
 use crate::predicates::{
-    BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, segment_distance,
-    segment_within,
+    BESIDE_EPS, DRAWN_EPS, FLAT_GRADE, PARALLEL_EPS, POINT_EPS, SURFACE_EPS, V2, flat,
+    segment_distance, segment_within,
 };
 use crate::predicates::{POINT_EPS_X4, POINT_EPS_X8, POINT_EPS_X16};
 use crate::roof::{Line, LineKind};
 
 use super::pairs::{is_abutment, is_edge};
 use super::prepare::{Part, one_askew_surface, one_plane_measured_square, overhangs_meet};
-use super::strips::CORNER_SIN;
+use super::strips::{CORNER_SIN, ended};
 
 /// The stretch `s` to `t` of the line `l` of building `a`, in pieces, each
 /// with whether it is a gutter: an eave of the faces `mine` that lies on
@@ -60,35 +60,7 @@ pub(super) fn on_a_roof(
     if near.is_empty() {
         return whole;
     }
-    // Where the line passes a wall or the side of a face of the others.
-    let mut cuts = vec![s, t];
-    for (pb, _) in &near {
-        for poly in std::iter::once(&pb.walls).chain(pb.faces.iter().map(|(plan, _)| plan)) {
-            let n = poly.len();
-            crate::work::tick(n);
-            for i in 0..n {
-                let (q, e) = (poly[i], poly[(i + 1) % n] - poly[i]);
-                let det = d.cross(e);
-                if det.abs() > PARALLEL_EPS * (d.len() * e.len()).max(POINT_EPS) {
-                    let k = (q - p0).cross(e) / det;
-                    if k > s && k < t {
-                        cuts.push(k);
-                    }
-                }
-            }
-        }
-        // And where a plane of theirs passes the height of the line.
-        for (_, plane) in &pb.faces {
-            let (h0, h1) = (plane.at(p0) - l.a[2], plane.at(p1) - l.a[2]);
-            if (h1 - h0).abs() > SURFACE_EPS {
-                let k = -h0 / (h1 - h0);
-                if k > s && k < t {
-                    cuts.push(k);
-                }
-            }
-        }
-    }
-    cuts.sort_by(f64::total_cmp);
+    let cuts = passes(near.iter().map(|(pb, _)| *pb), l, s, t);
     let z = l.a[2];
     let len = l.length();
     let mut out: Vec<(f64, f64, Option<LineKind>)> = Vec::new();
@@ -178,6 +150,146 @@ pub(super) fn on_a_roof(
         }
     }
     if out.is_empty() { whole } else { out }
+}
+
+/// Where between `s` and `t` the line `l` passes a wall, the side of a face or
+/// a plane of `others`, in order, with both ends.
+fn passes<'p>(others: impl Iterator<Item = &'p Part>, l: &Line, s: f64, t: f64) -> Vec<f64> {
+    let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+    let d = p1 - p0;
+    let mut cuts = vec![s, t];
+    for pb in others {
+        for poly in std::iter::once(&pb.walls).chain(pb.faces.iter().map(|(plan, _)| plan)) {
+            let n = poly.len();
+            crate::work::tick(n);
+            for i in 0..n {
+                let (q, e) = (poly[i], poly[(i + 1) % n] - poly[i]);
+                let det = d.cross(e);
+                if det.abs() > PARALLEL_EPS * (d.len() * e.len()).max(POINT_EPS) {
+                    let k = (q - p0).cross(e) / det;
+                    if k > s && k < t {
+                        cuts.push(k);
+                    }
+                }
+            }
+        }
+        // And where a plane of theirs passes the height of the line.
+        for (_, plane) in &pb.faces {
+            let (h0, h1) = (plane.at(p0) - l.a[2], plane.at(p1) - l.b[2]);
+            if (h1 - h0).abs() > SURFACE_EPS {
+                let k = -h0 / (h1 - h0);
+                if k > s && k < t {
+                    cuts.push(k);
+                }
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts
+}
+
+/// The stretch `s` to `t` of a line `l` between two planes of building `a`, in
+/// pieces, each with its name where a wall of a higher building stands on it and
+/// the face of `mine` that is left and ends there: the wall lies on the line or
+/// no more than `DRAWN_EPS` beside it, and that building's roof just inside it is
+/// more than `DRAWN_EPS` above the line, so the plane on that side is not built
+/// (MODEL-018). Of buildings only. (An edge of one plane on such a wall keeps
+/// its name.)
+pub(super) fn ends_on_a_wall(
+    parts: &[Part],
+    a: usize,
+    mine: &[usize],
+    l: &Line,
+    s: f64,
+    t: f64,
+) -> Vec<(f64, f64, Option<(LineKind, usize)>)> {
+    let whole = vec![(s, t, None)];
+    let (p0, p1) = (V2::new(l.a[0], l.a[1]), V2::new(l.b[0], l.b[1]));
+    let d = p1 - p0;
+    let (Some(pa), Some(u)) = (parts.get(a).filter(|p| p.above.is_none()), d.unit()) else {
+        return whole;
+    };
+    if !matches!(
+        l.kind,
+        LineKind::Ridge | LineKind::Hip | LineKind::Valley | LineKind::Break
+    ) {
+        return whole;
+    }
+    let (m, drawn) = (boxed(&[p0, p1]), DRAWN_EPS + SURFACE_EPS);
+    crate::work::tick(parts.len());
+    // The walls of the other buildings that run along the line.
+    let near: Vec<(&Part, Vec<(V2, V2)>)> = (parts.iter().enumerate())
+        .filter(|(b, pb)| *b != a && pb.above.is_none() && !apart(&m, &pb.around, drawn))
+        .filter_map(|(_, pb)| {
+            let n = pb.walls.len();
+            crate::work::tick(n);
+            let walls: Vec<(V2, V2)> = (0..n)
+                .map(|i| (pb.walls[i], pb.walls[(i + 1) % n]))
+                .filter(|(q, r)| {
+                    !apart(&m, &boxed(&[*q, *r]), drawn)
+                        && u.cross(*r - *q).abs() <= CORNER_SIN * (*r - *q).len()
+                })
+                .collect();
+            (!walls.is_empty()).then_some((pb, walls))
+        })
+        .collect();
+    if near.is_empty() {
+        return whole;
+    }
+    let level = flat(l.b[2] - l.a[2], d.len());
+    let cuts = passes(near.iter().map(|(pb, _)| *pb), l, s, t);
+    let mut out: Vec<(f64, f64, Option<(LineKind, usize)>)> = Vec::new();
+    for w in cuts.windows(2) {
+        crate::work::tick(near.iter().map(|(pb, _)| pb.faces.len()).sum());
+        let (from, to) = (w[0], w[1]);
+        if (to - from) * l.length() <= POINT_EPS {
+            continue;
+        }
+        let at = |k: f64| p0 + d * k;
+        let k = 0.5 * (from + to);
+        let (mid, z) = (at(k), l.a[2] + (l.b[2] - l.a[2]) * k);
+        let found = near.iter().find_map(|(pb, walls)| {
+            if locate(&pb.walls, mid) == Where::Inside {
+                return None;
+            }
+            let (q, r) = walls.iter().find(|(q, r)| {
+                [at(from), at(to)]
+                    .iter()
+                    .all(|p| segment_within(*p, *q, *r, drawn))
+            })?;
+            // Just inside that wall, on the side of the line it lies on, its
+            // roof is higher than the line, measured on the line.
+            let off = segment_distance(mid, *q, *r) + BESIDE_EPS;
+            let out = [u.left(), -u.left()]
+                .into_iter()
+                .find(|n| locate(&pb.walls, mid + *n * off) == Where::Inside)?;
+            let inside = mid + out * off;
+            let top = (pb.faces.iter())
+                .filter(|(plan, _)| plan.len() >= 3 && locate(plan, inside) != Where::Outside)
+                .min_by(|(_, f), (_, g)| f.at(inside).total_cmp(&g.at(inside)))
+                .map(|(_, plane)| plane.at(mid))?;
+            if top - z <= drawn {
+                return None;
+            }
+            let fi = face_beside(pa, mine, mid, -out)?;
+            Some((ended(&pa.faces[fi].1, -out, level, true), fi))
+        });
+        match out.last_mut() {
+            Some(last) if last.2 == found => last.1 = to,
+            _ => out.push((from, to, found)),
+        }
+    }
+    if out.is_empty() { whole } else { out }
+}
+
+/// The face of `mine` of `pa` just beside the point `p` towards `n`.
+pub(super) fn face_beside(pa: &Part, mine: &[usize], p: V2, n: V2) -> Option<usize> {
+    let q = p + n * BESIDE_EPS;
+    (mine.iter().copied()).find(|&fi| {
+        pa.faces
+            .get(fi)
+            .is_some_and(|(plan, _)| plan.len() >= 3 && locate(plan, q) != Where::Outside)
+    })
 }
 
 /// The joined roof and the outlines that hide lines, filed by place: what
