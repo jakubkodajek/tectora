@@ -169,7 +169,7 @@ pub(crate) fn report_finding_tool() -> Value {
 pub(crate) fn finish_check_tool() -> Value {
     json!({
         "name": "finish_check",
-        "description": "Finish your open check with your answers. `checklist`: every item of the brief once, `result` ok | finding | cannot_check, and its `note` naming the sheet and the values you looked at; `scale` answered ok takes two measured `dimensions` [{written_m, sheet_mm}], `counts` answered ok takes `counted` {dormers, windows, chimneys}; finding only where you reported a warning or error of that item (a note alone: answer ok). `readings`: every reading of the brief re-read at its sheet position, {id, value, text} or {id, cannot_read: true, note}. `rechecked`: every earlier finding of the brief once, {finding, resolved, note}; `resolved: true` needs a note, and only a finding whose target or job (its drawings too) changed since can be resolved. Tectora compares the scale, the counts and the re-read values with the job and adds findings where they differ, then closes the check: `result` passed, findings, or incomplete (nothing open, but `scale`, `counts` or `readings` could not be checked, or were answered finding with only notes, or `readings` was answered ok with no value re-read, or a report_finding was refused finding_limit: not passed, no fix round used; get_check's `last_check.result` then lists `not_checked`, each item with its `reason`), the `cycle`, and `next`, what to tell the user. Refused, with the check left open and nothing of the answers saved (the call keeps the check from expiring): `checklist_incomplete`, `checklist_mismatch`, `scale_evidence`, `counts_missing`, `readings_unanswered`, `findings_unanswered`, `finding_unknown`, `finding_unchanged`, `out_of_range`, `check_arguments` (an argument missing, misspelled or of the wrong type), `check_closed`, `check_unknown`. `cut` lists the texts that were too long: `field`, characters `kept` and `given`.",
+        "description": "Finish your open check with your answers. `checklist`: every item of the brief once, `result` ok | finding | cannot_check, and its `note` naming the sheet and the values you looked at; `scale` answered ok takes two measured `dimensions` [{written_m, sheet_mm}], `counts` answered ok takes `counted` {dormers, windows, chimneys}; finding only where you reported a warning or error of that item (a note alone: answer ok). `readings`: every reading of the brief re-read at its sheet position, {id, value, text} or {id, cannot_read: true, note}, each once; a reading's `note` and `text` are not kept, so name the readings you could not read, and why, in the note of the `readings` item too. `rechecked`: every earlier finding of the brief once, {finding, resolved, note}; `resolved: true` needs a note, and only a finding whose target or job (its drawings too) changed since can be resolved. Tectora compares the scale, the counts and the re-read values with the job and adds findings where they differ, then closes the check: `result` passed, findings, or incomplete (nothing open, but `scale`, `counts` or `readings` could not be checked, or were answered finding with only notes, or `readings` was answered ok with no value re-read, or a report_finding was refused finding_limit: not passed, no fix round used; get_check's `last_check.result` then lists `not_checked`, each item with its `reason`), the `cycle`, and `next`, what to tell the user. Refused, with the check left open and nothing of the answers saved (the call keeps the check from expiring): `checklist_incomplete`, `checklist_mismatch` (also an item, a reading or a finding answered more than once), `scale_evidence`, `counts_missing`, `readings_unanswered`, `findings_unanswered`, `finding_unknown`, `finding_unchanged`, `out_of_range`, `check_arguments` (an argument missing, misspelled or of the wrong type), `check_closed`, `check_unknown`. `cut` lists the texts that were too long: `field`, characters `kept` and `given`.",
         "inputSchema": schema(json!({
             "check_id": { "type": "string" },
             "summary": summary_prop(),
@@ -427,9 +427,13 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
             let list = format!("checklist[{k}].dimensions");
             required(&list, i, d, "written_m");
             required(&list, i, d, "sheet_mm");
+            let length = |key: &str| {
+                let place = format!("checklist.{}.dimensions[{i}].{key}", item.code());
+                number(d.get(key), &place).map(Option::unwrap_or_default)
+            };
             dimensions.push(Dimension {
-                written_m: number(d.get("written_m"), "dimensions.written_m")?.unwrap_or(0.0),
-                sheet_mm: number(d.get("sheet_mm"), "dimensions.sheet_mm")?.unwrap_or(0.0),
+                written_m: length("written_m")?,
+                sheet_mm: length("sheet_mm")?,
             });
         }
         let counted = match a.get("counted").filter(|v| !v.is_null()) {
@@ -438,7 +442,7 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
                 let n = |k: &str| {
                     let v = arg(c, k).map_err(|e| format!("`counted`: {e}"))?;
                     whole::<u32>(
-                        &format!("counted.{k}"),
+                        &format!("checklist.{}.counted.{k}", item.code()),
                         v,
                         0,
                         checksession::MAX_COUNTED.into(),
@@ -457,7 +461,7 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
             result,
             note: text(a.get("note")),
             sheet: given(a, "sheet")
-                .map(|v| whole("checklist.sheet", v, 0, MAX_INDEX))
+                .map(|v| whole(&format!("checklist.{}.sheet", item.code()), v, 0, MAX_INDEX))
                 .transpose()
                 .map_err(|e| format!("out_of_range: {e}; nothing was saved"))?,
             dimensions,
@@ -465,14 +469,17 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
         });
     }
     let mut readings = Vec::new();
-    for r in list("readings") {
-        let id = given(r, "id")
-            .ok_or("readings_unanswered: every reading needs its `id`; nothing was saved")?;
-        let id: u32 = whole("readings.id", id, 0, u32::MAX.into())
+    for (k, r) in list("readings").iter().enumerate() {
+        let id = given(r, "id").ok_or_else(|| {
+            let e = at_item("readings", k, "every reading needs its `id`");
+            format!("readings_unanswered: {e}; nothing was saved")
+        })?;
+        let max = tectora_core::model::MAX_READING_ID;
+        let id: u32 = whole(&format!("readings[{k}].id"), id, 1, max.into())
             .map_err(|e| format!("readings_unanswered: {e}; nothing was saved"))?;
         readings.push(Reread {
             id,
-            value: number(r.get("value"), &format!("readings: value of {id}"))?,
+            value: number(r.get("value"), &format!("readings[{k}].value"))?,
             text: text(r.get("text")),
             cannot_read: r
                 .get("cannot_read")
@@ -488,8 +495,13 @@ fn parse_finish(args: &Value) -> Result<FinishInput, String> {
             "finding_unknown: every `rechecked` answer needs its `finding` id; nothing was saved",
         )?;
         rechecked.push(RecheckAnswer {
-            finding: whole("rechecked.finding", finding, 0, u32::MAX.into())
-                .map_err(|e| format!("finding_unknown: {e}; nothing was saved"))?,
+            finding: whole(
+                &format!("rechecked[{k}].finding"),
+                finding,
+                0,
+                checksession::MAX_COUNTER.into(),
+            )
+            .map_err(|e| format!("finding_unknown: {e}; nothing was saved"))?,
             // Left out, it never gets to the check: `missing` refuses it.
             resolved: r.get("resolved").and_then(Value::as_bool).unwrap_or(false),
             note: text(r.get("note")),

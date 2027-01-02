@@ -1805,9 +1805,16 @@ fn scale_mismatch(a: &ChecklistAnswer, sheets: &[crate::model::EvidenceSheet]) -
     Some(f)
 }
 
-/// The input with every number checked (`out_of_range`), no checklist item
-/// answered twice (`checklist_mismatch`) and every text cleaned and cut, with
-/// the texts that were cut.
+/// The ids that stand more than once in `ids`, in order.
+fn given_twice(ids: impl Iterator<Item = u32>) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let twice: std::collections::BTreeSet<u32> = ids.filter(|id| !seen.insert(*id)).collect();
+    twice.iter().map(u32::to_string).collect()
+}
+
+/// The input with every number checked (`out_of_range`), no checklist item,
+/// reading or earlier finding answered twice (`checklist_mismatch`) and every
+/// text cleaned and cut, with the texts that were cut.
 fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), CheckError> {
     let range = |what: String| {
         refusal(
@@ -1840,18 +1847,27 @@ fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), Chec
         return Err(refusal("out_of_range", "too many rechecked answers"));
     }
     // Of two answers that contradict each other the last one counted.
-    let mut seen = std::collections::BTreeSet::new();
-    let twice: std::collections::BTreeSet<u32> = (input.rechecked.iter())
-        .map(|r| r.finding)
-        .filter(|id| !seen.insert(*id))
-        .collect();
+    let twice = given_twice(input.rechecked.iter().map(|r| r.finding));
     if !twice.is_empty() {
-        let ids: Vec<String> = twice.iter().map(u32::to_string).collect();
         return Err(refusal(
             "checklist_mismatch",
             format!(
                 "`rechecked` answers finding {} more than once; answer every finding once",
-                ids.join(", ")
+                twice.join(", ")
+            ),
+        ));
+    }
+    if input.readings.len() > 2 * MAX_READINGS {
+        return Err(refusal("out_of_range", "too many readings"));
+    }
+    // A `cannot_read` beside a value hid that the reading was not read.
+    let twice = given_twice(input.readings.iter().map(|r| r.id));
+    if !twice.is_empty() {
+        return Err(refusal(
+            "checklist_mismatch",
+            format!(
+                "`readings` answers reading {} more than once; answer every reading once",
+                twice.join(", ")
             ),
         ));
     }
@@ -1875,7 +1891,10 @@ fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), Chec
         {
             return Err(refusal(
                 "out_of_range",
-                "`sheet` is not a sheet of the evidence",
+                format!(
+                    "`checklist.{}.sheet` is not a sheet of the evidence",
+                    a.item.code()
+                ),
             ));
         }
         if a.counted.is_some_and(|c| {
@@ -1887,9 +1906,6 @@ fn validated(mut input: FinishInput) -> Result<(FinishInput, Vec<CutText>), Chec
         if a.item != ChecklistItem::Scale {
             a.dimensions.clear();
         }
-    }
-    if input.readings.len() > 2 * MAX_READINGS {
-        return Err(refusal("out_of_range", "too many readings"));
     }
     for r in &mut input.readings {
         if r.value.is_some_and(|v| !in_range(v)) {

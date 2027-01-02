@@ -107,10 +107,22 @@ fn in_range(v: f64) -> bool {
     v.is_finite() && v.abs() <= MAX_ABS_VALUE
 }
 
+/// `v` as a refusal prints it: a number a plain print gives hundreds of
+/// digits is written with its exponent (`1e308`).
+fn shown(v: f64) -> String {
+    if v != 0.0 && !(1e-6..1e15).contains(&v.abs()) {
+        format!("{v:e}")
+    } else {
+        v.to_string()
+    }
+}
+
 fn point_in_range(p: Option<[f64; 2]>, what: &str) -> Result<(), String> {
     match p {
         Some([x, y]) if !(in_range(x) && in_range(y)) => Err(format!(
-            "{what} [{x}, {y}] is out of range (allowed ±{MAX_ABS_VALUE}) ({OUT_OF_RANGE})"
+            "{what} [{}, {}] is out of range (allowed ±{MAX_ABS_VALUE}) ({OUT_OF_RANGE})",
+            shown(x),
+            shown(y)
         )),
         _ => Ok(()),
     }
@@ -157,8 +169,10 @@ pub fn set_evidence(project: &mut Project, input: &EvidenceInput) -> Result<(), 
             && !(k.is_finite() && (SHEET_SCALE.0..=SHEET_SCALE.1).contains(&k))
         {
             return Err(format!(
-                "sheets[{i}]: scale {k} is out of range ({} to {}) ({OUT_OF_RANGE})",
-                SHEET_SCALE.0, SHEET_SCALE.1
+                "sheets[{i}]: scale {} is out of range ({} to {}) ({OUT_OF_RANGE})",
+                shown(k),
+                SHEET_SCALE.0,
+                SHEET_SCALE.1
             ));
         }
         point_in_range(s.origin_sheet_mm, &format!("sheets[{i}]: origin_sheet_mm"))?;
@@ -266,7 +280,7 @@ fn check_reading(
     if !in_range(r.value) {
         return Err(format!(
             "readings[{i}]: value {} is out of range (allowed ±{MAX_ABS_VALUE}) ({OUT_OF_RANGE})",
-            r.value
+            shown(r.value)
         ));
     }
     if !r.kind.takes(r.value) {
@@ -278,14 +292,15 @@ fn check_reading(
         };
         return Err(format!(
             "readings[{i}]: a {kind} of {} cannot be on a drawing (allowed: {range}) ({OUT_OF_RANGE})",
-            r.value
+            shown(r.value)
         ));
     }
     if let Some(p) = r.pitch_deg
         && !(p.is_finite() && (0.0..=90.0).contains(&p))
     {
         return Err(format!(
-            "readings[{i}]: pitch_deg {p} is out of range (0 to 90) ({OUT_OF_RANGE})"
+            "readings[{i}]: pitch_deg {} is out of range (0 to 90) ({OUT_OF_RANGE})",
+            shown(p)
         ));
     }
     point_in_range(r.at_sheet_mm, &format!("readings[{i}]: at_sheet_mm"))?;
