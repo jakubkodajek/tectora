@@ -469,11 +469,19 @@ fn an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along() {
         .chain(finer)
     {
         let args = json!({ "part": 0, "eave_height": eave });
-        call(&mut s, &id, "set_part_height", args).unwrap_or_else(|e| panic!("{eave}: {e}"));
+        // Heights are stored to the millimetre (HEIGHT-01): 3.0004 is the
+        // 3.0 the house has, and the tool says so.
+        let stored = (eave * 1000.0).round() / 1000.0;
+        let r = call(&mut s, &id, "set_part_height", args);
+        if stored == 3.0 {
+            assert!(r.unwrap_err().contains("already has eave height 3 m"));
+            continue;
+        }
+        r.unwrap_or_else(|e| panic!("{eave}: {e}"));
         let p = s.store.load(&id).unwrap();
         let e = &p.parts[0].edges[0];
-        assert_eq!(e.eave_height, eave);
-        assert!(e.breaks[0].height >= eave, "{eave}: {:?}", e.breaks);
+        assert_eq!(e.eave_height, stored);
+        assert!(e.breaks[0].height >= stored, "{eave}: {:?}", e.breaks);
         let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
         assert_eq!(c["total"]["roof_area_m2"], 112.85, "{eave}");
         // Each from 3.0 again.
@@ -519,8 +527,10 @@ fn an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along() {
             let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
             let total = &c["total"];
             let broken = total["lines_by_dacad_code_m"].get("c").is_some();
-            if e.eave_height != eave
-                || e.breaks[0].height < eave
+            // Heights are stored to the millimetre (HEIGHT-01).
+            let stored = (eave * 1000.0).round() / 1000.0;
+            if e.eave_height != stored
+                || e.breaks[0].height < stored
                 || total["roof_area_m2"] != 112.85
                 || broken
             {

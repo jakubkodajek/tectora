@@ -21,7 +21,7 @@ use std::cmp::Reverse;
 const ROUNDING: f64 = 2e-3;
 
 /// The rule codes of this module with their English texts.
-pub const BUILD_RULES: [(&str, &str); 10] = [
+pub const BUILD_RULES: [(&str, &str); 12] = [
     (
         "outline_too_thin",
         "the building, or a piece or gap of it, would be narrower than 5 cm between two walls; move or delete a corner",
@@ -37,6 +37,14 @@ pub const BUILD_RULES: [(&str, &str); 10] = [
     (
         "eave_range",
         "an eave height is at most 1000 m; check m against cm or mm",
+    ),
+    (
+        "break_range",
+        "a pitch break height is at most 1000 m; check m against cm or mm",
+    ),
+    (
+        "half_hip_range",
+        "a half-hip height is at most 1000 m; check m against cm or mm",
     ),
     (
         "overhang_range",
@@ -165,6 +173,12 @@ fn broken_walls(job: &Project, walls: &[EdgeDef]) -> Vec<Broken> {
         }
         if e.eave_height > MAX_HEIGHT {
             add("eave_range", e.eave_height, e.eave_height);
+        }
+        for b in e.breaks.iter().filter(|b| b.height > MAX_HEIGHT) {
+            add("break_range", b.height, b.height);
+        }
+        if let Some(h) = e.half_hip.as_ref().filter(|h| h.height > MAX_HEIGHT) {
+            add("half_hip_range", h.height, h.height);
         }
         if e.overhang > MAX_WALL_OVERHANG {
             add("overhang_range", e.overhang, e.overhang);

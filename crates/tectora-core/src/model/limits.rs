@@ -81,6 +81,11 @@ impl Project {
             .map(|m| format!("{m} ({})", crate::edit::towers::TOWER_TIERS_LIMIT)),
             over("hand-drawn lines", self.manual_lines.len(), MAX_OBJECTS),
             over("hand-drawn faces", self.manual_faces.len(), MAX_OBJECTS),
+            over(
+                "material names",
+                self.material_names.len(),
+                MAX_MATERIAL_NAMES,
+            ),
         ];
         for (i, part) in self.parts.iter().enumerate() {
             checks.push(over(
@@ -252,6 +257,9 @@ pub const MAX_WALLS: usize = 2000;
 /// Most dormers, chimneys, windows, openings, hand-drawn lines or faces,
 /// each.
 pub const MAX_OBJECTS: usize = 500;
+/// Most names of roof materials: a material is a `u8` from 1, so a name past
+/// the 255th is that of no number.
+pub const MAX_MATERIAL_NAMES: usize = u8::MAX as usize;
 /// Most pitch breaks on one wall. A mansard has one or two; a round
 /// dormer stores up to `MAX_ROUND_SEGMENTS` (30) on its front wall.
 pub const MAX_WALL_BREAKS: usize = 64;

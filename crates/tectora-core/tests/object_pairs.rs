@@ -826,3 +826,196 @@ fn a_stored_faulty_chimney_excuses_only_itself_and_its_copies() {
         }
     }
 }
+
+/// R2C-01: a write that deletes a sound object and moves a faulty one past its
+/// place is read as the sound one made faulty. The stored fault excuses it, for
+/// it is no other object's.
+#[test]
+fn a_faulty_object_goes_past_a_deleted_one() {
+    let high = |x: f64, height: f64| Chimney {
+        height,
+        ..block(x, 1.0, 0.6, 0.6)
+    };
+    let thin = |x: f64, w: f64| block(x, 1.0, w, 0.5);
+    let openings = |p: &Project| {
+        let mut p = p.clone();
+        p.roof_openings = std::mem::take(&mut p.chimneys);
+        p
+    };
+    type Of<'a> = &'a dyn Fn(f64, f64) -> Chimney;
+    for (of, bad, sound, worse, code) in [
+        (&high as Of, 40.0, 7.0, 41.0, "chimney_height"),
+        (&thin as Of, 0.04, 0.5, 0.03, "object_too_small"),
+    ] {
+        let two = with_chimneys(&[of(3.0, bad), of(6.0, sound)]);
+        let past = with_chimneys(&[of(9.0, bad)]);
+        good_everywhere(&two, &past);
+        let further = with_chimneys(&[of(9.0, worse)]);
+        bad_everywhere(&two, &further, code, "chimney 0");
+        if code == "object_too_small" {
+            good_everywhere(&openings(&two), &openings(&past));
+        }
+        // One stored fault is one object's, whether it stands or went on.
+        let three = with_chimneys(&[of(3.0, bad), of(6.0, sound), of(10.0, sound)]);
+        for first in [3.0, 8.0] {
+            let after = with_chimneys(&[of(first, bad), of(10.0, bad)]);
+            bad_everywhere(&three, &after, code, "chimney 1");
+        }
+        good_everywhere(&three, &with_chimneys(&[of(8.0, bad), of(10.0, sound)]));
+    }
+    // Too thin and too high, it is one object with both faults.
+    let both = |x: f64| Chimney {
+        height: 40.0,
+        ..thin(x, 0.04)
+    };
+    let two = with_chimneys(&[both(3.0), high(6.0, 7.0)]);
+    good_everywhere(&two, &with_chimneys(&[both(9.0)]));
+    // From under the left side of the wing to as deep under its right side.
+    let job = wing_over_dormers;
+    let stored = job(&[[2.9, 1.0], [8.8, 1.0]]);
+    good_everywhere(&stored, &job(&[[6.1, 1.0]]));
+    let deeper = job(&[[6.05, 1.0]]);
+    bad_everywhere(&stored, &deeper, "dormer_below_roof", "dormer 0");
+}
+
+/// A dormer `w` wide before the south eave of the house, which names that wall.
+fn before_the_eave(x: f64, y: f64, w: f64) -> Project {
+    let mut d = tectora_core::edit::dormers::parse_dormer(&turned(x, y, 0.0, DormerKind::Gable));
+    d.width = w;
+    let mut d = build_dormer(&d);
+    d.host_wall = Some([Point2::new(0.0, 0.0), Point2::new(14.0, 0.0)]);
+    with(d)
+}
+
+/// R2C-02: a dormer stored with its front 0.3 m before the eave is moved along
+/// it and nearer, and no further out.
+#[test]
+fn a_stored_dormer_before_the_eave_moves_along_it_and_nearer() {
+    let stored = before_the_eave(5.0, -0.3, 1.6);
+    for (x, y, w, ok) in [
+        (5.01, -0.3, 1.6, true),
+        (9.0, -0.3, 1.6, true),
+        (5.0, -0.29, 1.6, true),
+        (5.5, -0.1, 1.6, true),
+        (5.0, 0.0, 1.6, true),
+        (5.0, -0.3, 1.2, true),
+        (5.0, -0.302, 1.6, false),
+        (5.0, -0.31, 1.6, false),
+        (5.0, -0.31, 1.0, false),
+        (5.0, -0.3, 1.7, false),
+        // Past the verge too, and wholly beside the house.
+        (12.9, -0.3, 1.6, false),
+        (13.5, -0.1, 1.6, false),
+        (20.0, -0.3, 1.6, false),
+    ] {
+        let why = refusal(&stored, &before_the_eave(x, y, w));
+        assert_eq!(why.is_none(), ok, "{x}, {y}, {w} wide: {why:?}");
+        assert!(why.is_none_or(|w| w.starts_with("object_off_roof: dormer 0")));
+    }
+    // A new one there and a copy of it stay refused.
+    refused_as(&house(), &stored, "object_off_roof: dormer 0");
+    let mut two = stored.clone();
+    two.dormers.extend(before_the_eave(9.0, -0.3, 1.6).dormers);
+    refused_as(&stored, &two, "object_off_roof: dormer 1");
+    // Moved so that it names no wall any more the calculation would leave it
+    // out with all its roof.
+    let mut unnamed = before_the_eave(5.01, -0.3, 1.6);
+    unnamed.dormers[0].host_wall = None;
+    refused_as(&stored, &unnamed, "object_off_roof: dormer 0");
+    // One within the 2 cm stays within them.
+    let near = before_the_eave(5.0, -0.015, 1.6);
+    let out = before_the_eave(5.0, -0.025, 1.6);
+    refused_as(&near, &out, "object_off_roof: dormer 0");
+}
+
+/// R2C-02: on a turned house the rounding of a move along the eave is no way
+/// out.
+#[test]
+fn a_stored_dormer_moves_along_the_eave_of_a_turned_house() {
+    for deg in [7.0, 33.0, -12.34] {
+        let mut stored = before_the_eave(5.0, -0.3, 1.6);
+        let centre = Point2::new(0.0, 0.0);
+        let turn = PlanMap::Rotate { centre, deg };
+        transform_part(&mut stored, 0, turn, 0);
+        // Before the walls it is not taken along.
+        let it = ItemRef {
+            kind: ItemKind::Dormer,
+            index: 0,
+        };
+        transform_items(&mut stored, &[it], turn, 0).unwrap();
+        // The wall it names stays named.
+        let wall = [0, 1].map(|i| stored.parts[0].edges[i].start);
+        stored.dormers[0].host_wall = Some(wall);
+        let (sin, cos) = f64::to_radians(deg).sin_cos();
+        let moved = |along: f64, out: f64| {
+            let mut p = stored.clone();
+            let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+            let by = PlanMap::Move {
+                dx: mm(along * cos + out * sin),
+                dy: mm(along * sin - out * cos),
+            };
+            transform_items(&mut p, &[it], by, 0).unwrap();
+            p.dormers[0].host_wall = Some(wall);
+            p
+        };
+        for i in 1..=20 {
+            let along = 0.04 * f64::from(i);
+            assert_eq!(refusal(&stored, &moved(along, 0.0)), None, "{deg}, {along}");
+        }
+        assert_eq!(refusal(&stored, &moved(0.0, -0.1)), None, "{deg}");
+        refused_as(&stored, &moved(0.4, 0.003), "object_off_roof: dormer 0");
+    }
+}
+
+/// R2C-02: a dormer that stood on an overhang which was then taken away.
+#[test]
+fn a_dormer_on_an_overhang_taken_away_moves_along_and_nearer() {
+    let at = |x: f64, y: f64, overhang: f64| {
+        let mut p = with(turned(x, y, 0.0, DormerKind::Gable));
+        p.parts[0]
+            .edges
+            .iter_mut()
+            .for_each(|e| e.overhang = overhang);
+        p
+    };
+    assert_eq!(refusal(&at(5.0, -0.3, 0.5), &at(5.0, -0.3, 0.0)), None);
+    let stored = at(5.0, -0.3, 0.0);
+    for (x, y, ok) in [
+        (5.01, -0.3, true),
+        (5.0, -0.2, true),
+        (5.0, 0.0, true),
+        (5.0, -0.31, false),
+        (12.9, -0.3, false),
+    ] {
+        let why = refusal(&stored, &at(x, y, 0.0));
+        assert_eq!(why.is_none(), ok, "{x}, {y}: {why:?}");
+    }
+}
+
+/// R2A-04 with CUT-06: a stored side of 4 cm may be moved, turned and made
+/// larger, smaller only by the millimetre its corners round to; a sound object
+/// beside it is judged by its own size.
+#[test]
+fn a_stored_thin_object_gets_no_thinner_and_lets_no_other_be() {
+    use tectora_core::edit::probe::chimney_from_rect;
+    let rect = |x: f64, w: f64, deg: f64| chimney_from_rect(x, 1.0, w, 0.5, deg, 9.0);
+    let stored = with_chimneys(&[rect(3.0, 0.04, 0.0), rect(6.0, 0.05, 0.0)]);
+    for (first, ok) in [
+        (rect(4.0, 0.04, 0.0), true),
+        (rect(4.0, 0.04, 33.0), true),
+        (rect(3.0, 0.045, 0.0), true),
+        (rect(3.0, 0.039, 0.0), true),
+        (rect(3.0, 0.037, 0.0), false),
+    ] {
+        let after = with_chimneys(&[first, rect(6.0, 0.05, 0.0)]);
+        if ok {
+            good_everywhere(&stored, &after);
+        } else {
+            bad_everywhere(&stored, &after, "object_too_small", "chimney 0");
+        }
+    }
+    for w in [0.045, 0.04] {
+        let after = with_chimneys(&[rect(3.0, 0.04, 0.0), rect(6.0, w, 0.0)]);
+        bad_everywhere(&stored, &after, "object_too_small", "chimney 1");
+    }
+}

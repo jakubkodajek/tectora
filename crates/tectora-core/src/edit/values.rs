@@ -72,6 +72,9 @@ struct State<'a> {
     above: std::cell::OnceCell<Vec<Option<f64>>>,
     /// Which of its objects each object of the job after was.
     was_of: std::cell::OnceCell<Was>,
+    /// Its objects that excused one they were not matched to, and that one's
+    /// number ([`by_gone`]).
+    spent: std::cell::RefCell<std::collections::HashMap<ItemRef, usize>>,
 }
 
 impl<'a> State<'a> {
@@ -83,6 +86,7 @@ impl<'a> State<'a> {
             built: std::cell::OnceCell::new(),
             above: std::cell::OnceCell::new(),
             was_of: std::cell::OnceCell::new(),
+            spent: std::cell::RefCell::default(),
         }
     }
 
@@ -110,8 +114,21 @@ impl<'a> State<'a> {
     /// objects, one `now` is a copy of (`alike`). Another object of the same
     /// size that is edited is judged by itself.
     fn excuses(&self, k: usize, after: &State, now: ItemRef, alike: impl Fn() -> bool) -> bool {
-        let was = self.was_of.get_or_init(|| Was::new(self.p, after.p));
-        was.of(now).map_or_else(alike, |it| it.index == k)
+        self.was_of(after)
+            .of(now)
+            .map_or_else(alike, |it| it.index == k)
+    }
+
+    fn was_of(&self, after: &State) -> &Was {
+        (self.was_of).get_or_init(|| Was::new(self.p, after.p))
+    }
+
+    /// How many objects of `kind` it has.
+    fn count(&self, kind: ItemKind) -> usize {
+        match kind {
+            ItemKind::Dormer => self.p.dormers.len(),
+            _ => boxes(self.p, kind).len(),
+        }
     }
 
     /// How far the top of its dormer `k` stands above the building.
@@ -174,6 +191,39 @@ fn impossible_value(states: &[&Project], after: &Project) -> Option<BadValue> {
         .or_else(|| bad_box(&states, &after, ItemKind::Chimney))
         .or_else(|| bad_box(&states, &after, ItemKind::RoofOpening))
         .or_else(|| bad_top(&states, &after))
+}
+
+/// Whether the object `now` of `after`, not excused by the object it was
+/// matched to, is excused by another one of a state that the write deleted
+/// (`excuses`: of state `i`, its object `k`). In a shorter list which one is
+/// gone is a guess ([`Was`]): a faulty object moved past the place of a deleted
+/// sound one reads as the sound one made faulty. Each excuses one object only.
+fn by_gone(
+    states: &[State],
+    after: &State,
+    now: ItemRef,
+    excuses: impl Fn(usize, usize) -> bool,
+) -> bool {
+    let kind = now.kind;
+    let mut found = false;
+    for (i, s) in states.iter().enumerate() {
+        let n = s.count(kind);
+        if n <= after.count(kind) {
+            continue;
+        }
+        let it = |index| ItemRef { kind, index };
+        // One that broke two rules excuses both, of the same object.
+        let free = |k: &usize| {
+            let by = s.spent.borrow().get(&it(*k)).copied();
+            by.is_none_or(|by| by == now.index) && excuses(i, *k) && s.was_of(after).gone(it(*k))
+        };
+        // In every state, or the next one would excuse a second object.
+        if let Some(k) = (0..n).find(free) {
+            s.spent.borrow_mut().insert(it(k), now.index);
+            found = true;
+        }
+    }
+    found
 }
 
 /// The values no roof has ([`BadValue`]) as a refusal, for
@@ -357,40 +407,57 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
         // What the dormer it was broke, where it stood and where it would
         // stand on the walls as they are now: what a wall edit did to it is
         // not this edit's.
+        let faults_of = |i: usize, k: usize| -> (Vec<Fault>, bool) {
+            let (s, old) = (&states[i], &states[i].p.dormers[k]);
+            let was = parse_dormer(old);
+            let mut had = of(s, &was);
+            had.extend(of(after, &was));
+            if high {
+                had.extend(too_high(s.above(k)));
+                let on = on_after[i].get_or_init(|| judged_above(after.p, &s.p.dormers));
+                had.extend(too_high(on.get(k).copied().flatten()));
+            }
+            let along = on_roof && same_heights(old, d) && s.took(item(k), after, item(index));
+            (had, along)
+        };
+        let alike = |i: usize, k: usize| same_dormer(&parse_dormer(&states[i].p.dormers[k]), &p);
         let mut had: Vec<Fault> = Vec::new();
         let (mut stood, mut with_building) = (false, false);
-        for (s, on_after) in states.iter().zip(&on_after) {
-            for (k, old) in s.p.dormers.iter().enumerate() {
-                let old: &Dormer = old;
-                let was = parse_dormer(old);
-                if s.excuses(k, after, item(index), || same_dormer(&was, &p)) {
+        for (i, s) in states.iter().enumerate() {
+            for k in 0..s.p.dormers.len() {
+                if s.excuses(k, after, item(index), || alike(i, k)) {
                     stood = true;
-                    with_building |=
-                        on_roof && same_heights(old, d) && s.took(item(k), after, item(index));
-                    had.extend(of(s, &was));
-                    had.extend(of(after, &was));
-                    if high {
-                        had.extend(too_high(s.above(k)));
-                        let on = on_after.get_or_init(|| judged_above(after.p, &s.p.dormers));
-                        had.extend(too_high(on.get(k).copied().flatten()));
-                    }
+                    let (faults, along) = faults_of(i, k);
+                    with_building |= along;
+                    had.extend(faults);
                 }
             }
         }
         // A new one under the roof is refused where it is made
         // (`super::dormers::check_edit`); in a job written whole it is told.
-        let judged = |f: &Fault| {
+        let new = |f: &Fault, had: &[Fault], with_building: bool| {
             (stood || f.code != "dormer_below_roof")
                 && !(with_building && ON_ITS_ROOF.contains(&f.code))
+                && !excused(f, had)
         };
-        let new = |f: &Fault| judged(f) && !excused(f, &had);
-        if let Some(f) = found.into_iter().find(new) {
-            return Some(BadValue {
-                item: item(index),
-                code: f.code,
-                why: f.why,
-            });
+        let Some(k) = found.iter().position(|f| new(f, &had, with_building)) else {
+            continue;
+        };
+        let by_another = |i: usize, k: usize| {
+            alike(i, k) && {
+                let (had, along) = faults_of(i, k);
+                !found.iter().any(|f| new(f, &had, along))
+            }
+        };
+        if by_gone(states, after, item(index), by_another) {
+            continue;
         }
+        let f = found.swap_remove(k);
+        return Some(BadValue {
+            item: item(index),
+            code: f.code,
+            why: f.why,
+        });
     }
     None
 }
@@ -409,23 +476,64 @@ fn short_side(c: &Chimney) -> Option<f64> {
     Some(b.width.min(b.depth))
 }
 
+/// Whether `held` has a chimney or opening under [`MIN_OBJECT_SIDE`] as
+/// narrow as `side`, to the millimetre its corners are rounded to: an older
+/// job's, which may be sent back (`INP-007`).
+pub(super) fn holds_as_small(held: &[Chimney], side: f64) -> bool {
+    held.iter()
+        .any(|c| short_side(c).is_some_and(|s| too_small(c, s) && (s - side).abs() <= 1e-3 + 1e-9))
+}
+
+/// Whether the first side of `c` runs along an axis.
+fn straight(c: &Chimney) -> bool {
+    opening_box(&c.corners).is_some_and(|b| {
+        let off = b.rotation_deg.rem_euclid(90.0);
+        off.min(90.0 - off) < 1e-9
+    })
+}
+
+/// Whether the shorter side `side` of `c` is under [`MIN_OBJECT_SIDE`]. The
+/// corners of a turned box are rounded to millimetres, which takes up to 1 mm
+/// off a side as [`opening_box`] rounds it. One along the axes keeps its size
+/// wherever it stands (`super::probe::chimney_from_rect`), so 0.049 m is refused
+/// as `update_opening` refuses it (CUT-06).
+fn too_small(c: &Chimney, side: f64) -> bool {
+    let rounding = if straight(c) { 0.0 } else { 1e-3 };
+    side < MIN_OBJECT_SIDE - rounding - 1e-9
+}
+
 /// A chimney or opening with a side under [`MIN_OBJECT_SIDE`] (a window:
 /// `super::check_window_sizes`).
 fn bad_box(states: &[State], after: &State, kind: ItemKind) -> Option<BadValue> {
     for (index, c) in boxes(after.p, kind).iter().enumerate() {
-        let Some(side) = short_side(c).filter(|s| *s < MIN_OBJECT_SIDE - SAME_SIZE) else {
+        let Some(side) = short_side(c).filter(|s| too_small(c, *s)) else {
             continue;
         };
         crate::work::tick(states.iter().map(|s| boxes(s.p, kind).len()).sum());
         let item = ItemRef { kind, index };
+        // No smaller than `old` was. Moved or turned it may measure less: along
+        // the axes by the millimetre its corners round to, turned as
+        // [`same_outline`] allows.
+        let no_smaller = |old: &Chimney| {
+            let was = short_side(old).unwrap_or(0.0);
+            let rounded = || !(straight(old) && straight(c)) || was - side <= 1e-3 + 1e-9;
+            was <= side || (same_outline(old, c) && rounded())
+        };
+        // A new one is a copy of one as small or turned: beside a stored one of
+        // 5 cm it is judged by its own size.
+        let copy = |old: &Chimney| {
+            same_outline(old, c)
+                && (!straight(old) || short_side(old).is_some_and(|was| too_small(old, was)))
+        };
         let had = states.iter().any(|s| {
-            (boxes(s.p, kind).iter().enumerate()).any(|(k, old)| {
-                let same = same_outline(old, c);
-                s.excuses(k, after, item, || same)
-                    && (same || short_side(old).is_some_and(|was| was <= side))
-            })
+            (boxes(s.p, kind).iter().enumerate())
+                .any(|(k, old)| s.excuses(k, after, item, || copy(old)) && no_smaller(old))
         });
-        if !had {
+        let by_another = |i: usize, k: usize| {
+            let old = &boxes(states[i].p, kind)[k];
+            same_outline(old, c) && no_smaller(old)
+        };
+        if !had && !by_gone(states, after, item, by_another) {
             return Some(BadValue {
                 item,
                 code: "object_too_small",
@@ -516,15 +624,40 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
             kind: ItemKind::Chimney,
             index,
         };
+        // What is new of what it breaks, beside what its object `k` of state
+        // `i` broke; nothing where it was moved with its building.
+        let faults_of = |i: usize, k: usize| -> Option<Vec<Fault>> {
+            let (s, old) = (&states[i], &states[i].p.chimneys[k]);
+            if old.height == c.height && s.took(item(k), after, item(index)) {
+                return None;
+            }
+            let at = |at: &State| {
+                (too_high(at, old).into_iter())
+                    .chain(in_ground(at, old).into_iter().flatten())
+                    .collect::<Vec<_>>()
+            };
+            Some(at(s).into_iter().chain(at(after)).collect())
+        };
+        let left = |had: &[Fault]| -> Option<String> {
+            let new = |f: &&Fault| !excused(f, had);
+            // One that lies no deeper than it did, by its height or under its
+            // roof, is not put into the ground by this write.
+            let found = high.as_ref().filter(new).or_else(|| {
+                let ground = ground.as_ref()?;
+                let kept = ground.iter().flatten().any(|f| !new(&f));
+                ground.iter().flatten().next().filter(|_| !kept)
+            });
+            found.map(|f| f.why.clone())
+        };
+        let alike = |i: usize, k: usize| same_outline(&states[i].p.chimneys[k], c);
         let mut had = Vec::new();
         let mut with_building = false;
-        for s in states {
-            for (k, old) in s.p.chimneys.iter().enumerate() {
-                if s.excuses(k, after, item(index), || same_outline(old, c)) {
-                    with_building |= old.height == c.height && s.took(item(k), after, item(index));
-                    for at in [s, after] {
-                        had.extend(too_high(at, old));
-                        had.extend(in_ground(at, old).into_iter().flatten());
+        for (i, s) in states.iter().enumerate() {
+            for k in 0..s.p.chimneys.len() {
+                if s.excuses(k, after, item(index), || alike(i, k)) {
+                    match faults_of(i, k) {
+                        Some(faults) => had.extend(faults),
+                        None => with_building = true,
                     }
                 }
             }
@@ -532,19 +665,17 @@ fn bad_top(states: &[State], after: &State) -> Option<BadValue> {
         if with_building {
             continue;
         }
-        let new = |f: &Fault| !excused(f, &had);
-        // One that lies no deeper than it did, by its height or under its
-        // roof, is not put into the ground by this write.
-        let found = high.filter(new).or_else(|| {
-            let ground = ground?;
-            let kept = ground.iter().flatten().any(|f| !new(f));
-            ground.into_iter().flatten().next().filter(|_| !kept)
-        });
-        if let Some(f) = found {
+        let Some(why) = left(&had) else {
+            continue;
+        };
+        let by_another = |i: usize, k: usize| {
+            alike(i, k) && faults_of(i, k).is_none_or(|had| left(&had).is_none())
+        };
+        if !by_gone(states, after, item(index), by_another) {
             return Some(BadValue {
                 item: item(index),
                 code: "chimney_height",
-                why: f.why,
+                why,
             });
         }
     }

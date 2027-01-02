@@ -226,6 +226,12 @@ impl Was {
     pub(super) fn of(&self, it: ItemRef) -> Option<ItemRef> {
         self.0.get(&it).map(|w| w.0)
     }
+
+    /// Whether the object `it` of the job before is none of the job after.
+    pub(super) fn gone(&self, it: ItemRef) -> bool {
+        crate::work::tick(self.0.len());
+        !self.0.values().any(|w| w.0 == it)
+    }
 }
 
 /// A state of the job the write is judged against: what two objects shared

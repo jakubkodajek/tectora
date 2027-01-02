@@ -275,23 +275,24 @@ impl Store {
     /// (`<id>.check.damaged-<ts>.json` in `.activity`), oldest first, by
     /// name; none when the folder cannot be listed.
     pub(super) fn damaged_check_copies(&self, id: &str) -> Vec<String> {
-        let prefix = format!("{id}.check.damaged-");
-        let Ok(entries) = fs::read_dir(self.activity_dir()) else {
-            return Vec::new();
-        };
-        let mut copies: Vec<(u64, String)> = entries
-            .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter_map(|n| {
-                let ts = n
-                    .strip_prefix(&prefix)?
-                    .strip_suffix(".json")?
-                    .parse::<u64>()
-                    .ok()?;
-                Some((ts, n))
-            })
+        let mut copies: Vec<(u64, String)> = self
+            .activity_names()
+            .into_iter()
+            .filter_map(|n| Some((damaged_copy_of(id, &n)?, n)))
             .collect();
         copies.sort();
         copies.into_iter().map(|(_, n)| n).collect()
+    }
+
+    /// The names in `.activity`; none when it cannot be listed.
+    pub(super) fn activity_names(&self) -> Vec<String> {
+        #[cfg(test)]
+        ACTIVITY_LISTS.with(|n| n.set(n.get() + 1));
+        fs::read_dir(self.activity_dir())
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .collect()
     }
 
     /// Moves job `id`'s damaged check file at `path` aside as
@@ -927,6 +928,16 @@ impl Store {
             name: Some(file),
         });
     }
+}
+
+/// The time in `name` when it is a kept copy of job `id`'s damaged check
+/// file (`<id>.check.damaged-<ts>.json`).
+pub(super) fn damaged_copy_of(id: &str, name: &str) -> Option<u64> {
+    name.strip_prefix(id)?
+        .strip_prefix(".check.damaged-")?
+        .strip_suffix(".json")?
+        .parse()
+        .ok()
 }
 
 /// The store error of what the gate says.

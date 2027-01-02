@@ -118,6 +118,8 @@ pub fn default_export_name(id: &str) -> String {
 /// A new file `<library>/exports/<name>.tectorajob` (with " (2)" etc. when
 /// the name is taken): the only place an AI client may write a bundle, so it
 /// can never replace a file of the user's. `name` must be a plain file name.
+/// The path is free now, not taken: [`export_named`] writes there without
+/// replacing what another export put there meanwhile.
 pub fn export_path(store: &Store, name: &str) -> Result<std::path::PathBuf, FileError> {
     export_path_with(store, name, EXTENSION)
 }
@@ -129,6 +131,13 @@ pub fn export_path_with(
     name: &str,
     ext: &str,
 ) -> Result<std::path::PathBuf, FileError> {
+    let name = export_name(store, name, ext)?;
+    name.free().next().ok_or_else(|| name.all_taken())
+}
+
+/// The rules of [`export_path_with`] for `name`, and the exports folder,
+/// made when missing.
+fn export_name(store: &Store, name: &str, ext: &str) -> Result<ExportName, FileError> {
     // Trailing spaces and dots, and the extension typed with them, are no
     // part of the name, as `with_extension` takes them for the CLI:
     // Windows drops them, so "a." would name another file there than on
@@ -167,23 +176,67 @@ pub fn export_path_with(
     // A link in place of the folder is refused: nothing is exported to
     // where it points (audit 2026-11-22 ARCH-603).
     crate::store::own_folder(&dir).map_err(|e| FileError::io(&dir, e))?;
-    for n in 1..1000 {
-        let file = if n == 1 {
-            format!("{name}.{ext}")
-        } else {
-            format!("{name} ({n}).{ext}")
-        };
-        let path = dir.join(file);
-        // Anything there takes the name, also a link to nowhere, which
-        // `exists` calls free (ARCH-603).
-        if fs::symlink_metadata(&path).is_err() {
-            return Ok(path);
-        }
+    Ok(ExportName {
+        dir,
+        name: name.to_string(),
+        ext: ext.to_string(),
+    })
+}
+
+/// A checked name in the exports folder ([`export_name`]).
+struct ExportName {
+    dir: PathBuf,
+    name: String,
+    ext: String,
+}
+
+impl ExportName {
+    /// The paths of this name nothing lies at now, in order: the name
+    /// itself, " (2)", " (3)", … Anything there takes the name, also a link
+    /// to nowhere, which `exists` calls free (ARCH-603).
+    fn free(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        let Self { dir, name, ext } = self;
+        (1..1000)
+            .map(move |n| match n {
+                1 => dir.join(format!("{name}.{ext}")),
+                n => dir.join(format!("{name} ({n}).{ext}")),
+            })
+            .filter(|path| fs::symlink_metadata(path).is_err())
     }
-    Err(FileError::new(
-        "invalid_name",
-        format!("too many exports named `{name}`"),
-    ))
+
+    fn all_taken(&self) -> FileError {
+        FileError::new(
+            "invalid_name",
+            format!("too many exports named `{}`", self.name),
+        )
+    }
+
+    /// Moves the finished file `part` to the first free path of this name.
+    /// The path is taken with a new empty file (`create_new`, one winner on
+    /// every file system) that the move then replaces, so of two exports at
+    /// the same moment neither replaces the other's file (hunt 2026-12-31
+    /// LIB-02).
+    fn place(&self, part: &Path) -> Result<PathBuf, FileError> {
+        for path in self.free() {
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(taken) => drop(taken),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(FileError::io(&path, e)),
+            }
+            return match fs::rename(part, &path) {
+                Ok(()) => Ok(path),
+                Err(e) => {
+                    let _ = fs::remove_file(&path);
+                    Err(FileError::io(&path, e))
+                }
+            };
+        }
+        Err(self.all_taken())
+    }
 }
 
 /// Writes job `id` of `store` to `dest` as a bundle. Nothing is written
@@ -200,6 +253,47 @@ pub fn export_path_with(
 /// (`not_attachable`, HUNTIO-001).
 pub fn export(store: &Store, id: &str, dest: &Path) -> Result<Manifest, FileError> {
     check_dest(store, dest)?;
+    let (manifest, part) = build(store, id, dest)?;
+    fs::rename(&part, dest).map_err(|e| {
+        let _ = fs::remove_file(&part);
+        FileError::io(dest, e)
+    })?;
+    Ok(manifest)
+}
+
+/// [`export`] under a name in the exports folder ([`export_path`]), for
+/// the MCP server: it replaces nothing, also not a bundle another export
+/// writes under the same name at the same moment. Returns the path taken.
+pub fn export_named(store: &Store, id: &str, name: &str) -> Result<(PathBuf, Manifest), FileError> {
+    let name = export_name(store, name, EXTENSION)?;
+    let wanted = name.free().next().ok_or_else(|| name.all_taken())?;
+    let (manifest, part) = build(store, id, &wanted)?;
+    let path = name.place(&part).inspect_err(|_| {
+        let _ = fs::remove_file(&part);
+    })?;
+    Ok((path, manifest))
+}
+
+/// Creates a new file beside `dest` to build its contents in before they
+/// are moved to `dest`. Its name is short and its own: every name the file
+/// system takes for `dest` can be written (hunt 2026-12-31 LIB-12), and two
+/// exports to one path do not share it. `create_new` never writes through a
+/// link (ARCH-603). Errors name `dest`.
+pub(crate) fn create_part(dest: &Path) -> Result<(fs::File, PathBuf), FileError> {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = dest.with_file_name(format!(".{}-{n}-{:x}.part", std::process::id(), now_ms()));
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&part)
+        .map_err(|e| FileError::io(dest, e))?;
+    Ok((file, part))
+}
+
+/// Builds the bundle of job `id` in a new file beside `dest`, which it
+/// returns; a failed one is removed.
+fn build(store: &Store, id: &str, dest: &Path) -> Result<(Manifest, PathBuf), FileError> {
     let project = store.load(id)?;
     // Never files from where a link in the library points (ARCH-602).
     let attachments = store.try_attachments(id)?;
@@ -231,23 +325,14 @@ pub fn export(store: &Store, id: &str, dest: &Path) -> Result<Manifest, FileErro
             MAX_FILES_TOTAL >> 20
         )));
     }
-    let part = dest.with_file_name(format!(
-        ".{}.{}.part",
-        dest.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("bundle"),
-        std::process::id()
-    ));
-    let written = write_bundle(store, id, &project, &attachments, &part, dest);
-    let done = written.and_then(|m| {
-        fs::rename(&part, dest)
-            .map_err(|e| FileError::io(dest, e))
-            .map(|()| m)
-    });
-    if done.is_err() {
-        let _ = fs::remove_file(&part);
+    let (file, part) = create_part(dest)?;
+    match write_bundle(store, id, &project, &attachments, file, dest) {
+        Ok(manifest) => Ok((manifest, part)),
+        Err(e) => {
+            let _ = fs::remove_file(&part);
+            Err(e)
+        }
     }
-    done
 }
 
 /// Characters a file name does not end in: Windows drops trailing spaces
@@ -351,7 +436,7 @@ fn write_bundle(
     id: &str,
     project: &Project,
     attachments: &[crate::store::Attachment],
-    part: &Path,
+    file: fs::File,
     dest: &Path,
 ) -> Result<Manifest, FileError> {
     let manifest = Manifest {
@@ -362,16 +447,6 @@ fn write_bundle(
         exported_ms: now_ms(),
         files: attachments.iter().map(|a| a.name.clone()).collect(),
     };
-    // A file left by an earlier export of this process goes; a link put
-    // at the name is removed itself, never written through (ARCH-603).
-    if fs::symlink_metadata(part).is_ok_and(|m| !m.is_dir()) {
-        let _ = fs::remove_file(part);
-    }
-    let file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(part)
-        .map_err(|e| FileError::io(dest, e))?;
     let mut zip = zip::ZipWriter::new(file);
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     // Writing fails for file system reasons (disk full, folder read-only).
@@ -603,11 +678,16 @@ pub fn import_named(store: &Store, src: &Path) -> Result<Imported, FileError> {
     // half-imported job behind. A file Tectora would not attach (a program,
     // a script) is not taken from a bundle either: extracted here it carries
     // no "downloaded" mark, so the system would run it without a warning
-    // when it is double-clicked in the job's folder (HUNTIO-014).
-    if let Some(bad) = names
-        .iter()
-        .find(|n| crate::store::valid_file_name(n) && !Store::can_attach(n))
-    {
+    // when it is double-clicked in the job's folder (HUNTIO-014). The type is
+    // judged of the name as it will be stored, and of the name as it is, as
+    // `Store::attach_file` does: it takes no `plan.pdf ` either (hunt
+    // 2026-12-31 LIB-01: `evil.exe ` passed as no valid name and was stored
+    // as `evil.exe`).
+    if let Some(bad) = names.iter().find(|n| {
+        let stored = Store::stored_file_name(n);
+        crate::store::valid_file_name(&stored)
+            && !(Store::can_attach(n) && Store::can_attach(&stored))
+    }) {
         return Err(FileError::new(
             "unsupported_type",
             format!("job bundle: `{bad}` is not a file type Tectora attaches"),
@@ -828,14 +908,14 @@ pub fn open_path_named(store: &Store, path: &Path) -> Result<Imported, FileError
         && same_dir(parent, &store.dir)
         && store.exists(stem)
     {
-        let (name, number) = store
-            .load(stem)
-            .map(|p| (p.name, p.job.number))
-            .unwrap_or_default();
+        // One that does not open is refused as the same file from elsewhere
+        // is: the CLI and an AI open nothing after this, so they would take
+        // it for a job (hunt 2026-12-31 LIB-13).
+        let project = store.load(stem)?;
         return Ok(Imported {
             id: stem.to_string(),
-            name,
-            number,
+            name: project.name,
+            number: project.job.number,
             copy_of: None,
             // Read as it lies in the library: opening it says so.
             load_warnings: Vec::new(),

@@ -212,9 +212,10 @@ pub fn check_manual_face_pitch(pitch_deg: f64) -> Result<(), String> {
 }
 
 /// Why a hand-drawn face is refused: `face_corners` (fewer than 3 distinct
-/// corners), `pitch_range` (see [`check_manual_face_pitch`]) or
-/// `face_crosses` (its outline crosses itself: a bow tie, corners clicked
-/// out of order, whose area would be the difference of its two lobes; audit
+/// corners), `pitch_range` (see [`check_manual_face_pitch`]),
+/// `face_overlaps_itself` (it covers part of its area twice, which would
+/// count twice: [`crate::model::covers_twice`]) or `face_crosses` (its
+/// outline crosses itself: a bow tie, corners clicked out of order, whose area would be the difference of its two lobes; audit
 /// 2026-11-24 HUNT-1801, owner decision 2). The code is what the editor
 /// localizes; the text is for MCP.
 pub fn check_manual_face(face: &crate::model::ManualFace) -> Result<(), (&'static str, String)> {
@@ -244,7 +245,13 @@ pub fn check_manual_face(face: &crate::model::ManualFace) -> Result<(), (&'stati
     if face.crosses() {
         return Err((
             "face_crosses",
-            "its outline crosses itself (or touches or folds back over itself); give the corners in order around the face, each once".into(),
+            "its outline crosses itself, folds back along one of its edges or lies on one line; give the corners in order around the face, each once".into(),
+        ));
+    }
+    if crate::model::covers_twice(&face.points) {
+        return Err((
+            "face_overlaps_itself",
+            "the outline covers part of its area twice, which would count twice; go round the face once, each corner once, and give a face that lies on another one as a face of its own (face_overlaps_itself)".into(),
         ));
     }
     Ok(())

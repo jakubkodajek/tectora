@@ -279,3 +279,49 @@ fn only_types_a_bundle_carries_are_attached() {
     assert!(store.attachments(&id).is_empty());
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// Hunt 2026-12-31 ERRJ-02: with a files folder that is there and cannot be
+/// read, an export and a copy went without the drawings and said nothing,
+/// and the listing was empty (`DATA-010`). A missing folder is no files.
+#[test]
+fn a_files_folder_that_cannot_be_read_is_an_error_and_not_an_empty_one() {
+    use std::io::ErrorKind;
+    let store = temp_store("files-unread");
+    let project = examples::find("hip").unwrap().project();
+    let id = store.save(None, &project).unwrap();
+    assert!(store.try_attachments(&id).unwrap().is_empty(), "no folder");
+    store.add_attachment(&id, "plan.pdf", b"%PDF").unwrap();
+    let dest = store.dir.join("out.tectorajob");
+    let mut copy = project.clone();
+    copy.name = "Copy".into();
+    for (kind, code) in [
+        (ErrorKind::PermissionDenied, "permission_denied"),
+        (ErrorKind::Other, "io"),
+    ] {
+        FAIL_FILES_LIST.with(|f| f.set(Some(kind)));
+        let listed = store.try_attachments(&id);
+        let exported = crate::bundle::export(&store, &id, &dest);
+        let named = crate::bundle::export_named(&store, &id, "out");
+        let copies = [None, Some(("Claude", "Copied."))]
+            .map(|logged| store.copy_job(&id, &copy, true, logged));
+        let bare = store.copy_job(&id, &copy, false, None);
+        FAIL_FILES_LIST.with(|f| f.set(None));
+        let refused = |what: &str, e: FileError| {
+            assert_eq!(e.code, code, "{what}: {e:?}");
+            assert!(e.detail.contains(&id), "{what}: {e:?}");
+        };
+        refused("list", listed.unwrap_err());
+        refused("export", exported.unwrap_err());
+        refused("export by name", named.unwrap_err());
+        for made in copies {
+            refused("copy", made.unwrap_err());
+        }
+        assert!(!dest.exists());
+        // A copy without the files needs no listing.
+        let _ = store.purge(&bare.unwrap());
+        assert_eq!(store.list().len(), 1, "a refused copy left a job");
+    }
+    let m = crate::bundle::export(&store, &id, &dest).unwrap();
+    assert_eq!(m.files, ["plan.pdf"]);
+    let _ = fs::remove_dir_all(&store.dir);
+}

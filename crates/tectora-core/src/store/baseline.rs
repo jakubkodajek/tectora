@@ -15,7 +15,7 @@
 //! | --- | --- | --- |
 //! | R1 | an AI's logged write, no baseline | the job before it (`created` for an AI's new job), `since_ts_ms` its entry |
 //! | R2 | any later AI write | unchanged |
-//! | R3 | the editor's unlogged save, the user's put-back of the offer's figures | the user's edit is applied to the baseline too (3-way merge); a value the AI had changed keeps the baseline's value and is remembered (`conflicts`: Revert all refuses) |
+//! | R3 | the editor's unlogged save, the user's put-back of the offer's figures | the user's edit is applied to the baseline too (3-way merge); a value the AI had changed keeps the baseline's value and is remembered (`conflicts`: Revert all refuses); a wall is known through a mirror or a turn, and a list whose items cannot be told apart is one such place |
 //! | R4 | the user's own other logged change, the engine's recalculation | settled: no baseline |
 //! | R5 | the user's revert from an entry at or after `since_ts_ms` | unchanged |
 //! | R6 | the user's revert from before `since_ts_ms` | the job it writes is the baseline; the old one is kept for the take-back (`replaced`) |
@@ -37,6 +37,7 @@
 use super::*;
 use std::collections::BTreeMap;
 
+use crate::model::SCHEMA_VERSION;
 use crate::snapshot::drop_impossible;
 
 /// The format of the baseline file.
@@ -142,6 +143,21 @@ fn digest_of(project: &Project) -> Option<String> {
     project.to_json().ok().map(|j| job_digest(j.as_bytes()))
 }
 
+/// `p`, a version kept beside the job (in the baseline file or the change log),
+/// as the job file is read, so that the two are compared alike: brought to this
+/// Tectora's format by the same migration (`DATA-001`), without a stored result
+/// no roof has (`INP-003`) and material names of no number (`INP-001`).
+fn as_file(p: &mut Project) {
+    if p.schema_version < SCHEMA_VERSION
+        && let Ok(text) = serde_json::to_string(p)
+        && let Ok(new) = Project::from_json(&text)
+    {
+        *p = new;
+    }
+    drop_impossible(p);
+    p.drop_unusable_names();
+}
+
 fn is_ai(e: &ActivityEntry) -> bool {
     !RESERVED_ACTORS.contains(&e.actor.as_str())
 }
@@ -162,7 +178,7 @@ fn before_entry(e: &ActivityEntry) -> Option<Baseline> {
         (None, Some(a)) => (a.clone(), true),
         (None, None) => return None,
     };
-    drop_impossible(&mut project);
+    as_file(&mut project);
     Some(Baseline {
         since_ts_ms: e.ts_ms,
         project,
@@ -235,28 +251,54 @@ pub(super) fn steps_stand(log: &[ActivityEntry], b: &Baseline, steps: &[usize]) 
 
 /// `ours` with the edit from `old` to `new` applied ([`crate::merge`]):
 /// where the edit touches a value `ours` changed too, `ours` keeps its
-/// value and the place is named. `None` when a side cannot be merged.
-fn rebased(old: &Project, ours: &Project, new: &Project) -> Option<(Project, Vec<String>)> {
+/// value and the place is named, and the lists the edit put in another order.
+/// `None` when a side cannot be merged.
+fn rebased(
+    old: &Project,
+    ours: &Project,
+    new: &Project,
+) -> Option<(Project, crate::merge::Merged)> {
     let v = |p: &Project| serde_json::to_value(p).ok();
-    let (vo, vb, vn) = (v(old)?, v(ours)?, v(new)?);
-    let (merged, conflicts) = crate::merge::merge3_keep_ours(&vo, &vb, &vn);
-    let p: Project = serde_json::from_value(merged).ok()?;
-    Some((p, conflicts))
+    let mut m = crate::merge::merge3_moved(&v(old)?, &v(ours)?, &v(new)?);
+    let p: Project = serde_json::from_value(m.value.take()).ok()?;
+    Some((p, m))
+}
+
+/// Where `path` leads once the lists of `moved` are in their new order: the
+/// whole list where the item's new number is not known.
+fn moved_path(path: &str, moved: &[crate::merge::Moved]) -> Option<String> {
+    moved.iter().find_map(|(list, to)| {
+        let (i, rest) = path
+            .strip_prefix(list)?
+            .strip_prefix('[')?
+            .split_once(']')?;
+        let at = (i.parse::<usize>().ok()).and_then(|i| to.get(i).copied().flatten());
+        Some(at.map_or_else(|| list.clone(), |at| format!("{list}[{at}]{rest}")))
+    })
 }
 
 impl Baseline {
     /// R3: the user's edit from `old` to `new` applied to the baseline,
     /// and to the one a take-back would bring back. A remembered conflict
     /// ends when the edit puts the AI's value back or makes the place the
-    /// baseline's (ERR-2002); a place whose value cannot be found stays a
-    /// conflict.
+    /// baseline's (ERR-2002); a place whose value cannot be found, or whose
+    /// path leads to another wall or building in the job than in the baseline,
+    /// stays a conflict. An edit that gives a wall another number (a mirror)
+    /// takes its conflict along.
     fn rebase(&mut self, old: &Project, new: &Project) {
         if old == new {
             return;
         }
         let v = |p: &Project| serde_json::to_value(p).ok();
-        if let Some((p, conflicts)) = rebased(old, &self.project, new) {
+        if let Some((
+            p,
+            crate::merge::Merged {
+                conflicts, moved, ..
+            },
+        )) = rebased(old, &self.project, new)
+        {
             self.project = p;
+            self.renumber(&moved);
             let (vo, vn, vb) = (v(old), v(new), v(&self.project));
             for c in conflicts {
                 if self.conflicts.len() < MAX_CONFLICTS && !self.conflicts.contains(&c) {
@@ -270,10 +312,14 @@ impl Baseline {
             }
             if let (Some(vn), Some(vb)) = (vn.as_ref(), vb.as_ref()) {
                 let was = &self.conflict_was;
-                let ended = |c: &String| {
+                let mut paths = crate::merge::Paths::new(vb, vn);
+                let mut ended = |c: &String| {
                     let Some(now) = crate::merge::value_at(vn, c) else {
                         return false;
                     };
+                    if !paths.same(c) {
+                        return false;
+                    }
                     was.get(c).is_some_and(|w| crate::merge::same_value(now, w))
                         || crate::merge::value_at(vb, c)
                             .is_some_and(|b| crate::merge::same_value(now, b))
@@ -295,6 +341,30 @@ impl Baseline {
         {
             *r.project = p;
         }
+    }
+
+    /// The remembered conflicts after the lists of `moved` took a new order. A
+    /// corner or a direction is another value now: the AI's is forgotten, and
+    /// its conflict ends only with the baseline's.
+    fn renumber(&mut self, moved: &[crate::merge::Moved]) {
+        let mut was = std::mem::take(&mut self.conflict_was);
+        let mut kept: Vec<String> = Vec::with_capacity(self.conflicts.len());
+        for c in std::mem::take(&mut self.conflicts) {
+            let value = was.remove(&c);
+            let to = moved_path(&c, moved);
+            let place = [".start", ".direction_rad"].iter().any(|k| c.contains(k));
+            let list = |to: &String| moved.iter().any(|(l, _)| l == to);
+            let gone = to.as_ref().is_some_and(|to| place || list(to));
+            let c = to.unwrap_or(c);
+            if kept.contains(&c) {
+                continue;
+            }
+            if let Some(value) = value.filter(|_| !gone) {
+                self.conflict_was.insert(c.clone(), value);
+            }
+            kept.push(c);
+        }
+        self.conflicts = kept;
     }
 
     /// Sets the settled job to `now` without the entries `log[from..]`,
@@ -374,13 +444,19 @@ fn fold_outside(
     if want == file {
         return;
     }
-    let ours = |p: &Project| digest_of(p).as_deref() == Some(want.as_str());
+    // The file of an older Tectora has its own format's number.
+    let as_was = |p: &Project| serde_json::to_string_pretty(p).ok();
+    let ours = |p: &Project| {
+        digest_of(p).as_deref() == Some(want.as_str())
+            || (p.schema_version < SCHEMA_VERSION
+                && as_was(p).is_some_and(|j| job_digest(j.as_bytes()) == want))
+    };
     // As the job file `now` was read (INP-003): a logged version is told by
     // its digest as it was written, then compared without a stored result no
     // roof has, which would else stand as the other program's edit.
     let clean = |p: &Project| {
         let mut p = p.clone();
-        drop_impossible(&mut p);
+        as_file(&mut p);
         p
     };
     let saved = b.last_saved.as_deref().filter(|p| ours(p)).cloned();
@@ -393,7 +469,7 @@ fn fold_outside(
             .cloned()
     });
     if let Some(k) = known.as_mut() {
-        drop_impossible(k);
+        as_file(k);
     }
     let mut told_apart = true;
     for e in log.iter().filter(|e| e.ts_ms > log_ts_ms) {
@@ -505,8 +581,12 @@ impl Store {
             },
             Some(mut b) if b.plausible() => {
                 // As the job file it is compared with is read (INP-003): a
-                // review whose baseline kept such a result never ended.
-                drop_impossible(&mut b.project);
+                // review whose baseline kept such a result, or an older format's
+                // number, never ended.
+                as_file(&mut b.project);
+                if let Some(r) = b.replaced.as_mut() {
+                    as_file(&mut r.project);
+                }
                 Stored::Open {
                     log_ts_ms: f.log_ts_ms,
                     baseline: Box::new(b),
@@ -538,7 +618,8 @@ impl Store {
             format: BASELINE_FORMAT,
             log_ts_ms,
             baseline: baseline.cloned(),
-            accepted_ms: Some(self.reviewed_at(id)),
+            // A mark that cannot be read is not compared later on.
+            accepted_ms: self.accept_mark(id).ok(),
         };
         let io = |e| StoreError::io(Some(id), e);
         own_folder(&self.activity_dir()).map_err(io)?;
@@ -637,13 +718,13 @@ impl Store {
         file: Option<&str>,
     ) -> Result<Option<Baseline>, StoreError> {
         let (b, newer_than, accepted_ms) = match self.stored_baseline(id)? {
-            Stored::Missing => return Ok(self.derived_baseline(id, log, now)),
+            Stored::Missing => return self.derived_baseline(id, log, now),
             Stored::Settled {
                 log_ts_ms,
                 accepted_ms,
             } => (None, log_ts_ms, accepted_ms),
             Stored::Open { baseline, .. } if stray(&baseline, log) => {
-                return Ok(self.derived_baseline(id, log, now));
+                return self.derived_baseline(id, log, now);
             }
             Stored::Open {
                 log_ts_ms,
@@ -733,18 +814,25 @@ impl Store {
     /// round-19 rule ([`review_of`]) says whether a review is open and
     /// where it starts; the baseline is what its Revert all wrote (the job
     /// without the entries from the start on, keeping the unlogged edits).
+    /// An error when it depends on an Accept mark that cannot be read
+    /// (`DATA-010`): without a baseline file only the mark says what the user
+    /// accepted.
     fn derived_baseline(
         &self,
         id: &str,
         log: &[ActivityEntry],
         now: Option<&Project>,
-    ) -> Option<Baseline> {
-        let review = review_of(log, self.reviewed_at(id));
+    ) -> Result<Option<Baseline>, StoreError> {
+        let mark = self.accept_mark(id);
+        let review = review_of(log, *mark.as_ref().unwrap_or(&0));
         if !review.open() {
-            return None;
+            return Ok(None);
         }
+        mark?;
         let first = &log[review.start];
-        let mut b = before_entry(first)?;
+        let Some(mut b) = before_entry(first) else {
+            return Ok(None);
+        };
         let from = if b.created {
             review.start + 1
         } else {
@@ -755,7 +843,7 @@ impl Store {
         {
             b.taken_from(id, log, from, now);
         }
-        Some(b)
+        Ok(Some(b))
     }
 
     /// The open review of `id`: its baseline, the job (`None` when the
@@ -965,8 +1053,8 @@ impl Store {
         let Err(e) = missing_or_regular(&self.baseline_path(id)?) else {
             return Ok(());
         };
-        let open =
-            (self.activity(id)).is_ok_and(|log| review_of(&log, self.reviewed_at(id)).open());
+        let open = (self.activity(id))
+            .is_ok_and(|log| (self.accept_mark(id)).is_ok_and(|mark| review_of(&log, mark).open()));
         if open {
             Err(StoreError::io(Some(id), e))
         } else {
@@ -1116,9 +1204,11 @@ impl Store {
         }
         // Read without an impossible stored result, the baseline may have got
         // one since, from the change log (`fold_outside`): it is never
-        // written back into the job (INP-003).
+        // written back into the job (INP-003). The same holds for material
+        // names of no number (INP-001).
         let mut b = b.clone();
         drop_impossible(&mut b.project);
+        b.project.drop_unusable_names();
         let b = &b;
         let (read, damaged) = self.load_to_replace(id)?;
         let now = read.map(|(p, _)| p);
@@ -1211,7 +1301,7 @@ impl Store {
         if back.is_empty() {
             return Ok(());
         }
-        let accepted = self.reviewed_at(id);
+        let accepted = self.accept_mark(id)?;
         let k = log.partition_point(|e| e.ts_ms <= accepted);
         let by = undone_by(&log[..k], &revert_ranges(&log[..k]));
         let unaccepted = back
@@ -1290,11 +1380,10 @@ pub(super) fn is_open(b: &Baseline, now: Option<&Project>) -> bool {
     b.created || now != Some(&b.project)
 }
 
-/// A version of the change log as a job file is read: without a stored
-/// result no roof has (`INP-003`).
+/// A version of the change log as a job file is read ([`as_file`]).
 fn as_read(version: Option<&Project>) -> Option<Project> {
     let mut p = version?.clone();
-    drop_impossible(&mut p);
+    as_file(&mut p);
     Some(p)
 }
 
