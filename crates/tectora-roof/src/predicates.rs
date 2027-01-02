@@ -89,6 +89,10 @@ pub(crate) const CM_REACH: f64 = std::f64::consts::SQRT_2 * DRAWN_EPS;
 /// apart across them than this: a tenth of twice `CM_REACH`, and a little
 /// more for the frame, which is fitted to rounded corners (`MODEL-026`).
 pub(crate) const MM_ALIGNED: f64 = 0.0015;
+/// Storing to a millimetre moves each of three corners in line by up to half a
+/// diagonal, so the middle one comes to lie no farther than this beside the line
+/// through the two others: `√2` mm, and the arithmetic (`MODEL-026`, joints).
+pub(crate) const JOINT_REACH: f64 = std::f64::consts::SQRT_2 * 1e-3 + EXACT_EPS;
 /// What is drawn lies on whole numbers of this along its frame, metres: the
 /// corners of a drawing that was turned and stored to a millimetre go back to
 /// them where all lie as near one as rounding puts them (`MODEL-026`).

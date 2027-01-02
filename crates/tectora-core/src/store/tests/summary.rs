@@ -562,3 +562,82 @@ fn the_listing_counts_a_building_left_out_for_its_input_as_without_roof() {
     assert!(s.roof_area > 0.0, "{s:?}");
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// macOS writes `._house.tectora` beside `house.tectora` on a network share or
+/// a USB disk: hidden files are not jobs, so they are not named as broken ones
+/// nobody can delete (hunt 2026-12-31 LIB-10). A broken job is still named.
+#[test]
+fn hidden_files_beside_the_jobs_are_not_listed_as_broken_jobs() {
+    let store = temp_store("scan-hidden");
+    let id = users_job(&store);
+    for name in [format!("._{id}.tectora"), ".hidden.tectora".into()] {
+        fs::write(store.dir.join(name), b"\x00\x05\x16\x07").unwrap();
+    }
+    fs::write(store.dir.join("cut.tectora"), "{").unwrap();
+    let (jobs, broken) = store.scan().unwrap();
+    assert_eq!(jobs.iter().map(|j| j.id.as_str()).collect::<Vec<_>>(), [id]);
+    let named: Vec<&str> = broken.iter().map(|b| b.id.as_str()).collect();
+    assert_eq!(named, ["cut"]);
+    let _ = fs::remove_dir_all(&store.dir);
+}
+
+/// The card's roof state is `calc`'s (`RoofCoverage::of`, the one rule): it
+/// said "complete" of a job with a left-out face, chimney or window (hunt
+/// 2026-12-31 SUM-01).
+#[test]
+fn a_card_has_the_roof_state_calc_gives() {
+    use crate::quantities::{RoofCoverage, parts_without_roof};
+    let house = r#""parts":[{"name":"H","edges":[
+        {"start":{"x":0,"y":0},"pitch_deg":40,"eave_height":3,"overhang":0.5},
+        {"start":{"x":12,"y":0},"pitch_deg":40,"eave_height":3,"overhang":0.5},
+        {"start":{"x":12,"y":8},"pitch_deg":40,"eave_height":3,"overhang":0.5},
+        {"start":{"x":0,"y":8},"pitch_deg":40,"eave_height":3,"overhang":0.5}]}]"#;
+    let none = r#""parts":[]"#;
+    let face = |pitch: f64, corners: usize| {
+        let points = ["30,0", "42,0", "42,8", "30,8"]
+            .map(|p| p.split_once(',').unwrap())
+            .map(|(x, y)| format!(r#"{{"x":{x},"y":{y}}}"#));
+        format!(
+            r#""manual_faces":[{{"points":[{}],"pitch_deg":{pitch}}}]"#,
+            points[..corners].join(",")
+        )
+    };
+    let chimney = r#""chimneys":[{"corners":[{"x":5,"y":2},{"x":6,"y":2}]}]"#;
+    let window = r#""windows":[{"x":6,"y":2,"width":0,"height":1}]"#;
+    let cases = [
+        ("steep face", none, face(90.0, 4), RoofCoverage::Partial),
+        ("short face", none, face(30.0, 2), RoofCoverage::NoBuilding),
+        ("sound face", none, face(30.0, 4), RoofCoverage::Complete),
+        ("house, steep", house, face(90.0, 4), RoofCoverage::Partial),
+        ("house, short", house, face(30.0, 2), RoofCoverage::Partial),
+        (
+            "house, chimney",
+            house,
+            chimney.into(),
+            RoofCoverage::Partial,
+        ),
+        ("house, window", house, window.into(), RoofCoverage::Partial),
+        ("house, face", house, face(30.0, 4), RoofCoverage::Complete),
+    ];
+    let store = temp_store("card-state");
+    for (what, parts, rest, want) in cases {
+        let json = format!(r#"{{"schema_version":7,"name":"{what}",{parts},{rest}}}"#);
+        let p = Project::from_json(&json).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let geos = crate::calc::generate_project(&p);
+        let of_calc = RoofCoverage::of(&p, parts_without_roof(&geos, &p));
+        assert_eq!(of_calc, want, "{what}");
+        let id = store.save(None, &p).unwrap();
+        assert_eq!(
+            store.summarize(&id).unwrap().coverage(),
+            Some(want),
+            "{what}"
+        );
+        // The second listing reads the card from the cache.
+        assert_eq!(
+            store.summarize(&id).unwrap().coverage(),
+            Some(want),
+            "{what}"
+        );
+    }
+    let _ = fs::remove_dir_all(&store.dir);
+}

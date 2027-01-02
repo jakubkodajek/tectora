@@ -103,6 +103,8 @@ const KNOWN = new Set([
   "check_open",
   "fix_rounds_used",
   "check_file_limit",
+  "file_job_in_trash",
+  "file_not_linked",
   "no_such_finding",
   "no_such_reading",
   "check_none",
@@ -179,6 +181,8 @@ export function describeError(e: unknown, action?: Action): Described {
   const settings = SETTINGS_CODES.has(err.code) && (action === "settings" || !KNOWN.has(err.code));
   // An export refused for the job's own size, not for its files (bundle.rs, ARCH-205).
   const jobTooLarge = code === "too_large" && /the job is too large to hand over/.test(err.detail ?? "");
+  // A save that would make a job file no reader opens (store/save.rs `write_known`), not an attached file.
+  const jobFileTooLarge = code === "too_large" && /the job file would be larger than/.test(err.detail ?? "");
   // Refused for its unknown keys (model/limits.rs `check_counts`: their size or depth), not for its buildings or walls.
   const unknownKeys = code === "too_many" && /unknown keys/.test(err.detail ?? "");
   // The edit of a save that failed is only in the editor: no "your data is safe" (PROD-004).
@@ -223,7 +227,7 @@ export function describeError(e: unknown, action?: Action): Described {
   return {
     code: err.code,
     title,
-    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : wrongEnding ? t("err.wrong_file_ending") : exportDenied ? t("err.export_denied") : exportNoFolder ? t("err.export_no_folder") : jobTooLarge ? t("err.job_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "" }),
+    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : wrongEnding ? t("err.wrong_file_ending") : exportDenied ? t("err.export_denied") : exportNoFolder ? t("err.export_no_folder") : jobTooLarge ? t("err.job_too_large") : jobFileTooLarge ? t("err.job_file_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "" }),
     detail: err.detail,
   };
 }

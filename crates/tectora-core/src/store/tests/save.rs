@@ -704,3 +704,60 @@ fn a_job_with_too_deep_unknown_keys_is_refused_on_open() {
     assert!(broken.iter().all(|b| b.code == "too_many"));
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// A job whose file is under `max` bytes as given and over it as Tectora
+/// writes it (pretty printed, with every field): many short readings.
+fn grows_over_the_limit(max: usize) -> String {
+    let reading = r#"{"id":0,"kind":"pitch","value":0}"#;
+    let readings = vec![reading; max / 2 / reading.len()].join(",");
+    let text = format!(
+        r#"{{"schema_version":7,"name":"Big","parts":[],"evidence":{{"readings":[{readings}]}}}}"#
+    );
+    assert!(text.len() < max);
+    text
+}
+
+/// `DATA-004` (hunt 2026-12-31 FILES-01): a job that reads under the limit was
+/// written back over it, and no reader opened it again. A save, a logged save,
+/// a new job and an import refuse that and write nothing.
+#[test]
+fn a_job_file_no_reader_would_open_is_never_written() {
+    let store = temp_store("save-too-large");
+    assert_eq!(job_file_limit(), MAX_JOB_FILE);
+    let max = 1024 * 1024;
+    JOB_FILE_LIMIT.with(|l| l.set(Some(max)));
+    let text = grows_over_the_limit(max as usize);
+    fs::write(store.path("big").unwrap(), &text).unwrap();
+    let was = store.load("big").expect("it reads");
+    let mut p = was.clone();
+    p.job.customer = "Novák".into();
+    for (what, r) in [
+        ("save", store.save(Some("big".into()), &p).map(|_| ())),
+        ("editor", store.save_checked("big", &p, &was).map(|_| ())),
+        (
+            "logged",
+            store
+                .save_as(Some("big".into()), &p, "claude", "Customer")
+                .map(|_| ()),
+        ),
+        ("new", store.save(None, &p).map(|_| ())),
+    ] {
+        let e = r.expect_err(what);
+        assert_eq!(e.code(), "too_large", "{what}: {e}");
+        assert!(e.to_string().contains("than 1 MB"), "{what}: {e}");
+    }
+    assert_eq!(store.activity("big").unwrap().len(), 0);
+    let outside = store.dir.join("outside");
+    fs::create_dir(&outside).unwrap();
+    let file = outside.join("in.tectora");
+    fs::write(&file, &text).unwrap();
+    let e = crate::bundle::open_path(&store, &file).unwrap_err();
+    assert_eq!(e.code, "too_large", "{e}");
+    assert!(fs::read(store.path("big").unwrap()).unwrap() == text.as_bytes());
+    let jobs = fs::read_dir(&store.dir).unwrap().flatten();
+    let jobs = jobs.filter(|e| e.path().extension().is_some_and(|x| x == EXTENSION));
+    assert_eq!(jobs.count(), 1, "no new job");
+    assert_eq!(store.load("big").unwrap(), was);
+    JOB_FILE_LIMIT.with(|l| l.set(None));
+    let _ = fs::remove_dir_all(&store.dir);
+}

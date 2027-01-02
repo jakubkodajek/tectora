@@ -39,6 +39,17 @@ describe("a review state that could not be written (DATA-004)", () => {
     }
     i18n.locale = "cs";
   });
+
+  it("as are the offer's record and the note of a removed file", () => {
+    for (const kind of ["offer_record_not_written", "trash_note_not_written"])
+      for (const l of ["cs", "sk", "en", "de"] as const) {
+        i18n.locale = l;
+        const text = liveText(status(kind, "English of the store", ".activity/a.result.json"));
+        expect(text, `${l} ${kind}`).toContain(".activity/a.result.json");
+        expect(text, `${l} ${kind}`).not.toContain("English of the store");
+      }
+    i18n.locale = "cs";
+  });
 });
 
 describe("liveText (UX-002)", () => {

@@ -118,13 +118,32 @@ impl Store {
     }
 
     /// Time up to which the user accepted the changes of project `id`
-    /// (0 when nothing was accepted yet).
+    /// (0 when nothing was accepted yet, or when the mark cannot be read:
+    /// for display; what is decided by it reads [`Store::accept_mark`]).
     pub fn reviewed_at(&self, id: &str) -> u64 {
-        self.review_path(id)
-            .ok()
-            .and_then(|p| read_regular(&p, MAX_SMALL_FILE).ok())
-            .and_then(|t| serde_json::from_slice::<ReviewMark>(&t).ok())
-            .map_or(0, |m| m.accepted_ms)
+        self.accept_mark(id).unwrap_or(0)
+    }
+
+    /// The user's Accept mark of `id`: 0 only when there is none. One that is
+    /// there and cannot be read, torn or damaged included, is an error, never
+    /// "nothing was accepted" (`DATA-010`).
+    pub(super) fn accept_mark(&self, id: &str) -> Result<u64, StoreError> {
+        let path = self.review_path(id)?;
+        match fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(save::not_read(id, FileError::io(&path, e))),
+            Ok(_) => {}
+        }
+        let bytes = match read_regular(&path, MAX_SMALL_FILE) {
+            Ok(bytes) => bytes,
+            Err(e) => return Err(save::not_read(id, e)),
+        };
+        serde_json::from_slice::<ReviewMark>(&bytes)
+            .map(|m| m.accepted_ms)
+            .map_err(|e| {
+                let why = format!("{}: the user's Accept is damaged: {e}", path.display());
+                save::not_read(id, FileError::new("io", why))
+            })
     }
 
     /// Accepts every change recorded at or before `ts_ms`. Never moves the

@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand};
 use serde_json::json;
 use tectora_core::Project;
 use tectora_core::quantities::plan_quantities;
-use tectora_core::store::Store;
+use tectora_core::store::{FileError, Store};
 
 #[derive(Parser)]
 #[command(name = "tectora", version, about = "Tectora roof design toolkit")]
@@ -37,6 +37,12 @@ enum Command {
     },
     /// Print a JSON summary of a .tectora file (refused, exit 1, when the
     /// file is outside the limits `calc` checks).
+    ///
+    /// The figures are those of the walls as drawn; the roof is not
+    /// calculated. `eave_length` and `gable_length` are the lengths of the
+    /// walls that carry an eave or a gable, without overhangs; `calc` gives
+    /// the length of the roof edge with overhangs under `eave_length`, so
+    /// the two differ. Use the figures of `calc` for an offer.
     Info { input: PathBuf },
     /// Run the MCP server on stdin/stdout for AI clients (Claude, ChatGPT, Gemini).
     Mcp {
@@ -59,6 +65,10 @@ enum Command {
     /// face of three corners or more). `input_notices`
     /// lists unusually large values (often a lost decimal comma) and
     /// half-hips or breaks above the ridge, as MCP `calc` does.
+    ///
+    /// A usage error (no file, two files, an unknown option) also exits 2
+    /// and prints nothing on stdout, so a script must read the answer
+    /// (`ok`, `roof_state`), not only the exit status.
     Calc {
         input: PathBuf,
         /// Print quantities, warnings and errors only (no geometry).
@@ -98,21 +108,51 @@ fn load(path: &Path) -> Result<Project> {
     // HUNT-1503).
     if let Some(version) = tectora_core::store::newer_format_of(path) {
         anyhow::bail!(
-            "the file was saved by a newer Tectora (format {version}, this version reads up to {})",
+            "{}: the file was saved by a newer Tectora (format {version}, this version reads up to {})",
+            path.display(),
             tectora_core::model::SCHEMA_VERSION
         );
     }
     // Bounded, and a pipe or device is refused instead of hanging or
     // reading until the memory is gone (ARCH-204).
+    // Its detail names the file already.
     let text = tectora_core::store::read_job_text(path)
-        .map_err(|e| anyhow::anyhow!("cannot read {}: {}", path.display(), e.detail))?;
-    Ok(Project::from_json(&text)?)
+        .map_err(|e| anyhow::anyhow!("cannot read {}", e.detail))?;
+    Project::from_json(&text).map_err(|e| anyhow::anyhow!("cannot read {}: {e}", path.display()))
 }
 
-fn library(dir: Option<PathBuf>) -> Result<Store> {
-    Ok(match dir {
-        Some(d) => Store::new(d)?,
-        None => Store::open_default()?,
+/// Why `input` was not added to the library `dir`, each named once: a
+/// reason that names neither (a damaged bundle, a library that cannot be
+/// written) gets both (hunt 2026-12-31 ERRJ-13).
+fn import_error(input: &Path, dir: &Path, detail: &str) -> anyhow::Error {
+    let (input, dir) = (input.display().to_string(), dir.display().to_string());
+    if detail.contains(&input) {
+        anyhow::anyhow!("{detail}")
+    } else if detail.contains(&dir) {
+        anyhow::anyhow!("cannot import {input}: {detail}")
+    } else {
+        anyhow::anyhow!("cannot import {input} into {dir}: {detail}")
+    }
+}
+
+/// The library `--dir` names, else the one of the settings, opened with
+/// `named` or `default`. A settings file that cannot be read names no
+/// folder: nothing is done, as `tectora mcp` (hunt 2026-12-31 ERRJ-03).
+fn library(
+    dir: Option<PathBuf>,
+    named: fn(PathBuf) -> Result<Store, FileError>,
+    default: fn() -> Result<Store, FileError>,
+) -> Result<Store> {
+    let opened = match dir {
+        Some(d) => named(d),
+        None => default(),
+    };
+    opened.map_err(|e| match e.code {
+        "settings_unreadable" => anyhow::anyhow!(
+            "{}. Check the settings in the app, or name the folder with --dir or TECTORA_PROJECTS_DIR",
+            e.detail
+        ),
+        _ => e.into(),
     })
 }
 
@@ -121,7 +161,8 @@ fn run(cli: Cli) -> Result<serde_json::Value> {
         Command::Mcp { .. } => unreachable!("handled in main"),
         Command::Schema => Ok(tectora_core::model::json_schema()),
         Command::ExportJob { id, output, dir } => {
-            let store = library(dir)?;
+            // Only read: a mistyped folder is told, not made.
+            let store = library(dir, Store::open_existing, Store::open_default_existing)?;
             // `u.tectora` becomes `u.tectora.tectorajob`, never the job
             // file itself (HUNTIO-002).
             let output = tectora_core::bundle::with_extension(&output);
@@ -133,9 +174,9 @@ fn run(cli: Cli) -> Result<serde_json::Value> {
             Ok(json!({ "ok": true, "output": output, "manifest": manifest }))
         }
         Command::ImportJob { input, dir } => {
-            let store = library(dir)?;
+            let store = library(dir, Store::open, Store::open_default)?;
             let i = tectora_core::bundle::open_path_named(&store, &input)
-                .map_err(anyhow::Error::msg)?;
+                .map_err(|e| import_error(&input, &store.dir, &e.detail))?;
             // A job of the same name and number already in the library:
             // added beside it as "… (2)" (owner decision 3 of audit r24).
             Ok(json!({ "ok": true, "id": i.id, "name": i.name, "copy_of": i.copy_of }))
@@ -146,7 +187,7 @@ fn run(cli: Cli) -> Result<serde_json::Value> {
             // app would refuse gets no sums (non-finite ones printed as
             // null, audit 2026-11-23 ERR-1303). The roof is not calculated.
             tectora_core::commands::check_input(&project)
-                .map_err(|e| anyhow::Error::msg(e.to_string()))?;
+                .map_err(|e| anyhow::anyhow!("{e} (in {})", input.display()))?;
             Ok(json!({ "ok": true, "name": project.name, "quantities": plan_quantities(&project) }))
         }
         Command::Calc { input, summary } => {
@@ -155,8 +196,9 @@ fn run(cli: Cli) -> Result<serde_json::Value> {
             // the MCP server (`commands::generate`); a building with an
             // input problem is left out and listed, not the whole job
             // refused (HUNTC-004).
-            let geos = tectora_core::commands::generate(&project)
-                .map_err(|e| anyhow::Error::msg(format!("{}: {}", e.code, e.detail)))?;
+            let geos = tectora_core::commands::generate(&project).map_err(|e| {
+                anyhow::anyhow!("{}: {} (in {})", e.code, e.detail, input.display())
+            })?;
             tectora_core::model::guarded(|| calc(&project, geos, summary))
                 .map_err(anyhow::Error::msg)
         }
@@ -321,7 +363,9 @@ fn main() -> ExitCode {
         // Without `--dir`: the jobs folder of the settings, followed when
         // the user changes it (ARCH-001, 2026-12-13 r1).
         let served = match dir {
-            Some(d) => Store::new(d.clone()).and_then(tectora_mcp::run_stdio),
+            Some(d) => Store::open(d.clone())
+                .map_err(std::io::Error::other)
+                .and_then(tectora_mcp::run_stdio),
             None => tectora_mcp::run_stdio_from_settings(),
         };
         return match served {

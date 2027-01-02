@@ -6,6 +6,7 @@
 //! the end-to-end tests run what the app runs (`PAR-003`).
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::Path;
 
 use serde::Serialize;
@@ -255,11 +256,29 @@ fn extension(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Writes `bytes` to `path` whole or not at all, as a bundle is written
-/// (`bundle::export`): beside it first, then in its place, so one that fails
-/// leaves the file that was there and nothing of its own.
+/// Writes `bytes` to `path`, the file the user chose: beside it first and
+/// moved there when whole, as a job bundle is, so a failed export leaves the
+/// earlier file as it was and no half one (hunt 2026-12-31 ERRJ-09).
 fn write(path: &Path, bytes: &[u8]) -> Answer<()> {
-    store::write_atomic_bytes(path, bytes).map_err(|e| FileError::io(path, e).into())
+    let (file, part) = crate::bundle::create_part(path)?;
+    write_part(file, bytes)
+        .and_then(|()| std::fs::rename(&part, path))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            FileError::io(path, e)
+        })?;
+    Ok(())
+}
+
+/// Writes and closes `file`, with a way for tests to make it fail part way.
+fn write_part(mut file: std::fs::File, bytes: &[u8]) -> std::io::Result<()> {
+    #[cfg(test)]
+    if let Some(kind) = tests::FAIL_WRITE.with(|f| f.get()) {
+        file.write_all(&bytes[..bytes.len() / 2])?;
+        return Err(kind.into());
+    }
+    file.write_all(bytes)?;
+    store::sync_file(&file)
 }
 
 impl From<crate::work::Refusal> for JobError {
@@ -349,6 +368,96 @@ pub fn set_part_height(mut project: Project, part: usize, height: f64) -> Answer
 mod tests {
     use super::*;
     use crate::model::JobStatus;
+
+    thread_local! {
+        /// What a plan's write fails with after half its bytes on this test
+        /// thread, as a full disk makes it fail.
+        pub(super) static FAIL_WRITE: std::cell::Cell<Option<std::io::ErrorKind>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// Hunt 2026-12-31 ERRJ-09: a plan or picture export that failed left
+    /// half a file where the last good one was, under the code `io`.
+    #[test]
+    fn a_failed_plan_export_keeps_the_earlier_file_and_says_why() {
+        use std::io::ErrorKind;
+        let dir = std::env::temp_dir().join(format!(
+            "tectora-plan-write-{}-{}",
+            std::process::id(),
+            store::now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = examples::find("hip").unwrap().project();
+        let png = [b"\x89PNG".as_slice(), &[7; 4096]].concat();
+        let export = |name: &str| {
+            let path = dir.join(name);
+            match name.ends_with("png") {
+                true => save_png(&path, &png),
+                false => export_plan_file(&p, "01.01.2027 08:00", &path, &BTreeMap::new()),
+            }
+        };
+        let names = || {
+            let mut names: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        let files = ["plan.pdf", "plan.png", "plan.svg"];
+        for name in files {
+            std::fs::write(dir.join(name), "the earlier file").unwrap();
+        }
+        for (kind, code) in [
+            (ErrorKind::StorageFull, "disk_full"),
+            (ErrorKind::PermissionDenied, "permission_denied"),
+            (ErrorKind::Other, "io"),
+        ] {
+            FAIL_WRITE.with(|f| f.set(Some(kind)));
+            for name in files {
+                let e = export(name).unwrap_err();
+                assert_eq!(e.code, code, "{name}: {e:?}");
+                assert!(e.detail.contains(name), "{e:?}");
+                let now = std::fs::read(dir.join(name)).unwrap();
+                assert_eq!(now, b"the earlier file", "{name}, {code}");
+                // A new file is not left half written either.
+                export(&format!("new-{name}")).unwrap_err();
+            }
+            FAIL_WRITE.with(|f| f.set(None));
+            assert_eq!(names(), files, "{code}: something is left");
+        }
+        for name in files {
+            export(name).unwrap();
+            assert_ne!(std::fs::read(dir.join(name)).unwrap(), b"the earlier file");
+        }
+        assert_eq!(names(), files);
+        assert_eq!(std::fs::read(dir.join("plan.png")).unwrap(), png);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same in a folder nothing can be written into. (An administrator
+    /// may write there all the same; the test then says nothing.)
+    #[cfg(unix)]
+    #[test]
+    fn a_plan_export_into_a_read_only_folder_changes_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!(
+            "tectora-plan-read-only-{}-{}",
+            std::process::id(),
+            store::now_ms()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("plan.png");
+        std::fs::write(&path, "the earlier file").unwrap();
+        let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o555);
+        if std::fs::write(dir.join("probe"), "x").is_err() {
+            let e = save_png(&path, b"\x89PNG new").unwrap_err();
+            assert_eq!(e.code, "permission_denied", "{e:?}");
+            assert_eq!(std::fs::read(&path).unwrap(), b"the earlier file");
+        }
+        mode(0o755);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// The preview saved a new job without the check of a write: every save
     /// goes through it, also the first one of a job.

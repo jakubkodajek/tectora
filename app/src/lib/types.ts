@@ -424,6 +424,8 @@ export interface ProjectSummary {
   refused?: boolean;
   /** Towers left out of the figures for their input: the area is not the whole roof. */
   towers_failed?: number;
+  /** Something of the roof is left out of the area for its input (core `RoofCoverage::of`): the area is not the whole roof. */
+  left_out?: boolean;
 }
 
 /** A deleted job or removed file in the library's trash (core `store::TrashEntry`). */
@@ -862,6 +864,8 @@ export interface Recalculation extends ResultRefresh {
 export interface RefreshedEntry {
   entry_ts_ms: number;
   summary: string;
+  /** The record of the offer's own figures could not be written (DATA-004). */
+  record_not_written?: boolean;
 }
 
 /** What the engine's recalculation of a stored result changed (the app's `refresh_figures`). */
