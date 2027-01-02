@@ -12,10 +12,9 @@
 use geo::{Area, MultiPolygon};
 
 use crate::check::{boxes_apart, clip, plan_box};
-use crate::edit::onroof::MIN_WIDTH;
 use crate::geom::{Point2, signed_area};
 use crate::model::{Chimney, Project, RoofPart, RoofWindow};
-use crate::own::{DRAWN_EPS, LEVEL_SLACK};
+use crate::own::{DRAWN_EPS, PARALLEL_EPS, POINT_EPS, WindowPlan};
 use crate::planar::{near_boundary, to_geo, window_outline};
 use crate::result::{LineKind, Opening, OpeningKind, RoofFace, RoofGeometry, RoofLine, WindowCut};
 
@@ -55,14 +54,15 @@ fn roofs_of(w: &RoofWindow, outlines: &[Vec<Point2>]) -> Vec<usize> {
         return Vec::new();
     }
     crate::work::tick(outlines.iter().map(Vec::len).sum());
-    let well_within = |poly: &[Point2]| inside(poly, at) && !near_boundary(poly, at, ON_LINE);
+    let well_within =
+        |poly: &[Point2]| inside(poly, at) && !near_boundary(poly, at, WindowPlan::ON_LINE);
     let all = (0..outlines.len()).filter(|&k| outlines[k].len() >= 3);
     let within: Vec<usize> = (all.clone().filter(|&k| well_within(&outlines[k]))).collect();
     if !within.is_empty() {
         return within;
     }
     let laid = shape(&window_outline(&[], w));
-    for reach in [ON_LINE, MIN_WIDTH + LEVEL_SLACK] {
+    for reach in [WindowPlan::ON_LINE, WindowPlan::REACH + POINT_EPS] {
         let held = (all.clone())
             .filter(|&k| near_boundary(&outlines[k], at, reach))
             .map(|k| {
@@ -78,10 +78,6 @@ fn roofs_of(w: &RoofWindow, outlines: &[Vec<Point2>]) -> Vec<usize> {
     }
     Vec::new()
 }
-
-/// A window's corner no farther than this from the edge of a roof lies on it
-/// (`WindowPlan::ON_LINE`, `MODEL-019`).
-const ON_LINE: f64 = 1.5e-3;
 
 /// Areas closer than this are one, m²: the clipper puts corners on a grid.
 const SAME_AREA: f64 = 1e-5;
@@ -207,10 +203,6 @@ fn corner_by_corner(part: &RoofPart) -> Vec<Point2> {
     }
     out
 }
-
-/// Two walls whose directions turn by no more than this run in one direction:
-/// `PARALLEL_EPS` of `MODEL-013`, by which the kernel tells it.
-const PARALLEL_EPS: f64 = 1e-9;
 
 fn inside(poly: &[Point2], q: Point2) -> bool {
     let mut c = false;
