@@ -264,3 +264,42 @@ fn a_free_outline_with_a_joint_has_the_roof_it_has_without() {
         bad[..bad.len().min(5)].join("\n")
     );
 }
+
+/// However finely the corners are stored, the walls on the two sides of a joint
+/// are parallel to what the kernel asks of two directions (`PARALLEL_EPS`): a
+/// nanometre across a wall of 0.4 m is not. Nothing else moves for it, and done
+/// once it is done.
+#[test]
+fn the_walls_beside_a_joint_are_parallel_however_finely_it_is_stored() {
+    let front = [(0.0, 0.0), (4.0, 0.0), (4.4, 0.0), (9.0, 0.0)];
+    let square = [(9.0, 6.0), (0.0, 6.0)];
+    let free = [(10.1, 6.2), (-0.7, 7.0)];
+    let mut bad = Vec::new();
+    for (name, back) in [("square", square), ("free", free)] {
+        let outline = [&front[..], &back[..]].concat();
+        for decimals in [3, 6, 9, 12] {
+            let most = 10f64.powi(-decimals) * std::f64::consts::SQRT_2 + 1e-9;
+            for deg in 1..90 {
+                let (s, c) = f64::from(deg).to_radians().sin_cos();
+                let to = |v: f64| format!("{v:.*}", decimals as usize).parse::<f64>().unwrap();
+                let drawn: Vec<V2> = (outline.iter())
+                    .map(|&(x, y)| V2::new(to(x * c - y * s), to(x * s + y * c)))
+                    .collect();
+                let out = taken(std::slice::from_ref(&drawn)).remove(0);
+                let what = format!("{name}, {deg} deg, {decimals} decimals");
+                let dir = |k: usize| (out[k + 1] - out[k]).unit().unwrap();
+                let turn = f64::max(dir(0).cross(dir(1)).abs(), dir(1).cross(dir(2)).abs());
+                if turn >= 1e-9 {
+                    bad.push(format!("{what}: a turn of {turn:e}"));
+                }
+                for (k, (p, q)) in out.iter().zip(&drawn).enumerate() {
+                    let went = (*p - *q).len();
+                    assert!(went <= most, "{what}: corner {k} went {went}");
+                }
+                assert!(straightened(&[out]).is_none(), "{what}: twice");
+            }
+        }
+    }
+    let first = bad[..bad.len().min(5)].join("\n");
+    assert!(bad.is_empty(), "{}:\n{first}", bad.len());
+}

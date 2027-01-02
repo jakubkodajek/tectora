@@ -366,3 +366,47 @@ fn a_corner_drawn_beside_the_line_stays_a_corner() {
         }
     }
 }
+
+/// Stored finer than to the millimetre a joint comes to lie a nanometre beside
+/// its wall, which over a wall of 0.4 m is more than the kernel takes for
+/// parallel: the step between two overhangs on that wall is there in every
+/// degree and however finely the corners are stored, pitched and flat.
+#[test]
+fn a_joint_a_nanometre_off_a_short_wall_keeps_the_step_between_two_overhangs() {
+    let front = [(0.0, 0.0), (4.0, 0.0), (4.4, 0.0), (9.0, 0.0)];
+    let square = [(9.0, 6.0), (0.0, 6.0)];
+    let free = [(10.1, 6.2), (-0.7, 7.0)];
+    let mut bad = Vec::new();
+    for (name, back) in [("square", square), ("free", free)] {
+        let outline = [&front[..], &back[..]].concat();
+        for flat in [false, true] {
+            let mut p = house(&outline, |i| (45.0, if i == 1 { 0.6 } else { 0.3 }));
+            p.flat_roof = flat;
+            let want = figures(name, &p, false);
+            if (name, flat) == ("square", false) {
+                for (code, is) in [("area", 89.77), ("OL", 5.09), ("OR", 5.09), ("WS", 9.33)] {
+                    assert!((want[code] - is).abs() < 0.006, "{code} {}", want[code]);
+                }
+            }
+            let (area, line) = bounds(&p, 45.0);
+            let within = |k: &str| if k == "area" { area } else { line };
+            for decimals in [3, 6, 9, 12] {
+                for deg in 1..90 {
+                    let (s, c) = f64::from(deg).to_radians().sin_cos();
+                    let to = |v: f64| format!("{v:.decimals$}").parse::<f64>().unwrap();
+                    let mut turned = p.clone();
+                    for e in &mut turned.parts[0].edges {
+                        let Point2 { x, y } = e.start;
+                        e.start = Point2::new(to(x * c - y * s), to(x * s + y * c));
+                    }
+                    let what = format!("{name}, flat {flat}, {deg} deg, {decimals} decimals");
+                    let got = figures(&what, &turned, false);
+                    if let Some(by) = differs(&got, &want, within) {
+                        bad.push(format!("{what}: {by}"));
+                    }
+                }
+            }
+        }
+    }
+    none(bad);
+}
