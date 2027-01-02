@@ -40,8 +40,15 @@ pub struct Placement {
     /// bare roof) the object stands on, and the wall the face belongs to.
     pub part: usize,
     pub edge: usize,
-    /// Pitch of the face, degrees.
+    /// Pitch of the face, degrees; for a chimney or opening on a dormer's own
+    /// roof that roof's, as it is cut out of it. The distances stay those on
+    /// the building's face.
     pub pitch_deg: f64,
+    /// Chimneys and roof openings: it stands on a dormer's own roof, whose
+    /// `pitch_deg` it has; `edge` and the distances are those of the
+    /// building's wall under the dormer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_dormer: bool,
     /// From the lowest edge of the face to the object's lowest point, along
     /// the slope, and the same in plan.
     pub from_eave: f64,
@@ -255,7 +262,8 @@ pub(crate) fn locate(
     let p = Placement {
         part: g,
         edge: face.edge,
-        pitch_deg: tan.atan().to_degrees(),
+        pitch_deg: shown_pitch(tan.atan().to_degrees()),
+        on_dormer: false,
         from_eave: from_eave_plan / cos,
         from_eave_plan,
         from_left: u0 - lo,
@@ -283,8 +291,27 @@ pub fn placement(project: &Project, it: ItemRef) -> Option<Placement> {
         let geos =
             crate::model::guarded(|| crate::calc::generate_project(project)).unwrap_or_default();
         p.deducted_area = deduction_of(project, &geos, it);
+        let cutouts = match it.kind {
+            ItemKind::Chimney => &project.chimneys,
+            _ => &project.roof_openings,
+        };
+        stand_on_dormer(&mut p, &geos, cutouts.get(it.index));
     }
     Some(p)
+}
+
+/// A pitch without the noise of the calculation: 45, not 44.99999999999999.
+fn shown_pitch(deg: f64) -> f64 {
+    (deg * 1e9).round() / 1e9
+}
+
+/// Gives the placement of chimney or opening `c` the pitch of the dormer's roof
+/// it stands on in the calculated roofs `geos`, and says so, where it does.
+fn stand_on_dormer(p: &mut Placement, geos: &[RoofGeometry], c: Option<&crate::model::Chimney>) {
+    if let Some(f) = c.and_then(|c| super::facts::dormer_face(geos, &c.corners)) {
+        p.pitch_deg = shown_pitch(f.pitch_deg);
+        p.on_dormer = true;
+    }
 }
 
 /// [`Placement::deducted_area`] of chimney or opening `it` on the
@@ -448,11 +475,13 @@ fn with_deductions(project: &Project, out: &mut Placements, geos: Option<&[RoofG
         for (i, p) in out.chimneys.iter_mut().enumerate() {
             if let Some(p) = p {
                 p.deducted_area = cut.get(i).copied().flatten();
+                stand_on_dormer(p, geos, project.chimneys.get(i));
             }
         }
         for (i, p) in out.roof_openings.iter_mut().enumerate() {
             if let Some(p) = p {
                 p.deducted_area = cut.get(nc + i).copied().flatten();
+                stand_on_dormer(p, geos, project.roof_openings.get(i));
             }
         }
     }

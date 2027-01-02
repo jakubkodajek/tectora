@@ -6,7 +6,8 @@
 mod alone;
 pub mod wall_area;
 
-pub use wall_area::wall_area;
+pub(crate) use wall_area::measured_once;
+pub use wall_area::{wall_area, wall_area_of};
 
 use crate::check::WarningKind;
 use crate::geom::{Point2, signed_area};

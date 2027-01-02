@@ -5544,7 +5544,12 @@ other's, measured along its longest piece (a piece under a micrometre long
 and square to the line points nowhere in particular; MATH-005), wherever
 the join parted them (where other lines meet it, where the
 faces beside it change), so a count of lines (`valley_count`,
-`hip_count`) counts straight lines and no length changes. Where the
+`hip_count`) counts straight lines and no length changes. That holds for a
+hip or a valley parted by a chimney or an opening too: its pieces lie on one
+straight line (within `PIECE_EPS`) between the same two faces and count once,
+with the length that is left; and a hand-drawn line of length 0 is no line and
+counts nowhere (hunt 2026-12-31, MATH-02: a chimney on a hip made five hips of
+four). Where the
 faces beside its pieces differ the line is still one; the faces it names
 (line details) are those at its middle (`lineinfo`, `quantities::bounds`),
 while the lengths per covering follow it stretch by stretch (`PROD-007`).
@@ -5579,6 +5584,11 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_dormer_leaves_its_footprint_on_its_host`
 - Oracle: `crates/tectora-core/tests/own_pipeline.rs::an_own_roof_with_objects_carries_no_warning`
 - Oracle: `crates/tectora-core/tests/own_joined.rs::a_roof_line_is_whole_in_the_result_in_every_pose`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hip_or_valley_parted_by_an_object_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_valley_between_two_buildings_parted_by_a_chimney_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_parted_hip_counts_once_at_any_size_pitch_and_turn`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::hips_of_other_faces_are_counted_apart`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hand_drawn_line_of_no_length_is_not_counted`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
 - Oracle: `crates/tectora-core/src/own/tests.rs::pieces_of_a_line_a_micrometre_apart_are_one_line`
 - Oracle: `crates/tectora-core/src/own/tests.rs::a_piece_shorter_than_a_micrometre_joins_no_two_lines_at_an_angle`

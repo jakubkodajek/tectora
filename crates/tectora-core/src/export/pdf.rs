@@ -6,10 +6,15 @@ use super::*;
 /// the fonts lack is spelt out (`≥` as `>=`, `№` as `No.`) and a letter
 /// they lack is written without its marks (`ș` as `s`, `ŵ` as `w`), so
 /// only what has no such form (CJK, emoji) becomes "?" (audit 2026-11-21
-/// HUNTIO-007).
+/// HUNTIO-007). Decomposed accents are composed first, a mark that makes no
+/// letter with its base is left out, and so is what the SVG sheet leaves out
+/// ([`xml_char`]); a line break is a space, as an SVG shows it (`PROD-014`).
 pub(super) fn ansi(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
-    for c in text.chars() {
+    for c in crate::nfc::nfc(text).chars() {
+        if !xml_char(c) || ('\u{300}'..='\u{36f}').contains(&c) {
+            continue;
+        }
         let b = win_ansi(c);
         if b != b'?' || c == '?' {
             out.push(b);
@@ -44,7 +49,8 @@ pub(super) fn spelt(c: char) -> Option<&'static str> {
         '″' => "\"",
         '∙' | '⋅' => "\u{b7}",
         'Ω' => "Ohm",
-        '\u{a0}' | '\u{2009}' | '\u{202f}' => " ",
+        'ẞ' => "SS",
+        '\t' | '\n' | '\r' | '\u{a0}' | '\u{2009}' | '\u{202f}' => " ",
         _ => return None,
     })
 }
@@ -159,13 +165,14 @@ pub(super) fn pdf_differences() -> String {
 /// The plain ASCII form of a PDF text (for the document title, which the
 /// PDF info dictionary keeps in a literal string).
 pub(super) fn ascii_fold(text: &str) -> String {
-    text.chars()
-        .filter_map(|c| match EXTRA_LETTERS.iter().find(|e| e.0 == c) {
-            Some(e) => Some(char::from(e.1)),
-            None => Some(win_ansi(c))
-                .filter(|b| (32..=126).contains(b) && !matches!(b, b'(' | b')' | b'\\'))
-                .map(char::from),
+    ansi(text)
+        .into_iter()
+        .map(|b| match b {
+            1..=31 => EXTRA_LETTERS[usize::from(b) - 1].1,
+            _ => b,
         })
+        .filter(|b| (32..=126).contains(b) && !matches!(b, b'(' | b')' | b'\\'))
+        .map(char::from)
         .collect()
 }
 
