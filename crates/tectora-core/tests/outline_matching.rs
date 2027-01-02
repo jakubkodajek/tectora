@@ -463,6 +463,34 @@ fn a_wall_made_longer_keeps_its_roof_where_the_old_one_was_askew() {
     }
 }
 
+/// NEW-3, farther askew than a centimetre: of the two old walls that ran the
+/// way of the east side the one that stood there, 2.7 cm off, is it, though the
+/// one of the wing that is gone was longer.
+#[test]
+fn a_wall_askew_that_stands_keeps_its_roof_beside_a_longer_one_that_is_gone() {
+    let old = [
+        (-0.025, -0.024),
+        (8.518, 0.025),
+        (8.545, 3.219),
+        (15.067, 3.205),
+        (15.138, 8.925),
+        (6.635, 8.921),
+        (6.65, 5.656),
+        (-0.035, 5.618),
+    ];
+    let points = [
+        (-0.03, -0.02),
+        (7.23, 0.02),
+        (8.52, 1.31),
+        (8.52, 5.62),
+        (-0.04, 5.62),
+    ];
+    let old = house(&old, &[1, 5]);
+    let (got, told) = given(&old, &points, &default_wall(&old).unwrap());
+    assert_eq!(listed(&got), listed(&house(&points, &[2])));
+    assert_eq!(told, points[1..2]);
+}
+
 // ------------------------- D4: neither the first corner nor the way round
 
 /// OUTA-05: a U given as its mirror image in its own place. Its south side

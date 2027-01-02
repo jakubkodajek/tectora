@@ -181,20 +181,31 @@ pub fn match_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> WallM
         new.edges = unnumbered(edges);
         if one {
             for (k, i) in continue_in_place(&old, new) {
-                found.from[k] = Some(number(i));
+                take_piece(&mut found.from, &mut found.new_walls, k, number(i));
             }
         }
         return found;
     }
     let mut from = wall_by_wall(&old, new, fresh);
-    let new_walls = (0..from.len()).filter(|&k| from[k].is_none()).collect();
+    let mut new_walls = (0..from.len()).filter(|&k| from[k].is_none()).collect();
     for (k, i) in continue_in_place(&old, new) {
-        from[k] = Some(i);
+        take_piece(&mut from, &mut new_walls, k, i);
     }
     for i in from.iter_mut().flatten() {
         *i = number(*i);
     }
     WallMatch { from, new_walls }
+}
+
+/// Wall `k` has the definition of the old wall `i` now, a piece of which it is:
+/// it is new if another wall is that one already.
+fn take_piece(from: &mut [Option<usize>], new_walls: &mut Vec<usize>, k: usize, i: usize) {
+    from[k] = None;
+    if from.contains(&Some(i)) && !new_walls.contains(&k) {
+        new_walls.push(k);
+        new_walls.sort_unstable();
+    }
+    from[k] = Some(i);
 }
 
 /// A wall on its new corner, with the number it had.
@@ -371,7 +382,7 @@ fn one_shape(a: &[Point2], b: &[Point2]) -> bool {
         let (x, y) = (p.x - s.x, p.y - s.y);
         let along = x * ux + y * uy;
         let off = (y * ux - x * uy).abs();
-        off <= SAME_LINE && along >= -SAME_LINE && along <= long + SAME_LINE
+        off <= SAME_LINE + NOISE && along >= -SAME_LINE - NOISE && along <= long + SAME_LINE + NOISE
     };
     let lies = |of: &[Point2], walls: &[Wall]| of.iter().all(|&p| walls.iter().any(|&w| on(p, w)));
     lies(a, &walls(b)) && lies(b, &walls(a))
@@ -1012,6 +1023,15 @@ fn pairs_in_gap(
         let of: Vec<usize> = (olds.iter().copied())
             .filter(|&j| way(j, k) > ONE_WAY)
             .collect();
+        // One that stood there, if only one did.
+        let stood = |j: usize| {
+            let most = 0.5 * long(&was[j]).min(long(&now[k]));
+            off(j, k) <= EXACT && shared(&was[j], &now[k]).is_some_and(|s| s.length >= most)
+        };
+        let mut there = of.iter().copied().filter(|&j| stood(j));
+        if let (Some(j), None) = (there.next(), there.next()) {
+            return Some(j);
+        }
         // Which of several walls it is only where length and place agree.
         let most = longest(&of, was, &now[k])?;
         (of.iter().all(|&j| off(most, k) <= off(j, k) + SAME_LINE)).then_some(most)
@@ -1056,7 +1076,7 @@ fn bends_at(walls: &[Wall], i: usize) -> (i32, i32) {
 
 /// Whether the walls `a` and `b` lie on one line, one way.
 fn in_line(a: &Wall, b: &Wall) -> bool {
-    shared(a, b).is_some_and(|s| s.way > PARALLEL && s.off <= SAME_LINE)
+    shared(a, b).is_some_and(|s| s.way > PARALLEL && s.off <= SAME_LINE + NOISE)
 }
 
 /// The old walls that are gone into the new wall `w`, which is the old wall
@@ -1132,8 +1152,17 @@ fn apart(how: Same, o: &Wall, w: &Wall) -> Option<f64> {
         Same::Corners => (near(o.0, w.0) && near(o.1, w.1)).then_some(0.0),
         Same::Line => {
             let shared = e.min(long) - s.max(0.0);
-            let on = off_s.abs() <= SAME_LINE && off_e.abs() <= SAME_LINE;
-            (on && way > PARALLEL && shared > 2.0 * SAME_CORNER).then_some(-shared)
+            let near = |off: f64| off.abs() <= SAME_LINE + NOISE;
+            // Judged where both stand: the old wall may be askew by the
+            // rounding of its corners, and its line drawn on is farther off.
+            // A short stretch may only cross it and is judged by the whole.
+            let off = |along: f64| off_s + (off_e - off_s) * (along - s) / (e - s);
+            let beside = near(off(s.max(0.0))) && near(off(e.min(long)));
+            let most = shared >= 0.5 * long.min(wide);
+            let on = (near(off_s) && near(off_e)) || (most && beside);
+            // What is only a corner written to centimetres is no piece.
+            let piece = shared > 2.0 * SAME_CORNER && (most || shared > AS_IT_WAS);
+            (on && way > PARALLEL && piece).then_some(-shared)
         }
         Same::Start => corner(o.0, w.0).filter(|_| way > ONE_WAY),
         Same::End => corner(o.1, w.1).filter(|_| way > ONE_WAY),

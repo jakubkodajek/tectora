@@ -737,7 +737,8 @@ alone. Each wall is by the first of these that holds:
    in the order it had, else turned the least. A rectangle turned by exactly 180
    degrees is so read as moved: its figures are the same.
 3. Otherwise a new wall is the old one between the same two corners, else the one
-   it lies along (within 1 cm, the longest shared piece first), else the one that
+   it lies along (within 1 cm where both stand, over more than 2 cm or half of the
+   shorter one, the longest shared piece first), else the one that
    starts or ends at the same corner (within 1 cm) and turned by less than 60
    degrees, else the one that stood in its position: between the same walls found
    before it. A piece of a wall that was cut, and a wall on the line of one that
@@ -747,8 +748,9 @@ alone. Each wall is by the first of these that holds:
    the new ones that run its way (within 2.5 degrees), by more than 1 cm, so the cheek of a porch or bay does not
    get the roof of the long wall beside it; this counts for all walls in that
    position, also where they lie apart (two recesses down to the same wall). Where several old walls are left in
-   one position, a new one is the one of them that is both the longest and the
-   nearest, and only if the building bends the same way at its ends. Where that
+   one position, a new one is the one of them that stood there (the only one
+   within 10 cm beside it, over half of the shorter one), else the one that is
+   both the longest and the nearest, and only if the building bends the same way at its ends. Where that
    cannot be told the wall is new; the definition of a wall that is gone goes
    with it. No definition goes to a wall that runs across or against its old one.
    An old wall is one new wall: of a wall cut in two in its place the longer piece
@@ -781,8 +783,13 @@ Open, because the corners alone do not say what was meant:
   wall past which the roof goes on, `roof_continues` can go there; the loss is
   told;
 - a wing taken down and a porch, bay or recess added so that as many walls run the
-  same ways in the same order as before is read as the wing made lower and wider
-  (2): its gable goes to the wall in its place in the list, and no wall is named;
+  same ways in the same order as before is read as the wing made lower and wider,
+  and its gable goes to the wall in its place without being named: in the whole
+  outline (2; an L 14 x 6 m with gables on walls 1 and 4 given as (0,0) (14,0)
+  (14,4) (11,4) (11,6) (0,6) has a gable at the back), and with another count of
+  corners in one position between walls that are found (3; a T, a Z, a cross). In
+  the sweep of 2027-01-02 that was 87 of 1,249 outlines changed in place and 140
+  of 1,172 also moved (before this rule 1,204 and 1,137);
 - of a wall that was moved and cut in two, the piece that starts nearer to the
   old wall's start keeps the roof, be it the shorter one; the other is named
   (decision D2 of 2027-01-02 wants the longer one, as in 3);
@@ -976,6 +983,12 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::of_two_recesses_neither_gets_the_gable_that_is_gone`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::a_nearly_square_house_moved_and_corrected_is_not_turned`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::no_old_wall_is_two_new_ones`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_gable_moved_by_a_centimetre_and_cut_stays_on_the_longer_piece`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_made_longer_keeps_its_roof_where_the_old_one_was_askew`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_wall_askew_that_stands_keeps_its_roof_beside_a_longer_one_that_is_gone`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::of_two_pieces_of_a_continuing_gable_the_shorter_is_named`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::the_wing_of_an_l_mirrored_in_its_place_is_new_and_named`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_names_the_wing_of_an_l_mirrored_in_its_place`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_one_gable_to_no_two_walls`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_turns_no_nearly_square_house`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_says_that_a_building_that_stands_is_not_mirrored`
