@@ -751,5 +751,29 @@
       "a_rectangular_tower_is_the_same_whichever_side_is_the_width"
     ],
     "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+  },
+  {
+    "id": "CUT-01C",
+    "title": "A roof window 2.01 to 2.05 cm past a face edge is saved with window_off_roof on the south and west sides and refused on the north and east",
+    "severity": "C",
+    "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
+    "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md CUT-01C; needs section core's batch 4e88b004",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "INP-006: the placement check of edit/openings.rs gives the same answer on every side of the roof and in every pose: a window corner more than 2 cm (WindowPlan::REACH) past the face edge is refused on all four sides, up to 2 cm it is taken",
+    "package": "CUT",
+    "oracle": []
+  },
+  {
+    "id": "MODEL-R1-02",
+    "title": "The dormer profile reads a pitch break exactly at the eave with the wall's pitch where the roof uses the break's",
+    "severity": "C",
+    "source": "section core report (core-report.md, For other sections), via the main thread 2027-01-02",
+    "repro": "see /mnt/project-files/whole-app-test-2026-12-31/core-report.md MODEL-R1-02",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "edit/dormers.rs::profile reads a pitch break at the eave height as the roof does (the break's pitch from the eave up); edit/calc.rs and app/src/lib/dormers.ts belong to sections export and ui",
+    "package": "DORM",
+    "oracle": []
   }
 ]
