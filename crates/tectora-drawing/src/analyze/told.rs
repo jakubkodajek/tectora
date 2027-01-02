@@ -1,0 +1,643 @@
+//! What the numbers written on a sheet tell of its dimensions.
+//!
+//! Each number is of one span of one dimension line. They are given out
+//! together: first to the spans that are read already and as long as the
+//! number says, then, where no such span is left for a number, to two places
+//! on a line near it that lie as far apart. So the number of the next line of
+//! a stack takes no mark off this one, and a line whose marks were not
+//! recognised is read by its numbers.
+
+use std::collections::{HashMap, HashSet};
+
+use super::{
+    Doubt, Found, GridIndex, MARK_MIN_MM, MIN_MARK_DEG, MIN_SPAN_MM, OVERRUN_MM, SAME_MARK_MM,
+    SQUARE_DEG, TOUCH_MM, angle_between, is_near, same_pen,
+};
+use crate::numbers::Number;
+use crate::{Segment, round};
+
+/// A number this close to a dimension line, from edge to line, is beside it,
+/// sheet mm.
+const BESIDE_MM: f64 = 3.0;
+/// A number lies this close to the middle of its dimension, sheet mm.
+const CENTRED_MM: f64 = 2.5;
+/// A number agrees with a drawn length within this share, and with what the
+/// plot rounds, sheet mm.
+const AGREES: f64 = 0.01;
+const AGREES_MM: f64 = 0.15;
+/// The slash of a dimension is shorter than this, sheet mm.
+const SLASH_MM: f64 = 7.0;
+/// A number moved off its short dimension lies this close to it, sheet mm.
+const MOVED_MM: f64 = 10.0;
+/// What it counts, in mm, that a number lies on the side of a line where the
+/// others of the sheet do not.
+const OTHER_SIDE_MM: f64 = 1.0;
+/// Lines looked at for one number at most, the nearest first.
+const MAX_LINES_OF_ONE: usize = 12;
+/// Places looked at on one line for one number at most.
+const MAX_PLACES: usize = 400;
+
+/// A place on a line where others meet it as marks do.
+struct Place {
+    t: f64,
+    /// The lines that meet it there.
+    by: Vec<Meets>,
+}
+
+#[derive(Clone, Copy)]
+struct Meets {
+    line: usize,
+    width: f64,
+    square: bool,
+}
+
+/// A dimension line a number can be of.
+#[derive(Clone, Copy)]
+struct Beside {
+    /// Its index among the lines, and how far along it the number lies, mm.
+    line: usize,
+    t: f64,
+    /// How far the number is from it, mm.
+    off: f64,
+    /// The number is written along it, and on its upper side as it is read.
+    along: bool,
+    above: bool,
+}
+
+/// A number with two places it can stand between.
+#[derive(Clone, Copy)]
+struct Fit {
+    number: usize,
+    line: usize,
+    from: f64,
+    to: f64,
+    cost: f64,
+}
+
+/// The mm (or cm, m) a mm of the sheet stands for.
+struct Scales(Vec<f64>);
+
+impl Scales {
+    fn agree(&self, n: &Number, span: f64) -> bool {
+        let ratio = n.value / span;
+        if self.0.is_empty() {
+            return !n.is_size && round_scale(ratio).is_some();
+        }
+        // In order, so only those close to it are looked at.
+        let first = self.0.partition_point(|k| *k < 0.8 * ratio);
+        let near = self.0[first..].iter().take_while(|k| **k <= 1.25 * ratio);
+        span > 0.0 && near.copied().any(|k| agrees(n, span, k))
+    }
+
+    /// By how much `span` is not as long as `n` says, mm.
+    fn error(&self, n: &Number, span: f64) -> f64 {
+        let off = |k: f64| (n.value / k - span).abs();
+        match round_scale(n.value / span) {
+            Some(k) if self.0.is_empty() => off(k),
+            _ => self.0.iter().map(|k| off(*k)).fold(1e3, f64::min),
+        }
+    }
+}
+
+fn agrees(n: &Number, span: f64, k: f64) -> bool {
+    (n.value - k * span).abs() <= k * (AGREES * span + AGREES_MM)
+}
+
+/// The usual scale (1:10, 1:20, 1:25, 1:50, 1:100, 1:200, …; in mm, cm or m)
+/// that `ratio` is, if any.
+fn round_scale(ratio: f64) -> Option<f64> {
+    if ratio.is_nan() || ratio <= 0.0 || ratio.is_infinite() {
+        return None;
+    }
+    let power = 10f64.powf(ratio.log10().floor());
+    [1.0, 2.0, 2.5, 5.0, 10.0]
+        .iter()
+        .map(|k| k * power)
+        .find(|k| (ratio - k).abs() <= AGREES * k)
+}
+
+/// Gives the chains the numbers written beside them, and adds the chains on
+/// `bare` lines that only their numbers tell. Returns the lines of these.
+pub(super) fn with_numbers(
+    chains: &mut Vec<Found>,
+    bare: &[usize],
+    lines: &[Segment],
+    numbers: &[Number],
+) -> HashSet<usize> {
+    if numbers.is_empty() || (chains.is_empty() && bare.is_empty()) {
+        return HashSet::new();
+    }
+    let mut sheet = Sheet::new(chains, bare, lines, numbers);
+    sheet.give_read_spans();
+    sheet.give_places();
+    let more = sheet.beside_only();
+    let (spans, places) = (sheet.given_spans(), sheet.places);
+    for c in chains.iter_mut() {
+        if let Some(spans) = spans.get(&c.line) {
+            c.number = true;
+            tell(c, spans, &places[&c.line], lines);
+        }
+        c.number |= more.contains(&c.line);
+    }
+    let known: HashSet<usize> = chains.iter().map(|c| c.line).collect();
+    let mut found = HashSet::new();
+    let mut new: Vec<_> = spans.iter().filter(|(l, _)| !known.contains(l)).collect();
+    new.sort_by_key(|(l, _)| **l);
+    for (&line, spans) in new {
+        if let Some(c) = read(line, spans, &places[&line], lines) {
+            chains.push(c);
+            found.insert(line);
+        }
+    }
+    found
+}
+
+/// The numbers of a sheet and the lines they are beside.
+struct Sheet<'a> {
+    lines: &'a [Segment],
+    numbers: &'a [Number],
+    /// The places of the chains read, by their line.
+    read: HashMap<usize, Vec<f64>>,
+    beside: Vec<Vec<Beside>>,
+    places: HashMap<usize, Vec<Place>>,
+    scales: Scales,
+    /// Whether numbers stand above their lines here.
+    above: bool,
+    /// The span each number is given.
+    given: Vec<Option<Fit>>,
+}
+
+impl<'a> Sheet<'a> {
+    fn new(chains: &[Found], bare: &[usize], lines: &'a [Segment], numbers: &'a [Number]) -> Self {
+        let read: HashMap<usize, Vec<f64>> =
+            chains.iter().map(|c| (c.line, c.at.clone())).collect();
+        let on: Vec<usize> = (chains.iter().map(|c| c.line))
+            .chain(bare.iter().copied())
+            .collect();
+        let beside = beside(&on, lines, numbers);
+        let places = places(&beside, &read, lines);
+        let mut sheet = Sheet {
+            lines,
+            numbers,
+            read,
+            beside,
+            places,
+            scales: Scales(Vec::new()),
+            above: true,
+            given: vec![None; numbers.len()],
+        };
+        sheet.scales = sheet.find_scales();
+        sheet.above = sheet.are_above();
+        sheet
+    }
+
+    /// The scales of the sheet: what number a mm stands for where a number
+    /// lies at the middle of a span. Two that agree are no chance; without
+    /// such the usual scale that explains the most numbers.
+    fn find_scales(&self) -> Scales {
+        let mut of_spans: Vec<f64> = Vec::new();
+        for (n, beside) in self.numbers.iter().zip(&self.beside) {
+            let read = beside.iter().filter(|b| b.along);
+            let first = read.filter_map(|b| Some((b, self.read.get(&b.line)?)));
+            let centred = first.take(1).find_map(|(b, at)| {
+                let centred = |w: &&[f64]| ((w[0] + w[1]) / 2.0 - b.t).abs() <= CENTRED_MM;
+                at.windows(2).find(centred)
+            });
+            if let Some(w) = centred.filter(|_| !n.is_size) {
+                of_spans.push(n.value / (w[1] - w[0]));
+            }
+        }
+        of_spans.sort_by(f64::total_cmp);
+        let groups: Vec<&[f64]> = (of_spans.chunk_by(|a, b| b - a <= AGREES * a))
+            .filter(|g| g.len() >= 2)
+            .collect();
+        // Marks read wrongly can agree too, so of the unusual scales only one
+        // that explains as much as any usual one.
+        let usual = |g: &&&[f64]| round_scale(g[g.len() / 2]).is_some();
+        let most = groups.iter().filter(usual).map(|g| g.len()).max();
+        let kept = groups.iter().filter(|g| usual(g) || Some(g.len()) >= most);
+        let mut scales: Vec<f64> = kept
+            .map(|g| round_scale(g[g.len() / 2]).unwrap_or(g[g.len() / 2]))
+            .collect();
+        if most.is_none() {
+            scales.extend(self.scale_of_places());
+        }
+        scales.sort_by(f64::total_cmp);
+        Scales(scales)
+    }
+
+    /// The usual scale at which the most numbers, two at least, lie between
+    /// two places as far apart as they say.
+    fn scale_of_places(&self) -> Option<f64> {
+        let mut told: HashMap<i64, (usize, f64)> = HashMap::new();
+        for (n, beside) in self.numbers.iter().zip(&self.beside) {
+            let mut of_this: HashMap<i64, f64> = HashMap::new();
+            for b in beside.iter().filter(|b| b.along && !n.is_size) {
+                for (from, to) in self.pairs(b) {
+                    if let Some(k) = round_scale(n.value / (to - from)) {
+                        of_this.insert((k.log10() * 1000.0).round() as i64, k);
+                    }
+                }
+            }
+            for (key, k) in of_this {
+                told.entry(key).or_insert((0, k)).0 += 1;
+            }
+        }
+        let best = told.values().max_by(|a, b| {
+            let by_scale = || b.1.total_cmp(&a.1);
+            a.0.cmp(&b.0).then_with(by_scale)
+        });
+        best.filter(|b| b.0 >= 2).map(|b| b.1)
+    }
+
+    /// The places around the number at `b` that it is in the middle of.
+    fn pairs(&self, b: &Beside) -> Vec<(f64, f64)> {
+        let Some(places) = self.places.get(&b.line) else {
+            return Vec::new();
+        };
+        let at = |k: f64| places.partition_point(|p| p.t < k);
+        let middle = at(b.t);
+        let mut out = Vec::new();
+        for a in places[..middle].iter().rev().take(MAX_PLACES) {
+            let other = 2.0 * b.t - a.t;
+            let from = at((other - 2.0 * CENTRED_MM).max(b.t));
+            let ends = places[from..].iter().take(MAX_PLACES);
+            let ends = ends.take_while(|p| p.t <= other + 2.0 * CENTRED_MM);
+            let long = ends.filter(|p| p.t - a.t >= MIN_SPAN_MM);
+            out.extend(long.map(|p| (a.t, p.t)));
+        }
+        out
+    }
+
+    /// Whether most numbers stand above their lines, as they are read.
+    fn are_above(&self) -> bool {
+        let mut sides = [0usize; 2];
+        for (i, beside) in self.beside.iter().enumerate() {
+            let fits: Vec<&Beside> = (beside.iter())
+                .filter(|b| b.along && self.read_span(i, b).is_some())
+                .collect();
+            if let [only] = fits[..] {
+                sides[usize::from(only.above)] += 1;
+            }
+        }
+        sides[1] >= sides[0]
+    }
+
+    /// The span read at `b` that is as long as number `i` says.
+    fn read_span(&self, i: usize, b: &Beside) -> Option<(f64, f64)> {
+        let fits = |w: &&[f64]| {
+            ((w[0] + w[1]) / 2.0 - b.t).abs() <= CENTRED_MM
+                && self.scales.agree(&self.numbers[i], w[1] - w[0])
+        };
+        let w = self.read.get(&b.line)?.windows(2).find(fits)?;
+        Some((w[0], w[1]))
+    }
+
+    fn cost(&self, b: &Beside) -> f64 {
+        let side = b.along && b.above != self.above;
+        b.off + if side { OTHER_SIDE_MM } else { 0.0 }
+    }
+
+    /// Gives as many numbers as it can a span that is read, each the nearest:
+    /// a number goes to another span where one that has only this one needs it.
+    fn give_read_spans(&mut self) {
+        let fits: Vec<Vec<Fit>> = (self.beside.iter().enumerate())
+            .map(|(i, beside)| {
+                let fits = beside.iter().filter_map(|b| {
+                    let (from, to) = self.read_span(i, b)?;
+                    Some(Fit {
+                        number: i,
+                        line: b.line,
+                        from,
+                        to,
+                        cost: self.cost(b),
+                    })
+                });
+                let mut fits: Vec<Fit> = fits.collect();
+                fits.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+                fits
+            })
+            .collect();
+        let mut order: Vec<&Fit> = fits.iter().flatten().collect();
+        order.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+        let key = |f: &Fit| (f.line, (f.from * 1000.0) as i64);
+        let mut owner: HashMap<(usize, i64), usize> = HashMap::new();
+        for f in order {
+            if self.given[f.number].is_none() && !owner.contains_key(&key(f)) {
+                owner.insert(key(f), f.number);
+                self.given[f.number] = Some(*f);
+            }
+        }
+        for i in 0..fits.len() {
+            if self.given[i].is_some() {
+                continue;
+            }
+            // A way from span to span to a free one, the shortest first.
+            let mut from: HashMap<(usize, i64), (usize, Fit)> = HashMap::new();
+            let mut next = std::collections::VecDeque::from([i]);
+            let mut free = None;
+            'search: while let Some(n) = next.pop_front() {
+                for f in &fits[n] {
+                    if from.contains_key(&key(f)) {
+                        continue;
+                    }
+                    from.insert(key(f), (n, *f));
+                    match owner.get(&key(f)) {
+                        Some(&o) => next.push_back(o),
+                        None => {
+                            free = Some(key(f));
+                            break 'search;
+                        }
+                    }
+                }
+            }
+            while let Some(k) = free {
+                let (n, f) = from[&k];
+                free = self.given[n].map(|was| key(&was));
+                owner.insert(k, n);
+                self.given[n] = Some(f);
+            }
+        }
+    }
+
+    /// Gives the numbers left over two places that lie as far apart as they
+    /// say, where no number given already says otherwise: the shortest first,
+    /// then the nearest.
+    fn give_places(&mut self) {
+        let mut fits: Vec<Fit> = Vec::new();
+        for (i, beside) in self.beside.iter().enumerate() {
+            if self.given[i].is_some() {
+                continue;
+            }
+            let n = &self.numbers[i];
+            for b in beside.iter().filter(|b| b.along) {
+                let own = self.read.get(&b.line);
+                let strange = |t: f64| {
+                    let known = own.is_some_and(|at| is_near(at, t, SAME_MARK_MM));
+                    if known { 0.0 } else { 0.2 }
+                };
+                let pairs = self.pairs(b).into_iter();
+                let best = pairs
+                    .filter(|(from, to)| self.scales.agree(n, to - from))
+                    .map(|(from, to)| {
+                        let centre = ((from + to) / 2.0 - b.t).abs();
+                        let off = self.scales.error(n, to - from);
+                        (off + 0.1 * centre + strange(from) + strange(to), from, to)
+                    })
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                if let Some((off, from, to)) = best {
+                    fits.push(Fit {
+                        number: i,
+                        line: b.line,
+                        from,
+                        to,
+                        cost: self.cost(b) + off,
+                    });
+                }
+            }
+        }
+        let mut given: HashMap<usize, Vec<(f64, f64)>> = self.given_spans();
+        let length = |f: &Fit| ((f.to - f.from) * 2.0).round();
+        fits.sort_by(|a, b| {
+            let by_length = length(a).total_cmp(&length(b));
+            by_length.then(a.cost.total_cmp(&b.cost))
+        });
+        for f in fits {
+            let here = given.entry(f.line).or_default();
+            let apart = |s: &(f64, f64)| f.to <= s.0 + SAME_MARK_MM || f.from >= s.1 - SAME_MARK_MM;
+            if self.given[f.number].is_none() && here.iter().all(apart) {
+                here.push((f.from, f.to));
+                self.given[f.number] = Some(f);
+            }
+        }
+    }
+
+    /// The spans that have a number, by their line and in order.
+    fn given_spans(&self) -> HashMap<usize, Vec<(f64, f64)>> {
+        let mut out: HashMap<usize, Vec<(f64, f64)>> = HashMap::new();
+        for f in self.given.iter().flatten() {
+            out.entry(f.line).or_default().push((f.from, f.to));
+        }
+        for spans in out.values_mut() {
+            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        out
+    }
+
+    /// The lines of chains with a number beside them that is as long as one of
+    /// their spans, but moved off it: there was no room over it.
+    fn beside_only(&self) -> HashSet<usize> {
+        let mut out = HashSet::new();
+        for (i, beside) in self.beside.iter().enumerate() {
+            if self.given[i].is_some() {
+                continue;
+            }
+            let n = &self.numbers[i];
+            let moved = |b: &&Beside| {
+                let room = n.half[0] + MOVED_MM;
+                (self.read.get(&b.line)).is_some_and(|at| {
+                    at.windows(2).any(|w| {
+                        b.t >= w[0] - room
+                            && b.t <= w[1] + room
+                            && self.scales.agree(n, w[1] - w[0])
+                    })
+                })
+            };
+            out.extend(beside.iter().find(moved).map(|b| b.line));
+        }
+        out
+    }
+}
+
+/// The lines `on` that each of `numbers` lies beside, the nearest first.
+fn beside(on: &[usize], lines: &[Segment], numbers: &[Number]) -> Vec<Vec<Beside>> {
+    let segs: Vec<Segment> = on.iter().map(|&l| lines[l]).collect();
+    let index = GridIndex::new(&segs, super::CELL_MM);
+    let of_number = |n: &Number| {
+        let (s, c) = n.angle_deg.to_radians().sin_cos();
+        let arm = |[dx, dy]: [f64; 2], k: f64| Segment {
+            a: [n.mid[0] - k * dx, n.mid[1] - k * dy],
+            b: [n.mid[0] + k * dx, n.mid[1] + k * dy],
+            width: 0.0,
+            dashed: false,
+        };
+        let mut near = index.near(&arm([c, s], n.half[0] + BESIDE_MM));
+        near.extend(index.near(&arm([-s, c], n.half[1] + BESIDE_MM)));
+        near.sort_unstable();
+        near.dedup();
+        let mut close: Vec<(f64, Beside)> = (near.into_iter())
+            .filter_map(|k| {
+                let l = &segs[k];
+                let len = l.length();
+                let (dx, dy) = ((l.b[0] - l.a[0]) / len, (l.b[1] - l.a[1]) / len);
+                let turn = (c * dx + s * dy).abs();
+                let across = (s * dx - c * dy).abs();
+                let (x, y) = (n.mid[0] - l.a[0], n.mid[1] - l.a[1]);
+                let t = x * dx + y * dy;
+                let off = (x * dy - y * dx).abs() - across * n.half[0] - turn * n.half[1];
+                let room = turn * n.half[0] + across * n.half[1] + BESIDE_MM;
+                let along = turn > 0.98;
+                let most = if along { BESIDE_MM } else { BESIDE_MM / 2.0 };
+                // The foot of the number on the line, seen as it is read: y
+                // goes down the sheet.
+                let foot = [l.a[0] + t * dx - n.mid[0], l.a[1] + t * dy - n.mid[1]];
+                let beside = off <= most && t >= -room && t <= len + room;
+                let past = (-t).max(t - len).max(0.0);
+                let it = Beside {
+                    line: on[k],
+                    t,
+                    off: off.max(0.0),
+                    along,
+                    above: -foot[0] * s + foot[1] * c > 0.0,
+                };
+                beside.then_some((it.off + past, it))
+            })
+            .collect();
+        close.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.line.cmp(&b.1.line)));
+        close.truncate(MAX_LINES_OF_ONE);
+        close.into_iter().map(|c| c.1).collect()
+    };
+    numbers.iter().map(of_number).collect()
+}
+
+/// The places on the lines beside numbers, where others meet them as marks do.
+fn places(
+    beside: &[Vec<Beside>],
+    read: &HashMap<usize, Vec<f64>>,
+    lines: &[Segment],
+) -> HashMap<usize, Vec<Place>> {
+    let wanted: HashSet<usize> = beside.iter().flatten().map(|b| b.line).collect();
+    if wanted.is_empty() {
+        return HashMap::new();
+    }
+    let index = GridIndex::new(lines, super::CELL_MM);
+    let on_line = |l: usize| {
+        let on = &lines[l];
+        let len = on.length();
+        let (dx, dy) = ((on.b[0] - on.a[0]) / len, (on.b[1] - on.a[1]) / len);
+        let across = |p: [f64; 2]| (p[1] - on.a[1]) * dx - (p[0] - on.a[0]) * dy;
+        let mut met: Vec<(f64, Meets)> = Vec::new();
+        for k in index.near(on) {
+            let m = &lines[k];
+            let turn = angle_between(m.angle_deg(), on.angle_deg());
+            let square = turn >= SQUARE_DEG;
+            let long = m.length();
+            if k == l || long < MARK_MIN_MM || turn < MIN_MARK_DEG || !square && long > SLASH_MM {
+                continue;
+            }
+            let (sa, sb) = (across(m.a), across(m.b));
+            if sa * sb > 0.0 && sa.abs().min(sb.abs()) > TOUCH_MM {
+                continue;
+            }
+            let k_on = if sa == sb {
+                0.0
+            } else {
+                (sa / (sa - sb)).clamp(0.0, 1.0)
+            };
+            let p = [0, 1].map(|i| m.a[i] + k_on * (m.b[i] - m.a[i]));
+            let t = (p[0] - on.a[0]) * dx + (p[1] - on.a[1]) * dy;
+            if t >= -TOUCH_MM && t <= len + TOUCH_MM {
+                let meets = Meets {
+                    line: k,
+                    width: m.width,
+                    square,
+                };
+                met.push((t, meets));
+            }
+        }
+        met.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut out: Vec<Place> = Vec::new();
+        for (t, by) in met {
+            match out.last_mut() {
+                Some(p) if t - p.t < SAME_MARK_MM => p.by.push(by),
+                _ => out.push(Place { t, by: vec![by] }),
+            }
+        }
+        // The places read stay as they are.
+        for &t in read.get(&l).into_iter().flatten() {
+            match out.iter_mut().find(|p| (p.t - t).abs() < SAME_MARK_MM) {
+                Some(p) => p.t = t,
+                None => out.push(Place { t, by: Vec::new() }),
+            }
+        }
+        out.sort_by(|a, b| a.t.total_cmp(&b.t));
+        out
+    };
+    wanted.into_iter().map(|l| (l, on_line(l))).collect()
+}
+
+/// The places outside `spans` that are marks too: where a line in the pen of
+/// the marks that the numbers tell stands at the end of the dimension line, or
+/// between two of these spans.
+fn more_marks(spans: &[(f64, f64)], places: &[Place], len: f64) -> Vec<f64> {
+    let told = |t: f64| (spans.iter()).any(|s| (s.0 - t).abs().min((s.1 - t).abs()) < SAME_MARK_MM);
+    let marks: Vec<Meets> = (places.iter().filter(|p| told(p.t)))
+        .flat_map(|p| p.by.iter().copied())
+        .collect();
+    // The pen most of them have: others lie at some of them by chance.
+    let ends = places.iter().filter(|p| told(p.t)).count();
+    let like = |m: &Meets| {
+        let same = |k: &&Meets| k.square == m.square && same_pen(k.width, m.width);
+        marks.iter().filter(same).count() * 4 >= ends * 3
+    };
+    let (first, last) = (spans[0].0, spans[spans.len() - 1].1);
+    let covered = |t: f64| {
+        spans
+            .iter()
+            .any(|s| t > s.0 - SAME_MARK_MM && t < s.1 + SAME_MARK_MM)
+    };
+    let at_end = |t: f64| t.min(len - t) <= OVERRUN_MM;
+    (places.iter())
+        .filter(|p| !covered(p.t) && (at_end(p.t) || p.t > first && p.t < last))
+        .filter(|p| p.by.iter().any(like))
+        .map(|p| p.t)
+        .collect()
+}
+
+/// Reads the chain `c` again as the numbers of `spans` tell it.
+fn tell(c: &mut Found, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]) {
+    let on = &lines[c.line];
+    let inside = |t: f64| {
+        let between = |s: &(f64, f64)| t > s.0 + SAME_MARK_MM && t < s.1 - SAME_MARK_MM;
+        spans.iter().any(between)
+    };
+    c.at.retain(|&t| !inside(t));
+    let more = more_marks(spans, places, on.length());
+    for t in spans.iter().flat_map(|s| [s.0, s.1]).chain(more) {
+        if c.at.iter().all(|u| (t - u).abs() >= SAME_MARK_MM) {
+            c.at.push(t);
+        }
+    }
+    c.at.sort_by(f64::total_cmp);
+    c.others
+        .retain(|&t| !inside(t) && !is_near(&c.at, t, SAME_MARK_MM));
+    c.write(on);
+}
+
+/// The chain on a line without one that the numbers of `spans` tell: a single
+/// one only where the line ends at its marks.
+fn read(line: usize, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]) -> Option<Found> {
+    let on = &lines[line];
+    let (first, last) = (spans[0].0, spans[spans.len() - 1].1);
+    if spans.len() < 2 && first.max(on.length() - last) > OVERRUN_MM {
+        return None;
+    }
+    let mut c = Found {
+        chain: Default::default(),
+        line,
+        offset: 0.0,
+        at: Vec::new(),
+        others: Vec::new(),
+        dropped: Vec::new(),
+        marks: Vec::new(),
+        overhang: 0.0,
+        pattern: Doubt::None,
+        box_side: Doubt::None,
+        dashes: false,
+        number: true,
+    };
+    tell(&mut c, spans, places, lines);
+    let near = places.iter().filter(|p| is_near(&c.at, p.t, SAME_MARK_MM));
+    c.marks = near.flat_map(|p| p.by.iter().map(|m| m.line)).collect();
+    (!c.chain.dimensions.is_empty() && round(c.chain.sheet_mm, 3) > 0.0).then_some(c)
+}

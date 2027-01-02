@@ -10,11 +10,13 @@
 
 use serde::Serialize;
 
-use crate::numbers::{Number, numbers};
+use crate::numbers::{are_lengths, numbers};
 use crate::{
     Joined, PageContent, RectMm, Segment, along_one_line, clearly_wider, direction, dist,
     intersect, merge_collinear, round, seg_point_dist,
 };
+
+mod told;
 
 /// Shortest dimension line considered, sheet mm.
 const MIN_DIM_LINE_MM: f64 = 4.0;
@@ -65,15 +67,6 @@ const PATTERN_MM: f64 = 5.0;
 const SECTION_MM: f64 = 5.0;
 /// Times the marks are looked at again: each finds one more line of a stack.
 const MAX_ROUNDS: usize = 8;
-/// A number this close to a dimension line, from edge to line, is beside it,
-/// sheet mm.
-const BESIDE_MM: f64 = 3.0;
-/// A number lies this close to the middle of its dimension, sheet mm.
-const CENTRED_MM: f64 = 2.5;
-/// A number agrees with a drawn length within this share, and with what the
-/// plot rounds, sheet mm.
-const AGREES: f64 = 0.01;
-const AGREES_MM: f64 = 0.15;
 /// Most chains returned.
 pub const MAX_CHAINS: usize = 400;
 /// A traced edge counts as on a drawn line within this distance, mm.
@@ -402,16 +395,18 @@ impl PageContent {
                 read[i] = Some(c);
             }
         }
-        let (mut chains, mut unmarked) = (Vec::new(), Vec::new());
+        let (mut chains, mut bare) = (Vec::new(), Vec::new());
         for (l, c) in candidates.into_iter().zip(read) {
             match c {
                 Some(c) => chains.push(c),
-                None if l < in_region => unmarked.push(l),
-                None => {}
+                None => bare.push(l),
             }
         }
         name_far_overruns(&mut chains, &lines);
-        with_numbers(&mut chains, &lines, &numbers);
+        let found = told::with_numbers(&mut chains, &bare, &lines, &numbers);
+        let mut unmarked: Vec<usize> = (bare.into_iter())
+            .filter(|l| *l < in_region && !found.contains(l))
+            .collect();
         chains.retain(|c| {
             let none = c.is_none() && !c.number;
             if none && c.line < in_region {
@@ -425,8 +420,9 @@ impl PageContent {
         });
         without_extension_lines(&mut chains);
         search.numbers = chains.iter().any(|c| c.number);
+        let has_lengths = search.numbers || are_lengths(&numbers);
         for c in &mut chains {
-            c.chain.no_text = search.numbers && !c.number;
+            c.chain.no_text = has_lengths && !c.number;
         }
         chains.retain(|c| c.line < in_region);
         search.lines_without_marks = unmarked.len();
@@ -696,178 +692,6 @@ fn name_far_overruns(chains: &mut [Found], lines: &[Segment]) {
     for (c, on) in chains.iter_mut().zip(&on) {
         c.write(on);
     }
-}
-
-/// Where a number lies: the chain, how far along its line, and whether it is
-/// written along that line.
-type Place = (usize, f64, bool);
-
-/// Gives the chains the numbers written beside them. A number is of the chain
-/// nearest to it, and where it is as long as two marks are apart that it lies
-/// between, no mark lies between these: it was another line.
-fn with_numbers(chains: &mut [Found], lines: &[Segment], numbers: &[Number]) {
-    if numbers.is_empty() || chains.is_empty() {
-        return;
-    }
-    let on: Vec<Segment> = chains.iter().map(|c| lines[c.line]).collect();
-    let index = GridIndex::new(&on, CELL_MM);
-    // From the first to the last place that is a mark or may be one.
-    let reach = |c: &Found| {
-        let all = || c.at.iter().chain(&c.others).copied();
-        (
-            all().fold(f64::INFINITY, f64::min),
-            all().fold(f64::NEG_INFINITY, f64::max),
-        )
-    };
-    let ratio = |n: &Number, span: f64| n.value / span;
-    // Each number with the chains it lies beside, the nearest first, and how
-    // far along their lines.
-    let mut beside: Vec<(&Number, Vec<Place>)> = Vec::new();
-    for n in numbers {
-        let (s, c) = n.angle_deg.to_radians().sin_cos();
-        let arm = |[dx, dy]: [f64; 2], k: f64| Segment {
-            a: [n.mid[0] - k * dx, n.mid[1] - k * dy],
-            b: [n.mid[0] + k * dx, n.mid[1] + k * dy],
-            width: 0.0,
-            dashed: false,
-        };
-        let mut near = index.near(&arm([c, s], n.half[0] + BESIDE_MM));
-        near.extend(index.near(&arm([-s, c], n.half[1] + BESIDE_MM)));
-        near.sort_unstable();
-        near.dedup();
-        let mut close: Vec<(f64, usize, f64, bool)> = (near.into_iter())
-            .filter_map(|k| {
-                let l = &lines[chains[k].line];
-                let (dx, dy) = direction(l);
-                let turn = (c * dx + s * dy).abs();
-                let across = (s * dx - c * dy).abs();
-                let (x, y) = (n.mid[0] - l.a[0], n.mid[1] - l.a[1]);
-                let back = (l.b[0] - l.a[0]) * dx + (l.b[1] - l.a[1]) * dy < 0.0;
-                let t = if back {
-                    -(x * dx + y * dy)
-                } else {
-                    x * dx + y * dy
-                };
-                let off = (x * dy - y * dx).abs() - across * n.half[0] - turn * n.half[1];
-                let room = turn * n.half[0] + across * n.half[1] + BESIDE_MM;
-                let (from, to) = reach(&chains[k]);
-                let along = turn > 0.98;
-                let most = if along { BESIDE_MM } else { BESIDE_MM / 2.0 };
-                let beside = off <= most && t >= from - room && t <= to + room;
-                beside.then_some({
-                    // Of two beside one another, the one it lies over.
-                    let past = (from - t).max(t - to).max(0.0);
-                    (off.max(0.0) + past, k, t, along)
-                })
-            })
-            .collect();
-        close.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        beside.push((n, close.into_iter().map(|c| (c.1, c.2, c.3)).collect()));
-    }
-    // The scales of the sheet: what number a mm stands for where a number lies
-    // at the middle of a span. Two that agree are no chance.
-    let mut scales: Vec<f64> = (beside.iter())
-        .filter_map(|(n, close)| {
-            let &(k, t, _) = close.iter().find(|c| c.2)?;
-            let centred = |w: &&[f64]| ((w[0] + w[1]) / 2.0 - t).abs() <= CENTRED_MM;
-            let span = chains[k].at.windows(2).find(centred)?;
-            Some(ratio(n, span[1] - span[0]))
-        })
-        .collect();
-    scales.sort_by(f64::total_cmp);
-    let scales: Vec<f64> = (scales.windows(2))
-        .filter(|w| w[1] - w[0] <= AGREES * w[0])
-        .map(|w| w[0])
-        .collect();
-    let agrees = |n: &Number, span: f64| {
-        let off = |k: f64| (n.value - k * span).abs() <= k * (AGREES * span + AGREES_MM);
-        if scales.is_empty() {
-            return round_scale(ratio(n, span));
-        }
-        // In order, so only those close to it are looked at.
-        let first = scales.partition_point(|k| *k < 0.8 * ratio(n, span));
-        let near = scales[first..]
-            .iter()
-            .take_while(|k| **k <= 1.25 * ratio(n, span));
-        span > 0.0 && near.copied().any(off)
-    };
-    let mut told: std::collections::HashMap<usize, Vec<(f64, &Number)>> = Default::default();
-    for (n, close) in &beside {
-        // Text across a line is beside another one more often than not.
-        let fits = |&&(k, t, along): &&Place| {
-            let own =
-                |w: &[f64]| ((w[0] + w[1]) / 2.0 - t).abs() <= CENTRED_MM && agrees(n, w[1] - w[0]);
-            along || chains[k].at.windows(2).any(own)
-        };
-        if let Some(&(k, t, _)) = close.iter().find(fits) {
-            chains[k].number = true;
-            told.entry(k).or_default().push((t, n));
-        }
-    }
-    for (k, c) in chains.iter_mut().enumerate() {
-        let Some(told) = told.get(&k) else { continue };
-        // The pairs of places the numbers are written between.
-        let mut places: Vec<f64> = (c.at.iter())
-            .chain(&c.others)
-            .chain(&c.dropped)
-            .copied()
-            .collect();
-        places.sort_by(f64::total_cmp);
-        places.dedup_by(|a, b| (*a - *b).abs() < SAME_MARK_MM);
-        let mut spans: Vec<(f64, f64)> = Vec::new();
-        for (t, n) in told.iter().take(MAX_CHAINS) {
-            let before = places.partition_point(|p| p < t);
-            let mut found: Option<(f64, f64, f64)> = None;
-            for &a in &places[..before] {
-                // It lies at the middle, so the other end is as far from it.
-                let other = 2.0 * t - a;
-                let from = places.partition_point(|p| *p < other - 2.0 * CENTRED_MM);
-                let ends = places[from..].iter();
-                for &b in ends.take_while(|p| **p <= other + 2.0 * CENTRED_MM) {
-                    let off = ((a + b) / 2.0 - t).abs();
-                    if b > *t && found.is_none_or(|f| off < f.0) && agrees(n, b - a) {
-                        found = Some((off, a, b));
-                    }
-                }
-            }
-            spans.extend(found.map(|f| (f.1, f.2)));
-        }
-        spans.sort_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)));
-        let mut sure: Vec<(f64, f64)> = Vec::new();
-        for (a, b) in spans {
-            let apart = |s: &(f64, f64)| b <= s.0 + SAME_MARK_MM || a >= s.1 - SAME_MARK_MM;
-            if sure.iter().all(apart) {
-                sure.push((a, b));
-            }
-        }
-        let inside =
-            |t: f64| (sure.iter()).any(|s| t > s.0 + SAME_MARK_MM && t < s.1 - SAME_MARK_MM);
-        let end = |t: f64| {
-            let at = |p: f64| (p - t).abs() < SAME_MARK_MM;
-            sure.iter().any(|s| at(s.0) || at(s.1))
-        };
-        let ends: Vec<f64> = (sure.iter().flat_map(|s| [s.0, s.1]))
-            .filter(|e| c.at.iter().all(|t| (t - e).abs() >= SAME_MARK_MM))
-            .collect();
-        c.at.extend(ends);
-        c.at.retain(|&t| !inside(t));
-        c.at.sort_by(f64::total_cmp);
-        c.at.dedup_by(|a, b| (*a - *b).abs() < SAME_MARK_MM);
-        c.others.retain(|&t| !inside(t) && !end(t));
-        c.write(&lines[c.line]);
-    }
-}
-
-/// Whether a mm of the sheet stands for a length of a usual scale (1:10,
-/// 1:20, 1:25, 1:50, 1:100, 1:200, …), in mm, cm or m.
-fn round_scale(ratio: f64) -> bool {
-    if ratio.is_nan() || ratio <= 0.0 || ratio.is_infinite() {
-        return false;
-    }
-    let mantissa = 10f64.powf(ratio.log10().rem_euclid(1.0));
-    [1.0, 2.0, 2.5, 5.0, 10.0]
-        .iter()
-        .any(|k| (mantissa - k).abs() <= AGREES * k)
 }
 
 /// A cell and those next to it.

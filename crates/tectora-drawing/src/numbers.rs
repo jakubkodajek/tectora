@@ -16,6 +16,20 @@ pub(crate) struct Number {
     pub(crate) angle_deg: f64,
     /// Half its length and half its height, mm.
     pub(crate) half: [f64; 2],
+    /// The size of a thing, as `78/118`: a window's label is written like the
+    /// dimensions of an opening.
+    pub(crate) is_size: bool,
+}
+
+/// Fewest numbers that look like lengths on a sheet whose dimensions have
+/// their numbers in the text layer.
+const MIN_LENGTHS: usize = 3;
+
+/// Whether `numbers` are those of a sheet with its dimensions written as
+/// text: a page number or two are not.
+pub(crate) fn are_lengths(numbers: &[Number]) -> bool {
+    let like_one = |n: &&Number| n.value >= 100.0 || n.value.fract() != 0.0;
+    numbers.iter().filter(like_one).count() >= MIN_LENGTHS
 }
 
 /// The dimension numbers among `texts`.
@@ -39,6 +53,7 @@ fn number(t: &TextItem) -> Option<Number> {
         mid,
         angle_deg: t.angle_deg,
         half,
+        is_size: t.text.contains('/'),
     })
 }
 
