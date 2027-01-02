@@ -337,7 +337,7 @@ fn bad_dormer(states: &[State], after: &State) -> Option<BadValue> {
                 faults(p, None, None)
             } else {
                 crate::work::tick(s.bare().iter().map(|g| g.faces.len()).sum());
-                faults_on((&s.p.parts, s.bare()), p)
+                faults_on(s.bare(), p)
             }
         };
         let mut found = of(after, &p);
