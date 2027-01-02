@@ -80,7 +80,14 @@ impl Server {
             o.remove("summary");
             // Null resets a folder or the language; any other setting it
             // leaves out (PAR-007).
-            o.retain(|k, v| !v.is_null() || NULL_RESETS.contains(&k.as_str()));
+            if let Some(d) = o.get_mut("roof_defaults").and_then(Value::as_object_mut) {
+                d.retain(|_, v| !v.is_null());
+            }
+            // Roof defaults without a value name no setting either.
+            o.retain(|k, v| {
+                (!v.is_null() && !(k == "roof_defaults" && *v == json!({})))
+                    || NULL_RESETS.contains(&k.as_str())
+            });
         }
         // A settings file that cannot be read is refused as the library
         // tools refuse it, never replaced by the defaults and the patch
