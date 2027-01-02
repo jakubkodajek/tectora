@@ -866,6 +866,151 @@ fn two_numbers_tell_no_chain_on_a_sheet_without_one() {
     assert!(found.iter().all(|c| !c.by_numbers), "{found:?}");
 }
 
+/// A dimension without its number, with another one or with a word: the
+/// extension line of the next chain that crosses it does not divide it.
+#[test]
+fn a_dimension_without_its_number_stays_whole() {
+    for number in ["", "4350", "EQ", "4000"] {
+        for cut in [150.0, 165.0, 175.5] {
+            let mut c = PageContent::default();
+            let inner = [100.0, 145.0, 185.0, 220.0];
+            add_chain(&mut c, &inner, 80.0, &["4500", number, "3500"]);
+            let outer = [cut - 100.0, 220.0 - cut].map(|v| format!("{:.0}", v * 100.0));
+            let outer = [outer[0].as_str(), outer[1].as_str()];
+            // Its extension line is too long for a mark of the inner chain.
+            add_chain(&mut c, &[100.0, cut, 220.0], 72.0, &outer);
+            for (marks, y) in [(&inner[..], 80.0), (&[100.0, cut, 220.0], 72.0)] {
+                let slash = |&x: &f64| line([x - 1.1, y + 1.1], [x + 1.1, y - 1.1], 0.25);
+                c.segments.extend(marks.iter().map(slash));
+            }
+            let found = c.dimensions(None);
+            let got = sorted(found.iter().map(lengths));
+            let want = sorted([vec![45.0, 40.0, 35.0], vec![cut - 100.0, 220.0 - cut]]);
+            assert_eq!(got, want, "{number:?} cut at {cut}: {found:?}");
+            let whole = found.iter().find(|c| c.dimensions.len() == 3);
+            let named = &whole.expect("the inner one").possible_marks;
+            if number != "4000" {
+                assert_eq!(named.len(), 1, "{number:?} at {cut}: {found:?}");
+            }
+        }
+    }
+}
+
+/// A number that fits one half of a dimension does not divide it: the other
+/// half has none.
+#[test]
+fn a_number_for_one_part_divides_no_dimension() {
+    let drawn = |more: &[(&str, f64)]| {
+        let mut c = PageContent::default();
+        add_chain(
+            &mut c,
+            &[100.0, 145.0, 185.0, 220.0],
+            80.0,
+            &["4500", "", "3500"],
+        );
+        // A line of the plan that is no mark by itself.
+        c.segments.push(line([165.0, 60.0], [165.0, 140.0], 0.13));
+        c.numbers
+            .extend(more.iter().map(|(t, x)| text(t, *x, 79.0)));
+        c.dimensions(None)
+    };
+    let found = drawn(&[("2000", 155.0)]);
+    assert_eq!(sorted(found.iter().map(lengths)), [[35.0, 40.0, 45.0]]);
+    assert_eq!(found[0].possible_marks, [[165.0, 80.0]], "{found:?}");
+    let found = drawn(&[("2000", 155.0), ("2000", 175.0)]);
+    assert_eq!(
+        sorted(found.iter().map(lengths)),
+        [[35.0, 20.0, 20.0, 45.0]]
+    );
+    assert!(found[0].possible_marks.is_empty(), "{found:?}");
+}
+
+/// A chain with slashes, whose extension lines end on it.
+fn add_slashed(c: &mut PageContent, marks: &[f64], y: f64) {
+    let (first, last) = (marks[0], marks[marks.len() - 1]);
+    (c.segments).push(line([first - 1.5, y], [last + 1.5, y], 0.18));
+    for w in marks.windows(2) {
+        let number = format!("{:.0}", (w[1] - w[0]) * 100.0);
+        // 10 pt Helvetica.
+        let run = 1.985 * (number.len() - 1) as f64;
+        let from = (w[0] + w[1] - run) / 2.0 - 1.0;
+        c.numbers.push(TextItem {
+            text: number,
+            at: [from, y - 1.0],
+            size: 3.57,
+            angle_deg: 0.0,
+            end: [from + run, y - 1.0],
+        });
+    }
+    for &x in marks {
+        c.segments.push(line([x, 99.0], [x, y], 0.18));
+        (c.segments).push(line([x - 1.2, y + 1.2], [x + 1.2, y - 1.2], 0.35));
+    }
+}
+
+/// A dimension as long as the chains are apart: its number went to the piece
+/// of the extension line between two chains, and the chain lost a mm to a
+/// mark of the outer one.
+#[test]
+fn a_short_dimension_keeps_its_length() {
+    for apart in [5.0, 6.0, 7.0, 8.0] {
+        for short in [apart, apart + 1.0] {
+            let mut c = PageContent::default();
+            add_slashed(&mut c, &[100.0, 150.0, 150.0 + short, 220.0], 80.0);
+            add_slashed(&mut c, &[100.0, 150.0, 220.0], 80.0 - apart);
+            let beside = 149.0 + short;
+            add_slashed(&mut c, &[100.0, beside, 220.0], 80.0 - 2.0 * apart);
+            for deg in [0.0, 90.0] {
+                let found = turned_round(&c, deg, false).dimensions(None);
+                let got = sorted(found.iter().map(lengths));
+                let want = [
+                    vec![50.0, short, 70.0 - short],
+                    vec![50.0, 70.0],
+                    vec![beside - 100.0, 220.0 - beside],
+                ];
+                assert_eq!(got, sorted(want), "{apart} {short} {deg}: {found:?}");
+            }
+        }
+    }
+}
+
+/// The spans of a chain follow each other from one end to the other and add
+/// up to its length, whatever its numbers say.
+#[test]
+fn the_spans_of_a_chain_add_up_to_its_length() {
+    let mut all = told_sheets();
+    all.extend(random_sheets(200));
+    for (name, s) in all {
+        let c = s.content();
+        let mut odd = c.clone();
+        for (i, t) in odd
+            .numbers
+            .iter_mut()
+            .enumerate()
+            .filter(|(i, _)| i % 3 == 0)
+        {
+            t.text = if i % 2 == 0 {
+                "EQ".into()
+            } else {
+                "4350".into()
+            };
+        }
+        for c in [c, odd] {
+            for chain in c.dimensions(None) {
+                let d = &chain.dimensions;
+                let sum: f64 = d.iter().map(|d| d.sheet_mm).sum();
+                let whole = dist(d[0].from, d[d.len() - 1].to);
+                assert!(
+                    (sum - whole).abs() < 0.01 * d.len() as f64,
+                    "{name}: {chain:?}"
+                );
+                let meet = d.windows(2).all(|w| dist(w[0].to, w[1].from) < 0.01);
+                assert!(meet, "{name}: {chain:?}");
+            }
+        }
+    }
+}
+
 /// Level numbers 2 mm beside an upright chain are of it.
 #[test]
 fn level_numbers_beside_an_upright_chain_count() {

@@ -38,6 +38,10 @@ const NOT_READ_MM: f64 = 0.5;
 /// Fewest numbers that tell the scale of a sheet on which no chain is read by
 /// its marks.
 const MIN_TELLING: usize = 3;
+/// A dimension shorter than this has no room for its number, sheet mm.
+const NO_ROOM_MM: f64 = 8.0;
+/// How often the spans of a chain are looked at again after some were left out.
+const MAX_ROUNDS: usize = 16;
 /// Lines looked at for one number at most, the nearest first.
 const MAX_LINES_OF_ONE: usize = 12;
 /// And for one that is as long as the number says only at another scale than
@@ -740,20 +744,64 @@ fn more_marks(spans: &[(f64, f64)], places: &[Place], len: f64) -> Vec<f64> {
 /// Reads the chain `c` again as the numbers of `spans` tell it.
 fn tell(c: &mut Found, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]) {
     let on = &lines[c.line];
+    let (spans, odd) = agreed(&c.at, spans);
+    let Some(last) = spans.last() else {
+        c.doubt(odd);
+        c.write(on);
+        return;
+    };
+    let (first, last) = (spans[0].0, last.1);
     let inside = |t: f64| {
         let between = |s: &(f64, f64)| t > s.0 + SAME_MARK_MM && t < s.1 - SAME_MARK_MM;
         spans.iter().any(between)
     };
     c.at.retain(|&t| !inside(t));
-    let more = more_marks(spans, places, on.length());
-    let told = spans.iter().flat_map(|s| [s.0, s.1]).chain(more);
+    // No number says that a line between two spans divides what is there.
+    let (between, at_end): (Vec<f64>, Vec<f64>) = (more_marks(&spans, places, on.length()))
+        .into_iter()
+        .partition(|t| *t > first && *t < last);
+    let told = spans.iter().flat_map(|s| [s.0, s.1]).chain(at_end);
     let new: Vec<f64> = told.filter(|&t| !is_near(&c.at, t, SAME_MARK_MM)).collect();
     c.at.extend(new);
     c.at.sort_by(f64::total_cmp);
     c.at.dedup_by(|a, b| (*a - *b).abs() < SAME_MARK_MM);
+    c.doubt(between.into_iter().chain(odd).collect());
     c.others
         .retain(|&t| !inside(t) && !is_near(&c.at, t, SAME_MARK_MM));
     c.write(on);
+}
+
+/// The `spans` of a chain with marks `at` but for those that add a mark to it
+/// with a number on one side only, and the marks these would add. A part with
+/// no room for a number needs none, nor one between two new marks.
+fn agreed(at: &[f64], spans: &[(f64, f64)]) -> (Vec<(f64, f64)>, Vec<f64>) {
+    let (Some(&first), Some(&last)) = (at.first(), at.last()) else {
+        return (spans.to_vec(), Vec::new());
+    };
+    let divides = |t: f64| t > first && t < last && !is_near(at, t, SAME_MARK_MM);
+    let (mut good, mut odd) = (spans.to_vec(), Vec::new());
+    for _ in 0..MAX_ROUNDS {
+        // From a new mark to the next one read, and to the next number's span.
+        let is_told = |t: f64, read: Option<&f64>, next: Option<f64>| {
+            let to_read = read.map_or(0.0, |m| (m - t).abs());
+            let told = next.is_some_and(|n| (n - t).abs() < to_read - SAME_MARK_MM);
+            !divides(t) || to_read < NO_ROOM_MM || told
+        };
+        let keep = |i: usize| {
+            let (from, to) = good[i];
+            let before = at[..at.partition_point(|m| *m < from)].last();
+            let after = at.get(at.partition_point(|m| *m <= to));
+            let last = (i > 0).then(|| good[i - 1].1);
+            is_told(from, before, last) && is_told(to, after, good.get(i + 1).map(|s| s.0))
+        };
+        let (kept, not): (Vec<usize>, Vec<usize>) = (0..good.len()).partition(|&i| keep(i));
+        if not.is_empty() {
+            break;
+        }
+        odd.extend(not.iter().flat_map(|&i| [good[i].0, good[i].1]));
+        good = kept.iter().map(|&i| good[i]).collect();
+    }
+    (good, odd.into_iter().filter(|t| divides(*t)).collect())
 }
 
 /// The chain on a line without one that the numbers of `spans` tell: a single
