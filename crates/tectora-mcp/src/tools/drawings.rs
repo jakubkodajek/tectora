@@ -107,7 +107,7 @@ pub(crate) fn tools() -> Vec<Value> {
         }),
         json!({
             "name": "drawing_dimensions",
-            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. `possible_marks`: places [x, y] where another line meets the chain as an extension line drawn otherwise would, so a dimension may be divided there; measure its parts with measure_drawing. `no_text: true` (these chains come last): the page has its numbers as text, but none beside this chain is as long as one of its dimensions, so it is most likely a wall, rafters, tiles or an edge and no written dimension. `possible_pattern: true`: eight or more equal spans without a number, an evenly divided dimension or the lines of a pattern. A chain that touches `region` is given whole, also its dimensions outside it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
+            "description": "The dimension chains in a region of a vector PDF, found from the drawn dimension lines and their marks (extension lines or ticks): for each dimension its ends, its middle (where its text is) and its drawn length (`from`, `to`, `mid`, `sheet_mm`). With `scale` also `real_mm`, the real length, which is exact when the sheet is plotted to scale: read the text at `mid` yourself (view_drawing), and if it disagrees, the sheet is scaled (written value / `sheet_mm` is its plot scale) or the dimension is not to scale. A dimension whose marks are not recognised (extension lines that stop short of the line, arrowheads alone) and that no number tells is not listed: `note` says how many dimension-like lines were left out; measure those with measure_drawing. `possible_box_side: true`: the line and its marks close a box, so it is the dimension of an edge drawn with the same pen, or a side of a chimney or the like; look at the sheet before you use it. `possible_marks`: places [x, y] where another line meets the chain as an extension line drawn otherwise would, so a dimension may be divided there; measure its parts with measure_drawing. `no_text: true` (these chains come last): the page has its numbers as text, but no number beside this chain fits its length: most likely a wall, rafters, tiles or an edge; it can also be a dimension not drawn to scale or one of a detail at another scale. `by_numbers: true`: read from the numbers beside it, its marks were not recognised: look at the sheet. `possible_pattern: true`: eight or more equal spans without a number, an evenly divided dimension or the lines of a pattern. A chain that touches `region` is given whole, also its dimensions outside it. When no chain is found, `searched` counts the lines looked at and `note` says what to do. Prefer this to measuring dimensions one by one.",
             "inputSchema": schema(with(source_props(), json!({
                 "region": region_prop(),
                 "scale": { "type": "number", "description": "Scale denominator, e.g. 50 for 1:50." },
@@ -683,6 +683,7 @@ impl Server {
                 "candidate_lines": search.candidate_lines,
                 "lines_without_marks": search.lines_without_marks,
                 "pattern_lines": search.pattern_lines,
+                "table_lines": search.table_lines,
                 "box_sides": search.box_sides,
             });
             answer["note"] = json!(if found > 0 {
@@ -691,10 +692,11 @@ impl Server {
                 )
             } else {
                 format!(
-                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only where it runs over the line by at most 3 mm, or ends at it as short ones beside it do); an extension line drawn with the wall's pen and without a gap is part of the wall here.{}{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
+                    "No dimension was found: {} lines were looked at and {} of them have fewer than two marks (extension lines or ticks of 1.2 to 25 mm that cross the line or end on it; a longer one counts only where it runs over the line by at most 3 mm, or ends at it as short ones beside it do); an extension line drawn with the wall's pen and without a gap is part of the wall here.{}{}{} Find the ends of the dimension with drawing_lines or on the grid of view_drawing and measure it with measure_drawing instead.",
                     search.candidate_lines,
                     search.lines_without_marks,
                     patterns_left_out(&search),
+                    tables_left_out(&search),
                     boxes_left_out(&search)
                 )
             });
@@ -858,10 +860,13 @@ pub(crate) fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> S
     if chains.iter().any(|c| c.possible_pattern) {
         out += " A chain with `possible_pattern` has eight or more equal spans and no number: an evenly divided dimension, or the lines of a pattern such as tiles.";
     }
+    if chains.iter().any(|c| c.by_numbers) {
+        out += " A chain with `by_numbers` was read from the numbers beside it, its marks were not recognised: look at the sheet.";
+    }
     if !search.numbers && chains.iter().any(|c| c.no_text) {
-        out += " The page has numbers in its text, but none lies beside one of these chains and is as long as one of its spans (`no_text`): they are walls, tiles or the like, or the page's dimension texts are drawn as lines. Compare each with the sheet.";
+        out += " The page has numbers in its text, but none lies beside one of these chains and is as long as one of its spans (`no_text`): most likely they are walls, tiles, the rules of a table or the like, or the page's dimension texts are drawn as lines. Compare each with the sheet.";
     } else if chains.iter().any(|c| c.no_text) {
-        out += " A chain with `no_text` has no number beside it that is as long as one of its dimensions, though others have: most likely a wall, rafters or an edge, not a written dimension.";
+        out += " A chain with `no_text` has no number beside it that fits its length, though others have: most likely a wall, rafters, tiles or an edge; it can also be a dimension not drawn to scale or one of a detail at another scale.";
     } else if !search.numbers && !chains.is_empty() {
         out += " No number of a text layer lies beside these chains (most CAD exports draw their text as lines), so it could not be checked which of them are written dimensions: compare each with the sheet.";
     }
@@ -871,7 +876,16 @@ pub(crate) fn left_out(search: &DimensionSearch, chains: &[DimensionChain]) -> S
             search.unlisted_lines
         );
     }
-    out + &patterns_left_out(search) + &boxes_left_out(search)
+    out + &patterns_left_out(search) + &tables_left_out(search) + &boxes_left_out(search)
+}
+
+fn tables_left_out(search: &DimensionSearch) -> String {
+    match search.table_lines {
+        0 => String::new(),
+        n => format!(
+            " {n} lines are rules of tables (a schedule, a list or a title block) with numbers in the cells and are not listed."
+        ),
+    }
 }
 
 fn patterns_left_out(search: &DimensionSearch) -> String {
