@@ -1039,3 +1039,66 @@ fn giant_windows_and_chimneys_over_all_dormers_stop_at_the_bound() {
         assert_eq!(r, Err(TooComplex), "{what}: {used}");
     }
 }
+
+/// INP-004: twenty houses with a pointed corner, each with one shed dormer.
+/// What the dormer covers was put together piece by piece, and the clipper cut
+/// sides a hair apart again and again, uncounted: over a minute in a debug build,
+/// far under a second since it is one call. The seconds allow for a slow machine.
+#[test]
+fn a_dormer_beside_a_pointed_corner_is_calculated_at_once() {
+    let walls = [
+        (0.0, 0.0, 30.0),
+        (14.0, 0.0, 30.0),
+        (14.0, 5.0, 40.0),
+        (8.5, 8.0, 40.0),
+        (9.0, 11.0, 40.0),
+        (8.0, 14.0, 90.0),
+        (5.5, 8.0, 40.0),
+        (0.0, 5.0, 40.0),
+    ];
+    let dormer: tectora_core::Dormer = serde_json::from_str(
+        r#"{"edges":[
+            {"start":{"x":5.25,"y":4.35},"pitch_deg":45.0,"eave_height":7.57,"overhang":0.0,"direction_rad":0.0},
+            {"start":{"x":5.25,"y":4.35},"pitch_deg":15.0,"eave_height":7.57,"overhang":0.0},
+            {"start":{"x":5.25,"y":7.35},"pitch_deg":45.0,"eave_height":7.57,"overhang":0.0,"direction_rad":3.141592653589793}],
+            "end":{"x":5.25,"y":7.35}}"#,
+    )
+    .unwrap();
+    let mut p = Project::new("m");
+    for i in 0..20 {
+        let east = 40.0 * f64::from(i);
+        let edges = (walls.iter())
+            .map(|&(x, y, pitch)| edge(x + east, y, pitch, 0.5))
+            .collect();
+        p.parts.push(RoofPart::new(format!("{i}"), edges));
+        let mut d = dormer.clone();
+        d.edges.iter_mut().for_each(|e| e.start.x += east);
+        d.end.x += east;
+        p.dormers.push(d);
+    }
+    let start = std::time::Instant::now();
+    let geos = tectora_core::calc::generate_project(&p);
+    let took = start.elapsed();
+    for g in &geos {
+        assert!(g.error.is_none());
+        let area: f64 = g.faces.iter().map(|f| f.area).sum();
+        assert!((area - 160.795876).abs() < 1e-4, "{area}");
+    }
+    assert!(took.as_secs() < 15, "{took:?}");
+}
+
+/// INP-004: three houses turned into each other, with two dormers over lower
+/// roofs. What the clipper gives lies on a grid of its own; put to the next call
+/// with what it was cut from, sides lie a hair apart and it took 10 s in a
+/// release build. Every step has its corners made common now (`seamless_plans`).
+#[test]
+fn dormers_over_lower_roofs_of_turned_houses_are_calculated_at_once() {
+    let job = include_str!("support/three_turned_houses.json");
+    let p: Project = serde_json::from_str(job).unwrap();
+    let start = std::time::Instant::now();
+    let geos = generate_project(&p);
+    let took = start.elapsed();
+    assert!(geos.iter().all(|g| g.error.is_none()));
+    assert!(geos.iter().any(|g| !g.footprints.is_empty()));
+    assert!(took.as_secs() < 15, "{took:?}");
+}

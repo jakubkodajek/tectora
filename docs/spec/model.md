@@ -5438,7 +5438,8 @@ roof over that line: also below the eaves beside it where its own eave
 height is lower, and out to the eave lines of the walls round its corners.
 Where the wall goes on beyond its end as a cheek between two planes (one
 plane ends on its line below the other), the face goes on with it, from
-the lower plane up.
+the lower plane up, and from the gable's own eave height where that is
+higher, also where the plane passes that height on the way.
 The area is reported beside the roof area with the gable's material, not
 in it; the roof, its faces and its lines are the roof without the
 cladding, and chimneys, openings and windows take nothing off a gable.
@@ -5451,9 +5452,10 @@ height, and of a gable drawn as two walls it counts both from the lower
 eave height; neither follows from what is clad.
 
 Not in the model yet: what of a clad gable stays where another building
-or a dormer stands against it. Such a gable is one whose face reaches
-into the box round the other building's eave outline or round the dormer;
-it is refused by name (`MODEL-015`).
+or a dormer stands against it. Such a gable is one whose face, in plan,
+touches or enters the other building's eave outline or the dormer's roof
+(within `DRAWN_EPS`), which does not depend on the pose (`MODEL-012`); it
+is refused by name (`MODEL-015`).
 
 - Status: partial (a clad gable another building or a dormer stands against is refused by name)
 - Kind: closed-form
@@ -5462,6 +5464,10 @@ it is refused by name (`MODEL-015`).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::each_wall_of_a_clad_gable_counts_its_own_stretch`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_clad_gable_reaches_to_the_eave_lines_of_higher_eaves_beside_it`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_clad_gable_goes_on_as_the_cheek_between_two_planes`
+- Oracle: `crates/tectora-core/tests/own_cases.rs::a_cheek_from_a_raised_eave_bends_where_the_lower_plane_passes_it`
+- Oracle: `crates/tectora-core/tests/own_cases.rs::what_stands_against_a_clad_gable_does_not_depend_on_the_pose`
+- Oracle: `crates/tectora-core/tests/own_cases.rs::what_stands_beside_the_face_of_a_raised_clad_gable_is_not_against_it`
+- Oracle: `crates/tectora-core/tests/face_order.rs::a_clad_gable_has_its_own_walls_number_either_way_round`
 
 ### MODEL-023 A wall may lean outward
 

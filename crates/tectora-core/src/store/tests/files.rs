@@ -325,3 +325,38 @@ fn a_files_folder_that_cannot_be_read_is_an_error_and_not_an_empty_one() {
     assert_eq!(m.files, ["plan.pdf"]);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// DATA-007, issue #149: a link among a job's files leads out of the library:
+/// it is no attached file, for whoever asks by its name.
+#[cfg(unix)]
+#[test]
+fn a_link_among_the_files_is_no_attached_file() {
+    let store = temp_store("files-link");
+    let id = store
+        .save(None, &examples::find("gable").unwrap().project())
+        .unwrap();
+    let outside = store.dir.with_extension("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("secret.pdf"), b"secret").unwrap();
+    store.add_attachment(&id, "plan.pdf", b"plan").unwrap();
+    let dir = store.files_dir(&id).unwrap();
+    // Also under a name asked for in its decomposed spelling.
+    for name in ["link.pdf", "p\u{e1}ska.pdf"] {
+        std::os::unix::fs::symlink(outside.join("secret.pdf"), dir.join(name)).unwrap();
+    }
+    for name in ["link.pdf", "p\u{e1}ska.pdf", "pa\u{301}ska.pdf"] {
+        let e = store.attachment_path(&id, name).unwrap_err();
+        assert_eq!(e.code, "foreign_entry", "{name}");
+        let e = store
+            .remove_attachment(&id, name, USER_ACTOR, "x")
+            .unwrap_err();
+        assert_eq!(e.code, "foreign_entry", "{name}");
+    }
+    assert!(store.attachment_path(&id, "plan.pdf").unwrap().is_file());
+    // A new file of that name goes beside the link, never through it.
+    let used = store.add_attachment(&id, "link.pdf", b"new").unwrap();
+    assert_eq!(used, "link (2).pdf");
+    assert_eq!(fs::read(outside.join("secret.pdf")).unwrap(), b"secret");
+    let _ = fs::remove_dir_all(&store.dir);
+    let _ = fs::remove_dir_all(&outside);
+}

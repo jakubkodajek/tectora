@@ -49,6 +49,29 @@ pub fn project(edges: Vec<EdgeDef>) -> Project {
     p
 }
 
+/// `p` with its buildings, dormers, chimneys and roof openings turned by
+/// `angle` (radians) round the origin.
+pub fn posed(p: &Project, angle: f64) -> Project {
+    let (s, c) = angle.sin_cos();
+    let m = |v: &mut Point2| *v = Point2::new(c * v.x - s * v.y, s * v.x + c * v.y);
+    let mut q = p.clone();
+    let parts = q.parts.iter_mut().flat_map(|p| &mut p.edges);
+    for e in parts.chain(q.dormers.iter_mut().flat_map(|d| &mut d.edges)) {
+        m(&mut e.start);
+        if let Some(d) = e.direction_rad.as_mut() {
+            *d += angle;
+        }
+    }
+    for d in &mut q.dormers {
+        m(&mut d.end);
+        d.host_wall.iter_mut().flatten().for_each(m);
+    }
+    for c in q.chimneys.iter_mut().chain(q.roof_openings.iter_mut()) {
+        c.corners.iter_mut().for_each(m);
+    }
+    q
+}
+
 /// Rectangle `w × d`, edges bottom, right, top, left (counter-clockwise),
 /// each edge given as `(pitch, eave height, overhang)`.
 pub fn rect(w: f64, d: f64, defs: [(f64, f64, f64); 4]) -> Project {

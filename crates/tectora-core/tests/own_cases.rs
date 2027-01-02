@@ -793,6 +793,170 @@ fn a_clad_gable_goes_on_as_the_cheek_between_two_planes() {
     }
 }
 
+/// MODEL-022: the cheek above with the gables' own eave height 0.5 m over the
+/// eaves. Above it the south plane is `z = y`, the plane from the recess
+/// `z = 2 (y - 1)`, which passes 0.5 at `y = 1.25`: each face is the triangle
+/// from `y = 0.5` to `y = 2` with its greatest height of 0.75 there, 0.5625.
+/// The same drawn from height 3.
+#[test]
+fn a_cheek_from_a_raised_eave_bends_where_the_lower_plane_passes_it() {
+    for z in [0.0, 3.0] {
+        let mut p = uniform(
+            &[
+                (0.0, 0.0),
+                (4.0, 0.0),
+                (4.0, 1.0),
+                (6.0, 1.0),
+                (6.0, 0.0),
+                (10.0, 0.0),
+                (10.0, 8.0),
+                (0.0, 8.0),
+            ],
+            45.0,
+            z,
+            0.0,
+        );
+        p.parts[0].edges[2].pitch_deg = 2f64.atan().to_degrees();
+        for i in [1, 3] {
+            p.parts[0].edges[i].pitch_deg = 90.0;
+            p.parts[0].edges[i].clad = true;
+            p.parts[0].edges[i].eave_height = z + 0.5;
+        }
+        let geo = generate_project(&p).unwrap().remove(0);
+        assert_eq!(geo.clad_faces.len(), 2);
+        for c in &geo.clad_faces {
+            assert!(
+                (c.area - 0.5625).abs() <= TOL,
+                "wall {}: {}",
+                c.edge,
+                c.area
+            );
+            let drawn: f64 = c.pieces.iter().map(|piece| upright_area(piece)).sum();
+            assert!((drawn - c.area).abs() <= TOL, "drawn {drawn}");
+        }
+    }
+}
+
+/// The area of an upright polygon whose wall runs along y.
+fn upright_area(piece: &[[f64; 3]]) -> f64 {
+    let twice: f64 = (0..piece.len())
+        .map(|i| {
+            let (a, b) = (piece[i], piece[(i + 1) % piece.len()]);
+            a[1] * b[2] - b[1] * a[2]
+        })
+        .sum();
+    twice.abs() / 2.0
+}
+
+/// MODEL-022 and MODEL-012: whether another building or a dormer stands
+/// against a clad gable does not depend on the pose. The house of 10 by 8 with
+/// its east gable clad, and a wing under its south eave 1.5 m clear of the
+/// gable, or a dormer 1 m clear of it: calculated however it is turned, with
+/// the same areas. A small house against the gable is refused in every pose.
+#[test]
+fn what_stands_against_a_clad_gable_does_not_depend_on_the_pose() {
+    let mut house = uniform(
+        &[(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)],
+        45.0,
+        3.0,
+        0.5,
+    );
+    house.parts[0].edges[1].pitch_deg = 90.0;
+    house.parts[0].edges[3].pitch_deg = 90.0;
+    house.parts[0].edges[1].clad = true;
+    let with = |corners: [(f64, f64); 4], ov: f64| {
+        let mut p = house.clone();
+        let mut b = uniform(&corners, 45.0, 3.0, ov);
+        b.parts[0].edges[0].pitch_deg = 90.0;
+        b.parts[0].edges[2].pitch_deg = 90.0;
+        p.parts.push(b.parts.remove(0));
+        p
+    };
+    let wing = with([(5.0, -3.0), (8.5, -3.0), (8.5, 1.0), (5.0, 1.0)], 0.5);
+    let short = with([(5.0, -0.75), (8.5, -0.75), (8.5, 1.0), (5.0, 1.0)], 0.5);
+    let against = with([(10.5, 3.0), (13.0, 3.0), (13.0, 5.0), (10.5, 5.0)], 0.0);
+    let mut dormer = house.clone();
+    dormer.dormers.push(
+        serde_json::from_str(
+            r#"{"kind":"gable","edges":[
+            {"start":{"x":7.0,"y":1.5},"pitch_deg":35,"eave_height":4.8,"overhang":0.2,"direction_rad":-1.5707963267948966},
+            {"start":{"x":7.0,"y":1.5},"pitch_deg":90,"eave_height":4.8,"overhang":0.2},
+            {"start":{"x":9.0,"y":1.5},"pitch_deg":35,"eave_height":4.8,"overhang":0.2,"direction_rad":1.5707963267948966}],
+            "end":{"x":9.0,"y":1.5},"host_wall":[{"x":0.0,"y":0.0},{"x":10.0,"y":0.0}]}"#,
+        )
+        .unwrap(),
+    );
+    let areas = |p: &tectora_core::Project| {
+        let geos = generate_project(p).unwrap();
+        let roof: f64 = geos.iter().flat_map(|g| &g.faces).map(|f| f.area).sum();
+        (roof, geos.iter().map(|g| g.clad_area).sum::<f64>())
+    };
+    for (what, p) in [("wing", &wing), ("short wing", &short), ("dormer", &dormer)] {
+        let (roof, clad) = areas(p);
+        assert!(clad > 0.0, "{what}");
+        for turn in [0.3, std::f64::consts::FRAC_PI_4, 1.2, 2.4, 4.0] {
+            let (r, c) = areas(&posed(p, turn));
+            assert!(
+                (r - roof).abs() < 1e-6,
+                "{what} at {turn}: roof {r}, not {roof}"
+            );
+            assert!(
+                (c - clad).abs() < 1e-6,
+                "{what} at {turn}: clad {c}, not {clad}"
+            );
+        }
+    }
+    // Typed to the tolerance every pose answers alike (MODEL-018).
+    let edge = with(
+        [(10.505, 3.0), (13.0, 3.0), (13.0, 5.0), (10.505, 5.0)],
+        0.0,
+    );
+    for turn in [0.0, 0.3, std::f64::consts::FRAC_PI_4, 2.4] {
+        for p in [&against, &edge] {
+            match generate_project(&posed(p, turn)).unwrap_err() {
+                OwnError::NotCovered(what) => assert!(what.text().contains("clad gable"), "{what}"),
+                e => panic!("{turn}: {e:?}"),
+            }
+        }
+    }
+}
+
+/// MODEL-022: a clad gable whose own eave height is 2 m above the eaves shows
+/// only the triangle over the middle 4 m, 4 m2: a lower building at the foot of
+/// the wall beside that stands not against its face.
+#[test]
+fn what_stands_beside_the_face_of_a_raised_clad_gable_is_not_against_it() {
+    let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
+    let mut house = uniform(&corners, 45.0, 3.0, 0.0);
+    house.parts[0].edges[1].pitch_deg = 90.0;
+    house.parts[0].edges[3].pitch_deg = 90.0;
+    house.parts[0].edges[1].eave_height = 5.0;
+    house.parts[0].edges[1].clad = true;
+    for gap in [0.004, 0.05] {
+        let (x0, x1) = (10.0 + gap, 12.5 + gap);
+        let mut low = uniform(
+            &[(x0, 0.0), (x1, 0.0), (x1, 1.5), (x0, 1.5)],
+            45.0,
+            3.0,
+            0.0,
+        );
+        low.parts[0].edges[1].pitch_deg = 90.0;
+        low.parts[0].edges[3].pitch_deg = 90.0;
+        let mut p = house.clone();
+        p.parts.push(low.parts.remove(0));
+        for turn in [0.0, 0.3, 2.4] {
+            let geos = generate_project(&posed(&p, turn)).unwrap();
+            let clad = geos[0].clad_area;
+            assert!(
+                (clad - 4.0).abs() < 1e-6,
+                "gap {gap}, turned {turn}: {clad}"
+            );
+            let corners: usize = geos[0].clad_faces[0].pieces.iter().map(Vec::len).sum();
+            assert_eq!(corners, 6, "two triangles");
+        }
+    }
+}
+
 /// MODEL-022 on a roof with eaves at two heights (MODEL-017). A T-shaped
 /// house at 45 degrees with eaves at 3; the arm to the north (`x` 4 to 8)
 /// has its eaves at 4 with an overhang of 0.5 and a clad gable at

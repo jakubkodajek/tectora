@@ -1,0 +1,201 @@
+[
+ {
+  "id": "ISS-143",
+  "title": "An uncounted edge beside a building of another covering is booked to that covering",
+  "severity": "A",
+  "source": "GitHub issue #143 (list in #164)",
+  "repro": "target/work/issue-164/repro/143_flag.tectora",
+  "decision": "fix",
+  "decision_text": "An uncounted line is in no covering, also where another covering's building stands right beside it.",
+  "package": "continues",
+  "oracle": [
+   "an_uncounted_edge_beside_another_covering_is_in_no_covering"
+  ],
+  "status": "verified",
+  "closed_by": "PROD-013; 96fd9305",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: 950 random pairs of coverings and 500 stepped gables, 0 wrong (old code 36 of 250 and 102); 700 jobs without the flag unchanged"
+ },
+ {
+  "id": "ISS-144",
+  "title": "The cheek of a clad gable with a raised eave loses a third of its area",
+  "severity": "A",
+  "source": "GitHub issue #144 (list in #164)",
+  "repro": "target/work/issue-164/repro/144_None.tectora",
+  "decision": "fix",
+  "decision_text": "The face runs from the gable's own eave height until the lower plane passes it, then along the plane.",
+  "package": "clad",
+  "oracle": [
+   "a_cheek_from_a_raised_eave_bends_where_the_lower_plane_passes_it"
+  ],
+  "status": "verified",
+  "closed_by": "MODEL-022; 06db207a",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: 3,000 recess houses against an independent integral"
+ },
+ {
+  "id": "ISS-145",
+  "title": "A clad gable of a building drawn clockwise has the number of another wall",
+  "severity": "A",
+  "source": "GitHub issue #145 (list in #164)",
+  "repro": "target/work/issue-164/repro/145_cw.tectora",
+  "decision": "fix",
+  "decision_text": "The cladding is renumbered with the faces; the text list changes in a commit of its own, for the owner to decide on.",
+  "package": "clad",
+  "oracle": [
+   "a_clad_gable_has_its_own_walls_number_either_way_round"
+  ],
+  "status": "verified",
+  "closed_by": "MODEL-022; 5bd1131f, list 357bc8e9",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: 252 jobs in every mix of drawing directions; breakdown, MCP and list"
+ },
+ {
+  "id": "ISS-147",
+  "title": "A dormer or a building beside a clad gable is refused only in some poses",
+  "severity": "A",
+  "source": "GitHub issue #147 (list in #164)",
+  "repro": "target/work/issue-164/repro/147_dormer_45.tectora",
+  "decision": "fix",
+  "decision_text": "What stands against the gable is judged by the distance in plan (DRAWN_EPS), not by bounding boxes.",
+  "package": "clad",
+  "oracle": [
+   "what_stands_against_a_clad_gable_does_not_depend_on_the_pose",
+   "what_stands_beside_the_face_of_a_raised_clad_gable_is_not_against_it"
+  ],
+  "status": "verified",
+  "closed_by": "MODEL-022; 06db207a, 146220c9",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: second round, 2,682 pairs in 4 poses and 800 layouts in 7: refused exactly within 5 mm of where the face has height"
+ },
+ {
+  "id": "ISS-149",
+  "title": "A file outside the library is read through a link in a job's files folder",
+  "severity": "A",
+  "source": "GitHub issue #149 (list in #164)",
+  "repro": "cargo test -p tectora-core a_link_among_the_files_is_no_attached_file",
+  "decision": "fix",
+  "decision_text": "Only regular files are attached files; a link is refused by name (foreign_entry) and a new file goes beside it.",
+  "package": "store",
+  "oracle": [
+   "a_link_among_the_files_is_no_attached_file"
+  ],
+  "status": "verified",
+  "closed_by": "DATA-007; 3ad3febe",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: every drawing tool and remove_file refuse links; ordinary files, also in a library reached through a link, work"
+ },
+ {
+  "id": "ISS-150",
+  "title": "Undoing a change of Tectora 0.5 puts the old job back over later edits",
+  "severity": "A",
+  "source": "GitHub issue #150 (list in #164)",
+  "repro": "cargo test -p tectora-core an_entry_without_its_result_is_not_undone_over_a_later_edit",
+  "decision": "fix",
+  "decision_text": "An entry without its result is undone only while the job differs from the one before it by the entry's own changes. An entry that added a building, a corner, evidence or a stored result does not say all it added, so it is always refused.",
+  "package": "store",
+  "oracle": [
+   "an_entry_without_its_result_is_not_undone_over_a_later_edit",
+   "an_edit_in_what_an_entry_without_its_result_added_is_not_lost"
+  ],
+  "status": "verified",
+  "closed_by": "DATA-002; 34713b44, f9ffdd24",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: second round, about 3,500 later edits over 12 kinds of old entries: no user edit lost"
+ },
+ {
+  "id": "ISS-151",
+  "title": "A chimney or an opening on a step of a continuing gable brings the step back into the eaves",
+  "severity": "A",
+  "source": "GitHub issue #151 (list in #164)",
+  "repro": "target/work/issue-164/repro/151_step_chim.tectora",
+  "decision": "fix",
+  "decision_text": "What stands on the step takes its own stretch out; the rest stays left out.",
+  "package": "continues",
+  "oracle": [
+   "a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too",
+   "a_step_whose_end_wall_is_covered_whole_is_left_out_too",
+   "an_eave_between_two_runs_stays_counted_whatever_stands_on_the_roof"
+  ],
+  "status": "verified",
+  "closed_by": "PROD-013; 96fd9305, 2dfc5938, 88e6fda3",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: third round: what the issue reports and every later repro fixed, about 20,000 houses; no object changes more than its own stretch. The mirror cases it found are ISS-151-N1, older than this fix"
+ },
+ {
+  "id": "ISS-153",
+  "title": "A corner deleted beside a clad half takes the verge out of the totals",
+  "severity": "A",
+  "source": "GitHub issue #153 (list in #164)",
+  "repro": "cargo test -p tectora-core a_merged_wall_continues_only_where_both_walls_did",
+  "decision": "fix",
+  "decision_text": "A flag counts only where it meant something; the same for an outline given anew, which the issue does not name.",
+  "package": "corners",
+  "oracle": [
+   "a_merged_wall_continues_only_where_both_walls_did",
+   "an_outline_does_not_take_over_the_flag_of_a_clad_half"
+  ],
+  "status": "verified",
+  "closed_by": "PROD-013; ef0c74de",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02: 1,200 cases over MCP and the app's corners.ts against the core"
+ },
+ {
+  "id": "OUTB-03",
+  "title": "One dormer beside a pointed corner makes the calculation 130 times slower, uncounted",
+  "severity": "B",
+  "source": "/mnt/project-files/whole-app-test-2026-12-31/main-outline/outline-b-findings.md",
+  "repro": "target/work/issue-164/outb/outb-03/base.tectora",
+  "decision": "fix",
+  "decision_text": "What the dormer covers is taken in few clipper calls with the corners made common before each, and every clipper call of the roof's join is counted.",
+  "package": "bound",
+  "oracle": [
+   "a_dormer_beside_a_pointed_corner_is_calculated_at_once",
+   "dormers_over_lower_roofs_of_turned_houses_are_calculated_at_once",
+   "every_plan_operation_is_counted"
+  ],
+  "status": "verified",
+  "closed_by": "INP-004; 0d0429e9, 400c5627, 206b22de",
+  "verified_by": "tectora-finding-verifier, FIXED lens, fresh context, 2027-01-02, third round: 29,275 jobs, areas, lines, openings and warnings identical to the old code, footprints within 0.00013 m2, slowest 0.68 s and counted"
+ },
+ {
+  "id": "ISS-144-N1",
+  "title": "A clad cheek with an overhang of its own, beside eaves without one, is counted through the lower roof (up to about twice its area)",
+  "severity": "A",
+  "source": "verifier of ISS-144, 2027-01-02; the same before the fix",
+  "repro": "target/work/issue-164/repro/cheek_overhang.tectora: clad 2.25 m2, 1.125 above the lower plane",
+  "decision": "owner",
+  "decision_text": "MODEL-022 speaks of a plane that ends on the face's line; here the lower plane passes beneath it. Recommended: count from that plane up as well.",
+  "package": "",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "ISS-151-N1",
+  "title": "Of two mirrored drawings of a house with unequal overhangs one leaves a short eave without the flag, or not a step, out of the totals",
+  "severity": "A",
+  "source": "third verifier of ISS-151, 2027-01-02; the same before the fix (old code 104 of 2,500 random houses, now 5)",
+  "repro": "target/work/issue-164/verify/round3/151/mir_a.tectora and mir_a_mirrored.tectora: (0,0,45,.5) (10,0,90,.5,F) (10,1.5,90,.5,F) (9.5,1.5,90,1,F) (9.5,3.5,45,.5) (9.2,3.5,90,.5,F) (9.2,8,45,.5) (0,8,90,.5,F) as x, y, pitch, overhang, F = roof continues: uncounted T 0 and mirrored 0.8",
+  "decision": "",
+  "decision_text": "",
+  "package": "",
+  "oracle": [],
+  "status": "open"
+ },
+ {
+  "id": "OUTB-03-N1",
+  "title": "Houses on nearly the same outline keep the clipper busy without the work bound seeing it: 198 houses take 12.6 s in a release build at 39 M of 250 M steps",
+  "severity": "B",
+  "source": "third verifier of OUTB-03, 2027-01-02; the same before the fix",
+  "repro": "target/work/issue-164/verify/round3-b/climb-nd-x66.json; stacks in check/joins.rs uncovered_plan and own/joined.rs joined_with (plan_union piece by piece). Found by searching for it: 15,976 random jobs took 55 ms at most",
+  "decision": "",
+  "decision_text": "",
+  "package": "",
+  "oracle": [],
+  "status": "open"
+ },
+ {
+  "id": "OUTB-03-N2",
+  "title": "500 dormers standing apart on one roof calculate (186 M steps), the same roof turned by 0.3 rad ends too_complex, against INP-004",
+  "severity": "B",
+  "source": "third verifier of OUTB-03, 2027-01-02; the same before the fix",
+  "repro": "target/work/issue-164/verify/round3-b/L-500_gable_10_rows_turned.json; 350 dormers pass",
+  "decision": "",
+  "decision_text": "",
+  "package": "",
+  "oracle": [],
+  "status": "open"
+ }
+]

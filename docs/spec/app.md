@@ -134,6 +134,10 @@ cannot be stopped, so its steps are counted by the corners it is given and by
 how often their sides cross before it starts (where a plan is narrowed, by the
 sides moved in and the arcs laid round its inward corners, and by how often
 all of these cross, whatever the shape of the plan), and the faces of a roof are joined two by two, not one by one.
+The join of the roof calls it counted the same way, and takes what a dormer covers
+in few calls, with the corners of what it gives and of what it is given made one
+before each: sides a hair apart it cuts again and again, seconds of work for one
+dormer that no count sees.
 The object rules of a write measure the job before it too, on a bound of its
 own: a job that calculates inside the bound by itself has its objects judged
 whatever it was before. Where that job before alone runs out of its steps, the
@@ -176,6 +180,8 @@ area, or one that is no box, is displayed as A4 and is read as that.
 - Oracle: `crates/tectora-core/src/export/mod.rs::an_export_is_refused_only_when_its_calculation_is`
 - Oracle: `crates/tectora-mcp/src/tests/export_bound.rs`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_checks_of_a_calculated_roof_are_counted`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::a_dormer_beside_a_pointed_corner_is_calculated_at_once`
+- Oracle: `crates/tectora-core/tests/own_bound.rs::dormers_over_lower_roofs_of_turned_houses_are_calculated_at_once`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::openings_that_cross_thousands_of_times_stop_at_the_bound`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::the_building_of_an_overlap_is_looked_for_once_per_object`
 - Oracle: `crates/tectora-core/tests/own_bound.rs::objects_by_the_hundred_on_one_spot_are_held_to_the_bound`
@@ -1133,7 +1139,12 @@ place, a corner deleted and another put in, a mirrored outline whose walls say
 nothing of which is which), the whole
 list is a conflict: the review stays open and the revert is refused
 (`revert_conflict`) and writes nothing. A revert that says it undid a change
-changed that and nothing else.
+changed that and nothing else. An entry of Tectora 0.5 or older does not hold the
+job it saved, so it is undone only while the job differs from the one before it by
+the entry's own list of changes; after any other edit the revert is refused
+(`revert_conflict`). Where that list does not say all of what the entry made (a new
+building or corner, the evidence, a stored result), an edit made since cannot be
+told and the revert is refused too.
 
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
@@ -1149,7 +1160,10 @@ in their answer (`repaired`); a save that answers with the job's id only
 - Source: owner decision 2026-11-08; ADR-0006, ADR-0007; decision 2026-12-29 for
   the file that cannot be read; decision 2026-12-31 for the items of a list
   (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
-  cannot be written (hunt 2026-12-31, ERRJ-01)
+  cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for entries
+  of Tectora 0.5 (issue #150)
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_entry_without_its_result_is_not_undone_over_a_later_edit`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_edit_in_what_an_entry_without_its_result_added_is_not_lost`
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
 - Oracle: `crates/tectora-core/src/store/tests/review_moved.rs`
@@ -1318,13 +1332,17 @@ default one is, the value stays in the file, `get_settings` names it
 file by hand, is dropped alone: the other settings stay and can be changed. A
 folder there that is not absolute stays an error of the whole file
 (`settings_unreadable`): each process would resolve it against its own working
-directory. Rejecting
+directory. A job's files are the regular files in its folder: a link there is no
+attached file, neither listed nor opened by its name (`foreign_entry`), as it
+leads to where an AI client may not read. Rejecting
 several changes an AI client made to one setting, in any order, puts back the
 value from before the first.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 (JOB-11, JOB-15)
+- Source: Fable decision 2026-12-26 (JOB-11, JOB-15); decision 2027-01-02 for
+  a link among the files (issue #149)
+- Oracle: `crates/tectora-core/src/store/tests/files.rs::a_link_among_the_files_is_no_attached_file`
 - Oracle: `crates/tectora-core/src/settings.rs::a_whole_drive_and_the_librarys_own_folders_are_refused`
 - Oracle: `crates/tectora-core/src/settings.rs::the_two_folders_are_judged_together_whichever_comes_first`
 - Oracle: `crates/tectora-core/src/settings.rs::a_stored_inbox_no_change_could_set_is_told_and_not_used`
@@ -2204,14 +2222,18 @@ the wall's line or on its roof edge itself. An opening in another building or
 beside the roof cuts nothing here and changes nothing, also where its side lies
 on the building's edge. Which it is the roof without the openings tells; where
 calculating that goes over its bound (`INP-004`), the edge on an opening's side
-is taken as the opening's and stays counted, and the job calculates. Chimneys and towers make no verge. A line that runs past an end of
+is taken as the opening's and stays counted, and the job calculates. A chimney, a
+tower or an opening on the step takes its own stretch out of it, and the rest of
+the step is left out all the same, also where it covers the whole edge of the wall
+the step ends at. Chimneys and towers make no verge. A line that runs past an end of
 the wall's edge is cut there; a stretch no longer than a line that is drawn
 (`DRAWN_EPS`) is not cut off, the line goes whole to the side where most of it
 lies. So counted and uncounted lengths together are the lengths without the flag,
 code by code.
 
 An uncounted stretch is in no total: not in the totals by code or by kind, a
-building's or the job's, not in a covering's lines (`PROD-007`), the stored result
+building's or the job's, not in a covering's lines (`PROD-007`), also where a
+building of another covering stands right beside it, the stored result
 (`DATA-009`), the Calculation tab, the plan sheet's foot or the price list, which
 does not contain it. It is drawn dashed and muted in the plan, in 3D and on the
 plan sheet, and muted in a drawing overlay, without a length label (in the plan
@@ -2234,7 +2256,8 @@ makes its wall a plain gable (an eave made a gable; the half-hip, the breaks or
 the cladding taken off), unless the same edit sets it. A wall cut in two gives the
 flag to both halves where it meant something; of a wall where it meant nothing, a
 half that is a plain gable does not get it. Two walls made one by deleting the
-corner between them continue only where both had the flag. In an outline given
+corner between them continue only where both had the flag and it meant something
+on the one that goes. In an outline given
 anew (`set_outline`) a wall continues only where it is made of old walls that all
 continued: one, a piece of one, or several made one. Where the new wall lies along
 old ones these are the ones it lies along; in an outline that was moved, widened or
@@ -2285,6 +2308,10 @@ a building that looks the same turned may be the one that continues.
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_part_cut_out_of_a_bigger_roof_has_the_roofers_verges`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::no_total_and_no_export_holds_an_uncounted_verge`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_tiles_line_rows_hold_no_uncounted_verge`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_uncounted_edge_beside_another_covering_is_in_no_covering`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_with_a_chimney_or_an_opening_on_it_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::a_step_whose_end_wall_is_covered_whole_is_left_out_too`
+- Oracle: `crates/tectora-core/tests/roof_continues.rs::an_eave_between_two_runs_stays_counted_whatever_stands_on_the_roof`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_job_without_the_flag_has_no_trace_of_it`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::the_join_decides_first_and_the_flag_speaks_for_its_own_building`
 - Oracle: `crates/tectora-core/tests/roof_continues.rs::a_continuing_gable_against_a_higher_wall_keeps_its_abutment`
