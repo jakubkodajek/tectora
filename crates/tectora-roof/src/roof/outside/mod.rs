@@ -51,7 +51,7 @@ pub(super) use carry::pieces_of;
 pub(super) use scope::{closes_over_a_lower_roof, direct_scope, one_eave_height, out_of_scope};
 
 use bands::*;
-use bare::{Faced, front_left};
+use bare::{Faced, front_left, in_outline};
 use carry::*;
 use caught::*;
 use cells::*;

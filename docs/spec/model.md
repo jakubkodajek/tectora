@@ -1509,7 +1509,22 @@ plane: its profile over `d_i(p) + v_i` from its eave line. The candidates
 over `p` are:
 
 - **Front**: `p` in front of wall `i` itself, `0 ≤ s_i ≤ len_i` and
-  `-v_i ≤ d_i ≤ 0`. Outside the walls the strip is exactly as long as its
+  `-v_i ≤ d_i ≤ 0`, and within the eave lines of its neighbours round outside
+  corners. Round an outside corner wider than a right angle the eave line of
+  the neighbour `k` with the smaller overhang cuts the end off the strip
+  (`d_k ≥ -v_k`), whatever the heights of the two eaves and whether either is a
+  gable: the eave outline ends there (`MODEL-002`), and no plane lies beyond an
+  eave line. So it is with everything in front of wall `i`, a neighbour's Wrap and
+  the faces in front of a gable among them (decided 2026-12-31, ROOF-R1-03: until
+  then the strip had its whole length, and a `12 x 8` house at 35 degrees with the
+  corner `(12,6)-(10,8)` cut off, overhangs 0.5 and 0.3 at the cut, was refused as
+  soon as another wall had a half-hip or an eave 1 cm higher, or, without an
+  overhang at the cut, had two triangles of `0.5² / 2` outside its eave outline; with a
+  half-hip at 4.5 of 45 degrees it has 138.090, 139.534 and 140.375 m² with
+  overhangs of 0, 0.3 and 0.5 at the cut. Of 20,000 random convex houses with cut corners and
+  two eave heights 14,676 had been refused for it, now 41 are, and 18,958 of the
+  19,036 in the scope have the lowest of their planes over the eave outline,
+  before 2,322). Otherwise outside the walls the strip is exactly as long as its
   wall: at an inside corner and at a joint in line it ends at the wall's
   end, whatever the neighbour is, and whether or not the neighbour has a
   side in the eave outline. The band carried past a wall's end (above)
@@ -2060,7 +2075,7 @@ outline, or no one outline). In both the sweep's roof is given only whole:
 where a piece of a declared overhang straight in front of a wall, wider than
 `DRAWN_EPS`, lies under none of its faces and the roof does not name that
 wall as taken without its overhang (as `MODEL-024` counts it: not what lies
-beyond the level eave line of a neighbour round an outside corner wider than a
+beyond the eave line of a neighbour round an outside corner wider than a
 right angle, where the eave outline ends), the roof is refused by name ("the roof
 outside the walls leaves a piece of an overhang without roof"; decided
 2026-12-23, OPEN-008: until then such a roof was given short). The back of a
@@ -3630,6 +3645,7 @@ below the roof under it and a roof put together that fails that check.
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::no_part_of_a_gables_overhang_is_bare`
 - Oracle: `crates/tectora-roof/tests/gable_fronts.rs::a_break_line_that_ends_on_a_gables_eave_line_is_kept_in_every_pose`
 - Oracle: `crates/tectora-core/tests/gable_front_cases.rs::a_gables_overhang_is_roofed_the_same_in_every_pose`
+- Oracle: `crates/tectora-core/tests/roof_layers.rs::a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights`
 - Oracle: `crates/tectora-core/tests/turned_alike.rs::a_slanted_wall_beside_a_gable_roofs_its_whole_overhang`
 - Oracle: `crates/tectora-roof/tests/overhangs.rs::a_wall_cut_off_below_the_overhangs_that_never_comes_in_does_not_refuse_the_roof`
 - Oracle: `crates/tectora-roof/tests/closed_forms.rs::a_lower_roof_runs_under_the_overhang_of_a_higher_eave`
@@ -5409,12 +5425,12 @@ where a piece of its declared overhang straight in front of it has no roof
 (decided 2026-12-23, OPEN-008): wider than `DRAWN_EPS` in every direction (a
 narrower strip is no roof as drawn), and not at the back of a recess that the
 overhangs of its sides close, which has no eave (`MODEL-002`), nor beyond the
-eave line of a neighbour round an outside corner wider than a right angle whose
-eave is level with the wall's own: the eave outline ends there, and the
-overhang is whole. The eave of a gable is that of the planes that pass over it
-(`MODEL-017`), and the plane round such a corner is the wall's own: it ends in its
-verge on the gable's eave line, and nothing is missing beyond that line, with a
-half-hip in the gable too and whatever the eave at the gable's other end. Nor is it
+eave line of a neighbour round an outside corner wider than a right angle: the
+eave outline ends there, and the overhang is whole (`MODEL-017`, Front). So it is
+beside a gable: its eave is that of the planes that pass over it, and the plane
+round such a corner is the wall's own, which ends in its
+verge on the gable's eave line, with a
+half-hip in the gable too and whatever the eave at the gable's other end; and
 in front of a gable beyond the eave line of the wall round such a corner. (Decided
 2026-12-31, ROOF-R1-04: the house `(0,0) (12,0) (10,8) (0,8)` at 40 degrees, eaves
 with 0.5 m of overhang between flush gables, has all of its

@@ -167,6 +167,7 @@ pub(super) fn built_round(
     let caught = go_on_round(groups, &runs, &rounds, &mut cs);
     cs.extend(gables);
     cs.extend(passed.cells);
+    within_outline(groups, &mut cs);
     let over = match closes_or_touches(groups) {
         true => over_walls_roof(groups, w, &mut cs)?,
         false => Vec::new(),
@@ -206,6 +207,40 @@ pub(super) fn built_round(
     carried_out.sort_by_key(|x| x.0);
     let carried_out = carried_out.into_iter().map(|x| x.1).collect();
     Ok((once_per_plane(&cs, &order, e), carried_out))
+}
+
+/// Cuts the candidates straight in front of a wall off where the eave outline
+/// ends ([`in_outline`]).
+fn within_outline(groups: &[Group], cs: &mut Vec<Cell>) {
+    // The gable in front of which a face goes on across its side on that
+    // gable's wall line.
+    let gable = |c: &Cell| {
+        let side = mean(c.joined_to.first()?);
+        crate::work::tick(groups.len());
+        groups.iter().position(|g| {
+            let f = Frame::of(g);
+            let (s, d) = (f.s(side), f.d(side));
+            !g.eave_wall && d.abs() <= POINT_EPS_X16 && s >= 0.0 && s <= f.len
+        })
+    };
+    for c in cs.iter_mut() {
+        let of = match c.kind {
+            Kind::Front => Some(c.g),
+            Kind::Wrap(_) | Kind::Pass => c.into,
+            Kind::Gable => gable(c),
+            Kind::Corner | Kind::Carry => None,
+        };
+        let Some(of) = of else { continue };
+        crate::work::tick(c.pieces.len());
+        c.pieces = (std::mem::take(&mut c.pieces).into_iter())
+            .map(|x| in_outline(groups, of, x))
+            .filter(|x| area(x) > POINT_EPS_SQ)
+            .collect();
+        if !c.pieces.is_empty() {
+            c.bbox = poly_bounds(&c.pieces);
+        }
+    }
+    cs.retain(|c| !c.pieces.is_empty());
 }
 
 /// The cells of `cs`, those of the lower planes first by their heights over the
