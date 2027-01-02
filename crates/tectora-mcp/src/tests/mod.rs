@@ -60,6 +60,7 @@ mod special_roofs;
 mod tool_coverage;
 mod towers_and_arcs;
 mod trash;
+mod two_outlines;
 mod unread_log;
 mod write_answers;
 

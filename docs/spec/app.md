@@ -1152,6 +1152,16 @@ the entry's own list of changes; after any other edit the revert is refused
 building or corner, the evidence, a stored result), an edit made since cannot be
 told and the revert is refused too.
 
+A merge never makes a place nobody gave. A point is one value: its `x`, `y` and
+`z` (a corner, the end of a dormer's walls, a roof window, a corner of a chimney, an
+opening or a hand-drawn face, the centre of a tower, an end of a hand-drawn line, a
+place on a drawing's sheet) are taken together from the side that changed it, and
+both sides changing it, not to the same point, is a conflict there, also when one changed `x` only and the other `y` only. Of two
+AIs that do so at once the second is refused (`edit_conflict`) and nothing of it is
+written. An outline whose two sides moved different corners is merged corner by
+corner and the job is judged again as a write (`INP-007`); whether it should be a
+conflict too is an open question for the owner.
+
 A job file that is there but cannot be read now (no permission, a lock of
 another program) may hold such an edit: no save, revert, Revert all or take-back
 of one writes over it. Each ends with the operating system's error and logs
@@ -1167,10 +1177,20 @@ in their answer (`repaired`); a save that answers with the job's id only
   the file that cannot be read; decision 2026-12-31 for the items of a list
   (hunt 2026-12-31, WR-01, WR-02; ADR-0007 R3) and for the lock file that
   cannot be written (hunt 2026-12-31, ERRJ-01); decision 2027-01-02 for entries
-  of Tectora 0.5 (issue #150) and for the bounded wait (hunt 2026-12-31, WR-08;
-  2.6 to 3 s measured for a save at the limits of a job)
+  of Tectora 0.5 (issue #150), for the bounded wait (hunt 2026-12-31, WR-08;
+  2.6 to 3 s measured for a save at the limits of a job) and for the point
+  (hunt 2026-12-31, OUTB-02: houses of 12 x 2 and 2 x 8 m given at once were
+  stored as one of 2 x 2 m)
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_entry_without_its_result_is_not_undone_over_a_later_edit`
 - Oracle: `crates/tectora-core/src/store/tests/revert.rs::an_edit_in_what_an_entry_without_its_result_added_is_not_lost`
+- Oracle: `crates/tectora-core/src/merge.rs::a_point_both_sides_moved_is_a_conflict_and_never_one_neither_gave`
+- Oracle: `crates/tectora-core/src/merge.rs::a_point_one_side_moved_or_both_alike_is_taken`
+- Oracle: `crates/tectora-core/src/merge.rs::two_outlines_that_move_one_corner_are_never_put_together`
+- Oracle: `crates/tectora-core/src/merge.rs::different_corners_of_one_building_are_merged_and_judged_again`
+- Oracle: `crates/tectora-core/src/merge.rs::a_new_outline_takes_the_other_sides_wall_values`
+- Oracle: `crates/tectora-core/src/merge.rs::an_outline_listed_from_another_corner_is_the_same_outline`
+- Oracle: `crates/tectora-core/src/store/tests/revert.rs::a_revert_of_a_corner_the_user_moved_on_is_refused_and_changes_nothing`
+- Oracle: `crates/tectora-mcp/src/tests/two_outlines.rs`
 - Oracle: `crates/tectora-core/src/store/tests/save.rs`
 - Oracle: `crates/tectora-core/src/store/tests/fsio.rs::a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out`
 - Oracle: `crates/tectora-core/src/store/tests/busy.rs`

@@ -982,7 +982,7 @@ impl Server {
                     )
                     .map_err(|paths| {
                         format!(
-                            "design `{id}` was changed in the app while this change was made, \
+                            "edit_conflict: design `{id}` was changed in the app while this change was made, \
                              at the same values ({}); nothing was saved. Load it again \
                              (get_project) and repeat the change.",
                             paths.join(", ")
