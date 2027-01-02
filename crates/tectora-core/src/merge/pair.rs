@@ -15,7 +15,7 @@ use super::{same, step};
 const NULL: Value = Value::Null;
 
 /// The value `k` of `v`, null where it has none.
-fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&NULL)
 }
 
@@ -435,6 +435,19 @@ pub(super) fn walls_at(path: &str) -> bool {
         || item
             .and_then(|rest| rest.strip_suffix("].edges"))
             .is_some_and(|i| i.parse::<usize>().is_ok())
+}
+
+/// Whether the list at `path` is the coordinates of one point: an end of a
+/// hand-drawn line, a place on a drawing's sheet.
+pub(super) fn point_at(path: &str) -> bool {
+    let line = path
+        .strip_prefix("manual_lines[")
+        .and_then(|rest| rest.split_once("]."));
+    line.is_some_and(|(_, end)| matches!(end, "a" | "b"))
+        || (path.starts_with("evidence.")
+            && [".origin_sheet_mm", ".at_sheet_mm"]
+                .iter()
+                .any(|k| path.ends_with(k)))
 }
 
 /// How the items of the list at the path `list` are told.
