@@ -604,7 +604,8 @@
       "a_dormer_past_the_verge_is_not_put_off_the_building_by_making_it_narrower",
       "a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2A-01",
@@ -628,14 +629,15 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-02)",
-    "status": "fixed",
+    "status": "verified",
     "decision": "refuse",
     "decision_text": "INP-006 extended: for an edit, front of a dormer wider than 2 cm that lies outside the roof outline (past a verge or an eave) counts as beside the building, also where the line backwards meets the outline (a turned dormer). MODEL-020 and the figures stay; a stored fault may stay and not grow",
     "package": "R2",
     "oracle": [
       "a_turned_dormer_whose_front_passes_the_verge_is_refused",
       "a_turned_dormer_past_the_verge_is_refused_and_not_saved"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2A-03",
@@ -659,14 +661,15 @@
     "severity": "C",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-04)",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "INP-007: a stored faulty object excuses only itself. With the list length unchanged an object is compared with itself by position; a copy of a faulty object stays allowed (same fault, not worse). Same answer on every route (edit/values.rs bad_dormer, bad_top, bad_box)",
     "package": "R2",
     "oracle": [
       "a_stored_buried_dormer_excuses_no_other_dormer",
       "a_stored_faulty_object_excuses_no_other_one_in_any_tool"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2A-05",
@@ -798,6 +801,30 @@
     "decision": "",
     "decision_text": "",
     "package": "",
+    "oracle": []
+  },
+  {
+    "id": "R2C-01",
+    "title": "One write that deletes a sound object and moves a stored faulty one past the deleted one's place is refused",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (N-1)",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w04b.py",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "INP-007: where a write makes the list shorter, an object that is not excused by the stored object matched to it is still excused by a stored faulty object of the same kind that is alike and is matched to no other object of the write (edit/values.rs excuses); one stored fault still excuses one object only",
+    "package": "R3",
+    "oracle": []
+  },
+  {
+    "id": "R2C-02",
+    "title": "A stored dormer that stands before its eave (names its wall, or stood on an overhang since removed) cannot be moved along or nearer to the roof",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs.md (Refused now, accepted before 1 and 2)",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/r2b-pairs/w02.py",
+    "status": "decided",
+    "decision": "fix",
+    "decision_text": "INP-006: a stored fault may stay and be healed, never made worse: a stored dormer whose front stands before the eave may be edited and moved when no more of its front lies outside the roof and it stands no farther before the eave than before (1 mm of rounding); placing a new one there stays refused",
+    "package": "R3",
     "oracle": []
   }
 ]
