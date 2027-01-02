@@ -501,6 +501,102 @@ mod with_material_tiers {
         assert_eq!(tectora_core::tower::tier_below(&t, 99), Some(2));
     }
 
+    /// GEO-014, EXP-TOW-02: the edge of a flat top counts for the top's own
+    /// covering, the last tier's, also where that tier has no size. Square
+    /// 4 m; metal 2, stone 4, tiles 1. The edge of the top is 4 x 2 m, or
+    /// 16 m where the top lies on the shaft's or a vertical tier's width.
+    #[test]
+    pub(super) fn a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering() {
+        let empty = |w: f64, m: u8| tier(0.0, w, 0.0, m);
+        let (roof, wall) = (tier(1.0, 2.0, 0.0, 2), tier(1.0, 4.0, 0.0, 2));
+        for (name, tiers, want) in [
+            // On a roof tier: its upper edge and the top's.
+            (
+                "roof",
+                vec![roof.clone(), empty(2.0, 4)],
+                vec![(2, "T", 16.0), (2, "c", 8.0), (4, "c", 8.0)],
+            ),
+            (
+                "roof, two empty tiers",
+                vec![roof.clone(), empty(2.0, 1), empty(2.0, 4)],
+                vec![(2, "T", 16.0), (2, "c", 8.0), (4, "c", 8.0)],
+            ),
+            // On a vertical tier and on the shaft the edge is the top's eave.
+            ("wall", vec![wall, empty(4.0, 4)], vec![(4, "T", 16.0)]),
+            (
+                "shaft",
+                vec![empty(4.0, 2), empty(4.0, 4)],
+                vec![(4, "T", 16.0)],
+            ),
+            // One covering: one row, as without the empty tier.
+            (
+                "one covering",
+                vec![roof.clone(), empty(2.0, 2)],
+                vec![(2, "T", 16.0), (2, "c", 8.0)],
+            ),
+            (
+                "no empty tier",
+                vec![roof],
+                vec![(2, "T", 16.0), (2, "c", 8.0)],
+            ),
+        ] {
+            let mut p = tectora_core::Project::new("t");
+            let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+            t.tiers = tiers;
+            p.towers.push(t.clone());
+            let r = t.calculate().unwrap();
+            let top = r.cap.as_ref().unwrap();
+            assert!(top.area > 0.0);
+            let mut got: Vec<_> = tectora_core::tower::lines_by_material(&p)
+                .into_iter()
+                .filter(|l| l.1 != "G")
+                .collect();
+            got.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap());
+            assert_eq!(got, want, "{name}");
+            assert!(got.iter().any(|l| l.0 == top.material), "{name}");
+            // The job's own total has the edge once.
+            let c: f64 = (tectora_core::tower::line_totals(&p).iter())
+                .filter(|l| l.0 == "c")
+                .map(|l| l.1)
+                .sum();
+            assert_eq!(
+                c,
+                if name == "wall" || name == "shaft" {
+                    0.0
+                } else {
+                    8.0
+                }
+            );
+        }
+    }
+
+    /// GEO-009, EXP-TOW-03: a tier of no size has no row among the areas by
+    /// pitch; the flat top and a flat ledge keep theirs at pitch 0.
+    #[test]
+    pub(super) fn a_tier_of_no_size_gives_no_row_by_pitch() {
+        for depth in [None, Some(3.0)] {
+            let rows = |tiers: Vec<TowerTier>| {
+                let mut p = tectora_core::Project::new("t");
+                let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+                (t.depth, t.tiers) = (depth, tiers);
+                p.towers.push(t);
+                let rows = tectora_core::tower::area_by_pitch(&p);
+                assert!(rows.iter().all(|r| r.1 > 0.0), "{rows:?}");
+                (rows, tectora_core::quantities::area_by_pitch(&p))
+            };
+            let (low, high) = (tier(1.5, 2.0, 0.0, 1), tier(3.0, 0.0, 0.0, 2));
+            let empty = tier(0.0, 2.0, 0.0, 4);
+            let plain = rows(vec![low.clone(), high.clone()]);
+            assert!(plain.1.iter().all(|r| r.0 > 0.0));
+            assert_eq!(rows(vec![low.clone(), empty.clone(), high]), plain);
+            // A flat top 2 m wide, with the empty tier under it or without.
+            let top = rows(vec![low.clone()]);
+            let area = depth.unwrap_or(4.0);
+            assert_eq!(top.1.first(), Some(&(0.0, area)));
+            assert_eq!(rows(vec![low, empty]), top);
+        }
+    }
+
     #[test]
     pub(super) fn p02_tier_materials_reach_the_totals_and_the_lines_per_material() {
         let mut p = host();

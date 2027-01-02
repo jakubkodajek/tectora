@@ -92,11 +92,12 @@ pub fn quantities_of(results: &[Option<TowerResult>]) -> crate::result::RoofQuan
 }
 
 /// The towers' roof area per pitch (chord pitch of each tier, 0° for a
-/// flat top), unrounded.
+/// flat top), unrounded. A tier without area has no row (`GEO-009`).
 pub fn area_by_pitch(project: &crate::Project) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     for r in results(project).iter().flatten() {
-        for t in r.tiers.iter().filter(|t| t.kind == TierKind::Roof) {
+        let roof = |t: &&TierResult| t.kind == TierKind::Roof && t.area > 0.0;
+        for t in r.tiers.iter().filter(roof) {
             match t.depth_sides {
                 Some(d) => {
                     out.push((t.pitch_deg, t.area - d.area));
