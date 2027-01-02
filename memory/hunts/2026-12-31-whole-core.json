@@ -504,8 +504,13 @@
   "decision": "fix",
   "decision_text": "A roof window whose corner is within INP-006's 2 cm outside a flat roof's outline is on the roof, as on a pitched one (MODEL-019's new sentence); fixed with FLAT-R1-01.",
   "package": "flat2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_window_on_the_eave_of_a_flat_roof_is_on_it_in_every_pose",
+   "a_window_stands_on_a_flat_roof_up_to_2_cm_past_its_eave",
+   "a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them",
+   "a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted"
+  ],
+  "status": "fixed"
  },
  {
   "id": "GAP-CONT-R1-01",
@@ -564,8 +569,11 @@
   "decision": "fix",
   "decision_text": "The flat roof takes the kernel's own eave outline through one function in own/ (INP-004: the kernel is called from own/ only), which replaces the second offset routine in flat.rs; MODEL-002's Open sentence on the two shapes is closed. WIN-R1-01 (a window a hair outside a flat roof's outline) is judged on the same outline.",
   "package": "flat2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof",
+   "a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls"
+  ],
+  "status": "fixed"
  },
  {
   "id": "DRAWN-R1-01",
@@ -588,8 +596,11 @@
   "decision": "fix",
   "decision_text": "The flat roof's eave is the kernel's eave outline (MODEL-002), as package flat2 builds it; both review files become regression tests.",
   "package": "flat2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof",
+   "a_closed_recess_without_right_angles_has_its_figures_in_every_turn"
+  ],
+  "status": "fixed"
  },
  {
   "id": "REV1-02",
@@ -624,8 +635,10 @@
   "decision": "fix",
   "decision_text": "MODEL-013: use the kernel's public constants; no behaviour change.",
   "package": "flat2",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_window_is_drawn_on_the_face_it_is_deducted_from"
+  ],
+  "status": "fixed"
  },
  {
   "id": "CUT-01C",
