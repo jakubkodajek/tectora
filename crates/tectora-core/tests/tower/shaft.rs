@@ -851,3 +851,182 @@ fn a_shaft_side_along_a_verge_needs_roof_under_and_before_it() {
         assert_eq!(f(&c[2]), 0.0, "{c}");
     }
 }
+
+/// `p` turned by `deg` about the origin, its corners to the last digit
+/// (`exact`) or to the millimetre, as the editor stores them.
+fn turned(p: &tectora_core::Project, deg: f64, exact: bool) -> tectora_core::Project {
+    use tectora_core::edit::transform::{PlanMap, transform_part};
+    let mut p = p.clone();
+    let m = PlanMap::Rotate {
+        centre: Point2::new(0.0, 0.0),
+        deg,
+    };
+    if !exact {
+        for i in (0..p.parts.len()).rev() {
+            transform_part(&mut p, i, m, 0);
+        }
+        return p;
+    }
+    assert!(p.dormers.is_empty());
+    for e in p.parts.iter_mut().flat_map(|x| &mut x.edges) {
+        e.start = turn(e.start, deg);
+    }
+    for t in &mut p.towers {
+        t.center = turn(t.center, deg);
+        t.rotation_deg += deg;
+    }
+    p
+}
+
+fn turn(p: Point2, deg: f64) -> Point2 {
+    let (s, c) = deg.to_radians().sin_cos();
+    Point2::new(p.x * c - p.y * s, p.x * s + p.y * c)
+}
+
+const TURNS: [f64; 9] = [0.0, 1.0, 7.0, 17.0, 30.0, 33.0, 45.0, 73.0, 90.0];
+
+fn wall_of(p: &tectora_core::Project) -> f64 {
+    f(&calc(p)["towers"][0]["shaft"]["wall_area"])
+}
+
+/// GEO-015, R2B-01: the back of a shaft on the front of a gable dormer is
+/// clad from the dormer's roof at every turn of the house. House 12 x 8 m,
+/// 40 degrees, eave 3 m at y -0.5; dormer front from (2, 1) to (4, 1), 1 m
+/// high at its middle, 45 degrees; shaft 2 m wide, y -1..1, base 6 m.
+#[test]
+fn a_shaft_before_a_dormers_front_is_clad_from_the_dormer_at_every_turn() {
+    use tectora_core::edit::dormers::{DormerKind, build_dormer, default_params};
+    let (e, g) = ((40.0, 3.0, 0.5), (90.0, 3.0, 0.5));
+    let mut p = support::rect(12.0, 8.0, [e, g, e, g]);
+    let k = 40f64.to_radians().tan();
+    let eave = 3.0 + 1.5 * k + 1.0;
+    p.towers
+        .push(Tower::pyramid(Point2::new(3.0, 0.0), 2.0, 6.0, 1.0));
+    // The front from the ground; each side 0.5 m from the ground and 1.5 m
+    // from the roof; the back from the dormer's gable, up to 1 m over its
+    // eave in the middle, as far as it is under the base.
+    let side = 0.5 * 6.0 + 1.5 * 3.0 - k * 1.5 * 1.5 / 2.0;
+    let back = (6.0 - eave) * (6.0 - eave);
+    // A dormer 1.2 m wide leaves the back 0.4 m of the house's roof, 3 + 1.5
+    // tan 40 high, on both sides; its gable is 0.6 m high, all under the base.
+    let narrow = 2.0 * 0.4 * (6.0 - eave + 1.0) + 1.2 * (6.0 - eave) - 0.6 * 0.6;
+    for (x, width, back) in [(2.0, 2.0, back), (2.4, 1.2, narrow)] {
+        let mut p = p.clone();
+        let mut d = default_params(DormerKind::Gable, Point2::new(x, 1.0), 0.0, eave);
+        (d.width, d.pitch_deg) = (width, 45.0);
+        (d.overhang, d.side_overhang) = (0.0, 0.0);
+        p.dormers.push(build_dormer(&d));
+        let want = 2.0 * 6.0 + 2.0 * side + back;
+        assert!(width < 2.0 || (want - 25.66).abs() < 0.005, "{want}");
+        for deg in TURNS {
+            let got = wall_of(&turned(&p, deg, false));
+            // The corners are stored to the millimetre.
+            assert!(
+                (got - want).abs() < 0.02,
+                "dormer {width} turned {deg}: {got} vs {want}"
+            );
+        }
+    }
+}
+
+/// GEO-015, R2B-01: a side on the wall of a taller house beside it is clad
+/// from that house's roof at every turn. Low house 12 x 8 m, 40 degrees, eave
+/// 3 m; the taller one from x = 12, a hip roof with its eave at 5 m; shaft
+/// x 10..12, y 3..5, base 9 m.
+#[test]
+fn a_shaft_side_on_a_taller_houses_wall_is_clad_from_that_house_at_every_turn() {
+    let (e, g) = ((40.0, 3.0, 0.0), (90.0, 3.0, 0.0));
+    let mut p = support::rect(12.0, 8.0, [e, g, e, g]);
+    let b = support::uniform(
+        &[(12.0, 0.0), (20.0, 0.0), (20.0, 8.0), (12.0, 8.0)],
+        40.0,
+        5.0,
+        0.0,
+    );
+    p.parts.push(b.parts[0].clone());
+    p.towers
+        .push(Tower::pyramid(Point2::new(11.0, 4.0), 2.0, 9.0, 1.0));
+    let k = 40f64.to_radians().tan();
+    // y 3 and y 5 on the low roof, x 10 over its ridge, x 12 on the eave.
+    let want = 2.0 * 2.0 * (6.0 - 3.0 * k) + 2.0 * (6.0 - 3.5 * k) + 2.0 * (9.0 - 5.0);
+    assert!((want - 28.06).abs() < 0.005, "{want}");
+    for deg in TURNS {
+        for exact in [true, false] {
+            let got = wall_of(&turned(&p, deg, exact));
+            let tol = if exact { 1e-4 } else { 0.02 };
+            assert!((got - want).abs() < tol, "turned {deg}: {got} vs {want}");
+        }
+    }
+}
+
+/// GEO-015: a side that crosses the step to the taller house at a small angle
+/// is cut where it crosses, as at a verge. The houses of the test above, their
+/// heights written out and read at 20,000 points of each side.
+#[test]
+fn a_shaft_side_at_a_small_angle_to_a_step_is_cut_where_it_crosses() {
+    let k = 40f64.to_radians().tan();
+    let (e, g) = ((40.0, 3.0, 0.0), (90.0, 3.0, 0.0));
+    let mut p = support::rect(12.0, 8.0, [e, g, e, g]);
+    let tall = [(12.0, 0.0), (20.0, 0.0), (20.0, 8.0), (12.0, 8.0)];
+    p.parts
+        .push(support::uniform(&tall, 40.0, 5.0, 0.0).parts[0].clone());
+    for x in [11.0, 13.0, 12.3] {
+        for i in 1..=10 {
+            let mut t = Tower::pyramid(Point2::new(x, 2.5), 2.0, 12.0, 1.0);
+            t.rotation_deg = f64::from(i);
+            let fp = t.footprint();
+            let mut want = 0.0;
+            for j in 0..4 {
+                let (a, b) = (fp[j], fp[(j + 1) % 4]);
+                for m in 0..20_000 {
+                    let s = (f64::from(m) + 0.5) / 20_000.0;
+                    let (x, y) = (a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s);
+                    let rise = y.min(8.0 - y);
+                    let z = if x < 12.0 {
+                        3.0 + k * rise
+                    } else {
+                        5.0 + k * rise.min(x - 12.0)
+                    };
+                    want += 2.0 / 20_000.0 * (12.0 - z);
+                }
+            }
+            let mut q = p.clone();
+            q.towers.push(t);
+            let got = wall_of(&q);
+            assert!((got - want).abs() < 1e-3, "{x} at {i}: {got} vs {want}");
+        }
+    }
+}
+
+/// GEO-015: roof up to and with 5 mm wide before a side is none, whatever the
+/// last digits of its corners: the east side of a shaft 5 mm inside the verge
+/// x = 10.5 from the ground, at 5.1 mm from the roof. A ridge as near is no
+/// edge of the roof: the back 3 mm before it stays on its own face.
+#[test]
+fn the_five_millimetres_before_a_side_do_not_hang_on_the_last_digit() {
+    for (x, y, want) in [
+        (9.495, 2.5, 8.0 + 10.0 + 6.0 + 20.0),
+        (9.4949, 2.5, 8.0 + 10.0 + 6.0 + 8.0),
+        // y 1.997..3.997 on the south face, 3.5 + y high.
+        (5.0, 2.997, 2.0 * (4.503 + 2.503) + 4.0 * 3.503),
+    ] {
+        let mut p = gable_45();
+        p.towers
+            .push(Tower::pyramid(Point2::new(x, y), 2.0, 10.0, 1.0));
+        for deg in TURNS {
+            for shift in [0.0, 1234.567, 50_000.0] {
+                let mut q = turned(&p, deg, true);
+                for e in &mut q.parts[0].edges {
+                    e.start = Point2::new(e.start.x + shift, e.start.y - shift);
+                }
+                let c = q.towers[0].center;
+                q.towers[0].center = Point2::new(c.x + shift, c.y - shift);
+                let got = wall_of(&q);
+                assert!(
+                    (got - want).abs() < 1e-5,
+                    "{x} {y} turned {deg} moved {shift}: {got} vs {want}"
+                );
+            }
+        }
+    }
+}

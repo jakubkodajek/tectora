@@ -748,24 +748,37 @@ Where several faces lie under a side the highest counts, and roof above the base
 height takes nothing off.
 
 The shaft itself is cut out of the roof (`MODEL-019`), so the roof under a side
-is the one that meets its line from outside. It counts when it goes on for 5 mm
-before the side, square to it, somewhere between the two edges of the roof (or
-corners of the shaft) that bound it; narrower roof is none (`MODEL-018`). So:
+is the one that meets its line from outside. At each place along the side a roof
+counts when it goes on for more than 5 mm before the side, square to it; a strip
+of roof up to and with 5 mm wide is none (`MODEL-018`; the bound is compared with
+a micrometre of allowance, so that the last digits of a turned or far house do
+not decide). This is asked of each roof for itself: a roof goes on over a ridge,
+a valley or a pitch break, but not over a step. So a strip of one roof before a
+step to another is none, also though the other roof lies there, and the side
+stands on that other roof. Where the edge of a roof comes to the side at an angle
+and is more than 5 mm from it elsewhere before the side, the roof narrows to
+nothing there and is no strip: it counts up to the crossing. So:
 
 - a side on the eave or verge line or up to 5 mm inside it, with the shaft
   inside, is clad from the ground,
 - a side farther inside, or with the shaft beyond the edge and roof under its
   line, is clad from that roof, on the line too,
-- a side beyond the edge, be it by a millimetre, is clad from the ground.
+- a side beyond the edge, be it by a millimetre, is clad from the ground,
+- a side on a step, flush with a dormer's front or with the wall of a taller
+  house, is clad from the roof behind the step, as the building may be turned.
 
 The heights of the shaft's corners follow the same rule. The area is part of no
 roof total and of no list.
 
 - Status: enforced
 - Kind: closed-form
-- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01) and 2027-01-01 (review finding CODE-003: the cut at a small angle, the side just beside an edge); plane geometry
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-07 and GAP-MATH-01) and 2027-01-01 (review finding CODE-003: the cut at a small angle, the side just beside an edge) and 2027-01-02 (the same hunt, R2B-01: the 5 mm asked of each roof); plane geometry
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_over_the_verge_is_clad_from_the_roof_and_from_the_ground`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_is_clad_from_the_roof_under_its_own_line`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::shafts_anywhere_on_a_gable_roof_have_their_closed_form_cladding`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_at_a_small_angle_to_a_roof_edge_is_cut_where_it_crosses`
 - Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_along_a_verge_needs_roof_under_and_before_it`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_before_a_dormers_front_is_clad_from_the_dormer_at_every_turn`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_on_a_taller_houses_wall_is_clad_from_that_house_at_every_turn`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::a_shaft_side_at_a_small_angle_to_a_step_is_cut_where_it_crosses`
+- Oracle: `crates/tectora-core/tests/tower/shaft.rs::the_five_millimetres_before_a_side_do_not_hang_on_the_last_digit`
