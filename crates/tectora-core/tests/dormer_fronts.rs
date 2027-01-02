@@ -556,6 +556,40 @@ fn a_front_deep_under_a_curved_wall_is_refused() {
     refused_and_told(&p, &d, 0.252, "2 m");
 }
 
+/// N-2, the other side: two houses of 40 degrees with one eave, 0.5 m of overhang
+/// each, meet in an L, their eaves at (6.5, 6.5). A front on the one that passes
+/// that point a few millimetres outside leaves both roofs there for a moment: the
+/// roof of the other comes down all the same. Its corner at y = 6.05 lies 0.45 m
+/// behind that one's eave, the middle 0.7 m and more behind its own.
+#[test]
+fn a_front_that_cuts_the_corner_of_two_eaves_is_under_the_other_roof() {
+    let house = |x: f64, y: f64| {
+        let at = [(0., 0., 40.), (x, 0., 40.), (x, y, 40.), (0., y, 40.)];
+        let mut house = building(&at, 0.0);
+        for e in &mut house.edges {
+            e.overhang = 0.5;
+        }
+        house
+    };
+    let p = job(vec![house(12.0, 6.0), house(6.0, 12.0)]);
+    for turned in [15.0_f64, 25.0, 40.0] {
+        // Up to 2 cm of it may stand beside the roof.
+        for outside in [-0.005, 0.001, 0.005, 0.006, 0.008, 0.01, 0.013] {
+            let angle = (90.0 + turned).to_radians();
+            let back = (6.5 - 6.05) / angle.sin();
+            let start = Point2::new(6.5 + outside - back * angle.cos(), 6.05);
+            let mut d = default_params(DormerKind::Gable, start, angle, 0.0);
+            d.width = 2.4;
+            let host = host_slope_in(&host_roof(&p), &d).unwrap();
+            d.eave_height = (host.height * 1000.0).round() / 1000.0;
+            let at = format!("{turned} {outside}");
+            let e = check_dormer(&with(&p, &d), 0).expect_err(&at);
+            assert_eq!(e.code, "dormer_below_roof", "{at}");
+            assert!(e.detail.contains("another roof"), "{at}: {}", e.detail);
+        }
+    }
+}
+
 /// The house of [`curved`] with its arc in 17 walls of 0.545 m, 6.25 degrees
 /// between two.
 fn finely_curved() -> Project {

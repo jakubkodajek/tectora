@@ -492,7 +492,9 @@ front turned there is not judged.
   building as for another building: a taller house's overhang beside the dormer, a
   wing's whose eave is higher than the roof there. An overhang is a roof with
   another one under it or outside the walls of its building; a front that runs into
-  the walls of a taller building is under no such.
+  the walls of a taller building is under no such. Nor does a roof end in the air
+  where its eave meets that of the dormer's own in an inner corner and the front
+  passes the corner no more than 2 cm (`MIN_WIDTH`) outside.
 - Every other roof is judged: the corner is refused where it lies under it, and the
   roof is higher there than the plane the middle stands on (past a hip it mostly
   falls). So a wing whose roof comes down onto the dormer's face is a valley,
@@ -843,6 +845,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::an_l_with_an_arm_of_a_higher_eave_is_judged`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_a_hip_under_a_neighbours_overhang_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_corner_past_its_verge_under_a_neighbours_overhang_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_that_cuts_the_corner_of_two_eaves_is_under_the_other_roof`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_under_a_wing_of_the_same_outline_is_refused_and_saves_nothing`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_on_a_wall_with_a_break_at_the_eave_is_as_on_the_steeper_wall`
 - Oracle: `crates/tectora-core/src/edit/dormers.rs::a_break_at_the_eave_is_read_from_the_eave_up`
