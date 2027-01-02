@@ -222,10 +222,11 @@ app, restart the AI app, and try again.
    A floor plan draws no ridges, hips or valleys, so a
    `roof_line_on_drawing` or `roof_lines_on_drawing` warning against one
    is no fault.
-   `walls_on_roof_edge` means that the walls lie on the plan's outer line,
-   which is the roof edge, and have an overhang besides: you probably
-   entered the walls at the roof edge, and the roof is bigger by the
-   overhang. Move them in by it. `overhang_off_drawing` means the roof edge
+   `walls_on_roof_edge` means that the walls lie on the plan's roof edge, the
+   line the drawn hips and ridges end on, and have an overhang besides: you
+   probably entered the walls at the roof edge, and the roof is bigger by the
+   overhang. Move them in by it. When its `detail` gives two readings of a
+   line outside the walls, look at the sheet and decide. `overhang_off_drawing` means the roof edge
    is drawn at another distance from the walls than your overhang: correct
    the overhang, leave the walls. `file_truncated` means the PDF is cut off:
    ask the user for the whole file.

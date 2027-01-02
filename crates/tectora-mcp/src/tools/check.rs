@@ -99,7 +99,7 @@ pub(crate) fn set_evidence_tool() -> Value {
 pub(crate) fn check_roof_tool() -> Value {
     json!({
         "name": "check_roof",
-        "description": "Check a job without changing it (step 6 of the guide): every item has a stable `code`, a `group` (calc, drawing, evidence, process), a `status` (ok, warning, cannot_check with its `reason`) and the numbers behind it. calc: `calc_error` (`detail`: the error kind, `target.part`), `calc_warning` / `calc_notice` (`detail`: the warning kind, `warning`: the warning as calc gives it; notices are ok), `input_notice` (`break` for a pitch break), `model_problem`, `not_calculated`, `calc_ok`. drawing (on each roof plan of the evidence with `scale` and `origin_sheet_mm`, or the `sheet` given here): `outline_on_drawing` per wall (`actual`: share of the wall, or of its eave line, `on`: wall | eave, lying on drawn lines; warning under `threshold` 0.5; only the pieces outside the other buildings are measured, a wall wholly inside another building has no item), `walls_on_roof_edge` (a warning per building, `target.walls`, only on a sheet the evidence registers as roof_plan: these walls have an overhang and lie on drawn lines, no roof edge is drawn along their eave lines: on a roof plan the outer line is the roof edge, so the walls may have been entered there and the roof is bigger by the overhang; move them in by the overhang, or leave them when the sheet says the line is the wall), `overhang_off_drawing` (instead of it: the roof edge is drawn outside these walls at another distance than their overhang, both in `detail`: correct the overhang), `roof_lines_on_drawing` per kind (ridge, hip, valley; length-weighted share, `lines`, `below`) and `roof_line_on_drawing` for each line under the threshold (`a`, `b` in m), `drawing_not_checked` (`reason`: no_sheet, sheet_not_attached, sheet_unreadable (`detail` says so when the page does not exist, with the pages the PDF has), file_truncated (the PDF is cut off before its end, so nothing is measured on it: no fault of the roof; ask the user for the whole file), no_vector_lines, roof_off_sheet, not_calculated, too_many_sheets for a roof plan past the first 4, out_of_range for a sheet out of range, no_file_name for a sheet whose file name in the job file was only control characters, files_unreadable when the job's files cannot be listed, evidence_over_limit). evidence: `evidence_reading` per reading (`expected`: the drawing's value, `actual`: the calculation's, `difference` = actual − expected, `tolerance`, `unit`, `unsure`; cannot_check reasons target_missing, not_calculated, no_pitch_group, gable_wall, out_of_range), `evidence_missing`, `evidence_over_limit` (a job file with more than 50 sheets or 500 readings: none is read; record the evidence again with set_evidence). process (jobs with evidence): `sheet_not_attached`, `job_data_missing`, `notes_empty`, `files_not_listed` (cannot_check, reason files_unreadable: the job's files cannot be listed; list_files says why). `status` is the worst item, `counts` per status and the unsure readings. An ok on the drawing items is not a proof: any drawn line along a roof line counts (tile hatching); look at view_drawing with `overlay` too. A floor plan draws no ridges, hips or valleys: checked against one, the `roof_line_on_drawing` and `roof_lines_on_drawing` warnings are no fault of the roof; give a roof plan as `sheet`, or leave them and say so in the check's notes. Every other warning is yours to resolve: fix the roof or a reading you entered wrong, at most two rounds, then tell the user what is still open; never bend the roof or a reading to make an item pass.",
+        "description": "Check a job without changing it (step 6 of the guide): every item has a stable `code`, a `group` (calc, drawing, evidence, process), a `status` (ok, warning, cannot_check with its `reason`) and the numbers behind it. calc: `calc_error` (`detail`: the error kind, `target.part`), `calc_warning` / `calc_notice` (`detail`: the warning kind, `warning`: the warning as calc gives it; notices are ok), `input_notice` (`break` for a pitch break), `model_problem`, `not_calculated`, `calc_ok`. drawing (on each roof plan of the evidence with `scale` and `origin_sheet_mm`, or the `sheet` given here): `outline_on_drawing` per wall (`actual`: share of the wall, or of its eave line, `on`: wall | eave, lying on drawn lines; warning under `threshold` 0.5; only the pieces outside the other buildings are measured, a wall wholly inside another building has no item), `walls_on_roof_edge` (a warning per building, `target.walls`, only on a sheet the evidence registers as roof_plan: these walls have an overhang and lie on the drawn line that the ridges, hips and valleys end on, the roof edge, so they may have been entered there and the roof is bigger by the overhang; move them in by the overhang, or leave them when the sheet says the line is the wall; where no roof line tells, `detail` says so and gives both readings of a line outside them; `actual` is the share of their eave lines on drawn lines when it is under `threshold`), `overhang_off_drawing` (instead of it: the walls stand right and the roof edge is drawn at another distance than their overhang, both in `detail`: correct the overhang), `roof_lines_on_drawing` per kind (ridge, hip, valley; length-weighted share, `lines`, `below`) and `roof_line_on_drawing` for each line under the threshold (`a`, `b` in m), `drawing_not_checked` (`reason`: no_sheet, sheet_not_attached, sheet_unreadable (`detail` says so when the page does not exist, with the pages the PDF has), file_truncated (the PDF is cut off before its end, so nothing is measured on it: no fault of the roof; ask the user for the whole file), no_vector_lines, roof_off_sheet, not_calculated, too_many_sheets for a roof plan past the first 4, out_of_range for a sheet out of range, no_file_name for a sheet whose file name in the job file was only control characters, files_unreadable when the job's files cannot be listed, evidence_over_limit). evidence: `evidence_reading` per reading (`expected`: the drawing's value, `actual`: the calculation's, `difference` = actual − expected, `tolerance`, `unit`, `unsure`; cannot_check reasons target_missing, not_calculated, no_pitch_group, gable_wall, out_of_range), `evidence_missing`, `evidence_over_limit` (a job file with more than 50 sheets or 500 readings: none is read; record the evidence again with set_evidence). process (jobs with evidence): `sheet_not_attached`, `job_data_missing`, `notes_empty`, `files_not_listed` (cannot_check, reason files_unreadable: the job's files cannot be listed; list_files says why). `status` is the worst item, `counts` per status and the unsure readings. An ok on the drawing items is not a proof: any drawn line along a roof line counts (tile hatching); look at view_drawing with `overlay` too. A floor plan draws no ridges, hips or valleys: checked against one, the `roof_line_on_drawing` and `roof_lines_on_drawing` warnings are no fault of the roof; give a roof plan as `sheet`, or leave them and say so in the check's notes. Every other warning is yours to resolve: fix the roof or a reading you entered wrong, at most two rounds, then tell the user what is still open; never bend the roof or a reading to make an item pass.",
         "inputSchema": schema(json!({
             "id": id_prop(),
             "sheet": {
@@ -149,12 +149,92 @@ impl DrawnLines for Replay {
     }
 }
 
-/// The drawn lines of a page as the check reads them.
-pub(crate) struct PageLines<'a>(pub(crate) &'a tectora_drawing::PageContent);
+/// The drawn lines of a page as the check reads them, sorted so that a share
+/// looks only at the lines that can lie along it: the check asks thousands
+/// of them, and a page has up to a million lines (REV2-3).
+pub(crate) struct PageLines(Vec<Row>);
 
-impl DrawnLines for PageLines<'_> {
+/// The lines of a page that run one way, to half of [`ROW_DEG`].
+struct Row {
+    /// The normal of that way, and its angle in degrees.
+    normal: [f64; 2],
+    deg: f64,
+    /// Half of its longest line, mm.
+    reach: f64,
+    /// By the place of the line's middle along the normal, mm.
+    lines: Vec<(f64, tectora_drawing::Segment)>,
+}
+
+/// How far the ways of two rows lie apart, degrees.
+const ROW_DEG: f64 = 0.25;
+/// More than a line may be turned to one it lies along
+/// ([`tectora_drawing::PageContent::drawn_share`]: 1.5), and half a row.
+const TURN_DEG: f64 = 1.7;
+
+impl PageLines {
+    pub(crate) fn new(segments: &[tectora_drawing::Segment]) -> Self {
+        let rows = (180.0 / ROW_DEG) as usize;
+        let mut out: Vec<Row> = (0..rows)
+            .map(|i| {
+                let deg = i as f64 * ROW_DEG;
+                let (sin, cos) = deg.to_radians().sin_cos();
+                Row {
+                    normal: [-sin, cos],
+                    deg,
+                    reach: 0.0,
+                    lines: Vec::new(),
+                }
+            })
+            .collect();
+        for s in segments {
+            let row = (s.angle_deg() / ROW_DEG).round();
+            if !row.is_finite() {
+                continue;
+            }
+            let row = &mut out[row as usize % rows];
+            let mid = [(s.a[0] + s.b[0]) / 2.0, (s.a[1] + s.b[1]) / 2.0];
+            row.reach = row.reach.max(s.length() / 2.0);
+            row.lines.push((row.place(mid), *s));
+        }
+        out.retain(|r| !r.lines.is_empty());
+        for r in &mut out {
+            r.lines.sort_by(|p, q| p.0.total_cmp(&q.0));
+        }
+        PageLines(out)
+    }
+}
+
+impl Row {
+    fn place(&self, p: [f64; 2]) -> f64 {
+        p[0] * self.normal[0] + p[1] * self.normal[1]
+    }
+}
+
+impl DrawnLines for PageLines {
     fn share(&self, a: [f64; 2], b: [f64; 2], tol_mm: f64) -> f64 {
-        self.0.drawn_share(a, b, tol_mm)
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len <= 0.0 {
+            return 0.0;
+        }
+        let deg = dy.atan2(dx).to_degrees();
+        let mut near = tectora_drawing::PageContent::default();
+        for row in &self.0 {
+            let turn = (row.deg - deg).rem_euclid(180.0);
+            if turn.min(180.0 - turn) > TURN_DEG {
+                continue;
+            }
+            // The middle of a line along it lies at most half a line past
+            // its ends.
+            let past = [dx / len * row.reach, dy / len * row.reach];
+            let from = row.place([a[0] - past[0], a[1] - past[1]]);
+            let to = row.place([b[0] + past[0], b[1] + past[1]]);
+            let (lo, hi) = (from.min(to) - tol_mm - 1e-6, from.max(to) + tol_mm + 1e-6);
+            let first = row.lines.partition_point(|l| l.0 < lo);
+            let found = row.lines[first..].iter().take_while(|l| l.0 <= hi);
+            near.segments.extend(found.map(|l| l.1));
+        }
+        near.drawn_share(a, b, tol_mm)
     }
 }
 
@@ -668,7 +748,7 @@ impl Server {
                 out.push(json!({ "unavailable": "no_vector_lines" }));
                 continue;
             }
-            let lines = PageLines(&content);
+            let lines = PageLines::new(&content.segments);
             let shares: Vec<f64> = p["queries"]
                 .as_array()
                 .map_or(&[][..], Vec::as_slice)

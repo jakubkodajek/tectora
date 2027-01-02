@@ -105,30 +105,32 @@ impl House {
 }
 
 /// Dimension lines `off` m outside the sides `b`, `t`, `l`, `r` of a roof of
-/// `w` x `d` m, with their extension lines, 1 mm past them at 1:100.
+/// `w` x `d` m: they run 2 mm past the corners, and their extension lines
+/// begin 1 mm outside the roof and end 1 mm past them.
 fn dimensions(plan: &mut Plan, sides: &str, off: f64, w: f64, d: f64) {
+    let mm = plan.scale / 1000.0;
+    let (over, near, far) = (2.0 * mm, mm, off + mm);
     for s in sides.chars() {
-        let (near, far) = (-0.1, -off - 0.1);
         plan.lines.extend(match s {
             'b' => [
-                ((0.0, -off), (w, -off)),
-                ((0.0, near), (0.0, far)),
-                ((w, near), (w, far)),
+                ((-over, -off), (w + over, -off)),
+                ((0.0, -near), (0.0, -far)),
+                ((w, -near), (w, -far)),
             ],
             't' => [
-                ((0.0, d + off), (w, d + off)),
-                ((0.0, d - near), (0.0, d - far)),
-                ((w, d - near), (w, d - far)),
+                ((-over, d + off), (w + over, d + off)),
+                ((0.0, d + near), (0.0, d + far)),
+                ((w, d + near), (w, d + far)),
             ],
             'l' => [
-                ((-off, 0.0), (-off, d)),
-                ((near, 0.0), (far, 0.0)),
-                ((near, d), (far, d)),
+                ((-off, -over), (-off, d + over)),
+                ((-near, 0.0), (-far, 0.0)),
+                ((-near, d), (-far, d)),
             ],
             _ => [
-                ((w + off, 0.0), (w + off, d)),
-                ((w - near, 0.0), (w - far, 0.0)),
-                ((w - near, d), (w - far, d)),
+                ((w + off, -over), (w + off, d + over)),
+                ((w + near, 0.0), (w + far, 0.0)),
+                ((w + near, d), (w + far, d)),
             ],
         });
     }
@@ -213,7 +215,16 @@ fn hips_pushed_off_by_the_mistake_do_not_hide_it() {
 /// REV-2: the walls and the roof edge drawn, the overhang misread.
 #[test]
 fn a_misread_overhang_is_not_told_as_walls_at_the_roof_edge() {
-    for (drawn, job) in [(0.6, 0.5), (0.5, 0.4), (0.4, 0.8), (1.0, 0.5)] {
+    for (drawn, job) in [
+        (0.6, 0.5),
+        (0.5, 0.4),
+        (0.4, 0.8),
+        (1.0, 0.5),
+        // REV2-2: 7 cm apart; then the ends of what is looked for.
+        (0.55, 0.62),
+        (0.25, 0.5),
+        (2.0, 0.5),
+    ] {
         for side in [90.0, 30.0] {
             let h = |o: f64| House {
                 long: (30.0, o),
@@ -257,6 +268,140 @@ fn a_gutter_line_does_not_hide_walls_at_the_roof_edge() {
     let mut plan = h.plan(100.0, 12.0, 10.0);
     plan.lines.extend(rect(-0.15, -0.15, 12.15, 10.15));
     judged(h, &plan, 12.0, 10.0);
+}
+
+/// z1, New 1: a line farther out on which no roof line ends was taken for
+/// the roof edge, and the advice was to keep the walls. N09, N12, N27, and N06
+/// and N13 with the line just at the overhang.
+#[test]
+fn a_line_outside_on_which_no_roof_line_ends_is_no_roof_edge() {
+    let hip = |o: f64| House {
+        long: (35.0, o),
+        side: (35.0, o),
+    };
+    let gable = |o: f64| House {
+        long: (35.0, o),
+        side: (90.0, o),
+    };
+    for (what, h, scale, (w, d), dims, ring) in [
+        ("N06", hip(0.8), 200.0, (24.0, 14.0), Some(0.8), None),
+        ("N09", gable(0.5), 100.0, (13.0, 9.0), Some(1.0), None),
+        ("N12", hip(0.5), 100.0, (13.0, 9.0), None, Some(1.0)),
+        ("N12 gable", gable(0.5), 100.0, (13.0, 9.0), None, Some(1.0)),
+        ("N13", gable(0.5), 100.0, (13.0, 9.0), None, Some(0.5)),
+        ("N13 hip", hip(0.5), 100.0, (13.0, 9.0), None, Some(0.5)),
+        ("N27", hip(0.5), 100.0, (13.0, 9.0), None, Some(0.28)),
+    ] {
+        let mut plan = h.plan(scale, w, d);
+        if let Some(off) = dims {
+            dimensions(&mut plan, "bltr", off, w, d);
+        }
+        if let Some(o) = ring {
+            plan.lines.extend(rect(-o, -o, w + o, d + o));
+        }
+        judged(h, &plan, w, d);
+        let t = told(&h.wrong(w, d), &plan, EDGE);
+        let why = t[0]["detail"].as_str().unwrap();
+        assert!(why.contains("hips or valleys end on this line"), "{why}");
+        assert!(!why.contains("Nothing is drawn along"), "{what}: {why}");
+    }
+}
+
+/// z1, New 2, and REV2-1: one wrong overhang of the gables made the eaves,
+/// whose line is drawn in full, walls at the roof edge.
+#[test]
+fn a_misread_overhang_of_the_gables_leaves_the_eaves_alone() {
+    for (drawn, entered) in [(0.0, 0.5), (0.1, 0.5), (0.2, 0.5), (0.3, 0.7)] {
+        for (w, d, scale) in [(13.0, 9.0, 100.0), (9.0, 13.0, 100.0), (12.0, 8.0, 50.0)] {
+            let h = |o: f64| House {
+                long: (35.0, 0.5),
+                side: (90.0, o),
+            };
+            let mut plan = h(drawn).plan(scale, w, d);
+            let inner = (w - 2.0 * drawn, d - 1.0);
+            plan.lines.extend(rect(drawn, 0.5, w - drawn, d - 0.5));
+            let p = h(entered).job((drawn, 0.5), inner);
+            let case = format!("drawn {drawn}, entered {entered}, {w} x {d}");
+            assert!(told(&p, &plan, EDGE).is_empty(), "{case}");
+            let t = told(&p, &plan, OVERHANG);
+            assert_eq!(t.len(), 1, "{case}");
+            assert_eq!(t[0]["target"]["walls"], json!([1, 3]), "{case}");
+            let why = t[0]["detail"].as_str().unwrap();
+            let band = why.split("the edge ").nth(1).unwrap();
+            let n: Vec<f64> = (band.split(' ').filter_map(|t| t.parse().ok()).take(2)).collect();
+            assert!(n[0] <= drawn + 0.006 && drawn <= n[1] + 0.006, "{why}");
+            for code in [EDGE, OVERHANG] {
+                let right = told(&h(drawn).right(w, d), &plan, code);
+                assert!(right.is_empty(), "{case}: {right:?}");
+            }
+        }
+    }
+}
+
+/// Two overhangs and two pitches: the drawn hips run over no corner of the
+/// walls and the entered overhang pushes the calculated ones far off them.
+#[test]
+fn right_walls_of_a_hip_of_two_pitches_are_never_at_the_roof_edge() {
+    for (scale, w, d, long, side, entered) in [
+        (50.0, 12.74, 7.46, 0.8, 0.5, 1.17),
+        (200.0, 12.59, 12.16, 0.8, 0.4, 1.17),
+        (100.0, 13.88, 7.18, 0.3, 0.3, 0.5),
+    ] {
+        let h = |o: f64| House {
+            long: (35.0, o),
+            side: (45.0, side),
+        };
+        let mut plan = h(long).plan(scale, w, d);
+        plan.lines.extend(rect(side, long, w - side, d - long));
+        let p = h(entered).job((side, long), (w - 2.0 * side, d - 2.0 * long));
+        assert!(told(&p, &plan, EDGE).is_empty(), "{long} for {entered}");
+        let t = told(&p, &plan, OVERHANG);
+        assert_eq!(t[0]["target"]["walls"], json!([0, 2]), "{t:?}");
+        judged(h(long), &plan, w, d);
+    }
+}
+
+/// A shed roof draws no ridge, hip or valley: with a line outside the walls
+/// nothing says which of the two is the roof edge, and the text says so.
+#[test]
+fn a_shed_without_roof_lines_gets_both_readings() {
+    let (w, d) = (7.0, 4.0);
+    let shed = |at: (f64, f64), (w, d): (f64, f64)| {
+        let mut p = House {
+            long: (12.0, 0.3),
+            side: (90.0, 0.3),
+        }
+        .job(at, (w, d));
+        p.parts[0].edges[2].pitch_deg = 90.0;
+        p
+    };
+    let wrong = shed((0.0, 0.0), (w, d));
+    let mut plan = Plan {
+        scale: 50.0,
+        lines: rect(0.0, 0.0, w, d),
+    };
+    let why = |plan: &Plan| {
+        assert!(told(&wrong, plan, OVERHANG).is_empty());
+        let t = told(&wrong, plan, EDGE);
+        assert_eq!(t[0]["target"]["walls"], json!([0, 1, 2, 3]));
+        t[0]["detail"].as_str().unwrap().to_string()
+    };
+    assert!(why(&plan).contains("Nothing is drawn along their eave lines"));
+    assert!(!why(&plan).contains("another line"));
+    dimensions(&mut plan, "bl", 0.6, w, d);
+    let both = why(&plan);
+    for says in [
+        "if that line is the roof edge, the walls are right",
+        "if it is a dimension, gutter or pavement line, the walls lie on the roof edge",
+    ] {
+        assert!(both.contains(says), "{both}");
+    }
+    assert!(!both.contains("leave the walls where they are"), "{both}");
+    let right = shed((0.3, 0.3), (w - 0.6, d - 0.6));
+    plan.lines.extend(rect(0.3, 0.3, w - 0.3, d - 0.3));
+    for code in [EDGE, OVERHANG] {
+        assert!(told(&right, &plan, code).is_empty());
+    }
 }
 
 /// The hall, its two extents read at the wall lines.

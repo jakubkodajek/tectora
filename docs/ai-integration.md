@@ -214,11 +214,11 @@ stay a `folder_request` the user allows or keeps.
   `max(0.5, 50/scale)` mm, at least half its length drawn). Of several
   buildings only the pieces of a wall outside the other buildings' walls,
   and of an eave line outside their eave outlines, are measured. Walls with
-  an overhang that lie on drawn lines of a sheet registered as `roof_plan`
-  while nothing is drawn along their eave lines are `walls_on_roof_edge`, a
+  an overhang that lie on the line of a sheet registered as `roof_plan` on
+  which its hips, valleys and ridges end are `walls_on_roof_edge`, a
   warning per building: they may have been entered at the roof edge, and the
-  roof is bigger by the overhang; with the roof edge drawn outside them at
-  another distance than their overhang they are `overhang_off_drawing`
+  roof is bigger by the overhang; where the roof lines run on past them to an
+  edge at another distance than their overhang they are `overhang_off_drawing`
   (`PAR-013` in `docs/spec/app.md`). MCP reads the PDF
   in one drawing worker per call, each file and page once, within one time
   limit; a sheet that cannot be read only makes these items `cannot_check`
