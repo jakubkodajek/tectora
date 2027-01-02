@@ -542,8 +542,14 @@ impl Tower {
                         lines.push(self.ring_line("P", i, top_h, top_z, &draw, half, perimeter))
                     }
                     // The flat top.
+                    // Its edge is the top's as well as this tier's: under a
+                    // last tier of no size, which gives the top its covering,
+                    // the line is that tier's, over this one (`GEO-014`).
                     None if tr.rise_positive() => {
-                        lines.push(self.ring_line("c", i, top_h, top_z, &draw, half, perimeter))
+                        let tier = self.tiers.len() - 1;
+                        let mut l = self.ring_line("c", tier, top_h, top_z, &draw, half, perimeter);
+                        l.at_bottom = tier > i;
+                        lines.push(l);
                     }
                     _ => {}
                 }
@@ -585,10 +591,11 @@ impl Tower {
             .unwrap_or((half, self.base_height));
         // A flat top straight on the shaft or on a vertical tier starts
         // with an eave, as a roof tier above a wall does (audit r2
-        // MATH-007).
+        // MATH-007). It is the top's alone, so of the tier that gives the
+        // top its covering (`GEO-014`).
         let last_live = live.last().map(|&i| &tiers[i]);
         if last_h > EPS && last_live.is_none_or(|t| t.kind == TierKind::Wall) {
-            let tier = live.last().copied().unwrap_or(0);
+            let tier = self.tiers.len().saturating_sub(1);
             lines.push(self.ring_line("T", tier, last_h, last_z, &draw, half, perimeter));
         }
         let cap = (last_h > EPS).then(|| TowerCap {

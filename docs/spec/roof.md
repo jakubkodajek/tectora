@@ -725,12 +725,18 @@ neither rises nor changes the width has no size and is no neighbour: the break
 belongs to the nearest tier below it that has one (`tower::tier_below`) and to
 that tier's covering.
 
+A flat top has the covering of the last tier, also where that tier has no size.
+Its edge over a roof tier counts for the covering of both, as a break between
+two tiers does; over a vertical tier or the shaft it is the top's own eave and
+counts for the top's covering alone.
+
 - Status: enforced
 - Kind: closed-form
-- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02) and 2027-01-02 (the same hunt, R2B-03: both pairs of sides); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
+- Source: orchestrator decision 2026-12-31 (hunt whole-objects, TOW-01 and TOW-02) and 2027-01-02 (the same hunt, R2B-03: both pairs of sides; EXP-TOW-02: the edge of a flat top); the tangent at the end of a circular arc; ADR-0009 lists the pitch breaks among a tower's lines
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_kink_beside_a_curved_tier_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::the_fold_of_a_flat_ledge_is_a_pitch_break`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_pitch_break_passes_over_a_tier_of_no_size`
+- Oracle: `crates/tectora-core/tests/tower/lines.rs::a_flat_top_on_a_tier_of_no_size_has_its_edge_by_its_own_covering`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_curve_folds_on_the_depth_sides_by_its_drawn_in_arc`
 - Oracle: `crates/tectora-core/tests/tower/lines.rs::a_rectangular_tower_is_the_same_whichever_side_is_the_width`
