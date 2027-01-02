@@ -152,6 +152,20 @@ pub fn match_walls(old: &RoofPart, new: &mut RoofPart, fresh: &EdgeDef) -> WallM
     let stays = stays(&old, new);
     if let Some(moved) = moved_onto(&old, new) {
         old = moved;
+        // Moved and no more, its direction changes listed too.
+        let edges = match same_corners(&old, &corners) {
+            Some(Corners::Exactly) => Some(old.edges.iter().cloned().enumerate().collect()),
+            Some(Corners::Nearly(edges)) => Some(edges),
+            None => None,
+        };
+        if let Some(mut edges) = edges {
+            let (n, at) = (edges.len(), |e: &Placed| e.1.start == corners[0]);
+            let first = (0..n).find(|&i| at(&edges[i]) && !at(&edges[(i + n - 1) % n]));
+            edges.rotate_left(first.unwrap_or(0));
+            let found = known(&edges);
+            new.edges = unnumbered(edges);
+            return found;
+        }
     }
     // The same shape in the same place, its corners elsewhere on it.
     let one = one_shape(&Walls::of(&old).corners, &corners);

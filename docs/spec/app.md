@@ -968,6 +968,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::every_wall_without_an_old_roof_is_named_and_none_runs_another_way`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::the_old_wall_of_each_new_one_is_where_its_definition_went`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::both_pieces_of_a_cut_wall_name_the_old_one`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_listed_direction_change_moves_with_its_building`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_the_gable_of_a_wing_that_is_gone_to_no_wall`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_keeps_a_gable_pushed_out_off_the_cheek_of_a_porch`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_finds_a_corner_written_to_the_centimetre`

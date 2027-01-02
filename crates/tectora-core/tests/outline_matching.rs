@@ -651,3 +651,31 @@ fn both_pieces_of_a_cut_wall_name_the_old_one() {
     assert_eq!(found.new_walls, [1]);
     assert!(new.edges[1].roof_continues && new.edges[2].roof_continues);
 }
+
+/// A building only moved, a stored direction change listed as `get_project`
+/// lists it, its corner twice: it goes along, from every corner.
+#[test]
+fn a_listed_direction_change_moves_with_its_building() {
+    let mut old = unlike(L);
+    let mut change = old.edges[2].clone();
+    change.direction_rad = Some(2.0);
+    old.edges.insert(2, change);
+    let all: Vec<Xy> = old
+        .edges
+        .iter()
+        .map(|e| (e.start.x + 30.0, e.start.y + 5.0))
+        .collect();
+    for first in 0..all.len() {
+        let points = from_corner(&all, first, false);
+        let mut new = anew(&points, &fresh());
+        let found = match_walls(&old, &mut new, &fresh());
+        assert_eq!(new.edges.len(), old.edges.len(), "from {first}");
+        assert!(found.new_walls.is_empty(), "from {first}");
+        assert_eq!(new.edges[0].start, at(points[0]), "from {first}");
+        for (e, from) in new.edges.iter().zip(&found.from) {
+            let was = &old.edges[from.unwrap()];
+            assert_eq!(e.pitch_deg, was.pitch_deg, "from {first}");
+            assert_eq!(e.direction_rad, was.direction_rad, "from {first}");
+        }
+    }
+}
