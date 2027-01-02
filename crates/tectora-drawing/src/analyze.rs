@@ -75,7 +75,7 @@ pub struct DimensionChain {
     /// Total length from the first to the last mark, sheet mm.
     pub sheet_mm: f64,
     pub dimensions: Vec<Dimension>,
-    /// The line and its two marks close a box with a fourth line of the same
+    /// The line and its outer marks close a box with a fourth line of the same
     /// pen: a dimension of an edge drawn with its pen looks like that, and so
     /// does a chimney. Or all three are drawn with a wide pen, as walls are.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -596,12 +596,10 @@ impl<'a> Lines<'a> {
             let there = move |m: &&Mark| m.ends_here() && (m.t - end).abs() <= TOUCH_MM;
             found.iter().filter(there).map(|m| m.far)
         };
-        let opposite = (best.len() == 2)
-            .then(|| {
-                far_ends(0.0).find_map(|p| far_ends(len).find_map(|q| self.ends.joined(p, q, on)))
-            })
-            .flatten();
+        let opposite =
+            far_ends(0.0).find_map(|p| far_ends(len).find_map(|q| self.ends.joined(p, q, on)));
         if let Some(opposite) = opposite
+            && best.len() == 2
             && self.ends.is_wide(on)
             && !(self.turns_off(opposite, true) && !self.turns_off(l, true))
         {
@@ -800,7 +798,7 @@ fn dashes(lines: &[Segment], ends: &Ends<'_>) -> Vec<bool> {
 fn repeating(row: &[(f64, f64, usize)]) -> Option<Vec<usize>> {
     let same = |a: f64, b: f64| (a - b).abs() <= DASH_TOL_MM;
     let length = |k: usize| row[k].1 - row[k].0;
-    if row.len() < MIN_DASHES || row[row.len() - 1].1 - row[0].0 <= MARK_MAX_MM {
+    if row.len() < MIN_DASHES {
         return None;
     }
     let gaps: Vec<f64> = row.windows(2).map(|w| w[1].0 - w[0].1).collect();

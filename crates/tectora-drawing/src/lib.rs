@@ -74,7 +74,7 @@ pub enum DrawingError {
     #[error("the PDF file is larger than {} MB", MAX_PDF_BYTES / 1024 / 1024)]
     TooLarge,
     #[error(
-        "the PDF file is cut off before its first page, so nothing of the drawing can be read; ask the user for the whole file"
+        "the PDF file is cut off or damaged before its first page, so nothing of the drawing can be read; ask the user for the whole file"
     )]
     CutOff,
     #[error("page {0} does not exist (the drawing has {1} pages)")]
@@ -314,10 +314,12 @@ impl Drawing {
             return Err(DrawingError::NotPdf);
         }
         let truncated = ending::is_cut_off(&bytes);
-        let pdf = Pdf::new(bytes).map_err(|_| DrawingError::NotPdf)?;
-        if truncated && pdf.pages().is_empty() {
-            return Err(DrawingError::CutOff);
-        }
+        let pdf = match Pdf::new(bytes) {
+            Ok(pdf) if truncated && pdf.pages().is_empty() => return Err(DrawingError::CutOff),
+            Ok(pdf) => pdf,
+            Err(_) if truncated => return Err(DrawingError::CutOff),
+            Err(_) => return Err(DrawingError::NotPdf),
+        };
         Ok(Self { pdf, truncated })
     }
 

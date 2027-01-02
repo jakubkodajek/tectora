@@ -2,7 +2,7 @@
 //! `2026-12-31-whole-mcp`.
 
 use super::*;
-use crate::r3_corpus::sheets;
+use crate::r3_corpus::{Sheet, sheets, turned};
 
 /// The chains of a sheet, each from its smaller end as a text, sorted.
 fn sorted(chains: impl IntoIterator<Item = Vec<f64>>) -> Vec<Vec<f64>> {
@@ -18,40 +18,287 @@ fn sorted(chains: impl IntoIterator<Item = Vec<f64>>) -> Vec<Vec<f64>> {
     all
 }
 
+fn lengths(c: &DimensionChain) -> Vec<f64> {
+    c.dimensions.iter().map(|d| d.sheet_mm).collect()
+}
+
 fn read(c: &PageContent) -> Vec<Vec<f64>> {
-    let chains = c.dimensions(None);
-    sorted(
-        chains
-            .iter()
-            .map(|c| c.dimensions.iter().map(|d| d.sheet_mm).collect()),
-    )
+    sorted(c.dimensions(None).iter().map(lengths))
+}
+
+/// The lines of `c` turned round the middle of the sheet and mirrored.
+fn turned_round(c: &PageContent, deg: f64, mirrored: bool) -> PageContent {
+    let (s, k) = deg.to_radians().sin_cos();
+    let turn = |p: [f64; 2]| {
+        let (x, y) = (p[0] - 200.0, p[1] - 140.0);
+        let x = if mirrored { -x } else { x };
+        [200.0 + x * k - y * s, 140.0 + x * s + y * k]
+    };
+    let turned = |l: &Segment| Segment {
+        a: turn(l.a),
+        b: turn(l.b),
+        ..*l
+    };
+    PageContent {
+        segments: c.segments.iter().map(turned).collect(),
+        ..Default::default()
+    }
+}
+
+/// What is wrong with the reading of sheet `s`, drawn as `c`.
+fn misread(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
+    let mut want = s.written.clone();
+    for h in &s.hidden {
+        let at = want.iter().position(|w| w == h).expect("written");
+        want.remove(at);
+    }
+    want.extend(s.also.iter().cloned());
+    let want = sorted(want);
+    let got = read(c);
+    if got != want {
+        return Some(format!("{name}\n  drawn {want:?}\n  read  {got:?}"));
+    }
+    // Only what is no dimension of the sheet, or closes a box as an eave does
+    // with its own, is in doubt.
+    let found = c.dimensions(None);
+    let in_doubt = |c: &&DimensionChain| c.possible_box_side || !c.possible_marks.is_empty();
+    let boxes = usize::from(name.starts_with("slant"));
+    (found.iter().filter(in_doubt).count() != s.also.len() + boxes)
+        .then(|| format!("{name} is in doubt: {found:?}"))
 }
 
 /// R3-DRAW-01 to 05, 09 and 10 and what rounds 1 and 2 fixed: no change of
 /// the reader may lose, merge or split a dimension of one of these sheets.
 #[test]
 fn every_sheet_is_read_as_written() {
+    let wrong: Vec<String> = (sheets().iter())
+        .filter_map(|(name, s)| misread(name, s, &s.content()))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The same sheets plotted sideways, turned and mirrored.
+#[test]
+fn every_sheet_is_read_as_written_when_it_is_turned() {
     let mut wrong = Vec::new();
     for (name, s) in sheets() {
-        let mut want = s.written.clone();
-        for h in &s.hidden {
-            let at = want.iter().position(|w| w == h).expect("written");
-            want.remove(at);
-        }
-        want.extend(s.also.iter().cloned());
-        let want = sorted(want);
-        let got = read(&s.content());
-        let found = s.content().dimensions(None);
-        // Only what is no dimension of the sheet, or closes a box as an eave
-        // does with its own, is in doubt.
-        let doubt = (found.iter().filter(|c| c.possible_box_side)).count();
-        let boxes = usize::from(name.starts_with("slant"));
-        if doubt != s.also.len() + boxes || found.iter().any(|c| !c.possible_marks.is_empty()) {
-            wrong.push(format!("{name} is in doubt: {found:?}"));
-        }
-        if got != want {
-            wrong.push(format!("{name}\n  drawn {want:?}\n  read  {got:?}"));
+        for (deg, mirrored) in [(90.0, false), (180.0, true), (30.0, false), (0.01, false)] {
+            let c = turned_round(&s.content(), deg, mirrored);
+            wrong.extend(misread(&name, &s, &c).map(|w| format!("{deg} {mirrored} {w}")));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn line(a: [f64; 2], b: [f64; 2], width: f64) -> Segment {
+    Segment {
+        a,
+        b,
+        width,
+        dashed: false,
+    }
+}
+
+fn drawn(segments: Vec<Segment>) -> PageContent {
+    PageContent {
+        segments,
+        ..Default::default()
+    }
+}
+
+/// R3-DRAW-11: the pieces of a wall on a turned plan were listed one by one.
+#[test]
+fn the_pieces_of_a_wall_are_one_line_on_a_turned_plan() {
+    for deg in [0.0, 15.0, 30.0, 45.0, 90.01, 179.99] {
+        for digits in [4, 2, 1] {
+            let c = turned(deg, digits).content();
+            let walls = c.lines(None, 2.0, 100);
+            let walls: Vec<f64> = (walls.iter())
+                .filter(|l| l.width == 0.5)
+                .map(|l| round(l.length(), 1))
+                .collect();
+            assert_eq!(walls, [120.0; 9], "{deg} degrees, {digits} digits");
+        }
+    }
+}
+
+/// Lines of nearly one direction stay apart, each with its own ends.
+#[test]
+fn lines_at_a_small_angle_are_not_joined() {
+    let c = drawn(vec![
+        line([0.0, 50.0], [100.0, 50.0], 0.25),
+        line([100.0, 50.0], [200.0, 50.5], 0.25),
+        line([0.0, 50.2], [100.0, 50.2], 0.25),
+    ]);
+    assert_eq!(c.lines(None, 2.0, 10).len(), 3);
+}
+
+/// R3-DRAW-07: a line that only runs through the region was left out, and one
+/// with an end in it was given without its pieces outside.
+#[test]
+fn a_line_that_runs_through_the_region_is_given_whole() {
+    let c = drawn(vec![
+        line([10.0, 200.0], [200.0, 200.0], 0.5),
+        line([200.0, 200.0], [410.0, 200.0], 0.5),
+        line([200.0, 180.0], [260.0, 180.0], 0.5),
+    ]);
+    let found = c.find_lines(Some(RectMm::new(210.0, 190.0, 20.0, 20.0)), 2.0, 10, &[]);
+    assert_eq!((found.lines.len(), found.total), (1, 1));
+    assert_eq!(found.lines[0].line.length(), 400.0);
+    // Past a corner of the region is not in it.
+    let slanted = drawn(vec![line([0.0, 30.0], [30.0, 0.0], 0.5)]);
+    let found = slanted.lines(Some(RectMm::new(20.0, 20.0, 10.0, 10.0)), 2.0, 10);
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// R3-DRAW-07: a chain of 12000 was given as one of 5000, and a dimension
+/// line with both marks outside the region not at all.
+#[test]
+fn a_chain_that_touches_the_region_is_given_whole() {
+    for (name, s) in sheets().iter().filter(|(n, _)| n.starts_with("bay15")) {
+        for x in [90.0, 120.0, 160.0] {
+            let region = Some(RectMm::new(x, 90.0, 5.0, 6.0));
+            let found = s.content().find_dimensions(region);
+            let want = vec![vec![40.0, 30.0, 50.0]];
+            if x > 95.0 {
+                let got = sorted(found.chains.iter().map(lengths));
+                assert_eq!(got, want, "{name} at {x}");
+            } else {
+                assert!(found.chains.is_empty(), "{name}: {found:?}");
+            }
+            assert!(!found.truncated);
+        }
+    }
+}
+
+/// R3-DRAW-06: the list was cut without a word.
+#[test]
+fn the_lines_left_out_are_counted() {
+    let all = (0..30).map(|i| line([10.0 * i as f64, 0.0], [10.0 * i as f64, 50.0], 0.18));
+    let c = drawn(all.collect());
+    let found = c.find_lines(None, 2.0, 20, &[]);
+    assert_eq!((found.lines.len(), found.total), (20, 30));
+    assert_eq!(c.find_lines(None, 60.0, 20, &[]).total, 0);
+}
+
+/// R3-DRAW-09 and 10: where the reader cannot know whether a line divides a
+/// dimension, the chain says where.
+#[test]
+fn a_line_that_may_divide_a_dimension_is_named() {
+    let chain = |more: Segment| {
+        let mut all = vec![line([100.0, 90.0], [220.0, 90.0], 0.18)];
+        all.extend([100.0, 220.0].map(|x| line([x, 99.0], [x, 88.5], 0.18)));
+        all.push(more);
+        drawn(all).dimensions(None)
+    };
+    let named = |more: Segment| {
+        let found = chain(more);
+        assert_eq!(found.len(), 1, "{found:?}");
+        (found[0].dimensions.len(), found[0].possible_marks.clone())
+    };
+    // An extension line from a wall set back, in the same pen: a mark.
+    let long = |top: f64, pen: f64| line([165.0, 140.0], [165.0, top], pen);
+    assert_eq!(named(long(88.5, 0.18)), (2, vec![]));
+    // In another pen, or ending otherwise.
+    assert_eq!(named(long(88.5, 0.35)), (1, vec![[165.0, 90.0]]));
+    assert_eq!(named(long(90.0, 0.18)), (1, vec![[165.0, 90.0]]));
+    // A short one that ends on the line, where the others cross it.
+    let short = line([165.0, 99.0], [165.0, 90.0], 0.18);
+    assert_eq!(named(short), (1, vec![[165.0, 90.0]]));
+    // What crosses it with both ends far off passes.
+    assert_eq!(named(long(40.0, 0.18)), (1, vec![]));
+    // Neither do strokes of its text.
+    let text = line([165.0, 90.0], [165.0, 87.5], 0.18);
+    assert_eq!(named(text), (1, vec![]));
+}
+
+/// A4 in points of 1/72 inch, with `page` in the page's dictionary.
+fn a4(content: &str, page: &str) -> Vec<u8> {
+    let stream = format!(
+        "<< /Length {} >>\nstream\n{content}\nendstream",
+        content.len()
+    );
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        &format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] {page} /Contents 4 0 R /Resources << >> >>"
+        ),
+        &stream,
+    ];
+    let (mut out, mut table) = (b"%PDF-1.6\n".to_vec(), String::new());
+    for (i, o) in objs.iter().enumerate() {
+        table += &format!("{:010} 00000 n \n", out.len());
+        out.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = out.len();
+    let end = format!(
+        "xref\n0 5\n0000000000 65535 f \n{table}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    );
+    out.extend(end.as_bytes());
+    out
+}
+
+/// R3-DRAW-16: a large sheet whose unit is more than a point was read at a
+/// part of its size.
+#[test]
+fn the_unit_of_a_page_counts() {
+    let read = |page: &str| {
+        let d = Drawing::open(a4("72 72 m 288 72 l S", page)).expect("a pdf");
+        let info = d.page_info(0).expect("a page");
+        let length = d.content(0).expect("lines").segments[0].length();
+        let whole = d.render(0, None, None, 800, Turn::None, None);
+        let whole = whole.expect("an image");
+        let corner = whole.sheet_point(whole.width.into(), whole.height.into());
+        assert!((corner[0] - info.width_mm).abs() < 1.0, "{corner:?}");
+        (info.paper, round(length, 2))
+    };
+    assert_eq!(read(""), (Some("A4".into()), 76.2));
+    assert_eq!(read("/UserUnit 2"), (Some("A2".into()), 152.4));
+    for no_unit in ["/UserUnit 0", "/UserUnit -3", "/UserUnit (x)"] {
+        assert_eq!(read(no_unit), (Some("A4".into()), 76.2), "{no_unit}");
+    }
+}
+
+/// The picture of a page with a unit shows what the lines say.
+#[test]
+fn a_crop_of_a_page_with_a_unit_shows_its_lines() {
+    let content = "5 w 72 770 m 288 770 l S";
+    let ink = |page: &str, k: f64| {
+        let d = Drawing::open(a4(content, page)).expect("a pdf");
+        let y = (842.0 - 770.0) * MM_PER_PT * k;
+        let on = RectMm::new(40.0 * k, y - 5.0 * k, 40.0 * k, 10.0 * k);
+        let off = RectMm::new(40.0 * k, y + 20.0 * k, 40.0 * k, 10.0 * k);
+        [on, off].map(|r| {
+            let image = d.render(0, Some(r), None, 400, Turn::None, None);
+            image.expect("an image").png.len()
+        })
+    };
+    let [on, off] = ink("", 1.0);
+    assert!(on > off, "{on} {off}");
+    assert_eq!(ink("/UserUnit 2", 2.0), [on, off]);
+}
+
+/// R3-DRAW-17: the step asked for was answered, not the one drawn.
+#[test]
+fn the_grid_step_told_is_the_one_drawn() {
+    let d = Drawing::open(a4("", "")).expect("a pdf");
+    let step = |asked: Option<f64>| {
+        let crop = Some(RectMm::new(50.0, 50.0, 50.0, 50.0));
+        let r = d.render(0, crop, None, 1000, Turn::None, asked);
+        r.expect("an image").grid_mm
+    };
+    assert_eq!(step(Some(0.01)), Some(0.4));
+    assert_eq!(step(Some(5.0)), Some(5.0));
+    assert_eq!(step(None), None);
+}
+
+/// R3-DRAW-13: it said that page 0 does not exist.
+#[test]
+fn a_file_cut_before_its_first_page_is_told() {
+    let whole = a4("72 72 m 288 72 l S", "");
+    let page = whole.windows(6).position(|w| w == b"/Kids ").expect("kids");
+    let e = Drawing::open(whole[..page].to_vec()).expect_err("no page");
+    assert!(matches!(e, DrawingError::CutOff), "{e}");
+    assert!(e.to_string().contains("ask the user for the whole file"));
 }

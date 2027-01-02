@@ -13,8 +13,7 @@ pub(crate) struct Sheet {
     pub(crate) lines: Vec<Segment>,
     /// The lengths of every dimension chain drawn, mm on the sheet.
     pub(crate) written: Vec<Vec<f64>>,
-    /// Chains that are read too, as possible sides of a box, and are true
-    /// lengths of edges.
+    /// Chains that are read too, in doubt, and are true lengths of edges.
     pub(crate) also: Vec<Vec<f64>>,
     /// Of `written`, what is not read: a mark lies under a wall.
     pub(crate) hidden: Vec<Vec<f64>>,
@@ -590,6 +589,12 @@ fn house() -> Sheet {
     for x in [230.0, 306.0] {
         d.rect(x, 166.5, 4.0, 33.5, 0.7);
     }
+    // Its width stops short too, and is read where it starts, on the ground.
+    d.line([230.0, 210.0], [310.0, 210.0], 0.18);
+    for x in [230.0, 310.0] {
+        d.line([x, 200.0], [x, 208.0], 0.18);
+    }
+    d.also.push(vec![80.0]);
     d
 }
 
