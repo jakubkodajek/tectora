@@ -175,7 +175,7 @@ export const api = {
   deleteProject: (id: string) => invoke<TrashEntry>("delete_project", { id }),
   /** Jobs and files in the library's trash (kept 30 days), newest first. */
   listDeleted: () => invoke<TrashEntry[]>("list_deleted"),
-  /** Brings a trash entry back; resolves to the job's id (a new one if the old id was taken). */
+  /** Brings a trash entry back; resolves to the job's id (a new one if the old id was taken) and whether the job can be opened. */
   restoreDeleted: (entry: string) => invoke<Restored>("restore_deleted", { entry }),
   /** Names the example jobs seeded on this first start in the UI's language (example id to name). */
   nameSeededExamples: (names: Record<string, string>) => invoke<number>("name_seeded_examples", { names }),
