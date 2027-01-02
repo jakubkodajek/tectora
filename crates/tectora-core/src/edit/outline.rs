@@ -559,28 +559,32 @@ fn whole(old: &RoofPart, corners: &[Point2], stands: bool) -> Option<Vec<Placed>
     // Not turned: an outline runs all the way round once, so from one corner
     // at most each wall runs as it did.
     let unturned = all.iter().filter(|r| still(r)).min_by(by_off);
-    // One that fits well enough was corrected, though a house that is nearly
-    // square fits a little better turned.
-    if stands || unturned.is_some_and(|r| r.off <= EXACT + NOISE) {
+    let exact = |r: &Reading| r.off <= AS_IT_WAS;
+    if stands || unturned.is_some_and(exact) {
         return unturned.and_then(place);
     }
-    let least = all.iter().min_by(by_off).map_or(f64::INFINITY, |r| r.off);
-    // The mirror image of a building that is none itself.
-    if least > AS_IT_WAS {
-        let image = super::transform::mirrored(old);
-        let was = Walls::of(&image);
-        let read: Vec<Reading> = (readings(&was.corners, corners).into_iter())
-            .filter(|r| r.off <= AS_IT_WAS)
-            .collect();
-        if let Some(r) = best(&read, |_| true) {
-            let mut edges = was.placed(&image, corners, r.shift, turn_of(r));
-            // The image has the walls the other way round.
-            let last = old.edges.len() - 1;
-            edges.iter_mut().for_each(|e| e.0 = last - e.0);
-            return Some(edges);
-        }
+    if let Some(r) = best(&all, exact) {
+        return place(r);
     }
-    if least <= EXACT {
+    // The mirror image of a building that is none itself.
+    let image = super::transform::mirrored(old);
+    let was = Walls::of(&image);
+    let read: Vec<Reading> = (readings(&was.corners, corners).into_iter())
+        .filter(exact)
+        .collect();
+    if let Some(r) = best(&read, |_| true) {
+        let mut edges = was.placed(&image, corners, r.shift, turn_of(r));
+        // The image has the walls the other way round.
+        let last = old.edges.len() - 1;
+        edges.iter_mut().for_each(|e| e.0 = last - e.0);
+        return Some(edges);
+    }
+    // Nothing fits exactly: one that fits about as well not turned was
+    // corrected, as a house that is nearly square may fit a little better
+    // turned.
+    let least = all.iter().min_by(by_off).map_or(f64::INFINITY, |r| r.off);
+    let corrected = |r: &Reading| r.off <= least + EXACT + NOISE;
+    if least <= EXACT && !unturned.is_some_and(corrected) {
         return best(&all, |_| true).and_then(place);
     }
     if let Some(r) = unturned {
@@ -1029,7 +1033,7 @@ fn pairs_in_gap(
             let (a, b) = (long(&was[j]), long(&now[k]));
             let beside = |s: Shared| s.length >= 0.5 * a.min(b);
             off(j, k) <= EXACT
-                && a.min(b) >= 0.5 * a.max(b)
+                && 3.0 * a.min(b) > 2.0 * a.max(b)
                 && shared(&was[j], &now[k]).is_some_and(beside)
         };
         let mut there = of.iter().copied().filter(|&j| stood(j));
