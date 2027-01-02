@@ -110,6 +110,20 @@ struct Beside {
     /// The calculation leaves it out as off the roof (`DormerOffRoof`), or no
     /// part of its front lies on the roof.
     wholly: bool,
+    /// The calculation leaves it out as off the roof (`DormerOffRoof`).
+    left_out: bool,
+    /// Where the whole front stands before the roof it looks down from.
+    before: Option<Before>,
+}
+
+/// A front before the eave: the roof lies behind its middle.
+#[derive(Debug, Clone, Copy)]
+struct Before {
+    /// How far before it the front stands, m.
+    by: f64,
+    /// How much of it lies outside the roof when it is carried back by that,
+    /// past a verge, m.
+    aside: f64,
 }
 
 impl Beside {
@@ -117,12 +131,33 @@ impl Beside {
     /// standing as `self`, both more than [`MIN_WIDTH`] beside it: wholly off,
     /// or with more of its front or a larger share of it beside. By the width
     /// alone one made narrower could be put anywhere. The rounding of its
-    /// corners ([`ROUNDED`]) changes the share too.
+    /// corners ([`ROUNDED`]) changes the share too. One that stood before the
+    /// eave moves along it and nearer ([`Self::stays_before`]).
     fn further_than(&self, had: &Beside) -> bool {
         let share = |width: f64, front: f64| if front > 0.0 { width / front } else { 1.0 };
         self.wholly
             || self.width >= had.width + ROUNDED
             || share(self.width - ROUNDED, self.front) > share(had.width, had.front) + NOISE
+    }
+
+    /// Whether a dormer whose whole front stood before the eave (`had`) still
+    /// does, no further before it, with no more of its front outside the roof
+    /// and no more past a verge; the calculation does not leave it out where it
+    /// did not.
+    fn stays_before(&self, had: &Beside) -> bool {
+        let (Some(now), Some(was)) = (self.before, had.before) else {
+            return false;
+        };
+        let aside = |b: Before, front: f64| Beside {
+            width: b.aside,
+            front,
+            ..Beside::default()
+        };
+        now.by < was.by + ROUNDED
+            && self.width < had.width + ROUNDED
+            && (now.aside <= MIN_WIDTH
+                || !aside(now, self.front).further_than(&aside(was, had.front)))
+            && (had.left_out || !self.left_out)
     }
 }
 
@@ -134,6 +169,50 @@ fn front_of(d: &crate::model::Dormer) -> Vec<crate::geom::Point2> {
         return starts.chain([d.end]).collect();
     }
     starts.skip(1).collect()
+}
+
+/// How far before `roof` the line `front` stands ([`Before`]): behind it, to
+/// the left of its way, is the roof. `None` where none lies behind its middle.
+fn before_roof(front: &[crate::geom::Point2], roof: &MultiPolygon<f64>) -> Option<Before> {
+    use crate::geom::Point2;
+    let (a, b) = (*front.first()?, *front.last()?);
+    let len = a.distance(b);
+    if !(len > 0.0 && len.is_finite()) {
+        return None;
+    }
+    let (bx, by) = (-(b.y - a.y) / len, (b.x - a.x) / len);
+    // How far behind `p` the roof begins.
+    let behind = |p: Point2| -> Option<f64> {
+        if roof.contains(&geo::Point::new(p.x, p.y)) {
+            return Some(0.0);
+        }
+        let sides = (roof.0.iter())
+            .flat_map(|p| std::iter::once(p.exterior()).chain(p.interiors().iter()))
+            .flat_map(|r| r.0.windows(2));
+        sides
+            .filter_map(|s| {
+                crate::work::tick(1);
+                let (ex, ey) = (s[1].x - s[0].x, s[1].y - s[0].y);
+                let (ax, ay) = (s[0].x - p.x, s[0].y - p.y);
+                let den = bx * ey - by * ex;
+                let (t, u) = ((ax * ey - ay * ex) / den, (ax * by - ay * bx) / den);
+                // Without a number where they are parallel.
+                (t >= 0.0 && (-NOISE..=1.0 + NOISE).contains(&u)).then_some(t)
+            })
+            .reduce(f64::min)
+    };
+    let middle = behind(Point2::new(
+        f64::midpoint(a.x, b.x),
+        f64::midpoint(a.y, b.y),
+    ))?;
+    let by_m = [a, b].into_iter().filter_map(behind).fold(middle, f64::max);
+    let back: Vec<Point2> = (front.iter())
+        .map(|p| Point2::new(p.x + bx * by_m, p.y + by * by_m))
+        .collect();
+    Some(Before {
+        by: by_m,
+        aside: length_outside(&back, roof),
+    })
 }
 
 /// How much of the line `front` lies outside `roof`, m: what is off it also
@@ -413,11 +492,17 @@ impl<'a> Side<'a> {
         };
         // A flat roof has no dormers.
         if !self.p.flat_roof {
-            beside.width = self.measured(|| {
+            self.measured(|| {
                 let of = || Cover::of(self).map(|c| c.roof.union(&c.unjudged));
-                (self.ground.get_or_init(of).as_ref()).map_or(0.0, |g| length_outside(&line, g))
+                let Some(ground) = self.ground.get_or_init(of) else {
+                    return;
+                };
+                beside.width = length_outside(&line, ground);
+                beside.wholly = beside.width > 0.0 && beside.width >= front - MIN_WIDTH;
+                if beside.wholly {
+                    beside.before = before_roof(&line, ground);
+                }
             });
-            beside.wholly = beside.width > 0.0 && beside.width >= front - MIN_WIDTH;
         }
         for w in full.iter().flat_map(|g| &g.warnings) {
             if w.dormer != Some(index) {
@@ -427,6 +512,7 @@ impl<'a> Side<'a> {
                 WarningKind::DormerOffRoof => {
                     beside.width = beside.width.max(front);
                     beside.wholly = true;
+                    beside.left_out = true;
                 }
                 WarningKind::DormerBesideBuilding if w.value.is_finite() => {
                     beside.width = beside.width.max(w.value);
@@ -737,12 +823,13 @@ fn object_off_roof_from(
         }
         // Measured from the building, so that small edits do not take one off
         // it. One that stood further out may move along it or come back; one
-        // wholly beside it stays in its place, whatever else of it is edited.
+        // wholly beside it stays in its place, whatever else of it is edited,
+        // or before the eave.
         let further = was_of(item).is_none_or(|(b, was)| {
             let had = b.dormer_beside(was.index);
             let (old, new) = (b.p.dormers.get(was.index), after.dormers.get(item.index));
             let stays = had.wholly && old.zip(new).is_some_and(|(o, n)| same_walls(o, n));
-            had.width <= MIN_WIDTH || (now.further_than(&had) && !stays)
+            had.width <= MIN_WIDTH || (now.further_than(&had) && !stays && !now.stays_before(&had))
         });
         // Taken along by its building it stands as far beside it as it did.
         let taken = || b.as_ref().is_some_and(|b| went_along(b, &a, item));

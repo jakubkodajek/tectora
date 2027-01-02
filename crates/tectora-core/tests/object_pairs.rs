@@ -877,3 +877,117 @@ fn a_faulty_object_goes_past_a_deleted_one() {
     let deeper = job(&[[6.05, 1.0]]);
     bad_everywhere(&stored, &deeper, "dormer_below_roof", "dormer 0");
 }
+
+/// A dormer `w` wide before the south eave of the house, which names that wall.
+fn before_the_eave(x: f64, y: f64, w: f64) -> Project {
+    let mut d = tectora_core::edit::dormers::parse_dormer(&turned(x, y, 0.0, DormerKind::Gable));
+    d.width = w;
+    let mut d = build_dormer(&d);
+    d.host_wall = Some([Point2::new(0.0, 0.0), Point2::new(14.0, 0.0)]);
+    with(d)
+}
+
+/// R2C-02: a dormer stored with its front 0.3 m before the eave is moved along
+/// it and nearer, and no further out.
+#[test]
+fn a_stored_dormer_before_the_eave_moves_along_it_and_nearer() {
+    let stored = before_the_eave(5.0, -0.3, 1.6);
+    for (x, y, w, ok) in [
+        (5.01, -0.3, 1.6, true),
+        (9.0, -0.3, 1.6, true),
+        (5.0, -0.29, 1.6, true),
+        (5.5, -0.1, 1.6, true),
+        (5.0, 0.0, 1.6, true),
+        (5.0, -0.3, 1.2, true),
+        (5.0, -0.302, 1.6, false),
+        (5.0, -0.31, 1.6, false),
+        (5.0, -0.31, 1.0, false),
+        (5.0, -0.3, 1.7, false),
+        // Past the verge too, and wholly beside the house.
+        (12.9, -0.3, 1.6, false),
+        (13.5, -0.1, 1.6, false),
+        (20.0, -0.3, 1.6, false),
+    ] {
+        let why = refusal(&stored, &before_the_eave(x, y, w));
+        assert_eq!(why.is_none(), ok, "{x}, {y}, {w} wide: {why:?}");
+        assert!(why.is_none_or(|w| w.starts_with("object_off_roof: dormer 0")));
+    }
+    // A new one there and a copy of it stay refused.
+    refused_as(&house(), &stored, "object_off_roof: dormer 0");
+    let mut two = stored.clone();
+    two.dormers.extend(before_the_eave(9.0, -0.3, 1.6).dormers);
+    refused_as(&stored, &two, "object_off_roof: dormer 1");
+    // Moved so that it names no wall any more the calculation would leave it
+    // out with all its roof.
+    let mut unnamed = before_the_eave(5.01, -0.3, 1.6);
+    unnamed.dormers[0].host_wall = None;
+    refused_as(&stored, &unnamed, "object_off_roof: dormer 0");
+    // One within the 2 cm stays within them.
+    let near = before_the_eave(5.0, -0.015, 1.6);
+    let out = before_the_eave(5.0, -0.025, 1.6);
+    refused_as(&near, &out, "object_off_roof: dormer 0");
+}
+
+/// R2C-02: on a turned house the rounding of a move along the eave is no way
+/// out.
+#[test]
+fn a_stored_dormer_moves_along_the_eave_of_a_turned_house() {
+    for deg in [7.0, 33.0, -12.34] {
+        let mut stored = before_the_eave(5.0, -0.3, 1.6);
+        let centre = Point2::new(0.0, 0.0);
+        let turn = PlanMap::Rotate { centre, deg };
+        transform_part(&mut stored, 0, turn, 0);
+        // Before the walls it is not taken along.
+        let it = ItemRef {
+            kind: ItemKind::Dormer,
+            index: 0,
+        };
+        transform_items(&mut stored, &[it], turn, 0).unwrap();
+        // The wall it names stays named.
+        let wall = [0, 1].map(|i| stored.parts[0].edges[i].start);
+        stored.dormers[0].host_wall = Some(wall);
+        let (sin, cos) = f64::to_radians(deg).sin_cos();
+        let moved = |along: f64, out: f64| {
+            let mut p = stored.clone();
+            let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+            let by = PlanMap::Move {
+                dx: mm(along * cos + out * sin),
+                dy: mm(along * sin - out * cos),
+            };
+            transform_items(&mut p, &[it], by, 0).unwrap();
+            p.dormers[0].host_wall = Some(wall);
+            p
+        };
+        for i in 1..=20 {
+            let along = 0.04 * f64::from(i);
+            assert_eq!(refusal(&stored, &moved(along, 0.0)), None, "{deg}, {along}");
+        }
+        assert_eq!(refusal(&stored, &moved(0.0, -0.1)), None, "{deg}");
+        refused_as(&stored, &moved(0.4, 0.003), "object_off_roof: dormer 0");
+    }
+}
+
+/// R2C-02: a dormer that stood on an overhang which was then taken away.
+#[test]
+fn a_dormer_on_an_overhang_taken_away_moves_along_and_nearer() {
+    let at = |x: f64, y: f64, overhang: f64| {
+        let mut p = with(turned(x, y, 0.0, DormerKind::Gable));
+        p.parts[0]
+            .edges
+            .iter_mut()
+            .for_each(|e| e.overhang = overhang);
+        p
+    };
+    assert_eq!(refusal(&at(5.0, -0.3, 0.5), &at(5.0, -0.3, 0.0)), None);
+    let stored = at(5.0, -0.3, 0.0);
+    for (x, y, ok) in [
+        (5.01, -0.3, true),
+        (5.0, -0.2, true),
+        (5.0, 0.0, true),
+        (5.0, -0.31, false),
+        (12.9, -0.3, false),
+    ] {
+        let why = refusal(&stored, &at(x, y, 0.0));
+        assert_eq!(why.is_none(), ok, "{x}, {y}: {why:?}");
+    }
+}

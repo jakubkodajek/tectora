@@ -923,7 +923,19 @@ opening stays as it is or is put wholly on the roof. A dormer wholly off the roo
 keeps its place in plan, and its height, pitch and covering may still be edited
 there, or it is put on its building, wholly or so that no more metres of its
 front lie beside it than its front was wide; anywhere else off the roof it is
-refused, nearer too. A window, chimney or opening is compared so on the same
+refused, nearer too.
+
+A dormer whose whole front stood before an eave, with the roof behind the middle
+of its front (one that names its wall, or one on an overhang since taken away),
+can be healed: it may be edited, moved along the eave and brought nearer. Its
+front then stands no farther before the eave, no more of it lies outside the
+roof and no more of it past a verge, each up to the same millimetre, and the
+calculation does not leave it out (`DormerOffRoof`) where it did not: one moved
+so that it names no wall any more would lose all its roof. How far
+before the eave it stands is measured square to its front, at its middle and
+both ends, the largest. A new one or a copy is not put there.
+
+A window, chimney or opening is compared so on the same
 walls only: in a write that changes a building too, it goes along with it or is
 judged as a new one. What Undo puts back excuses only itself, as it was: one
 edited since is judged against the job.
@@ -955,7 +967,7 @@ window across a ridge, hip or valley lies on the roof and is not refused
 
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02, R2C-02
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
@@ -972,6 +984,10 @@ window across a ridge, hip or valley lies on the roof and is not refused
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_whose_front_stands_before_the_eave_is_refused`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_turned_dormer_past_the_verge_comes_back_and_not_out`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_turned_dormer_past_the_verge_is_refused_and_not_saved`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_before_the_eave_moves_along_it_and_nearer`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_stored_dormer_moves_along_the_eave_of_a_turned_house`
+- Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_on_an_overhang_taken_away_moves_along_and_nearer`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_stored_dormer_before_the_eave_is_moved_along_and_not_out`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_partly_off_the_roof_comes_nearer_and_goes_no_further`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_chimney_a_wall_edit_left_off_the_roof_comes_back_step_by_step`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::an_object_wholly_beside_the_roof_is_put_on_it_whole`

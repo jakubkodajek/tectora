@@ -334,3 +334,28 @@ fn a_faulty_chimney_goes_past_a_deleted_one_in_one_call() {
         taken(&mut s, "set_openings", &set(json!([bad(12.0)])));
     }
 }
+
+/// R2C-02: a dormer stored 0.3 m before the eave, as on an overhang since taken
+/// away.
+#[test]
+fn a_stored_dormer_before_the_eave_is_moved_along_and_not_out() {
+    let mut s = server();
+    let id = house(&mut s);
+    let dormer = json!({ "id": id, "kind": "gable", "start": [5, 0], "width": 1.6, "angle_deg": 0, "wall_height": 1, "summary": "x" });
+    taken(&mut s, "add_dormer", &dormer);
+    let mut p = s.store.load(&id).unwrap();
+    let d = &mut p.dormers[0];
+    d.edges.iter_mut().for_each(|e| e.start.y -= 0.3);
+    d.end.y -= 0.3;
+    d.host_wall = None;
+    s.store.save(Some(id.clone()), &p).unwrap();
+    let by = |dx: f64, dy: f64, copies: u32| json!({ "id": id, "op": "move", "dx": dx, "dy": dy, "copies": copies, "items": [{ "kind": "dormer", "index": 0 }], "summary": "x" });
+    let off = "object_off_roof: dormer";
+    refused(&mut s, "transform_items", &by(0.0, -0.01, 0), off);
+    refused(&mut s, "transform_items", &by(3.0, 0.0, 1), off);
+    taken(&mut s, "transform_items", &by(0.01, 0.0, 0));
+    taken(&mut s, "transform_items", &by(0.0, 0.01, 0));
+    let nearer = json!({ "id": id, "index": 0, "start": [5.2, -0.1], "summary": "x" });
+    taken(&mut s, "update_dormer", &nearer);
+    refused(&mut s, "transform_items", &by(0.0, -0.1, 0), off);
+}
