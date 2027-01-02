@@ -1176,7 +1176,7 @@ const SKILL_OTHER_NAMES: &str = "
     dormer_not_calculated doubled_line error fix_rounds_used incomplete
     input_notices line_groups_m line_length_negative lines_by_material_m
     manual_line_material merged_planes missing_evidence new_walls next
-    not_covered not_started not_tried not_yours note object_off_roof
+    not_covered not_started on_dormer not_tried not_yours note object_off_roof
     objects_note ok other placements readings removed_with_parts
     removed_with_parts_note review_unread roof_defaults roof_plan sending
     steep_pitch topic tower_base_below_roof tower_eave_below_roof

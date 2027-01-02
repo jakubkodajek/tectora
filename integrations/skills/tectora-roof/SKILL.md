@@ -98,6 +98,8 @@ app, restart the AI app, and try again.
    which may not cross itself); the check step saves twice:
    `set_evidence`, then the check report in the job notes (`update_job`
    `notes`).
+   `defaults_used` in an answer names roof values you did not give: they are
+   not from the drawing, set them before you quote a figure.
    A wing whose eave is lower or higher than the main roof's gets it with
    `set_part_height` and `eave_height` (all its walls in one save); the
    roofs are joined by those eave heights. The building height (`height`,
@@ -156,8 +158,8 @@ app, restart the AI app, and try again.
    chimney's height above the roof (`above_roof`), the area each chimney or
    opening takes off the roof over every face it cuts (`deducted_m2`) and
    the face it stands on (`on_dormer: true`, also in the answer of
-   `place_item`: its `pitch_deg` is the dormer's, the wall `edge` and the
-   distances the building's). A dormer is refused where it would stand beside
+   `place_item`: the pitch given there is then the dormer's, the wall and
+   the distances are the building's). A dormer is refused where it would stand beside
    its building's roof (`object_off_roof: dormer N would stand W m beside
    …`) or where its roof would run into a tower's shaft, and a tower set over a chimney, window, opening or
    dormer is refused with `tower_over_object`: keep them clear of towers. Add a single chimney,
@@ -217,6 +219,11 @@ app, restart the AI app, and try again.
    A floor plan draws no ridges, hips or valleys, so a
    `roof_line_on_drawing` or `roof_lines_on_drawing` warning against one
    is no fault.
+   `walls_on_roof_edge` means that the walls lie on the plan's outer line,
+   which is the roof edge, and have an overhang besides: you probably
+   entered the walls at the roof edge, and the roof is bigger by the
+   overhang. Move them in by it. `file_truncated` means the PDF is cut off:
+   ask the user for the whole file.
    When the pitch and the eave height are read from the drawing and agree
    with the outline, a ridge label up to about 0.25 m above the calculated
    ridge is the top of the covering (ridge tiles), not a roof error: leave
@@ -249,7 +256,9 @@ app, restart the AI app, and try again.
    (`merged_planes`).
    `import_job` of a bundle already in the library adds a copy "… (2)"
    with `copy_of` and a `note`: tell the user. So are its `load_warnings`
-   (the file's stored offer result was left out). Quote `line_groups_m` (O,
+   (the file's stored offer result was left out). `files_unreadable: true` in a job
+   you read: its attached files cannot be listed now, not that there are none;
+   tell the user. Quote `line_groups_m` (O,
    W) from `calc` for verges and abutments in total.
    Then have the job checked, without the user doing anything (the
    guide's step 6 has the full text). If you can start a subagent with a

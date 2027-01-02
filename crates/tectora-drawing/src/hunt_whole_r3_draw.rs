@@ -2,7 +2,7 @@
 //! `2026-12-31-whole-mcp`.
 
 use super::*;
-use crate::r3_corpus::{Sheet, every_style, sheets, turned};
+use crate::r3_corpus::{Sheet, every_style, sheets, turned, verified_sheets};
 
 /// The chains of a sheet, each from its smaller end as a text, sorted.
 fn sorted(chains: impl IntoIterator<Item = Vec<f64>>) -> Vec<Vec<f64>> {
@@ -39,8 +39,26 @@ fn turned_round(c: &PageContent, deg: f64, mirrored: bool) -> PageContent {
         b: turn(l.b),
         ..*l
     };
+    let text = |t: &TextItem| {
+        let (s, c) = t.angle_deg.to_radians().sin_cos();
+        let run = dist(t.at, t.end);
+        let to = |k: f64| turn([t.at[0] + k * c, t.at[1] + k * s]);
+        // Mirrored, it is written from its other end.
+        let (at, end) = if mirrored {
+            (to(run + 0.8 * t.size), to(0.8 * t.size))
+        } else {
+            (to(0.0), to(run))
+        };
+        TextItem {
+            at,
+            end,
+            angle_deg: (end[1] - at[1]).atan2(end[0] - at[0]).to_degrees(),
+            ..t.clone()
+        }
+    };
     PageContent {
         segments: c.segments.iter().map(turned).collect(),
+        numbers: c.numbers.iter().map(text).collect(),
         ..Default::default()
     }
 }
@@ -62,9 +80,10 @@ fn misread(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
 /// with its own, is in doubt.
 fn doubted(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
     let found = c.dimensions(None);
-    let in_doubt = |c: &&DimensionChain| c.possible_box_side || !c.possible_marks.is_empty();
-    let boxes = usize::from(name.starts_with("slant"));
-    (found.iter().filter(in_doubt).count() != s.also.len() + boxes)
+    let in_doubt = |c: &&DimensionChain| {
+        c.possible_box_side || c.possible_pattern || c.no_text || !c.possible_marks.is_empty()
+    };
+    (found.iter().filter(in_doubt).count() != s.also.len() + s.doubts)
         .then(|| format!("{name} is in doubt: {found:?}"))
 }
 
@@ -72,7 +91,8 @@ fn doubted(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
 /// the reader may lose, merge or split a dimension of one of these sheets.
 #[test]
 fn every_sheet_is_read_as_written() {
-    let wrong: Vec<String> = (sheets().iter())
+    let all: Vec<_> = sheets().into_iter().chain(verified_sheets()).collect();
+    let wrong: Vec<String> = (all.iter())
         .filter_map(|(name, s)| {
             let c = s.content();
             misread(name, s, &c).or_else(|| doubted(name, s, &c))
@@ -85,7 +105,7 @@ fn every_sheet_is_read_as_written() {
 #[test]
 fn every_sheet_is_read_as_written_when_it_is_turned() {
     let mut wrong = Vec::new();
-    for (name, s) in sheets() {
+    for (name, s) in sheets().into_iter().chain(verified_sheets()) {
         for (deg, mirrored) in [(90.0, false), (180.0, true), (30.0, false), (0.01, false)] {
             let c = turned_round(&s.content(), deg, mirrored);
             let bad = misread(&name, &s, &c).or_else(|| doubted(&name, &s, &c));
@@ -332,4 +352,238 @@ fn a_file_cut_before_its_first_page_is_told() {
     let e = Drawing::open(whole[..page].to_vec()).expect_err("no page");
     assert!(matches!(e, DrawingError::CutOff), "{e}");
     assert!(e.to_string().contains("ask the user for the whole file"));
+}
+
+/// A dimension beside `lines` long parallel lines, each crossed by `strokes`
+/// short ones of every direction and length.
+fn fan(lines: usize, strokes: usize) -> PageContent {
+    let mut all = vec![line([100.0, 90.0], [220.0, 90.0], 0.18)];
+    all.extend([100.0, 150.0, 220.0].map(|x| line([x, 99.0], [x, 88.5], 0.18)));
+    for i in 0..lines {
+        let y = 300.0 + 0.1 * i as f64;
+        all.push(line([250.0, y], [830.0, y], 0.13));
+    }
+    // Multiples of irrational numbers never repeat and fill their range.
+    let part = |i: usize, k: f64| (i as f64 * k).fract();
+    for i in 0..strokes {
+        let x = 250.0 + 580.0 * part(i, 0.618_033_988_7);
+        let (s, c) = (0.6 + 1.9 * part(i, 0.414_213_562_4)).sin_cos();
+        let half = 1.5 + 10.5 * part(i, 0.732_050_807_6);
+        let y = 300.0 + 0.05 * lines as f64;
+        let (from, to) = ([x - half * c, y - half * s], [x + half * c, y + half * s]);
+        all.push(line(from, to, 0.13));
+    }
+    drawn(all)
+}
+
+/// The same dimension beside a grid of `n` long lines.
+fn grid(n: usize) -> PageContent {
+    let mut all = fan(0, 0).segments;
+    for i in 0..n / 2 {
+        let k = i as f64 / (n / 2) as f64;
+        let (x, y) = (250.0 + 580.0 * k, 10.0 + 570.0 * k);
+        all.push(line([250.0, y], [830.0, y], 0.13));
+        all.push(line([x, 10.0], [x, 580.0], 0.13));
+    }
+    drawn(all)
+}
+
+/// Every mark was compared with every kind of mark: a minute for the first
+/// sheet in a debug build, where it takes 8 s now.
+#[test]
+fn thousands_of_strokes_over_long_lines_are_read_in_time() {
+    for (what, c) in [("fan", fan(20, 5000)), ("grid", grid(20_000))] {
+        let start = std::time::Instant::now();
+        let found = c.find_dimensions(None);
+        let took = start.elapsed().as_secs_f64();
+        assert!(took < 40.0, "{what}: {took:.0} s");
+        let the_dimension = |k: &DimensionChain| lengths(k) == [50.0, 70.0];
+        assert!(found.chains.iter().any(the_dimension), "{what}");
+    }
+}
+
+/// Whatever is taken for a dash, a pattern or a side of a box: no chain that
+/// the plainest reading finds is lost or shortened.
+#[test]
+fn no_chain_of_the_plain_reading_is_lost() {
+    let all = sheets().into_iter().chain(verified_sheets());
+    let all: Vec<_> = all.chain(every_style().into_iter().step_by(5)).collect();
+    let (mut lost, mut left_out) = (Vec::new(), 0);
+    for (name, s) in all {
+        let c = s.content();
+        let listed = c.dimensions(None);
+        for (plain, may_go) in c.plain_chains() {
+            let on = |k: &DimensionChain| {
+                let line = Segment {
+                    a: k.from,
+                    b: k.to,
+                    width: 0.0,
+                    dashed: false,
+                };
+                [plain.from, plain.to]
+                    .iter()
+                    .all(|&p| seg_point_dist(&line, p) < 0.5)
+            };
+            let covered = listed.iter().any(on);
+            left_out += usize::from(!covered && may_go);
+            if !covered && !may_go {
+                lost.push(format!("{name}: {plain:?}"));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{}: {}", lost.len(), lost.join("\n"));
+    assert!(left_out > 0, "what may be left out is on these sheets");
+}
+
+/// Two spans of 2500 with one number 5 000 between their outer marks are one
+/// dimension, and the number of each keeps them two.
+#[test]
+fn a_written_number_decides_between_two_readings() {
+    let sheet = |numbers: &[(&str, f64)]| {
+        let mut all = vec![line([100.0, 90.0], [220.0, 90.0], 0.18)];
+        // The line at 125 is one of the plan, drawn as the marks are.
+        all.extend([100.0, 125.0, 150.0, 220.0].map(|x| line([x, 99.0], [x, 88.5], 0.18)));
+        let text = |&(t, mid): &(&str, f64)| {
+            let run = 2.0 * (t.len() - 1) as f64;
+            let at = mid - run / 2.0 - 1.0;
+            TextItem {
+                text: t.into(),
+                at: [at, 89.0],
+                size: 2.5,
+                angle_deg: 0.0,
+                end: [at + run, 89.0],
+            }
+        };
+        PageContent {
+            segments: all,
+            numbers: numbers.iter().map(text).collect(),
+            ..Default::default()
+        }
+    };
+    let spans = |numbers: &[(&str, f64)]| read(&sheet(numbers));
+    assert_eq!(spans(&[]), [[25.0, 25.0, 70.0]]);
+    assert_eq!(spans(&[("5 000", 125.0), ("7 000", 185.0)]), [[50.0, 70.0]]);
+    let each = [("2500", 112.5), ("2500", 137.5), ("7000", 185.0)];
+    assert_eq!(spans(&each), [[25.0, 25.0, 70.0]]);
+    // A number that fits no pair of marks changes nothing.
+    assert_eq!(
+        spans(&[("3100", 125.0), ("7000", 185.0)]),
+        [[25.0, 25.0, 70.0]]
+    );
+}
+
+/// Lines that are marked as a dimension is, but have no number while others
+/// have one, come last and say so.
+#[test]
+fn a_chain_without_a_number_comes_last_and_says_so() {
+    let all = verified_sheets();
+    let named = |n: &str| all.iter().find(|s| s.0 == n).expect("a sheet").1.content();
+    let found = named("k_over1").find_dimensions(None);
+    assert!(found.numbers);
+    let no_text: Vec<bool> = found.chains.iter().map(|c| c.no_text).collect();
+    assert_eq!(no_text, [false, false, true, true]);
+    let found = named("k_over1 without numbers").find_dimensions(None);
+    assert!(!found.numbers && found.chains.iter().all(|c| !c.no_text));
+}
+
+/// A long extension line that runs over by more than 3 mm is no mark, but the
+/// place is named.
+#[test]
+fn a_long_mark_that_runs_far_over_is_named() {
+    for (over, want) in [(2.9, 2), (3.2, 1), (9.5, 1)] {
+        let mut all = vec![line([100.0, 90.0], [220.0, 90.0], 0.18)];
+        all.extend([100.0, 220.0].map(|x| line([x, 99.0], [x, 90.0 - over], 0.18)));
+        all.push(line([165.0, 120.0], [165.0, 90.0 - over], 0.18));
+        let found = drawn(all).dimensions(None);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].dimensions.len(), want, "{over}");
+        let named: &[[f64; 2]] = if want == 1 { &[[165.0, 90.0]] } else { &[] };
+        assert_eq!(found[0].possible_marks, named, "{over}");
+    }
+}
+
+/// A unit no sheet has was believed: a page of 0.0 x 0.0 mm.
+#[test]
+fn a_unit_no_sheet_has_counts_as_one() {
+    for unit in ["0.0000000001", "0.009", "1001", "1000000000"] {
+        let d = Drawing::open(a4("72 72 m 288 72 l S", &format!("/UserUnit {unit}")));
+        let info = d.expect("a pdf").page_info(0).expect("a page");
+        assert_eq!(info.paper.as_deref(), Some("A4"), "{unit}");
+    }
+}
+
+/// "page 0 does not exist (the drawing has 0 pages)" for a whole file.
+#[test]
+fn a_file_without_pages_says_so() {
+    let whole = String::from_utf8(a4("", "")).expect("text");
+    // Of the same length, so that the table of the file stays right.
+    let none = whole.replace("/Kids [3 0 R] /Count 1", "/Kids [     ] /Count 0");
+    let none = none.replace("/Type /Page /Parent", "/Type /Nope /Parent");
+    let e = Drawing::open(none.into_bytes()).expect_err("no page");
+    assert!(matches!(e, DrawingError::NoPages), "{e}");
+    assert!(e.to_string().ends_with("it has no pages"), "{e}");
+}
+
+/// Extension lines from both sides end on one line: those of the other side
+/// are named, and with its numbers the chain is whole.
+#[test]
+fn marks_from_the_other_side_are_named_and_numbers_add_them() {
+    let drawn = |numbers: bool| {
+        let mut all = vec![line([100.0, 145.0], [230.0, 145.0], 0.18)];
+        all.extend([100.0, 150.0].map(|x| line([x, 131.0], [x, 145.0], 0.18)));
+        all.extend([170.0, 230.0].map(|x| line([x, 159.0], [x, 145.0], 0.18)));
+        let number = |(text, mid): (&str, f64)| TextItem {
+            text: text.into(),
+            at: [mid - 4.0, 144.0],
+            size: 2.5,
+            angle_deg: 0.0,
+            end: [mid + 2.0, 144.0],
+        };
+        let all_numbers = [("5000", 125.0), ("2000", 160.0), ("6000", 200.0)];
+        PageContent {
+            segments: all,
+            numbers: if numbers {
+                all_numbers.map(number).to_vec()
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        }
+    };
+    let found = drawn(false).dimensions(None);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        (found[0].dimensions.len(), found[0].possible_marks.len()),
+        (1, 2)
+    );
+    let found = drawn(true).dimensions(None);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(lengths(&found[0]), [50.0, 20.0, 60.0]);
+    assert!(found[0].possible_marks.is_empty(), "{found:?}");
+}
+
+/// A number lies as close to the line of its neighbour: it is of the chain it
+/// lies over.
+#[test]
+fn a_number_is_of_the_dimension_it_lies_over() {
+    let mut s = PageContent::default();
+    for (from, to, text) in [
+        (64.0, 82.0, "1800"),
+        (84.0, 95.0, "1100"),
+        (97.0, 118.0, "2100"),
+    ] {
+        s.segments.push(line([from, 90.0], [to, 90.0], 0.18));
+        (s.segments).extend([from, to].map(|x| line([x, 99.0], [x, 88.5], 0.18)));
+        let mid = (from + to) / 2.0;
+        s.numbers.push(TextItem {
+            text: text.into(),
+            at: [mid - 4.0, 89.0],
+            size: 2.5,
+            angle_deg: 0.0,
+            end: [mid + 2.0, 89.0],
+        });
+    }
+    let found = s.dimensions(None);
+    assert_eq!(found.len(), 3);
+    assert!(found.iter().all(|c| !c.no_text), "{found:?}");
 }

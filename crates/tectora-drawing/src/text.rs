@@ -18,7 +18,12 @@ const WORD_GAP: f64 = 0.25;
 /// file that do not fit the text.
 const MAX_OVERLAP: f64 = 0.2;
 
+/// The space within a number (`12 000`) is at most this wide, in cap heights
+/// (0.42 em); further apart are two numbers.
+pub(crate) const NUMBER_GAP: f64 = 0.6;
+
 /// One glyph run as the file writes it: often a single glyph.
+#[derive(Clone)]
 pub(crate) struct Run {
     item: TextItem,
     /// Where the last glyph ends (its origin and its own advance), mm; `None`
@@ -92,16 +97,18 @@ pub fn join_text_runs(items: Vec<TextItem>) -> Vec<TextItem> {
                 space_after: false,
             })
             .collect(),
+        f64::INFINITY,
     )
 }
 
 /// [`join_text_runs`] with a space where the file has one or where the next
-/// glyph starts clearly after the end of the last.
-pub(crate) fn join(runs: Vec<Run>) -> Vec<TextItem> {
+/// glyph starts clearly after the end of the last; runs more than `widest` cap
+/// heights apart stay apart.
+pub(crate) fn join(runs: Vec<Run>, widest: f64) -> Vec<TextItem> {
     let mut out: Vec<Run> = Vec::with_capacity(runs.len());
     for run in runs {
         if let Some(prev) = out.last_mut()
-            && let Some(space) = continues(prev, &run)
+            && let Some(space) = continues(prev, &run, widest)
         {
             if space {
                 prev.item.text.push(' ');
@@ -119,7 +126,7 @@ pub(crate) fn join(runs: Vec<Run>) -> Vec<TextItem> {
 
 /// Whether `run` goes on with the label `prev`, and if so whether a space
 /// lies between them.
-fn continues(prev: &Run, run: &Run) -> Option<bool> {
+fn continues(prev: &Run, run: &Run, widest: f64) -> Option<bool> {
     let (p, it) = (&prev.item, &run.item);
     let turn = (it.angle_deg - p.angle_deg).rem_euclid(360.0);
     let size = p.size.max(1e-6);
@@ -140,6 +147,9 @@ fn continues(prev: &Run, run: &Run) -> Option<bool> {
         .map(from)
         .map(|(gx, gy)| gx * ux + gy * uy)
         .filter(|g| *g >= -MAX_OVERLAP * size);
+    if gap.is_some_and(|g| g > widest * size) {
+        return None;
+    }
     let apart = match gap {
         Some(g) => g > WORD_GAP * size,
         None => {

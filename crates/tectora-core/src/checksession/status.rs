@@ -325,7 +325,7 @@ pub fn status_with_files(
         .iter()
         .map(|f| FindingView {
             finding: f.clone(),
-            target_state: f.target.state(project),
+            target_state: file.target_state(f, project),
             open: file.is_open_finding(f),
             mark: project.and_then(|p| f.target.mark(p)),
         })

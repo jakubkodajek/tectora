@@ -8,7 +8,7 @@ use tectora_core::{Project, bundle};
 use crate::Server;
 use crate::args::arg_str;
 use crate::present::status_name;
-use crate::server::ToolResult;
+use crate::server::{ToolResult, same_folder};
 use crate::tools::{id_prop, schema, summary_prop};
 
 /// What `export_job` tells the AI about a job whose stored result is
@@ -92,7 +92,8 @@ impl Server {
         // Never the files where a link in the library points (ARCH-602).
         Ok(json!(self
             .store
-            .try_attachments(&id)?
+            .try_attachments(&id)
+            .map_err(crate::present::coded_file)?
             .iter()
             .map(|a| json!({
                 "name": a.name, "size": a.size, "modified_ms": a.modified_ms,
@@ -210,6 +211,25 @@ impl Server {
         let imported =
             bundle::open_path_named(&self.store, &path).map_err(crate::present::coded_file)?;
         let id = imported.id.as_str();
+        // A job file of this library is no import: nothing was added.
+        let here = (path.parent()).is_some_and(|d| same_folder(d, &self.store.dir))
+            && path.file_stem().and_then(|s| s.to_str()) == Some(id);
+        if here {
+            self.live_follow(
+                "showing",
+                Some(&imported.name),
+                format!("Showing “{}”", imported.name),
+                id,
+            );
+            let mut out = json!({
+                "id": id,
+                "name": imported.name,
+                "already_in_library": true,
+                "note": "This file is a job of this library already, so nothing was imported or added: work on it by its id. To make a second one, call duplicate_project.",
+            });
+            self.stored_notes_into(&mut out, id);
+            return Ok(out);
+        }
         // The job's name in the app's top bar, not the file's path (audit
         // r24 UX-2307).
         self.live_follow(

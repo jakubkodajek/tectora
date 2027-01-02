@@ -198,7 +198,8 @@ stay a `folder_request` the user allows or keeps.
   `plan_area` is compared with the roof's plan projection with the
   overhangs, gross (roof windows, chimneys and openings counted in, as a
   drawing labels it); `roof_area` and `area_by_pitch` are net, as `calc`
-  gives them. Values are compared unrounded; the status agrees with the printed
+  gives them; `roof_area` and `plan_area` with a `part` are compared with
+  that building. Values are compared unrounded; the status agrees with the printed
   numbers. A reading whose part, wall or sheet no longer exists is
   `cannot_check` (`target_missing`), one out of range in the file
   `out_of_range` (evidence never blocks the roof calculation), a whole-job
@@ -212,10 +213,15 @@ stay a `folder_request` the user allows or keeps.
   and roof line is looked for among the sheet's vector lines (tolerance
   `max(0.5, 50/scale)` mm, at least half its length drawn). Of several
   buildings only the pieces of a wall outside the other buildings' walls,
-  and of an eave line outside their eave outlines, are measured. MCP reads the PDF
+  and of an eave line outside their eave outlines, are measured. Walls with
+  an overhang that lie on drawn lines of a sheet registered as `roof_plan`
+  while nothing is drawn along their eave lines are `walls_on_roof_edge`, a
+  warning per building: they may have been entered at the roof edge, and the
+  roof is bigger by the overhang (`PAR-013` in `docs/spec/app.md`). MCP reads the PDF
   in one drawing worker per call, each file and page once, within one time
   limit; a sheet that cannot be read only makes these items `cannot_check`
-  (`sheet_unreadable`, `no_vector_lines`, `roof_off_sheet` by the page
+  (`sheet_unreadable`, `file_truncated` for a PDF cut off before its end,
+  `no_vector_lines`, `roof_off_sheet` by the page
   size). At most 4 roof plans per call; each one past them is
   `too_many_sheets`, a sheet out of range `out_of_range`.
   The app does not read PDFs and answers `drawing_not_read_here`.
@@ -302,8 +308,11 @@ sampling or resources).
 - **Findings.** A finding names a building, wall, object, reading or sheet
   by index or id, and the core keeps what it pointed at (`was`: the wall's
   ends and definition, the object's position, the reading's kind, value
-  and text, the sheet's file and page). On every read it is resolved:
-  `same`, `changed`, `gone`. A reading id handed out again after a revert
+  and text, the sheet's file and page), and beside it a digest of every
+  stored value of the target (`target_digests`; a finding of an older file
+  has none and is compared by `was` alone). On every read it is resolved:
+  `same`, `changed` (any stored value, also a half-hip, a covering or a
+  tower's tier), `gone`. A reading id handed out again after a revert
   differs from the snapshot and shows as `changed`.
 - **Finishing.** `finish_check` is refused until each of the eight items
   (`scale`, `outline`, `eave_heights`, `overhang`, `roof_form`, `counts`,
@@ -311,15 +320,17 @@ sampling or resources).
   where the check reported a finding of the item, `ok` only where it
   reported no warning or error of it: notes alone may stand beside `ok`), the scale has two
   measured dimensions, the dormers, windows and chimneys are counted,
-  every reading of the brief is re-read (the brief gives where it was read,
-  not the value) and every earlier finding is answered (`resolved: true`
+  every reading of the brief is re-read (the brief gives what it `measures`,
+  the builder's `note` and where it was read, not the value) and every earlier finding is answered (`resolved: true`
   with a note, and only for a finding whose target or job changed since:
   `finding_unchanged`; a finding without a target needs a changed job, and
   a drawing attached, removed or replaced since, by name, size and
   modified time, counts as a change). Tectora derives `scale_mismatch` (more than 1 %),
   `count_mismatch` (its `about` says which count: `dormers`, `windows`,
   `chimneys`) and `reading_mismatch` (beyond the roof check's
-  tolerance of that kind, at most 50 listed) findings itself; a number out
+  tolerance of that kind, at most 50 listed; for an extent that differs by
+  exactly the overhangs it says which of the two is the roof edge) findings
+  itself; a number out
   of the stored range (a scale slip) is named in the summary only, and a
   reading's building or wall index beyond the check file's limits is left
   out of its snapshot. A check that leaves nothing open but answered

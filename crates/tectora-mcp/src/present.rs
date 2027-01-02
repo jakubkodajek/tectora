@@ -758,42 +758,20 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
     Some(out)
 }
 
-/// A library error for an AI client, with its stable code in front where
-/// the client is to act on it: `revert_stale` (look at the history again)
-/// and `busy` (another program holds the job's or the library's lock; nothing was done, try
-/// again in a moment, audit 2026-11-23 ERR-1002), `revert_out_of_limits`
-/// (the earlier version is outside the limits; the job is unchanged) and
-/// `revert_out_of_limits_damaged` (the same, while the job file itself
-/// cannot be read, audit 2026-11-23 ARCH-1503), `revert_outside` (a
-/// revert of the whole review while another program saved the job
-/// unlogged, ADR 0007), `internal` (the check of a revert failed inside;
-/// nothing was reverted, `INP-007`), and the refusals of a revert
-/// (`no_such_change`, `nothing_to_revert`, `revert_created`,
-/// `revert_conflict`), whose text would else begin with the job's id where a
-/// client looks for the code. `objects_overlap` begins with its code already.
+/// A store error as a tool's refusal: every one begins with its code
+/// (`StoreError::code`), where a client looks for it, and not with the job's
+/// id. A text that begins with a code of its own is left as it is
+/// (`objects_overlap`, and the rule a revert would break, `INP-007`). A tool
+/// that has better words for a case gives those instead.
 pub(crate) fn coded(e: StoreError) -> String {
-    match e {
-        StoreError::RevertStale { .. }
-        | StoreError::RevertOutside { .. }
-        | StoreError::Busy(_)
-        | StoreError::LibraryBusy
-        | StoreError::TooMany { .. }
-        | StoreError::RevertOutOfLimits { .. }
-        | StoreError::RevertOutOfLimitsDamaged { .. }
-        | StoreError::CheckFailed { .. }
-        | StoreError::CheckOpen { .. }
-        | StoreError::FixRoundsUsed(_)
-        | StoreError::CheckFileLimit { .. }
-        | StoreError::TooLarge { .. }
-        | StoreError::FileJobInTrash { .. }
-        | StoreError::FileNotLinked { .. }
-        | StoreError::NothingToRevert(_)
-        | StoreError::RevertCreated(_)
-        | StoreError::NoSuchChange { .. }
-        | StoreError::RevertConflict { .. } => {
-            format!("{}: {e}", e.code())
-        }
-        e => e.to_string(),
+    let text = e.to_string();
+    let rule = matches!(e, StoreError::NotBuildable { .. });
+    let own = (text.split_once(':'))
+        .is_some_and(|(c, _)| c == e.code() || (rule && crate::protocol::known_code(c)));
+    if own {
+        text
+    } else {
+        format!("{}: {text}", e.code())
     }
 }
 
@@ -862,6 +840,35 @@ pub(crate) fn roof_notes_into(out: &mut Value, geos: Option<&[RoofGeometry]>, pr
     if !notices.is_empty() {
         out["input_notices"] = json!(notices);
     }
+    low_buildings_into(out, project);
+}
+
+/// `building_height_below_eave` on the answer of a write and of
+/// `get_project`: the buildings whose own height lies under their highest
+/// eave, as where the eaves were raised alone. No figure of the roof depends on
+/// it, so nothing is refused. A height nobody set follows the lowest eave and
+/// is not told.
+pub(crate) fn low_buildings_into(out: &mut Value, project: &Project) {
+    let low: Vec<Value> = (project.parts.iter().enumerate())
+        .filter_map(|(i, part)| {
+            let height = part.height?;
+            let eaves = part.edges.iter().filter(|e| !e.is_gable());
+            let eave = eaves.map(|e| e.eave_height).reduce(f64::max)?;
+            (height < eave - 0.005).then(|| {
+                json!({
+                    "part": i,
+                    "building_height": height,
+                    "highest_eave": eave,
+                    "message": format!(
+                        "the building height {height} m is under the highest eave at {eave} m: the top of the walls is usually at the eave or above it. No roof figure depends on it. Where the drawing gives the wall top, set it: set_part_height with `height`, which moves the roof along, then give the eave heights again"
+                    ),
+                })
+            })
+        })
+        .collect();
+    if !low.is_empty() {
+        out["building_height_below_eave"] = Value::Array(low);
+    }
 }
 
 /// The status of a job as its file names it.
@@ -901,7 +908,16 @@ pub(crate) fn stored_differs_into(
 /// a sentence that says so.
 fn job_state_into(out: &mut Value, before: &Project, after: &Project) -> Option<String> {
     let (was, now) = (status_name(before), status_name(after));
-    if was == now && before.result_snapshot == after.result_snapshot {
+    // The figures alone: the same ones stored again at another time are no
+    // other offer.
+    let figures = |p: &Project| {
+        p.result_snapshot.clone().map(|mut r| {
+            (r.taken_ms, r.engine_version) = (0, String::new());
+            r
+        })
+    };
+    let (had, has) = (figures(before), figures(after));
+    if was == now && had == has {
         return None;
     }
     let area = |p: &Project| p.result_snapshot.as_ref().map(|r| round(r.roof_area, 2));
@@ -913,7 +929,7 @@ fn job_state_into(out: &mut Value, before: &Project, after: &Project) -> Option<
     if was != now {
         said.push(format!("the job is `{now}` now, it was `{was}`"));
     }
-    match (&before.result_snapshot, &after.result_snapshot) {
+    match (&had, &has) {
         (Some(_), None) => said.push("its stored offer figures are gone".to_string()),
         (None, Some(_)) => said.push("it has stored offer figures again".to_string()),
         (a, b) if a != b => said.push("its stored offer figures are other ones".to_string()),
