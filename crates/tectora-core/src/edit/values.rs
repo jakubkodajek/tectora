@@ -424,8 +424,9 @@ fn straight(c: &Chimney) -> bool {
 
 /// Whether the shorter side `side` of `c` is under [`MIN_OBJECT_SIDE`]. The
 /// corners of a turned box are rounded to millimetres, which takes up to 1 mm
-/// off a side as [`opening_box`] rounds it. One along the axes keeps its size,
-/// so 0.049 m is refused as `update_opening` refuses it (CUT-06).
+/// off a side as [`opening_box`] rounds it. One along the axes keeps its size
+/// wherever it stands (`super::probe::chimney_from_rect`), so 0.049 m is refused
+/// as `update_opening` refuses it (CUT-06).
 fn too_small(c: &Chimney, side: f64) -> bool {
     let rounding = if straight(c) { 0.0 } else { 1e-3 };
     side < MIN_OBJECT_SIDE - rounding - 1e-9
