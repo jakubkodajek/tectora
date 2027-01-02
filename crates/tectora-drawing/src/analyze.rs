@@ -1280,7 +1280,8 @@ impl<'a> Lines<'a> {
             });
         let narrow = |m: &&Mark| m.reach[0].max(m.reach[1]) < SECTION_MM;
         let section = |o: usize| {
-            wide && group.iter().all(narrow)
+            wide && same_pen(self.lines[o].width, on.width)
+                && group.iter().all(narrow)
                 && !(self.turns_off(o, group) && !self.turns_off(l, group))
         };
         let box_side = match opposite {
@@ -1662,12 +1663,12 @@ impl<'a> Ends<'a> {
             })
     }
 
-    /// The line from `p` to `q` drawn with the pen of `like`.
+    /// The line from `p` to `q` drawn with the pen of `like` or a thinner one.
     fn joined(&self, p: [f64; 2], q: [f64; 2], like: &Segment) -> Option<usize> {
         self.at(p).find(|&i| {
             let l = &self.lines[i];
             let touches = |a, b| dist(a, p) <= TOUCH_MM && dist(b, q) <= TOUCH_MM;
-            (touches(l.a, l.b) || touches(l.b, l.a)) && same_pen(l.width, like.width)
+            (touches(l.a, l.b) || touches(l.b, l.a)) && !clearly_wider(l.width, like.width)
         })
     }
 }
