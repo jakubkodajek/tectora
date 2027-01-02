@@ -35,6 +35,9 @@ const OTHER_SIDE_MM: f64 = 2.0;
 const NOT_READ_MM: f64 = 0.5;
 /// Lines looked at for one number at most, the nearest first.
 const MAX_LINES_OF_ONE: usize = 12;
+/// And for one that is as long as the number says only at another scale than
+/// most numbers are written at.
+const OTHER_SCALE_MM: f64 = 1.0;
 /// For so few of them every line of the sheet is looked at, which takes less
 /// time than sorting all lines by where they lie.
 const FEW: usize = 24;
@@ -79,26 +82,39 @@ struct Fit {
 }
 
 /// The mm (or cm, m) a mm of the sheet stands for.
-struct Scales(Vec<f64>);
+#[derive(Default)]
+struct Scales {
+    /// In order.
+    all: Vec<f64>,
+    /// The one most numbers are written at.
+    main: Option<f64>,
+}
 
 impl Scales {
     fn agree(&self, n: &Number, span: f64) -> bool {
         let ratio = n.value / span;
-        if self.0.is_empty() {
+        if self.all.is_empty() {
             return !n.is_size && round_scale(ratio).is_some();
         }
         // In order, so only those close to it are looked at.
-        let first = self.0.partition_point(|k| *k < 0.8 * ratio);
-        let near = self.0[first..].iter().take_while(|k| **k <= 1.25 * ratio);
+        let first = self.all.partition_point(|k| *k < 0.8 * ratio);
+        let near = self.all[first..].iter().take_while(|k| **k <= 1.25 * ratio);
         span > 0.0 && near.copied().any(|k| agrees(n, span, k))
+    }
+
+    /// What it counts that `span` is as long as `n` says only at another scale
+    /// than most.
+    fn other(&self, n: &Number, span: f64) -> f64 {
+        let at_main = self.main.is_none_or(|k| agrees(n, span, k));
+        if at_main { 0.0 } else { OTHER_SCALE_MM }
     }
 
     /// By how much `span` is not as long as `n` says, mm.
     fn error(&self, n: &Number, span: f64) -> f64 {
         let off = |k: f64| (n.value / k - span).abs();
         match round_scale(n.value / span) {
-            Some(k) if self.0.is_empty() => off(k),
-            _ => self.0.iter().map(|k| off(*k)).fold(1e3, f64::min),
+            Some(k) if self.all.is_empty() => off(k),
+            _ => self.all.iter().map(|k| off(*k)).fold(1e3, f64::min),
         }
     }
 }
@@ -191,7 +207,7 @@ impl<'a> Sheet<'a> {
             read,
             beside,
             places,
-            scales: Scales(Vec::new()),
+            scales: Scales::default(),
             above: true,
             given: Vec::new(),
         };
@@ -224,19 +240,22 @@ impl<'a> Sheet<'a> {
         let usual = |g: &&&[f64]| round_scale(g[g.len() / 2]).is_some();
         let most = groups.iter().filter(usual).map(|g| g.len()).max();
         let kept = groups.iter().filter(|g| usual(g) || Some(g.len()) >= most);
-        let mut scales: Vec<f64> = kept
-            .map(|g| round_scale(g[g.len() / 2]).unwrap_or(g[g.len() / 2]))
+        let mut scales: Vec<(usize, f64)> = kept
+            .map(|g| (g.len(), g[g.len() / 2]))
+            .map(|(count, k)| (count, round_scale(k).unwrap_or(k)))
             .collect();
         if most.is_none() {
             scales.extend(self.scale_of_places());
         }
-        scales.sort_by(f64::total_cmp);
-        Scales(scales)
+        let main = scales.iter().max_by_key(|s| s.0).map(|s| s.1);
+        let mut all: Vec<f64> = scales.into_iter().map(|s| s.1).collect();
+        all.sort_by(f64::total_cmp);
+        Scales { all, main }
     }
 
     /// The usual scale at which the most numbers, two at least, lie between
     /// two places as far apart as they say.
-    fn scale_of_places(&self) -> Option<f64> {
+    fn scale_of_places(&self) -> Option<(usize, f64)> {
         let mut told: HashMap<i64, (usize, f64)> = HashMap::new();
         for (n, beside) in self.numbers.iter().zip(&self.beside) {
             let mut of_this: HashMap<i64, f64> = HashMap::new();
@@ -255,7 +274,7 @@ impl<'a> Sheet<'a> {
             let by_scale = || b.1.total_cmp(&a.1);
             a.0.cmp(&b.0).then_with(by_scale)
         });
-        best.filter(|b| b.0 >= 2).map(|b| b.1)
+        best.filter(|b| b.0 >= 2).copied()
     }
 
     /// The places around the number at `b` that it is in the middle of.
@@ -292,8 +311,10 @@ impl<'a> Sheet<'a> {
     fn fits(&self, i: usize) -> Vec<Fit> {
         let n = &self.numbers[i];
         let of_line = |b: &Beside| {
-            if let Some(span) = self.read_span(i, b) {
-                return Some((span, 0.0));
+            let read = (self.read_span(i, b))
+                .map(|(from, to)| ((from, to), self.scales.other(n, to - from)));
+            if read.is_some_and(|r| r.1 == 0.0) {
+                return read;
             }
             let own = self.read.get(&b.line);
             let strange = |t: f64| {
@@ -306,8 +327,10 @@ impl<'a> Sheet<'a> {
                 .map(|(from, to)| {
                     let centre = ((from + to) / 2.0 - b.t).abs();
                     let off = self.scales.error(n, to - from) + 0.1 * centre;
+                    let off = off + self.scales.other(n, to - from);
                     ((from, to), NOT_READ_MM + off + strange(from) + strange(to))
                 })
+                .chain(read)
                 .min_by(|a, b| a.1.total_cmp(&b.1))
         };
         let fits = self.beside[i].iter().filter_map(|b| {
@@ -606,11 +629,6 @@ fn tell(c: &mut Found, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]
 /// The chain on a line without one that the numbers of `spans` tell: a single
 /// one only where the line ends at its marks.
 fn read(line: usize, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]) -> Option<Found> {
-    let on = &lines[line];
-    let (first, last) = (spans[0].0, spans[spans.len() - 1].1);
-    if spans.len() < 2 && first.max(on.length() - last) > OVERRUN_MM {
-        return None;
-    }
     let mut c = Found {
         chain: Default::default(),
         line,
@@ -628,5 +646,8 @@ fn read(line: usize, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]) 
     tell(&mut c, spans, places, lines);
     let near = places.iter().filter(|p| is_near(&c.at, p.t, SAME_MARK_MM));
     c.marks = near.flat_map(|p| p.by.iter().map(|m| m.line)).collect();
+    if spans.len() < 2 && c.overhang > OVERRUN_MM {
+        return None;
+    }
     (!c.chain.dimensions.is_empty() && round(c.chain.sheet_mm, 3) > 0.0).then_some(c)
 }
