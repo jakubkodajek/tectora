@@ -541,7 +541,7 @@ The tools cover every operation of the Tectora editor:
   job in its place. An answer with `trash_note_not_written: true` is done; tell the user
   what its `note` says.
   When the user deletes a job while your change to it is being saved, the
-  change is refused with "no design with id …" and nothing is written: the
+  change is refused with "not_found: no design with id …" and nothing is written: the
   job stays deleted. Do not create it again unless the user asks.
 - Files of a job (the drawings): `attach_file`, `list_files`, `remove_file`.
   Attach the drawing a roof was made from, so the colleague reviewing it has

@@ -958,7 +958,7 @@ impl Server {
                     // nothing is written, the job stays in the trash (audit
                     // 2026-11-24 ARCH-1702).
                     StoreError::NotFound(_) => format!(
-                        "no design with id `{id}`: it was deleted in the app while this \
+                        "not_found: no design with id `{id}`: it was deleted in the app while this \
                          change was made, and nothing was saved. Do not create it again \
                          unless the user asks; call list_projects to see the ids"
                     ),
@@ -1048,12 +1048,13 @@ impl Server {
         // The library's own reason (damaged, newer, locked) with its code,
         // so the AI can tell the user why instead of calling it missing.
         let project = self.store.load(&id).map_err(|e| match e {
-            StoreError::NotFound(_) | StoreError::InvalidId(_) => {
-                format!("no design with id `{id}`; call list_projects to see the ids")
-            }
-            e => format!(
-                "design `{id}` cannot be opened ({}): {e}; ask the user to check it in the app",
+            StoreError::NotFound(_) | StoreError::InvalidId(_) => format!(
+                "{}: no design with id `{id}`; call list_projects to see the ids",
                 e.code()
+            ),
+            e => format!(
+                "{code}: design `{id}` cannot be opened ({code}): {e}; ask the user to check it in the app",
+                code = e.code()
             ),
         })?;
         project.check_limits().map_err(|e| {

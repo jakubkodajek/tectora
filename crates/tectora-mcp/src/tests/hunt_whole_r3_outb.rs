@@ -1,6 +1,6 @@
 //! Round 3 of hunt 2026-12-31-whole-mcp, package outb: a reading from the
 //! drawing follows its wall through every edit that renumbers the walls
-//! (OUTB-01, R2-JOB-02, PAR-014).
+//! (OUTB-01, R2-JOB-02, PAR-014), and the store refusals that had no code.
 
 use std::collections::BTreeMap;
 
@@ -434,4 +434,65 @@ fn the_guide_and_the_skill_say_that_readings_follow_their_walls() {
             assert!(text.contains(key), "{key}");
         }
     }
+}
+
+// ----------------------------------------------------- the store's refusals
+
+/// PAR-004: the two refusals of a job that cannot be read, and of one deleted
+/// while it was changed, begin with the store's code.
+#[test]
+fn a_job_that_cannot_be_read_is_refused_with_its_code_first() {
+    let mut s = server();
+    let id = house(&mut s);
+    for (job, text, code) in [
+        ("damaged", "{ \"name\": ", "unreadable"),
+        (
+            "newer",
+            r#"{"schema_version": 999, "name": "x", "parts": []}"#,
+            "newer_format",
+        ),
+    ] {
+        std::fs::write(s.store.dir.join(format!("{job}.tectora")), text).unwrap();
+        let e = refused(&mut s, "get_project", json!({ "id": job }));
+        assert!(e.starts_with(&format!("{code}: ")), "{e}");
+        assert!(e.contains("cannot be opened") && e.contains(job), "{e}");
+    }
+    let e = refused(&mut s, "get_project", json!({ "id": "nope" }));
+    assert!(e.starts_with("not_found: no design with id `nope`"), "{e}");
+    let e = refused(&mut s, "get_project", json!({ "id": "../x" }));
+    assert!(e.starts_with("invalid_id: no design with id"), "{e}");
+    let (_, before) = s.load(&json!({ "id": id })).unwrap();
+    let mut next = before.clone();
+    next.notes = "note".into();
+    s.store
+        .delete(&id, tectora_core::store::USER_ACTOR, "Deleted")
+        .unwrap();
+    let e = s.save_onto_current(&id, &before, &next, "x").unwrap_err();
+    assert!(e.starts_with("not_found: no design with id"), "{e}");
+    cleanup(&s);
+}
+
+/// An entry of the trash whose job file is a folder is listed, so it is not
+/// called missing.
+#[test]
+fn a_trash_entry_with_a_folder_for_its_job_is_told_as_that() {
+    let mut s = server();
+    let id = house(&mut s);
+    let gone = call(&mut s, "delete_project", of(&id, json!({})));
+    let entry = gone["trash"]["entry"].as_str().unwrap().to_string();
+    let file = (s.store.trash_dir().join(&entry)).join(format!("{id}.tectora"));
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let listed = call(&mut s, "list_deleted", json!({}));
+    assert_eq!(listed[0]["entry"], entry.as_str(), "{listed}");
+    let args = json!({ "entry": entry, "summary": "x" });
+    let e = refused(&mut s, "restore_project", args);
+    assert!(e.starts_with("foreign_entry: "), "{e}");
+    assert!(
+        e.contains("folder") && e.contains(&format!("{id}.tectora")),
+        "{e}"
+    );
+    assert!(e.contains("nothing was restored"), "{e}");
+    assert!(file.is_dir() && !s.store.exists(&id));
+    cleanup(&s);
 }

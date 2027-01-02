@@ -1613,7 +1613,9 @@ the answer hears of an overhang of 20 m at once. It also names, as
 nothing is refused. A height nobody set is the lowest eave and is not told.
 
 An error of the job library begins with its code over MCP, never with the job's
-id, unless the tool says it in its own words. `roof_helper` without `apply` runs
+id, unless the tool says it in its own words; a job that cannot be read, or was
+deleted while it was changed, is refused with the code first in any case, and an
+entry of the trash whose job file is a folder with `foreign_entry`. `roof_helper` without `apply` runs
 the checks of the save too and says what would be refused.
 
 - Status: enforced
@@ -1623,6 +1625,8 @@ the checks of the save too and says what would be refused.
 - Oracle: `crates/tectora-mcp/src/tests/write_answers.rs::every_tool_that_writes_a_design_answers_with_what_calc_says`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_building_height_under_its_highest_eave_is_told`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::every_store_error_begins_with_its_code`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_job_that_cannot_be_read_is_refused_with_its_code_first`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_outb.rs::a_trash_entry_with_a_folder_for_its_job_is_told_as_that`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_tools.rs::a_helper_says_what_apply_would_refuse`
 
 ### PAR-005 The reading tools refuse what cannot be on a drawing
