@@ -53,7 +53,8 @@
       "every_argument_of_a_wall_operation_is_read_or_named_as_not_used",
       "every_argument_of_a_helper_is_read_or_named_as_not_used"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-05",
@@ -67,7 +68,8 @@
     "oracle": [
       "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-06",
@@ -81,7 +83,8 @@
     "oracle": [
       "a_default_pitch_of_90_or_more_is_refused_as_a_walls_pitch_is"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-07",
@@ -93,11 +96,10 @@
     "decision_text": "insert_point on a half-hip gable with a break does what the editor does.",
     "package": "P2",
     "oracle": [
-      "break_on_gable",
-      "update_settings",
       "a_corner_on_a_half_hip_gable_with_a_break_leaves_a_plain_gable_behind_it"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-08",
@@ -113,7 +115,8 @@
       "a_null_eave_height_leaves_the_building_height_open",
       "a_null_replace_part_places_the_shape_beside_the_others"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-09",
@@ -127,7 +130,8 @@
     "oracle": [
       "the_description_of_round_corner_names_the_gable_exception"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-10",
@@ -141,7 +145,8 @@
     "oracle": [
       "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-11",
@@ -156,7 +161,8 @@
       "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
       "a_value_of_another_type_is_refused_without_the_readers_words"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "set_evidence at_sheet_mm [null,1] answers \"invalid type: null, expected f64\"; value 1e308 prints 300 digits (verify-fixed/v01/new1.json)"
   },
   {
     "id": "WALLS-12",
@@ -168,11 +174,11 @@
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
     "oracle": [
-      "list_projects",
       "a_whole_number_written_with_a_point_is_taken",
       "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WALLS-13",
@@ -186,7 +192,8 @@
     "oracle": [
       "more_than_255_material_names_are_refused_with_the_limit"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-01",
@@ -211,8 +218,6 @@
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P3",
     "oracle": [
-      "check_params",
-      "transform_items",
       "every_dormer_argument_is_read_or_named",
       "every_tower_argument_is_read_or_named",
       "every_argument_of_a_placed_object_is_read_or_named",
@@ -221,7 +226,8 @@
       "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
       "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "transform_items rotate of a window without centre answers \"the job already has these values\" and names no not_used; follow_roof for a kind without height is dropped silently (verify-fixed/v07/v4.py)"
   },
   {
     "id": "OBJ-03",
@@ -235,7 +241,8 @@
     "oracle": [
       "the_triangle_helper_says_what_its_measures_are_taken_from"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-04",
@@ -250,8 +257,9 @@
       "a_merge_names_only_walls_the_context_offers",
       "roof_helper_merges_only_the_walls_its_context_offers"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-05",
@@ -268,8 +276,9 @@
       "a_side_distance_of_0_does_not_change_what_an_eave_allows",
       "place_item_takes_a_distance_of_0_at_a_hip_and_get_project_shows_it"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "reopened",
+    "section": "core",
+    "reopened_because": "a roof window at from_left 0 beside a valley is refused while 0.00025 is taken (verify-fixed/v15/obj05-valley.json)"
   },
   {
     "id": "OBJ-06",
@@ -283,7 +292,8 @@
     "oracle": [
       "the_faces_set_manual_refuses_are_those_it_describes"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-07",
@@ -298,13 +308,11 @@
       "edit_cases_match_the_core",
       "a_gable_has_no_plane_to_meet_or_to_merge_into",
       "no_meeting_is_given_for_level_planes_and_a_steep_one_stays_finite",
-      "roof_helper_gives_a_gable_no_meeting",
-      "report_finding",
-      "finish_check",
-      "set_evidence"
+      "roof_helper_gives_a_gable_no_meeting"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-08",
@@ -319,7 +327,8 @@
       "a_refused_tier_is_named_as_the_argument_does",
       "the_described_limit_of_a_tiers_curve_holds"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "the described inward curve limit is wrong for tall or narrow tiers, where the axis limits first (verify-fixed/v07/report.md table)"
   },
   {
     "id": "OBJ-09",
@@ -333,7 +342,8 @@
     "oracle": [
       "a_line_without_a_code_is_told_as_a_dimension_line"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-10",
@@ -347,7 +357,8 @@
     "oracle": [
       "a_line_that_snaps_to_one_roof_point_is_told_so"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-11",
@@ -361,7 +372,8 @@
     "oracle": [
       "too_many_objects_are_refused_for_their_number"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-12",
@@ -374,16 +386,12 @@
     "package": "P9",
     "oracle": [
       "a_round_roof_without_its_value_names_the_missing_argument",
-      "replace_part",
-      "transform_part",
-      "not_calculated",
-      "projects_dir",
-      "update_settings",
       "a_round_roof_that_is_refused_says_which_value_and_its_range",
       "round_roof_says_the_least_radius"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "OBJ-13",
@@ -397,7 +405,8 @@
     "oracle": [
       "a_bad_object_of_a_list_is_named_by_its_place"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "a roof opening at x=1e6 still says \"needs 3 or more finite corners\" without the argument or a limit (13-raw-words.json call 2)"
   },
   {
     "id": "OBJ-14",
@@ -411,7 +420,8 @@
     "oracle": [
       "a_pointed_dormer_reads_back_as_described"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-01",
@@ -426,10 +436,10 @@
       "a_worker_ends_when_the_pipe_of_its_server_closes",
       "a_worker_ends_by_itself_after_its_time_limit",
       "a_killed_server_leaves_no_worker",
-      "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is",
-      "broken_walls"
+      "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-02",
@@ -444,7 +454,8 @@
       "a_jobs_folder_that_is_gone_is_told_and_never_made_again",
       "the_log_knows_the_missing_folder"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-03",
@@ -458,7 +469,8 @@
     "oracle": [
       "leaving_the_draft_keeps_an_earlier_result_and_the_texts_say_so"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-04",
@@ -472,7 +484,8 @@
     "oracle": [
       "the_sixth_bug_report_is_refused_with_the_code_outbox_full"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-05",
@@ -484,17 +497,16 @@
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
     "oracle": [
-      "list_projects",
       "a_whole_number_written_with_a_point_is_taken",
       "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
-      "set_evidence",
       "check_tools_read_whole_numbers_alike",
       "drawing_tools_take_a_whole_number_written_with_a_point",
       "set_evidence_names_a_bad_whole_number_and_a_missing_value",
       "a_revert_takes_a_time_written_with_a_point",
       "result_tools_name_a_bad_part_index"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "list_projects with arguments:null still answers \"invalid type: null, expected struct Query\" (verify-fixed/v02/again.json)"
   },
   {
     "id": "SES-06",
@@ -532,10 +544,10 @@
     "decision_text": "The answer says what happened and what to do next.",
     "package": "P2",
     "oracle": [
-      "revert_last_change",
       "reverting_an_undone_change_again_says_that_nothing_was_done"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-09",
@@ -549,7 +561,8 @@
     "oracle": [
       "a_restored_file_is_named_as_it_is_now_called"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-10",
@@ -576,7 +589,8 @@
     "oracle": [
       "deleting_and_restoring_the_unknown_says_what_to_call"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-12",
@@ -603,7 +617,8 @@
     "oracle": [
       "a_folder_request_that_is_replaced_or_has_no_effect_is_told"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "SES-14",
@@ -645,8 +660,9 @@
       "pieces_of_one_pen_still_become_one_line",
       "a_thin_line_under_a_wide_one_is_not_a_second_line"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-02",
@@ -665,8 +681,9 @@
       "an_empty_list_of_dimensions_tells_why",
       "a_line_crossed_by_a_pattern_is_counted_as_one"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-03",
@@ -679,11 +696,11 @@
     "package": "P9",
     "oracle": [
       "an_item_answered_twice_is_refused_and_the_check_stays_open",
-      "finish_check_refuses_an_item_answered_twice_and_stays_open",
-      "finish_check"
+      "finish_check_refuses_an_item_answered_twice_and_stays_open"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-04",
@@ -695,10 +712,10 @@
     "decision_text": "get_project says when the area is partial or not calculated.",
     "package": "P2",
     "oracle": [
-      "list_projects",
       "get_project_says_when_its_area_is_not_of_the_whole_roof"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-05",
@@ -712,7 +729,8 @@
     "oracle": [
       "roof_at_says_that_the_building_under_a_point_has_no_roof"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-06",
@@ -728,7 +746,8 @@
       "a_cut_list_of_drawings_keeps_the_newest_and_says_so",
       "folders_too_deep_in_the_inbox_are_told"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-07",
@@ -742,8 +761,9 @@
     "oracle": [
       "drawing_info_describes_every_kind_of_page"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-08",
@@ -757,7 +777,8 @@
     "oracle": [
       "trace_outline_numbers_every_list_in_the_order_of_its_points"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-09",
@@ -771,7 +792,8 @@
     "oracle": [
       "the_description_of_drawing_dimensions_names_what_the_tool_has"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-10",
@@ -785,7 +807,8 @@
     "oracle": [
       "the_checkers_brief_has_the_written_value_read_on_the_sheet"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-11",
@@ -799,7 +822,8 @@
     "oracle": [
       "the_towers_topic_names_the_tool_that_gives_the_eave"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-12",
@@ -813,7 +837,8 @@
     "oracle": [
       "the_common_rules_do_not_promise_a_code_for_every_refusal"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-13",
@@ -829,8 +854,9 @@
       "words_stay_whole_on_turned_and_narrowed_labels",
       "a_space_at_the_end_of_a_run_is_kept"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-14",
@@ -861,8 +887,9 @@
       "finish_check_names_the_notes_it_cut",
       "set_evidence_names_the_texts_it_cut"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-16",
@@ -876,7 +903,8 @@
     "oracle": [
       "a_region_outside_the_page_is_refused_by_every_tool_alike"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-17",
@@ -890,7 +918,8 @@
     "oracle": [
       "a_scale_that_gives_no_length_is_refused_and_the_image_limits_are_described"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "the max_px and dpi texts say the shorter edge is kept at 200 px or more; region [100,100,1,200] gives 21 x 4096 px (verify-fixed/v09)"
   },
   {
     "id": "RES-18",
@@ -902,14 +931,14 @@
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
     "oracle": [
-      "set_evidence",
       "check_tools_read_whole_numbers_alike",
       "drawing_tools_take_a_whole_number_written_with_a_point",
       "set_evidence_names_a_bad_whole_number_and_a_missing_value",
       "a_revert_takes_a_time_written_with_a_point",
       "result_tools_name_a_bad_part_index"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-19",
@@ -921,17 +950,16 @@
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
     "oracle": [
-      "list_projects",
       "a_whole_number_written_with_a_point_is_taken",
       "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
-      "set_evidence",
       "check_tools_read_whole_numbers_alike",
       "drawing_tools_take_a_whole_number_written_with_a_point",
       "set_evidence_names_a_bad_whole_number_and_a_missing_value",
       "a_revert_takes_a_time_written_with_a_point",
       "result_tools_name_a_bad_part_index"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-20",
@@ -945,7 +973,8 @@
     "oracle": [
       "show_project_says_when_the_app_cannot_show_the_job"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-21",
@@ -957,11 +986,11 @@
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
     "oracle": [
-      "set_evidence",
       "a_path_together_with_an_attached_file_is_refused",
       "set_evidence_refuses_a_page_the_attached_pdf_does_not_have"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "RES-22",
@@ -978,8 +1007,9 @@
       "a_file_cut_off_after_an_earlier_end_is_told",
       "a_whole_file_with_other_bytes_around_its_end_is_not_cut_off"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-01",
@@ -991,11 +1021,11 @@
     "decision_text": "PAR-009: finish_check without resolved is refused; no fix round is used.",
     "package": "P4",
     "oracle": [
-      "report_finding",
       "a_recheck_without_resolved_is_refused_and_uses_no_fix_round",
       "a_dimension_without_its_sheet_length_is_refused_by_name"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-02",
@@ -1009,7 +1039,8 @@
     "oracle": [
       "a_standard_roof_needs_its_width_and_a_pyramid_does_not_read_it"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-03",
@@ -1024,7 +1055,8 @@
       "a_jobs_folder_that_is_gone_is_told_and_never_made_again",
       "the_log_knows_the_missing_folder"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-04",
@@ -1038,7 +1070,8 @@
     "oracle": [
       "an_image_answer_does_not_use_up_the_notice_of_a_new_jobs_folder"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-05",
@@ -1052,7 +1085,8 @@
     "oracle": [
       "drawing_lines_takes_the_limits_as_given"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-06",
@@ -1064,8 +1098,6 @@
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P2",
     "oracle": [
-      "check_params",
-      "transform_items",
       "every_dormer_argument_is_read_or_named",
       "every_tower_argument_is_read_or_named",
       "every_argument_of_a_placed_object_is_read_or_named",
@@ -1074,7 +1106,8 @@
       "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
       "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "update_edges and create_project with gable:true and pitch_deg drop the pitch without a word or answer a false \"Nothing changed\" (verify-fixed/v05/ue.py)"
   },
   {
     "id": "ERR-07",
@@ -1088,7 +1121,8 @@
     "oracle": [
       "a_snap_radius_out_of_its_range_is_refused_with_the_limit"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-08",
@@ -1100,19 +1134,18 @@
     "decision_text": "PAR-008: 1.0 is a whole number in every tool; no Rust type words in a refusal.",
     "package": "P1",
     "oracle": [
-      "list_projects",
       "a_whole_number_written_with_a_point_is_taken",
       "a_number_that_is_not_whole_or_out_of_bounds_is_refused_in_words",
       "limits_and_steps_take_a_whole_number_with_a_point_and_refuse_others_in_words",
       "whole_numbers_of_the_object_tools_are_read_and_refused_in_words",
-      "set_evidence",
       "check_tools_read_whole_numbers_alike",
       "drawing_tools_take_a_whole_number_written_with_a_point",
       "set_evidence_names_a_bad_whole_number_and_a_missing_value",
       "a_revert_takes_a_time_written_with_a_point",
       "result_tools_name_a_bad_part_index"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-09",
@@ -1128,7 +1161,8 @@
       "null_for_a_dormer_argument_is_left_out",
       "null_for_an_object_argument_is_left_out"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-10",
@@ -1157,7 +1191,8 @@
       "a_cut_list_of_drawings_keeps_the_newest_and_says_so",
       "folders_too_deep_in_the_inbox_are_told"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-12",
@@ -1172,7 +1207,8 @@
       "files_that_cannot_be_listed_are_told_by_get_project_and_list_projects",
       "start_check_says_that_the_files_cannot_be_listed"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-13",
@@ -1186,7 +1222,8 @@
     "oracle": [
       "send_bug_reports_gives_the_error_of_an_outbox_it_cannot_read"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-14",
@@ -1200,7 +1237,8 @@
     "oracle": [
       "show_project_says_when_the_app_cannot_show_the_job"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-15",
@@ -1214,7 +1252,8 @@
     "oracle": [
       "the_common_rules_do_not_promise_a_code_for_every_refusal"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-16",
@@ -1228,7 +1267,8 @@
     "oracle": [
       "a_helper_applied_twice_says_that_nothing_changed"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-17",
@@ -1243,7 +1283,8 @@
       "a_bad_outline_names_its_object_and_place",
       "a_bad_object_of_a_list_is_named_by_its_place"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "update_edges does not name changes[1]; finish_check names readings.id and checklist.sheet without the place in the list (verify-fixed/v02)"
   },
   {
     "id": "ERR-18",
@@ -1255,11 +1296,11 @@
     "decision_text": "Out-of-range and odd arguments of the drawing and check tools are refused or told.",
     "package": "P4",
     "oracle": [
-      "set_evidence",
       "a_path_together_with_an_attached_file_is_refused",
       "set_evidence_refuses_a_page_the_attached_pdf_does_not_have"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-19",
@@ -1285,7 +1326,8 @@
     "oracle": [
       "a_request_named_like_a_notification_is_answered"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-21",
@@ -1347,7 +1389,8 @@
     "oracle": [
       "settings_that_do_not_change_are_told_and_not_published"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-01",
@@ -1365,7 +1408,8 @@
       "the_point_helper_takes_the_roof_corner_of_its_index",
       "the_round_roof_helper_saves_the_arc_of_its_mode"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-02",
@@ -1379,7 +1423,8 @@
     "oracle": [
       "the_dimensions_of_a_drawing_have_their_drawn_and_real_lengths"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-03",
@@ -1394,7 +1439,8 @@
       "a_face_made_a_building_has_the_pitch_eave_and_overhang_asked_for",
       "a_shape_has_the_pitch_eave_and_overhang_asked_for"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-04",
@@ -1406,12 +1452,10 @@
     "decision_text": "New tests close the gap.",
     "package": "P8",
     "oracle": [
-      "valid_edits_of_objects_and_job_data_keep_the_write_rules",
-      "check_written",
-      "walls_overlap",
-      "check_limits"
+      "valid_edits_of_objects_and_job_data_keep_the_write_rules"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "set_tower is not in the sequence test and add_dormer is not held to the write rules (verify-fixed/v13)"
   },
   {
     "id": "TEST-05",
@@ -1423,14 +1467,10 @@
     "decision_text": "New tests close the gap.",
     "package": "P8",
     "oracle": [
-      "valid_edits_of_objects_and_job_data_keep_the_write_rules",
-      "check_written",
-      "walls_overlap",
-      "check_limits",
-      "restore_offer_result",
-      "set_evidence"
+      "valid_edits_of_objects_and_job_data_keep_the_write_rules"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-06",
@@ -1444,7 +1484,8 @@
     "oracle": [
       "the_sixth_bug_report_is_refused_with_the_code_outbox_full"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-07",
@@ -1458,7 +1499,8 @@
     "oracle": [
       "the_parity_list_names_the_tool_that_replaces_a_building"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-08",
@@ -1472,7 +1514,8 @@
     "oracle": [
       "the_arguments_the_parity_list_names_are_in_the_tools_schemas"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "parity.rs still takes null for a present value: wall_height always null passes every parity test (verify-fixed/v13)"
   },
   {
     "id": "TEST-09",
@@ -1486,7 +1529,8 @@
     "oracle": [
       "line_details_lists_the_uncounted_edges_apart"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-10",
@@ -1501,7 +1545,8 @@
       "view_drawing_draws_the_roof_of_the_overlay_or_refuses_it",
       "list_drawings_lists_the_inbox_and_its_folders_newest_first"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-11",
@@ -1517,7 +1562,8 @@
       "the_step_between_two_continuing_walls_is_left_out_with_their_verges",
       "an_opening_on_the_continuing_edge_stays_counted"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "a mirrored building that loses roof_continues passes every test; no test for a copied job or a merged save (verify-fixed/v13)"
   },
   {
     "id": "TEST-12",
@@ -1529,10 +1575,10 @@
     "decision_text": "New tests close the gap.",
     "package": "P8",
     "oracle": [
-      "replace_part",
       "the_arguments_the_skills_name_beside_a_tool_are_that_tools"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "check_rooof in the skill and a renamed notice code pass the skill test (verify-fixed/v13)"
   },
   {
     "id": "TEST-13",
@@ -1547,7 +1593,8 @@
       "the_server_says_in_whole_sentences_how_a_roof_is_modelled",
       "a_job_of_hand_drawn_faces_is_told_what_it_lacks"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-14",
@@ -1561,7 +1608,8 @@
     "oracle": [
       "list_projects_filters_by_area_and_day_and_sorts_and_limits"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TEST-15",
@@ -1586,11 +1634,10 @@
     "decision_text": "New tests close the gap.",
     "package": "P8",
     "oracle": [
-      "every_argument_of_every_tool_refuses_a_value_of_another_type",
-      "face_to_part",
-      "replace_part"
+      "every_argument_of_every_tool_refuses_a_value_of_another_type"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "DORM-08",
@@ -1605,7 +1652,8 @@
       "null_for_a_dormer_argument_is_left_out",
       "null_for_an_object_argument_is_left_out"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "DORM-03",
@@ -1617,8 +1665,6 @@
     "decision_text": "PAR-010: an argument the shape, kind or operation does not use is named in not_used, never dropped silently.",
     "package": "P3",
     "oracle": [
-      "check_params",
-      "transform_items",
       "every_dormer_argument_is_read_or_named",
       "every_tower_argument_is_read_or_named",
       "every_argument_of_a_placed_object_is_read_or_named",
@@ -1627,7 +1673,8 @@
       "a_dormer_argument_of_another_kind_is_not_told_as_already_set",
       "sides_of_a_square_tower_are_not_kept_for_a_later_polygon"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "CUT-05",
@@ -1642,7 +1689,8 @@
       "every_argument_of_a_placed_object_is_read_or_named",
       "update_opening_resizes_a_rotated_chimney_an_opening_and_a_window"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "CUT-06",
@@ -1659,8 +1707,9 @@
       "a_typed_side_of_49_mm_is_refused_at_every_turn",
       "a_smaller_chimney_the_job_holds_may_be_sent_back_as_a_rectangle"
     ],
-    "status": "fixed",
-    "section": "objects"
+    "status": "reopened",
+    "section": "objects",
+    "reopened_because": "a 0.05 m chimney whose x lies on a half millimetre is refused as 0.049 m, 37 of 100 cases; the old code saved it (verify-fixed/v15/cut06-halfmm.json)"
   },
   {
     "id": "CUT-07",
@@ -1676,7 +1725,8 @@
       "a_bad_object_of_a_list_is_named_by_its_place",
       "an_absurd_window_is_refused_with_the_bound"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TOW-08",
@@ -1690,7 +1740,8 @@
     "oracle": [
       "a_bad_number_of_tower_sides_is_refused_with_its_code"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "TOW-10",
@@ -1704,7 +1755,8 @@
     "oracle": [
       "a_preset_replaces_what_the_tower_dialog_replaces"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "WR-06",
@@ -1719,7 +1771,8 @@
       "an_offer_merged_onto_another_roof_stores_the_figures_of_that_roof",
       "a_merged_order_keeps_the_figures_of_its_offer"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-02",
@@ -1733,7 +1786,8 @@
     "oracle": [
       "steps_2_and_6_cover_a_job_with_only_a_floor_plan_and_a_section"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-03",
@@ -1747,7 +1801,8 @@
     "oracle": [
       "check_roof_says_what_a_floor_plan_cannot_show"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-04",
@@ -1761,7 +1816,8 @@
     "oracle": [
       "an_l_shaped_hip_roof_is_one_outline_in_step_2_the_roof_plan_topic_and_the_skill"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-06",
@@ -1775,7 +1831,8 @@
     "oracle": [
       "step_3_sets_the_wall_top_before_the_eaves"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-07",
@@ -1789,7 +1846,8 @@
     "oracle": [
       "steps_2_and_6_cover_a_job_with_only_a_floor_plan_and_a_section"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-09",
@@ -1803,7 +1861,8 @@
     "oracle": [
       "a_placed_box_runs_from_its_corner_as_described"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-11",
@@ -1817,13 +1876,12 @@
     "oracle": [
       "missing_job_data_names_the_blank_fields",
       "check_roof_names_the_blank_job_fields",
-      "set_part_eave_height",
-      "freeze_height",
       "a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves",
       "a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project"
     ],
-    "status": "fixed",
-    "section": "core"
+    "status": "verified",
+    "section": "core",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-14",
@@ -1847,9 +1905,10 @@
     "decision_text": "The guide says it (step named in DECISIONS.md).",
     "package": "P5",
     "oracle": [
-      "an_l_shaped_hip_roof_drawn_as_two_parts_gives_other_lines"
+      "an_l_shaped_hip_roof_is_one_outline_in_step_2_the_roof_plan_topic_and_the_skill"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-17",
@@ -1863,7 +1922,8 @@
     "oracle": [
       "the_covering_is_in_step_3_the_checkers_brief_and_the_skill"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "NAIVE-19",
@@ -1877,7 +1937,8 @@
     "oracle": [
       "steps_1_and_2_say_what_to_do_with_unequal_overhangs"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "guide step 6 and the skill still say to register the origin trace_outline returned, which is the unshifted one with unequal overhangs (verify-fixed/v11)"
   },
   {
     "id": "NAIVE-20",
@@ -1903,7 +1964,8 @@
     "oracle": [
       "a_half_hip_or_a_break_above_1000_m_is_refused_as_an_eave_is"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "set_part_height lifts a stored break or half-hip over 1000 m; the bound is only in the MCP reader (verify-fixed/v03/h2.py)"
   },
   {
     "id": "HEIGHT-01",
@@ -1918,7 +1980,8 @@
       "a_building_height_is_stored_to_the_millimetre_as_the_eaves_it_moves",
       "a_height_set_with_four_decimals_agrees_with_its_eaves_in_get_project"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "eaves stored with four decimals and a height change leave building and eaves up to 1 mm apart (verify-fixed/v03/h2.py)"
   },
   {
     "id": "RES-23",
@@ -1932,7 +1995,8 @@
     "oracle": [
       "finish_check_refuses_a_finding_answered_twice_and_stays_open"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-26",
@@ -1946,7 +2010,8 @@
     "oracle": [
       "a_negative_shortest_length_is_refused_with_the_limit"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "ERR-27",
@@ -1960,6 +2025,7 @@
     "oracle": [
       "set_length_without_its_length_names_the_missing_argument"
     ],
-    "status": "fixed"
+    "status": "verified",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   }
 ]
