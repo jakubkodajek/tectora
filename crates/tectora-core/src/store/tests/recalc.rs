@@ -1326,3 +1326,50 @@ fn an_offer_the_own_core_refuses_keeps_its_figures_unchecked() {
     assert_eq!(e.kind, crate::result::CalcErrorKind::NotCovered);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// The live line says that the record of the offer's figures of `id` was not
+/// written, and names the file.
+fn record_told(store: &Store, id: &str) -> bool {
+    store.live().is_some_and(|l| {
+        l.kind.as_deref() == Some("offer_record_not_written")
+            && l.name.as_deref() == Some(format!(".activity/{id}.result.json").as_str())
+            && l.project_id.as_deref() == Some(id)
+    })
+}
+
+/// `DATA-004` (hunt 2026-12-31 ERRJ-08): the record that puts the offer's
+/// figures back could not be written; the recalculation answered plain success
+/// and the way back was gone without a word.
+#[test]
+fn a_recalculation_whose_record_cannot_be_written_says_so() {
+    for fails in [true, false] {
+        let store = temp_store("refresh-record");
+        let (id, p) = old_offer(&store);
+        FAIL_RECORD_WRITE.with(|f| f.set(fails));
+        let done = store.refresh_entry(&id).unwrap();
+        FAIL_RECORD_WRITE.with(|f| f.set(false));
+        let done = done.expect("recalculated all the same");
+        assert_ne!(store.load(&id).unwrap().result_snapshot, p.result_snapshot);
+        let answer = serde_json::to_value(&done).unwrap();
+        let answered = answer.get("record_not_written").and_then(|v| v.as_bool());
+        assert_eq!(answered, fails.then_some(true), "{answer}");
+        assert_eq!(record_told(&store, &id), fails, "{:?}", store.live());
+        assert_eq!(store.recalculation(&id).unwrap().is_none(), fails);
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+}
+
+/// The same when the offer's figures are put back: that they stay for good is
+/// kept in the same record.
+#[test]
+fn a_put_back_whose_record_cannot_be_written_says_so() {
+    let store = temp_store("put-back-record");
+    let (id, p) = old_offer(&store);
+    let done = store.refresh_entry(&id).unwrap().unwrap();
+    FAIL_RECORD_WRITE.with(|f| f.set(true));
+    let back = store.restore_offer_result(&id, done.entry_ts_ms, USER_ACTOR, None);
+    FAIL_RECORD_WRITE.with(|f| f.set(false));
+    assert_eq!(back.unwrap().result_snapshot, p.result_snapshot);
+    assert!(record_told(&store, &id), "{:?}", store.live());
+    let _ = fs::remove_dir_all(&store.dir);
+}

@@ -54,6 +54,23 @@ pub(super) struct RefreshedFrom {
 pub struct RefreshedEntry {
     pub entry_ts_ms: u64,
     pub summary: String,
+    /// It was recalculated, but the record of the offer's own figures could
+    /// not be written: they cannot be put back in one step any more
+    /// (`DATA-004`). Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub record_not_written: bool,
+}
+
+/// What [`Store::put_offer_result_back`] did.
+#[derive(Debug, Clone)]
+pub struct OfferPutBack {
+    /// The job as saved.
+    pub project: Project,
+    /// The review state beside the job could not be written (`DATA-004`).
+    pub review_not_written: bool,
+    /// The record that keeps these figures from a later recalculation could
+    /// not be written (`DATA-004`).
+    pub record_not_written: bool,
 }
 
 /// What the engine's recalculation of a stored result changed: the
@@ -255,10 +272,13 @@ impl Store {
                 // back by a revert, then stays reverted; a failed save
                 // leaves it to be recalculated on the next open.
                 origin.checked = crate::snapshot::ENGINE_VERSION.to_string();
-                let _ = self.write_result_origin(id, &origin);
+                let recorded = self.write_result_origin(id, &origin);
+                let record_not_written =
+                    self.offer_record_or_notice(id, recorded) || done.record_not_written;
                 Ok(Some(RefreshedEntry {
                     entry_ts_ms: done.ts_ms,
                     summary,
+                    record_not_written,
                 }))
             }
             None => {
@@ -469,6 +489,19 @@ impl Store {
         actor: &str,
         reason: Option<&str>,
     ) -> Result<(Project, bool), StoreError> {
+        self.put_offer_result_back(id, entry_ts_ms, actor, reason)
+            .map(|b| (b.project, b.review_not_written))
+    }
+
+    /// [`Store::restore_offer_result`] with what could not be written beside
+    /// the job (`DATA-004`).
+    pub fn put_offer_result_back(
+        &self,
+        id: &str,
+        entry_ts_ms: u64,
+        actor: &str,
+        reason: Option<&str>,
+    ) -> Result<OfferPutBack, StoreError> {
         // A job that is not there makes no lock file for it, as Revert
         // (audit 2026-11-23 ARCH-1102).
         if !self.has_job_or_log(id)? {
@@ -531,7 +564,38 @@ impl Store {
             Some(entry_ts_ms),
             pinned,
         )?;
-        Ok((next, done.review_not_written))
+        Ok(OfferPutBack {
+            project: next,
+            review_not_written: done.review_not_written,
+            record_not_written: done.record_not_written,
+        })
+    }
+
+    /// The end of an act that recorded an offer's own figures: a record that
+    /// could not be written is told in the live status
+    /// (`offer_record_not_written`, naming the file), as the review's
+    /// baseline ([`Store::baseline_written_or_notice`]). Whether it was told.
+    pub(super) fn offer_record_or_notice(
+        &self,
+        id: &str,
+        recorded: Result<(), StoreError>,
+    ) -> bool {
+        let Err(e) = recorded else {
+            return false;
+        };
+        let file = format!(".activity/{id}.result.json");
+        self.set_live(&LiveStatus {
+            ts_ms: now_ms(),
+            actor: ENGINE_ACTOR.to_string(),
+            message: format!(
+                "The change of the job `{id}` went through, but the record of the offer's figures could not be written ({file}): {e}; the earlier figures are in the history"
+            ),
+            project_id: Some(id.to_string()),
+            follow: false,
+            kind: Some("offer_record_not_written".into()),
+            name: Some(file),
+        });
+        true
     }
 
     pub(super) fn result_origin_path(&self, id: &str) -> Result<PathBuf, StoreError> {
@@ -594,6 +658,10 @@ impl Store {
         all: &[ResultOrigin],
     ) -> Result<(), StoreError> {
         let io = |e| StoreError::io(Some(id), e);
+        #[cfg(test)]
+        if FAIL_RECORD_WRITE.with(std::cell::Cell::get) {
+            return Err(io(std::io::ErrorKind::StorageFull.into()));
+        }
         own_folder(&self.activity_dir()).map_err(io)?;
         let text = serde_json::to_string(&all).map_err(|e| io(e.into()))?;
         write_atomic(&self.result_origin_path(id)?, &text).map_err(io)

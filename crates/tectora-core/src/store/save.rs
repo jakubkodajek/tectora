@@ -75,6 +75,9 @@ pub(super) struct Logged {
     /// The review state could not be written, which the live status says
     /// (`DATA-004`).
     pub review_not_written: bool,
+    /// The same for the record of the offer's own figures
+    /// ([`Store::offer_record_or_notice`]).
+    pub record_not_written: bool,
 }
 
 impl Store {
@@ -348,19 +351,20 @@ impl Store {
         project: &Project,
         checked: bool,
     ) -> Result<(), StoreError> {
-        self.write_known(id, project, checked, None)
+        self.write_known(id, project, checked, None).map(|_| ())
     }
 
     /// [`Store::write`] where the caller knows the origin of the result it
     /// writes, `known`: recorded as such instead of calculating the roof
-    /// to check it (a recalculated stored result, HUNT-703).
+    /// to check it (a recalculated stored result, HUNT-703). Whether that
+    /// record could not be written, which is told (`DATA-004`).
     fn write_known(
         &self,
         id: &str,
         project: &Project,
         checked: bool,
         known: Option<ResultOrigin>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         let path = self.path(id)?;
         self.library_present()?;
         if !checked && let Some(version) = read_newer_format(&path).map_err(|e| not_read(id, e))? {
@@ -374,6 +378,17 @@ impl Store {
             id: id.to_string(),
             detail: e.to_string(),
         })?;
+        // Never a file our own reader refuses: a job of 16 MB within the
+        // limits can be over them as written here (`DATA-004`).
+        if json.len() as u64 > job_file_limit() {
+            return Err(StoreError::TooLarge {
+                id: id.to_string(),
+                detail: format!(
+                    "the job file would be larger than {} MB, which Tectora does not open; the job was not saved",
+                    job_file_limit() >> 20
+                ),
+            });
+        }
         // The stored result the file had: a save that brings a newer one
         // records what it was taken from.
         let old_taken = known
@@ -384,9 +399,9 @@ impl Store {
             .and_then(|v| v.get("result_snapshot")?.get("taken_ms")?.as_u64());
         write_atomic(&path, &json).map_err(|e| StoreError::io(Some(id), e))?;
         if let Some(origin) = known {
-            // Best effort, as below.
-            let _ = self.write_result_origin(id, &origin);
-            return Ok(());
+            // The offer's own figures: without them there is no way back.
+            let recorded = self.write_result_origin(id, &origin);
+            return Ok(self.offer_record_or_notice(id, recorded));
         }
         // Only a result this engine gives for this very design is known to
         // be taken from it: an imported or restored job may carry figures
@@ -414,7 +429,7 @@ impl Store {
                 },
             );
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Saves and records who made the change and why, keeping the previous
@@ -441,7 +456,7 @@ impl Store {
         let _creating = self.creation_lock()?;
         let id = self.free_id(&project.name)?;
         let lock = self.lock(&id)?;
-        let (_, written) =
+        let (_, written, _) =
             self.log_and_write_untold(&id, None, project, actor, summary, None, None, None, None)?;
         drop(lock);
         if let Err(e) = written {
@@ -544,20 +559,22 @@ impl Store {
         restores: Option<u64>,
         known: Option<ResultOrigin>,
     ) -> Result<Logged, StoreError> {
-        let (ts_ms, written) = self.log_and_write_untold(
+        let (ts_ms, written, record_not_written) = self.log_and_write_untold(
             id, before, project, actor, summary, reason, undid_from, restores, known,
         )?;
         Ok(Logged {
             ts_ms,
             review_not_written: self.baseline_written_or_notice(id, written),
+            record_not_written,
         })
     }
 
     /// Logs the change and writes the file; the caller holds the job's lock.
-    /// Returns the time of the entry and how writing the review state went.
+    /// Returns the time of the entry, how writing the review state went and
+    /// whether the record `known` could not be written.
     /// `known`: the origin of the result it writes, as for
     /// [`Store::write_known`]; one of a recalculation gets the entry's time.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn log_and_write_untold(
         &self,
         id: &str,
@@ -569,7 +586,7 @@ impl Store {
         undid_from: Option<u64>,
         restores: Option<u64>,
         mut known: Option<ResultOrigin>,
-    ) -> Result<(u64, Result<(), StoreError>), StoreError> {
+    ) -> Result<(u64, Result<(), StoreError>, bool), StoreError> {
         // An AI may not change a job while it is checked or after its fix
         // rounds are used (ADR 0011); under this lock, for every logged
         // write of every process.
@@ -633,7 +650,8 @@ impl Store {
             restores,
             ts_ms,
         );
-        self.write_known(id, project, true, known)
+        let record_not_written = self
+            .write_known(id, project, true, known)
             .inspect_err(|_| {
                 let _ = undo.apply();
                 self.restore_baseline_file(id, baseline_raw);
@@ -644,6 +662,6 @@ impl Store {
         if let Some(entries) = trim {
             let _ = write_atomic(&self.activity_path(id)?, &self.trimmed_log(&entries));
         }
-        Ok((ts_ms, written))
+        Ok((ts_ms, written, record_not_written))
     }
 }

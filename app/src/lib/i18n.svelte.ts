@@ -1746,6 +1746,8 @@ const cs: Dict = {
   "ai.live.check_cancelled": "Kontrola „{name}“ ukončena",
   "ai.live.check_not_reset": "Vaše změna proběhla, ale stav kontroly se nepodařilo aktualizovat ({name}); kontrola zůstává, jak byla, dokud to nepůjde",
   "ai.live.baseline_not_written": "Změna proběhla, ale stav kontroly změn AI se nepodařilo zapsat ({name}); doplní se při dalším načtení",
+  "ai.live.offer_record_not_written": "Změna proběhla, ale záznam o původních číslech nabídky se nepodařilo zapsat ({name}); původní čísla najdete v historii",
+  "ai.live.trash_note_not_written": "Zakázka je přesunutá, ale poznámku v koši k dříve odebranému souboru se nepodařilo zapsat ({name}); soubor zůstává v koši a nemusí jít vrátit",
   "ai.live.check_set_aside": "Soubor stavu kontroly nešel přečíst; byl uschován jako {name} a stav kontroly začíná znovu",
   "ai.role.check": "{who} (kontrola)",
   "ck.title": "Kontrola",
@@ -1828,6 +1830,9 @@ const cs: Dict = {
   "err.check_open": "Zakázku právě kontroluje AI, proto ji AI nemůže měnit. Vaše úpravy se ukládají jako vždy.",
   "err.fix_rounds_used": "Kola oprav jsou vyčerpána: AI zakázku nemůže měnit, dokud změny nepřijmete nebo nevrátíte, nebo dokud zakázku sami neupravíte.",
   "err.check_file_limit": "Stav kontroly zakázky nešlo uložit, protože by překročil své limity. Nic se nezměnilo.",
+  "err.file_job_in_trash": "Soubor patří zakázce, která je také v koši. Nejdřív obnovte zakázku, potom soubor.",
+  "err.file_not_linked": "Už nelze poznat, ke které zakázce soubor patří, proto se nevrátil. Zůstal ve složce koše; její cesta je v podrobnostech.",
+  "err.job_file_too_large": "Zakázka by po uložení měla víc než 64 MB a Tectora by ji už neotevřela. Neuložila se; v souboru zůstává předchozí verze.",
   "home.importedCopyNoNumber": "V knihovně už je zakázka se stejným názvem. Nic se nepřepsalo: nová zakázka se jmenuje „{name}“.",
 };
 
@@ -3566,6 +3571,8 @@ const sk: Dict = {
   "ai.live.check_cancelled": "Kontrola „{name}“ ukončená",
   "ai.live.check_not_reset": "Vaša zmena prebehla, ale stav kontroly sa nepodarilo aktualizovať ({name}); kontrola zostáva, ako bola, kým to nepôjde",
   "ai.live.baseline_not_written": "Zmena prebehla, ale stav kontroly zmien AI sa nepodarilo zapísať ({name}); doplní sa pri ďalšom načítaní",
+  "ai.live.offer_record_not_written": "Zmena prebehla, ale záznam o pôvodných číslach ponuky sa nepodarilo zapísať ({name}); pôvodné čísla nájdete v histórii",
+  "ai.live.trash_note_not_written": "Zákazka je presunutá, ale poznámku v koši k skôr odobranému súboru sa nepodarilo zapísať ({name}); súbor zostáva v koši a nemusí sa dať vrátiť",
   "ai.live.check_set_aside": "Súbor stavu kontroly nešlo prečítať; bol uschovaný ako {name} a stav kontroly začína znova",
   "ai.role.check": "{who} (kontrola)",
   "ck.title": "Kontrola",
@@ -3648,6 +3655,9 @@ const sk: Dict = {
   "err.check_open": "Zákazku práve kontroluje AI, preto ju AI nemôže meniť. Vaše úpravy sa ukladajú ako vždy.",
   "err.fix_rounds_used": "Kolá opráv sú vyčerpané: AI zákazku nemôže meniť, kým zmeny neprijmete alebo nevrátite, alebo kým zákazku sami neupravíte.",
   "err.check_file_limit": "Stav kontroly zákazky sa nepodarilo uložiť, pretože by prekročil svoje limity. Nič sa nezmenilo.",
+  "err.file_job_in_trash": "Súbor patrí zákazke, ktorá je tiež v koši. Najprv obnovte zákazku, potom súbor.",
+  "err.file_not_linked": "Už nie je možné zistiť, ku ktorej zákazke súbor patrí, preto sa nevrátil. Zostal v priečinku koša; jeho cesta je v podrobnostiach.",
+  "err.job_file_too_large": "Zákazka by po uložení mala viac ako 64 MB a Tectora by ju už neotvorila. Neuložila sa; v súbore zostáva predchádzajúca verzia.",
   "home.importedCopyNoNumber": "V knižnici už je zákazka s rovnakým názvom. Nič sa neprepísalo: nová zákazka sa volá „{name}“.",
 };
 
@@ -5386,6 +5396,8 @@ const en: Dict = {
   "ai.live.check_cancelled": "Check of “{name}” ended",
   "ai.live.check_not_reset": "Your change went through, but the check state could not be updated ({name}); the check stays as it was until it can be",
   "ai.live.baseline_not_written": "The change went through, but the review state of the AI changes could not be written ({name}); it is caught up at the next read",
+  "ai.live.offer_record_not_written": "The change went through, but the record of the offer's own figures could not be written ({name}); the earlier figures are in the history",
+  "ai.live.trash_note_not_written": "The job was moved, but the trash note of a file removed from it earlier could not be written ({name}); the file stays in the trash and may not go back",
   "ai.live.check_set_aside": "The check state file could not be read; it was kept as {name} and the check state starts again",
   "ai.role.check": "{who} (check)",
   "ck.title": "Check",
@@ -5468,6 +5480,9 @@ const en: Dict = {
   "err.check_open": "An AI is checking the job, so no AI can change it now. Your own edits are saved as always.",
   "err.fix_rounds_used": "The fix rounds are used: no AI can change the job until you accept or revert the changes, or edit the job yourself.",
   "err.check_file_limit": "The check state of the job could not be saved because it would exceed its limits. Nothing was changed.",
+  "err.file_job_in_trash": "The file belongs to a job that is in the trash too. Restore the job first, then the file.",
+  "err.file_not_linked": "It can no longer be told which job the file belongs to, so it was not put back. It is still in the trash folder; the path is in the details.",
+  "err.job_file_too_large": "Saved, the job would be larger than 64 MB and Tectora could not open it again. It was not saved; the file keeps the previous version.",
   "home.importedCopyNoNumber": "The library already has a job with the same name. Nothing was overwritten: the new job is called “{name}”.",
 };
 
@@ -7206,6 +7221,8 @@ const de: Dict = {
   "ai.live.check_cancelled": "Prüfung von „{name}“ beendet",
   "ai.live.check_not_reset": "Ihre Änderung wurde übernommen, aber der Prüfstatus konnte nicht aktualisiert werden ({name}); die Prüfung bleibt, wie sie war, bis das möglich ist",
   "ai.live.baseline_not_written": "Die Änderung wurde übernommen, aber der Prüfstand der KI-Änderungen konnte nicht geschrieben werden ({name}); er wird beim nächsten Lesen nachgetragen",
+  "ai.live.offer_record_not_written": "Die Änderung wurde übernommen, aber die ursprünglichen Angebotszahlen konnten nicht festgehalten werden ({name}); Sie finden sie im Verlauf",
+  "ai.live.trash_note_not_written": "Der Auftrag wurde verschoben, aber der Vermerk im Papierkorb zu einer früher entfernten Datei konnte nicht geschrieben werden ({name}); die Datei bleibt im Papierkorb und lässt sich eventuell nicht zurückholen",
   "ai.live.check_set_aside": "Die Datei des Prüfstatus war nicht lesbar; sie wurde als {name} aufbewahrt und der Prüfstatus beginnt neu",
   "ai.role.check": "{who} (Prüfung)",
   "ck.title": "Prüfung",
@@ -7288,6 +7305,9 @@ const de: Dict = {
   "err.check_open": "Eine KI prüft gerade den Auftrag, daher kann ihn keine KI ändern. Ihre eigenen Änderungen werden wie immer gespeichert.",
   "err.fix_rounds_used": "Die Korrekturrunden sind aufgebraucht: Keine KI kann den Auftrag ändern, bis Sie die Änderungen übernehmen oder verwerfen oder den Auftrag selbst bearbeiten.",
   "err.check_file_limit": "Der Stand der Prüfung des Auftrags konnte nicht gespeichert werden, weil er seine Grenzen überschreiten würde. Es wurde nichts geändert.",
+  "err.file_job_in_trash": "Die Datei gehört zu einem Auftrag, der ebenfalls im Papierkorb liegt. Stellen Sie zuerst den Auftrag wieder her, dann die Datei.",
+  "err.file_not_linked": "Es lässt sich nicht mehr feststellen, zu welchem Auftrag die Datei gehört, daher wurde sie nicht zurückgelegt. Sie liegt weiter im Papierkorb-Ordner; der Pfad steht in den Details.",
+  "err.job_file_too_large": "Gespeichert wäre der Auftrag größer als 64 MB und Tectora könnte ihn nicht mehr öffnen. Er wurde nicht gespeichert; die Datei behält die vorherige Fassung.",
   "home.importedCopyNoNumber": "Die Bibliothek enthält bereits einen Auftrag mit demselben Namen. Nichts wurde überschrieben: Der neue Auftrag heißt „{name}“.",
 };
 

@@ -783,3 +783,57 @@ fn short_actions_answer_busy_while_another_program_holds_the_lock() {
     assert_eq!(Store::at(store.dir.clone()).action_wait, REFRESH_LOCK_WAIT);
     let _ = fs::remove_dir_all(&store.dir);
 }
+
+/// `DATA-002`: a lock file that is there and cannot be opened for writing
+/// (another user of the computer made it) still keeps a second writer out: it
+/// used to save without a lock, and its save or the other's was lost (hunt
+/// 2026-12-31 ERRJ-01). File modes do not stop root, so there the hook makes
+/// the open for writing fail.
+#[test]
+fn a_lock_file_that_cannot_be_written_still_keeps_a_second_writer_out() {
+    let store = temp_store("lock-read-only");
+    let id = users_job(&store);
+    let last = ai_change(&store, &id, 1);
+    let lock = store.activity_dir().join(format!("{id}.lock"));
+    let held = store.lock(&id).unwrap().expect("the first writer's lock");
+    let modes = fs::metadata(&lock).unwrap().permissions();
+    let mut read_only = modes.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&lock, read_only).unwrap();
+    let root = fs::OpenOptions::new().write(true).open(&lock).is_ok();
+    FAIL_LOCK_WRITE.with(|f| f.set(root));
+
+    // A short action gives up as busy and changes nothing.
+    let file = fs::read(store.path(&id).unwrap()).unwrap();
+    let second =
+        Store::at(store.dir.clone()).with_action_wait(std::time::Duration::from_millis(60));
+    let e = second.revert_last(&id, USER_ACTOR, None).unwrap_err();
+    assert_eq!(e.code(), "busy", "{e}");
+    assert_eq!(fs::read(store.path(&id).unwrap()).unwrap(), file);
+    assert_eq!(store.activity(&id).unwrap().last().unwrap().ts_ms, last);
+
+    // A save waits until the first writer is done, then lands.
+    let (dir, job) = (store.dir.clone(), id.clone());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let saver = std::thread::spawn(move || {
+        FAIL_LOCK_WRITE.with(|f| f.set(root));
+        let s = Store::at(dir);
+        let mut p = s.load(&job).unwrap();
+        p.job.customer = "Second".into();
+        let r = s.save_as(Some(job), &p, "claude", "Second writer");
+        tx.send(()).unwrap();
+        r
+    });
+    assert!(
+        rx.recv_timeout(std::time::Duration::from_millis(300))
+            .is_err(),
+        "saved while the lock was held"
+    );
+    drop(held);
+    saver.join().unwrap().unwrap();
+    assert_eq!(store.load(&id).unwrap().job.customer, "Second");
+
+    FAIL_LOCK_WRITE.with(|f| f.set(false));
+    fs::set_permissions(&lock, modes).unwrap();
+    let _ = fs::remove_dir_all(&store.dir);
+}

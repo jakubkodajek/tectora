@@ -5,7 +5,7 @@ use tectora_core::snapshot;
 
 use crate::Server;
 use crate::args::{arg_str, opt, req};
-use crate::present::{coded, review_not_written_into, roof_notes_into};
+use crate::present::{coded, not_written_into, review_not_written_into, roof_notes_into};
 use crate::server::ToolResult;
 use crate::tools::{id_prop, schema, summary_prop};
 
@@ -237,12 +237,13 @@ impl Server {
                 .map(|r| r.entry_ts_ms)
                 .ok_or("the job's stored result is not a recalculation by Tectora: there are no offer figures to put back (see get_history)")?,
         };
-        let (p, review_not_written) = self
+        let back = self
             .store
-            .restore_offer_result_reported(&id, ts, &self.client, Some(summary))
+            .put_offer_result_back(&id, ts, &self.client, Some(summary))
             .map_err(|e| format!("{}: {e}", e.code()))?;
+        let p = back.project;
         self.live_written(
-            review_not_written,
+            back.review_not_written || back.record_not_written,
             "changed",
             Some(&p.name),
             summary.to_string(),
@@ -254,7 +255,15 @@ impl Server {
             "stored_result": p.result_snapshot,
         });
         roof_notes_into(&mut out, self.roof_of(&p).as_deref(), &p);
-        review_not_written_into(&mut out, review_not_written, &id);
+        review_not_written_into(&mut out, back.review_not_written, &id);
+        not_written_into(
+            &mut out,
+            back.record_not_written,
+            "record_not_written",
+            &format!(
+                "The offer's figures are back, but the record that keeps them could not be written (.activity/{id}.result.json in the jobs folder): a later Tectora may recalculate them again. Tell the user that this file cannot be written."
+            ),
+        );
         Ok(out)
     }
 }

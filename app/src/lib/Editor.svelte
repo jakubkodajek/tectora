@@ -1879,6 +1879,8 @@
 
   /** One neutral notice that opening the job recalculated its stored result, with the way to the old figures. */
   function noticeRecalculated(entry: RefreshedEntry) {
+    // The record beside the job failed (DATA-004): in the answer, as the live line lies in the same folder.
+    if (entry.record_not_written) notify({ kind: "warning", title: t("ai.live.offer_record_not_written", { name: `.activity/${id}.result.json` }) });
     const name = project?.name.trim();
     ownToasts.add(notify({
       kind: "info",

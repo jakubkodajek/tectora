@@ -342,7 +342,9 @@
       for (const entry of [...deleteToasts.keys()]) if (!left.has(entry)) dropDeleteToast(entry);
     } catch (e) {
       if (!trashReads.current(k)) return;
-      trashUnread = e;
+      // A link or a file in place of the trash is named by the library's own note (`foreign`).
+      if (toAppError(e).code === "foreign_entry") trash = [];
+      else trashUnread = e;
     }
   }
   // Again whenever the library changes (an AI client may delete or restore too).

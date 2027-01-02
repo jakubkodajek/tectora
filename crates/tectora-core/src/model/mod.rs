@@ -291,14 +291,31 @@ impl Project {
     pub fn from_json(s: &str) -> serde_json::Result<Self> {
         let mut v: serde_json::Value = serde_json::from_str(s)?;
         migrate(&mut v)?;
-        let mut p: Self = serde_json::from_value(v)?;
+        let mut p: Self = serde_json::from_value(v).map_err(|e| {
+            // A `Value` has no line numbers: the text, read again, gives the
+            // place of the same error. Another error there (a file with two)
+            // is not this one's place.
+            match serde_json::from_str::<Self>(s) {
+                Err(at) if at.to_string().starts_with(&format!("{e} at line ")) => at,
+                _ => e,
+            }
+        })?;
         // Evidence from a file keeps the rules a write keeps: unique ids,
         // the counter above them, clean sheet file names (fix-r1 BUG-5,
         // ARCH-002).
         if let Some(e) = &mut p.evidence {
             e.repair();
         }
+        p.drop_unusable_names();
         Ok(p)
+    }
+
+    /// Leaves out the material names past the last material number
+    /// ([`MAX_MATERIAL_NAMES`]), which no wall can use: an earlier Tectora
+    /// wrote any number of them, and such a job opens (`INP-001`). A write
+    /// that sends more is refused ([`Project::check_input`]).
+    pub(crate) fn drop_unusable_names(&mut self) {
+        self.material_names.truncate(MAX_MATERIAL_NAMES);
     }
 
     /// Sets the job status. When the job leaves the draft status its result
