@@ -372,7 +372,8 @@ fn a_chimney_flush_with_a_line_of_the_roof_takes_it_in_every_pose() {
 /// (`d / cos 40` m² less) and has no lines. 6 mm from it the strip is built: the
 /// whole eave and `WV` 1 below the chimney, the whole ridge and `WH` 1, the whole
 /// verge and `WS` s more. Over the line by `d` the chimney takes that much less of
-/// an edge's roof, and of a ridge's as much on its other side.
+/// an edge's roof, and of a ridge's as much on its other side, where its two sides
+/// there are no lines while they are no longer than `DRAWN_EPS` (MODEL-025).
 #[test]
 fn a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it() {
     let s = 1.0 / cos(40.0);
@@ -388,6 +389,7 @@ fn a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it() {
         );
         let edge = (96.0 - (1.0 - over) - strip) * s;
         let (free, whole) = (on(flush), on(!flush));
+        let short = if over * s <= 0.005 { over } else { 0.0 };
         let cases = [
             (
                 "eave",
@@ -412,7 +414,7 @@ fn a_chimney_is_flush_with_a_line_up_to_drawn_eps_beside_it() {
                     ("O", 16.0 * s),
                     ("WV", 1.0 + free),
                     ("WH", whole),
-                    ("WS", 2.0 * s),
+                    ("WS", 2.0 * (1.0 - short) * s),
                 ],
             ),
             (
