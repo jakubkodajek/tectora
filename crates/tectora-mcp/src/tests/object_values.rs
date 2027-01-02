@@ -464,7 +464,10 @@ fn an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along() {
         serde_json::from_value(json!([front, wall(10, 0), wall(10, 8), wall(0, 8)])).unwrap();
     s.store.save(Some(id.clone()), &p).unwrap();
     let finer = (0..20).map(|k| f64::from(200_043_719 + 30_000_000 * k) / 1e8);
-    for eave in [3.0004, 3.1234, 2.7182818].into_iter().chain(finer) {
+    for eave in [3.0004, 3.1234, 27_182_818.0 / 1e7]
+        .into_iter()
+        .chain(finer)
+    {
         let args = json!({ "part": 0, "eave_height": eave });
         call(&mut s, &id, "set_part_height", args).unwrap_or_else(|e| panic!("{eave}: {e}"));
         let p = s.store.load(&id).unwrap();

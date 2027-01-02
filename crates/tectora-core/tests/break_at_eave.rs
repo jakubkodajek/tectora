@@ -295,7 +295,10 @@ fn a_break_at_the_eave_stays_there_when_the_eave_height_is_moved() {
     let want = flat(&calc(&was));
     assert!((want.0 - 112.845).abs() < 0.001, "{}", want.0);
     let finer = (0..20).map(|k| f64::from(200_043_719 + 30_000_000 * k) / 1e8);
-    for eave in [3.0004, 3.1234, 2.7182818].into_iter().chain(finer) {
+    for eave in [3.0004, 3.1234, 27_182_818.0 / 1e7]
+        .into_iter()
+        .chain(finer)
+    {
         let mut p = was.clone();
         // And one 2 m above the eave, as the millimetre has it.
         p.parts[0].edges[2].breaks = to_60(5.0);
