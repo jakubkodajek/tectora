@@ -560,11 +560,81 @@ pub(crate) fn lines_of_pieces<I: Iterator<Item = usize>>(
     line
 }
 
+/// Whether two faces of a roof are neighbouring pieces of one plane that a
+/// change of covering parted (`material_split`): of two coverings, in one
+/// plane and with a stretch of their outlines in common.
+fn parted_by_covering(x: &RoofFace, y: &RoofFace) -> bool {
+    /// How far a corner of the one may lie off the other's plane or side, m.
+    const OFF: f64 = 1e-4;
+    if counted_material(x.material) == counted_material(y.material)
+        || (x.pitch_deg - y.pitch_deg).abs() > 1e-6
+    {
+        return false;
+    }
+    crate::work::tick(x.polygon.len() * y.polygon.len());
+    let sides = |f: &RoofFace| -> Vec<[[f64; 3]; 2]> {
+        let next = f.polygon.iter().cycle().skip(1);
+        f.polygon.iter().zip(next).map(|(a, b)| [*a, *b]).collect()
+    };
+    let (of_x, of_y) = (sides(x), sides(y));
+    let minus = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| a[k] - b[k]) };
+    let dot = |a: [f64; 3], b: [f64; 3]| -> f64 { (0..3).map(|k| a[k] * b[k]).sum() };
+    let shared = of_x.iter().any(|[a, b]| {
+        let (d, n) = (minus(*b, *a), dist3(*a, *b));
+        // Along the side, and off it.
+        let at = |p: [f64; 3]| {
+            let (w, t) = (minus(p, *a), dot(minus(p, *a), d) / n);
+            (t, (dot(w, w) - t * t).max(0.0).sqrt())
+        };
+        n > OFF
+            && of_y.iter().any(|[p, q]| {
+                let ((t, off), (u, far)) = (at(*p), at(*q));
+                off <= OFF && far <= OFF && t.max(u).min(n) - t.min(u).max(0.0) > OFF
+            })
+    });
+    if !shared {
+        return false;
+    }
+    // In the plane of the larger one, by its normal (Newell).
+    let normal = |sides: &[[[f64; 3]; 2]]| {
+        let mut nrm = [0.0f64; 3];
+        for [a, b] in sides {
+            for (k, v) in nrm.iter_mut().enumerate() {
+                let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                *v += (a[i] - b[i]) * (a[j] + b[j]);
+            }
+        }
+        (dist3(nrm, [0.0; 3]), nrm)
+    };
+    let (nx, ny) = (normal(&of_x), normal(&of_y));
+    let ((len, nrm), on, other) = if nx.0 >= ny.0 { (nx, x, y) } else { (ny, y, x) };
+    len > 0.0
+        && (other.polygon.iter()).all(|p| (dot(minus(*p, on.polygon[0]), nrm) / len).abs() <= OFF)
+}
+
+/// The first of the faces of `geo` that were one with face `f` before a change
+/// of covering parted them ([`parted_by_covering`], one after the other).
+fn before_coverings(geo: &RoofGeometry, f: usize) -> usize {
+    let mut of = vec![f];
+    let mut asked = 0;
+    while let Some(&k) = of.get(asked) {
+        asked += 1;
+        crate::work::tick(geo.faces.len());
+        for (i, face) in geo.faces.iter().enumerate() {
+            if !of.contains(&i) && parted_by_covering(&geo.faces[k], face) {
+                of.push(i);
+            }
+        }
+    }
+    of.into_iter().min().unwrap_or(f)
+}
+
 /// How many straight lines of `kind` the `lines` are ([`lines_of_pieces`]),
-/// `geos` the roofs whose faces they lie between.
+/// `geos` the roofs whose faces they lie between; a face parted by a change of
+/// covering is one.
 fn straight_lines(lines: &[RoofLine], kind: LineKind, geos: &[RoofGeometry]) -> usize {
     let pieces: Vec<&RoofLine> = lines.iter().filter(|l| l.kind == kind).collect();
-    let line = lines_of_pieces(&pieces, |i| 0..i, geos, |_, f| f);
+    let line = lines_of_pieces(&pieces, |i| 0..i, geos, before_coverings);
     line.iter().enumerate().filter(|(i, l)| i == *l).count()
 }
 

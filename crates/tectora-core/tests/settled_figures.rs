@@ -478,6 +478,162 @@ fn a_parted_hip_counts_once_at_any_size_pitch_and_turn() {
     }
 }
 
+/// A hip roof 10 x 8 m of 40 degrees, its front wall in stretches of a
+/// covering each: `(from, covering)`; the other walls are of covering 2.
+fn hip_with_front(front: &[(f64, u8)]) -> Value {
+    let mut w: Vec<(f64, f64, f64, u8)> = front.iter().map(|&(x, m)| (x, 0.0, 40.0, m)).collect();
+    w.extend([
+        (10.0, 0.0, 40.0, 2),
+        (10.0, 8.0, 40.0, 2),
+        (0.0, 8.0, 40.0, 2),
+    ]);
+    walls("hip", 0.0, &w)
+}
+
+/// R3-FIG-01: a hip that runs from one covering into another is
+/// one line (MODEL-025), also where a chimney takes the place where they
+/// meet; the lengths are those of the roof in one covering.
+#[test]
+fn a_hip_across_coverings_counts_once() {
+    let two = [(0.0, 2), (2.0, 4)];
+    let three = [(0.0, 2), (1.5, 3), (3.0, 4)];
+    let back = [(0.0, 2), (1.5, 3), (3.0, 2)];
+    let one = [(0.0, 2)];
+    for (what, at, split, whole, want) in [
+        (
+            "two coverings",
+            &[][..],
+            hip_with_front(&two),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "three coverings",
+            &[],
+            hip_with_front(&three),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "one of them twice",
+            &[],
+            hip_with_front(&back),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "a chimney below the cut",
+            &[0.7],
+            hip_with_front(&two),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "a chimney over the cut",
+            &[1.7],
+            hip_with_front(&two),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "a chimney above the cut",
+            &[2.5],
+            hip_with_front(&two),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "a chimney on each side",
+            &[0.7, 2.5],
+            hip_with_front(&two),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+        (
+            "a chimney and three",
+            &[1.9],
+            hip_with_front(&three),
+            hip_with_front(&one),
+            (4, 0),
+        ),
+    ] {
+        let whole = roof_totals(&on("chimneys", at, whole));
+        let split = on("chimneys", at, split);
+        for (deg, dx, dy) in [(0.0, 0.0, 0.0), (0.0, 3.3, 7.1), (37.0, 100.0, -50.0)] {
+            let q = turned(split.clone(), deg, dx, dy);
+            assert_eq!(counts(&q), [want; 2], "{what}, {deg} at ({dx}, {dy})");
+            let t = roof_totals(&q);
+            for (a, b) in [
+                (t.hip_length, whole.hip_length),
+                (t.valley_length, whole.valley_length),
+            ] {
+                assert!((a - b).abs() < 1e-6, "{what}: {a} for {b}");
+            }
+        }
+    }
+}
+
+/// The same of a valley: a wing's two valleys climb the front slope of a house
+/// whose front wall changes its covering under one of them, whichever building
+/// is listed first and with a chimney where the coverings meet.
+#[test]
+fn a_valley_across_coverings_counts_once() {
+    let house = |front: &[(f64, u8)]| {
+        let mut w: Vec<(f64, f64, f64, u8)> =
+            (front.iter()).map(|&(x, m)| (x, 0.0, 45.0, m)).collect();
+        w.extend([
+            (10.0, 0.0, 90.0, 2),
+            (10.0, 8.0, 45.0, 2),
+            (0.0, 8.0, 90.0, 2),
+        ]);
+        walls("house", 0.0, &w)
+    };
+    let wing = walls(
+        "wing",
+        0.0,
+        &[
+            (3.0, -6.0, 90.0, 2),
+            (7.0, -6.0, 45.0, 2),
+            (7.0, 2.0, 90.0, 2),
+            (3.0, 2.0, 45.0, 2),
+        ],
+    );
+    // The west valley runs from (3, 0) to (5, 2).
+    let job = |front: &[(f64, u8)], wing_first: bool, chimney: bool| {
+        let mut parts = vec![house(front), wing.clone()];
+        if wing_first {
+            parts.reverse();
+        }
+        let chimneys = if chimney {
+            json!([{ "corners": square(3.8, 0.8, 0.4), "height": 9 }])
+        } else {
+            json!([])
+        };
+        project(json!({ "name": "wing", "parts": parts, "chimneys": chimneys }))
+    };
+    let mut cut = 0;
+    for wing_first in [false, true] {
+        for chimney in [false, true] {
+            let whole = roof_totals(&job(&[(0.0, 2)], wing_first, chimney)).valley_length;
+            for front in [&[(0.0, 2), (4.0, 3)][..], &[(0.0, 2), (3.9, 3), (4.5, 4)]] {
+                let p = job(front, wing_first, chimney);
+                for (deg, dx, dy) in [(0.0, 0.0, 0.0), (37.0, 100.0, -50.0)] {
+                    let q = turned(p.clone(), deg, dx, dy);
+                    let what = format!("{front:?}, {wing_first}, {chimney}, {deg}");
+                    assert_eq!(counts(&q), [(0, 2); 2], "{what}");
+                    let t = roof_totals(&q).valley_length;
+                    assert!((t - whole).abs() < 1e-6, "{what}: {t} for {whole}");
+                    let pieces = (generate_project(&q).iter().flat_map(|g| &g.lines))
+                        .filter(|l| l.dacad_code() == "K")
+                        .count();
+                    cut += usize::from(pieces > 2 + usize::from(chimney));
+                }
+            }
+        }
+    }
+    assert!(cut > 0, "no valley was cut");
+}
+
 /// Two hips on one line in plan are two: the pyramid's opposite hips; and
 /// two houses side by side keep their own.
 #[test]
@@ -491,6 +647,11 @@ fn hips_of_other_faces_are_counted_apart() {
         e.eave_height = 3.0 + 30.0 * 60f64.to_radians().tan();
     }
     two.parts.extend(other.parts);
+    assert_eq!(counts(&two), [(8, 0); 2]);
+    // So too where the houses are of two coverings.
+    for e in &mut two.parts[1].edges {
+        e.material = 3;
+    }
     assert_eq!(counts(&two), [(8, 0); 2]);
     // A roof of 10 cm, smaller than the reach a face is asked for a point.
     let tiny = [
