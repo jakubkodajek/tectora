@@ -985,10 +985,11 @@ fn a_number_written_across_an_axis_is_not_of_it() {
     for (along, from, to) in (marks.iter().map(|x| ([1.0, 0.0], [*x, 60.0], 242.0)))
         .chain(ys.iter().map(|y| ([0.0, -1.0], [340.0, *y], 142.0)))
     {
-        let (mut t, mut dash) = (0.0, 25.0);
+        let (mut t, mut dash) = (-0.3f64, 25.0);
         while t < to {
             let at = |t: f64| [from[0] + along[1] * t, from[1] + along[0] * t];
-            c.segments.push(line(at(t), at((t + dash).min(to)), 0.13));
+            c.segments
+                .push(line(at(t.max(0.0)), at((t + dash).min(to)), 0.13));
             t += dash + 3.0;
             dash = 28.0 - dash;
         }
