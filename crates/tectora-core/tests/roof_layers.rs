@@ -4,6 +4,8 @@
 
 mod support;
 
+use std::collections::BTreeMap;
+
 use support::*;
 use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
@@ -74,12 +76,26 @@ fn poses(p: &Project) -> Vec<(String, Project, f64)> {
     out
 }
 
+/// The lines of `roof` by code, the verges on the left and on the right, which a
+/// mirror image has the other way round, together as `O`.
+fn codes(roof: &Roof) -> BTreeMap<&str, f64> {
+    let mut out = BTreeMap::new();
+    for (code, len) in &roof.lines {
+        let code = match code.as_str() {
+            "OL" | "OR" => "O",
+            code => code,
+        };
+        *out.entry(code).or_insert(0.0) += len;
+    }
+    out
+}
+
 /// A roof by hand: its area, its highest point and its lines by code; the codes
 /// not named have none.
-struct Meant {
+struct Meant<'a> {
     area: f64,
     top: f64,
-    lines: Vec<(&'static str, f64)>,
+    lines: Vec<(&'a str, f64)>,
 }
 
 /// The warnings of `roof` that say that some of an overhang has no roof.
@@ -93,8 +109,34 @@ fn left_out(roof: &Roof) -> impl Iterator<Item = WarningKind> {
     kinds(roof, 0).into_iter().filter(says)
 }
 
+/// What is wrong with the roof of `p` against its area and some of its lines by
+/// hand, and in any other pose against that roof as drawn.
+fn by_hand(name: &str, p: &Project, area: f64, lines: &[(&str, f64)]) -> Vec<String> {
+    let roof = calc(p);
+    if let Some(e) = &roof.geos[0].error {
+        return vec![format!("{name}: {e:?}")];
+    }
+    let mut wrong = Vec::new();
+    let mut ask = |what: &str, got: f64, want: f64| {
+        if (got - want).abs() > 1e-3 {
+            wrong.push(format!("{name}: {what} {got:.4} by hand {want:.4}"));
+        }
+    };
+    ask("area", roof.area, area);
+    for (code, len) in lines {
+        ask(code, codes(&roof).get(code).copied().unwrap_or(0.0), *len);
+    }
+    let drawn = Meant {
+        area: roof.area,
+        top: roof.max_z(),
+        lines: codes(&roof).into_iter().collect(),
+    };
+    wrong.extend(against(name, poses(p), &drawn));
+    wrong
+}
+
 /// What is wrong with the roof in any of `poses` against `want`.
-fn against(name: &str, poses: Vec<(String, Project, f64)>, want: &Meant) -> Vec<String> {
+fn against(name: &str, poses: Vec<(String, Project, f64)>, want: &Meant<'_>) -> Vec<String> {
     let mut wrong = Vec::new();
     for (pose, q, slack) in poses {
         let roof = calc(&q);
@@ -109,10 +151,11 @@ fn against(name: &str, poses: Vec<(String, Project, f64)>, want: &Meant) -> Vec<
         };
         ask("area", roof.area, want.area);
         ask("top", roof.max_z(), want.top);
+        let got = codes(&roof);
         for (code, len) in &want.lines {
-            ask(code, roof.line(code), *len);
+            ask(code, got.get(code).copied().unwrap_or(0.0), *len);
         }
-        for (code, len) in &roof.lines {
+        for (code, len) in &got {
             if !want.lines.iter().any(|(c, _)| c == code) {
                 ask(code, *len, 0.0);
             }
@@ -237,8 +280,7 @@ fn a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out() {
             lines: vec![
                 ("F", wide),
                 ("T", 2.0 * wide),
-                ("OL", slant(deep, rise)),
-                ("OR", slant(deep, rise)),
+                ("O", 2.0 * slant(deep, rise)),
                 ("OS", 2.0 * slant(deep * askew, rise)),
             ],
         };
@@ -265,6 +307,70 @@ fn a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out() {
                     "{wall} at {eave}, {hip:?}, {pose}: {area} {told:?}"
                 ));
             }
+        }
+    }
+    none(&wrong);
+}
+
+/// A 12 x 8 m house whose north-east corner is cut off at 45 degrees from
+/// `(12, 6)` to `(10, 8)`: every wall 35 degrees from 3.0 with an overhang of 0.5,
+/// the cut one with one of `cut`, and the west wall `west`.
+fn cut_corner(cut: f64, west: EdgeDef) -> Project {
+    let mut of = walls(&[
+        (0.0, 0.0, 35.0, 3.0, 0.5),
+        (12.0, 0.0, 35.0, 3.0, 0.5),
+        (12.0, 6.0, 35.0, 3.0, cut),
+        (10.0, 8.0, 35.0, 3.0, 0.5),
+    ]);
+    of.push(west);
+    project(of)
+}
+
+/// The plan of the eave outline of [`cut_corner`] and its length round: of the
+/// rectangle `13 x 9` the line `x + y = 18 + cut sqrt(2)` cuts a triangle of legs
+/// `3 - cut sqrt(2)` off.
+fn cut_outline(cut: f64) -> (f64, f64) {
+    let leg = 3.0 - cut * 2f64.sqrt();
+    (
+        117.0 - leg * leg / 2.0,
+        44.0 - 2.0 * leg + leg * 2f64.sqrt(),
+    )
+}
+
+/// MODEL-002, MODEL-017, Front (ROOF-R1-03): round an outside corner wider than a
+/// right angle the eave line of the wall with the smaller overhang cuts the end
+/// off the other's strip, also in a house with eaves at two heights. A half-hip at
+/// 4.5 of 45 degrees in the west gable: its plane starts on `x = -0.5` where the
+/// south and the north one are below it, `4.5 - 1.5 / tan 35` on each side of the
+/// middle, and comes `4.5 tan 35 - 1.5` in to the ridge. The rest of the plan is at
+/// 35 degrees. The eaves are the outline but for the west side, and the half-hip's.
+#[test]
+fn a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights() {
+    let mut wrong = Vec::new();
+    let half = 4.5 - 1.5 / tan(35.0);
+    let hip = half * (4.5 * tan(35.0) - 1.5);
+    for cut in [0.0, 0.2, 0.3, 0.45, 0.5, 0.8] {
+        let (plan, round) = cut_outline(cut);
+        let mut west = edge(0.0, 8.0, G, 3.0, 0.5);
+        west.half_hip = Some(HalfHip {
+            height: 4.5,
+            pitch_deg: 45.0,
+        });
+        let area = (plan - hip) / cos(35.0) + hip / cos(45.0);
+        let eaves = round - 9.0 + 2.0 * half;
+        let name = format!("half-hip, {cut}");
+        wrong.extend(by_hand(
+            &name,
+            &cut_corner(cut, west),
+            area,
+            &[("T", eaves)],
+        ));
+        // Another eave than the others': all planes have one pitch.
+        for (wall, eave) in [(4, 3.01), (4, 3.5), (2, 2.9), (2, 3.1), (1, 3.2)] {
+            let mut p = cut_corner(cut, edge(0.0, 8.0, 35.0, 3.0, 0.5));
+            p.parts[0].edges[wall].eave_height = eave;
+            let name = format!("wall {wall} at {eave}, {cut}");
+            wrong.extend(by_hand(&name, &p, plan / cos(35.0), &[]));
         }
     }
     none(&wrong);
