@@ -10,12 +10,13 @@
 
 use serde::Serialize;
 
-use crate::numbers::{are_lengths, numbers};
+use crate::numbers::{are_lengths, labels, numbers};
 use crate::{
     Joined, PageContent, RectMm, Segment, along_one_line, clearly_wider, direction, dist,
     intersect, merge_collinear, round, seg_point_dist,
 };
 
+mod tables;
 mod told;
 
 /// Shortest dimension line considered, sheet mm.
@@ -109,8 +110,13 @@ pub struct DimensionChain {
     /// dimension, or the lines of a pattern.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub possible_pattern: bool,
-    /// No number is written beside it, though numbers are beside other chains
-    /// of the page: most likely walls, rafters or the like.
+    /// Its marks were not recognised: the numbers beside it are as long as it
+    /// is between other lines that meet it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_numbers: bool,
+    /// No number beside it is as long as one of its dimensions, on a page with
+    /// numbers: most likely a wall, rafters, tiles or an edge; it can also be a
+    /// dimension not drawn to scale or one of a detail at another scale.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_text: bool,
 }
@@ -138,6 +144,9 @@ pub struct DimensionSearch {
     /// Of the candidate lines, those crossed by a hatch or tile pattern: equal
     /// spans under 5 mm without a number. They are left out.
     pub pattern_lines: usize,
+    /// Of the candidate lines, the rules of tables whose numbers are not the
+    /// lengths of their cells. They are left out.
+    pub table_lines: usize,
     /// Of the candidate lines, the sides of a closed box narrower than 5 mm
     /// drawn with a wide pen (a wall in section), which are left out. See
     /// [`DimensionChain::possible_box_side`] for the others.
@@ -187,6 +196,8 @@ struct Found {
     dashes: bool,
     /// It has a number beside it.
     number: bool,
+    /// Only its numbers tell it.
+    by_numbers: bool,
 }
 
 impl Found {
@@ -234,6 +245,7 @@ impl Found {
             possible_box_side: self.box_side != Doubt::None && !self.number,
             possible_marks: self.others.iter().map(|&t| place(t)).collect(),
             possible_pattern: self.pattern != Doubt::None && !self.number,
+            by_numbers: self.by_numbers,
             no_text: false,
         };
         self.offset = on.a[1] * dx - on.a[0] * dy;
@@ -295,7 +307,8 @@ impl PageContent {
         }
         // What a number tells, the whole sheet tells: its scale, and whether
         // dimensions have numbers at all.
-        let numbers = numbers(&self.numbers);
+        let labels = labels(&self.numbers);
+        let numbers = numbers(&labels);
         let needed = match region {
             Some(_) if !numbers.is_empty() && lines.len() <= MAX_LINES => vec![true; lines.len()],
             Some(_) => beside(&lines, &beside(&lines, &here)),
@@ -407,10 +420,11 @@ impl PageContent {
             }
         }
         name_far_overruns(&mut chains, &lines);
-        let found = told::with_numbers(&mut chains, &bare, &lines, &numbers);
+        let found = told::with_numbers(&mut chains, &bare, &lines, &labels, &numbers);
         let mut unmarked: Vec<usize> = (bare.into_iter())
-            .filter(|l| *l < in_region && !found.contains(l))
+            .filter(|l| *l < in_region && !found.chains.contains(l) && !found.rules.contains(l))
             .collect();
+        search.table_lines = found.rules.iter().filter(|l| **l < in_region).count();
         chains.retain(|c| {
             let none = c.is_none() && !c.number;
             if none && c.line < in_region {
@@ -426,7 +440,8 @@ impl PageContent {
         search.numbers = chains.iter().any(|c| c.number);
         let has_lengths = search.numbers || are_lengths(&numbers);
         for c in &mut chains {
-            c.chain.no_text = has_lengths && !c.number;
+            let could_have = has_lengths || found.in_tables.contains(&c.line);
+            c.chain.no_text = could_have && !c.number;
         }
         chains.retain(|c| c.line < in_region);
         search.lines_without_marks = unmarked.len();
@@ -1148,6 +1163,7 @@ impl<'a> Lines<'a> {
             box_side,
             dashes: false,
             number: false,
+            by_numbers: false,
         };
         if !found.write(on) {
             return None;

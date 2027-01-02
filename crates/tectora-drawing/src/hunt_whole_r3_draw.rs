@@ -679,3 +679,204 @@ fn a_number_is_of_the_dimension_it_lies_over() {
     assert_eq!(found.len(), 3);
     assert!(found.iter().all(|c| !c.no_text), "{found:?}");
 }
+
+/// A level text 2.5 mm high whose middle is at `x`, on the line at `y`.
+fn text(t: &str, x: f64, y: f64) -> TextItem {
+    let run = 2.0 * (t.chars().count() - 1) as f64;
+    let from = x - run / 2.0 - 1.0;
+    TextItem {
+        text: t.into(),
+        at: [from, y],
+        size: 2.5,
+        angle_deg: 0.0,
+        end: [from + run, y],
+    }
+}
+
+/// Adds a chain 1:100 over a wall at y 100 with the numbers `told`, its
+/// extension lines 1.5 mm over its line.
+fn add_chain(c: &mut PageContent, marks: &[f64], y: f64, told: &[&str]) {
+    let (first, last) = (marks[0], marks[marks.len() - 1]);
+    c.segments.push(line([first, y], [last, y], 0.18));
+    (c.segments).extend(marks.iter().map(|&x| line([x, 99.0], [x, y - 1.5], 0.18)));
+    let mids = marks.windows(2).map(|w| (w[0] + w[1]) / 2.0);
+    let texts = told.iter().zip(mids).filter(|(t, _)| !t.is_empty());
+    c.numbers.extend(texts.map(|(t, x)| text(t, x, y - 1.0)));
+}
+
+/// A plan 1:100 with two chains, and its walls at 100.
+fn small_plan() -> PageContent {
+    let mut c = PageContent::default();
+    add_chain(&mut c, &[100.0, 220.0], 73.0, &["12000"]);
+    let parts = [100.0, 140.0, 180.0, 220.0];
+    add_chain(&mut c, &parts, 82.0, &["4000", "4000", "4000"]);
+    c
+}
+
+/// A table at (`x`, `y`) with columns `cols` wide and rows `row` high.
+fn add_table(c: &mut PageContent, [x, y]: [f64; 2], cols: &[f64], row: f64, cells: &[&[&str]]) {
+    let ends = |from: f64, steps: &mut dyn Iterator<Item = f64>| -> Vec<f64> {
+        let mut all = vec![from];
+        all.extend(steps.scan(from, |at, s| {
+            *at += s;
+            Some(*at)
+        }));
+        all
+    };
+    let xs = ends(x, &mut cols.iter().copied());
+    let ys = ends(y, &mut cells.iter().map(|_| row));
+    let (right, low) = (xs[xs.len() - 1], ys[ys.len() - 1]);
+    (c.segments).extend(ys.iter().map(|&y| line([x, y], [right, y], 0.25)));
+    (c.segments).extend(xs.iter().map(|&x| line([x, y], [x, low], 0.25)));
+    for (r, cells) in cells.iter().enumerate() {
+        for (w, t) in xs.windows(2).zip(*cells) {
+            (c.numbers).push(text(t, (w[0] + w[1]) / 2.0, ys[r + 1] - 1.5));
+        }
+    }
+}
+
+/// A window schedule: 1200 in a column 12 mm wide and 900 in one of 18 mm are
+/// as long as their cells at 1:100 and 1:50. A title block, a timber list.
+fn tables() -> [(&'static str, PageContent); 3] {
+    let none = PageContent::default;
+    let mut windows = none();
+    let rows: [&[&str]; 6] = [
+        &["O1", "1200", "1500", "2", "1,80"],
+        &["O2", "900", "1200", "4", "1,08"],
+        &["O3", "1200", "1200", "1", "1,44"],
+        &["O4", "600", "900", "2", "0,54"],
+        &["O5", "1500", "1500", "3", "2,25"],
+        &["O6", "1200", "750", "1", "0,90"],
+    ];
+    add_table(
+        &mut windows,
+        [300.0, 60.0],
+        &[10.0, 12.0, 18.0, 8.0, 15.0],
+        6.0,
+        &rows,
+    );
+    let mut title = none();
+    let rows: [&[&str]; 4] = [
+        &["TERRAN", "2026", "1:50"],
+        &["Strecha", "4500", "A3"],
+        &["02", "06/2026", "1500"],
+        &["Vykres", "3000", "7"],
+    ];
+    add_table(&mut title, [300.0, 200.0], &[30.0, 45.0, 15.0], 5.0, &rows);
+    let mut timber = none();
+    let rows: [&[&str]; 5] = [
+        &["1", "80/160", "2500", "12"],
+        &["2", "100/200", "4150", "8"],
+        &["3", "120/120", "2500", "4"],
+        &["4", "60/140", "3350", "22"],
+        &["5", "80/200", "6400", "2"],
+    ];
+    add_table(
+        &mut timber,
+        [300.0, 60.0],
+        &[12.0, 20.0, 25.0, 12.0],
+        7.0,
+        &rows,
+    );
+    [("windows", windows), ("title", title), ("timber", timber)]
+}
+
+/// The rules of a table became chains by the numbers in its cells, as the
+/// dimensions of a sheet without one.
+#[test]
+fn a_table_is_no_dimension() {
+    for (name, table) in tables() {
+        for deg in [0.0, 90.0] {
+            let c = turned_round(&table, deg, false);
+            let found = c.find_dimensions(None);
+            let sure: Vec<_> = (found.chains.iter()).filter(|c| !c.no_text).collect();
+            assert!(sure.is_empty(), "{name} alone, {deg}: {sure:?}");
+        }
+        let mut c = small_plan();
+        c.segments.extend(table.segments);
+        c.numbers.extend(table.numbers);
+        for deg in [0.0, 90.0] {
+            let c = turned_round(&c, deg, false);
+            let found = c.find_dimensions(None);
+            let sure = found.chains.iter().filter(|c| !c.no_text);
+            let got = sorted(sure.map(lengths));
+            let want = sorted([vec![120.0], vec![40.0; 3]]);
+            assert_eq!(got, want, "{name} beside a plan, {deg}");
+            assert!(found.chains.iter().all(|c| !c.by_numbers), "{name}");
+        }
+    }
+    let [(_, windows), ..] = tables();
+    let found = windows.find_dimensions(None);
+    assert!(
+        found.chains.is_empty() && found.table_lines > 0,
+        "{found:?}"
+    );
+}
+
+/// A page whose texts are no lengths: the rules with marks of their own say
+/// that nothing tells them.
+#[test]
+fn the_rules_of_a_table_without_numbers_are_in_doubt() {
+    let mut c = PageContent::default();
+    let rows: [&[&str]; 4] = [&["Strecha", "TERRAN", "A3"]; 4];
+    add_table(&mut c, [300.0, 60.0], &[12.0, 15.0, 35.0], 5.0, &rows);
+    let found = c.find_dimensions(None);
+    assert!(!found.chains.is_empty());
+    assert!(found.chains.iter().all(|c| c.no_text), "{found:?}");
+}
+
+/// Lines that only their numbers tell say so, and the others do not.
+#[test]
+fn a_chain_read_from_its_numbers_says_so() {
+    let mut c = small_plan();
+    // Its marks are 30 mm long and more: no marks by themselves.
+    c.segments.push(line([60.0, 180.0], [60.0, 260.0], 0.18));
+    (c.segments).extend([180.0, 230.0, 260.0].map(|y| line([20.0, y], [140.0, y], 0.13)));
+    let upright = |t: &str, y: f64| TextItem {
+        text: t.into(),
+        at: [59.0, y + 4.0],
+        size: 2.5,
+        angle_deg: -90.0,
+        end: [59.0, y - 2.0],
+    };
+    c.numbers
+        .extend([upright("5000", 205.0), upright("3000", 245.0)]);
+    let found = c.dimensions(None);
+    let told: Vec<_> = (found.iter().filter(|c| c.by_numbers))
+        .map(lengths)
+        .collect();
+    assert_eq!(sorted(told), [[30.0, 50.0]], "{found:?}");
+    assert_eq!(
+        found.iter().filter(|c| !c.by_numbers && !c.no_text).count(),
+        2
+    );
+}
+
+/// One number is no scale: a line between two others with a number that
+/// happens to fit is no dimension.
+#[test]
+fn two_numbers_tell_no_chain_on_a_sheet_without_one() {
+    let mut c = PageContent::default();
+    for y in [60.0, 120.0] {
+        c.segments.push(line([60.0, y], [110.0, y], 0.18));
+        (c.segments).extend([60.0, 110.0].map(|x| line([x, y - 26.0], [x, y + 26.0], 0.13)));
+        c.numbers.push(text("5000", 85.0, y - 1.0));
+    }
+    let found = c.dimensions(None);
+    assert!(found.iter().all(|c| !c.by_numbers), "{found:?}");
+}
+
+/// Level numbers 2 mm beside an upright chain are of it.
+#[test]
+fn level_numbers_beside_an_upright_chain_count() {
+    let mut c = PageContent::default();
+    let marks = [90.0, 140.0, 152.0, 180.0];
+    c.segments.push(line([88.0, 90.0], [88.0, 180.0], 0.18));
+    (c.segments).extend(marks.map(|y| line([99.0, y], [86.5, y], 0.18)));
+    for (t, y) in [("5000", 115.0), ("1200", 146.0), ("2800", 166.0)] {
+        c.numbers.push(text(t, 88.0 - 2.0 - 4.0, y + 1.25));
+    }
+    let found = c.dimensions(None);
+    assert_eq!(sorted(found.iter().map(lengths)), [[28.0, 12.0, 50.0]]);
+    assert!(!found[0].no_text, "{found:?}");
+}

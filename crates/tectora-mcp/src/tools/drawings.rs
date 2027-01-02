@@ -660,6 +660,9 @@ impl Server {
                 if c.possible_pattern {
                     v["possible_pattern"] = json!(true);
                 }
+                if c.by_numbers {
+                    v["by_numbers"] = json!(true);
+                }
                 if c.no_text {
                     v["no_text"] = json!(true);
                 }
