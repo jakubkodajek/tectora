@@ -501,6 +501,76 @@ fn a_corner_past_its_verge_under_a_neighbours_overhang_is_taken() {
     }
 }
 
+/// P-1: the wing's eave hangs in the air over the house, but not over the dormer:
+/// its front wall goes up through the wing's roof. At y = 0.1 the wall stands on
+/// 3 + 0.6 tan 40° = 3.503 m, and 0.49 m inside the wing's eave the wing's roof is
+/// at 3.6 + 0.49 tan 60° = 4.449 m. In one outline and as two buildings.
+#[test]
+fn a_front_wall_up_through_a_wings_overhang_is_refused() {
+    let one = |pitch: f64, eave: f64| {
+        vec![
+            (0., 0., 40., 3.),
+            (3., 0., pitch, eave),
+            (3., -5., 90., 3.),
+            (8., -5., pitch, eave),
+            (8., 0., 40., 3.),
+            (12., 0., 90., 3.),
+            (12., 8., 40., 3.),
+            (0., 8., 90., 3.),
+        ]
+    };
+    let house = [
+        (0., 0., 40., 3.),
+        (12., 0., 90., 3.),
+        (12., 8., 40., 3.),
+        (0., 8., 90., 3.),
+    ];
+    let wing = |pitch: f64, eave: f64| {
+        [
+            (3., -5., 90., eave),
+            (8., -5., pitch, eave),
+            (8., 4., 90., eave),
+            (3., 4., pitch, eave),
+        ]
+    };
+    for (pitch, eave, wall, by) in [
+        (60.0, 3.6, 0.3, 0.646),
+        (40.0, 3.6, 0.3, 0.208),
+        (60.0, 3.6, 0.1, 0.846),
+        (40.0, 4.0, 0.5, 0.408),
+    ] {
+        for turn in [0.0_f64, 33.0] {
+            let (sin, cos) = turn.to_radians().sin_cos();
+            let start = (0.99 * cos - 0.1 * sin, 0.99 * sin + 0.1 * cos);
+            let mut two = uneven(&house, turn);
+            two.parts
+                .extend(uneven(&wing(pitch, eave), turn).parts.into_iter().take(1));
+            for (drawn, p) in [
+                ("one outline", uneven(&one(pitch, eave), turn)),
+                ("two buildings", two),
+            ] {
+                let d = dormer(&p, DormerKind::Gable, start, turn, wall);
+                let at = format!("{drawn}, {pitch} {eave} {wall}, turned {turn}");
+                refused_and_told(&p, &d, by, &at);
+            }
+        }
+    }
+}
+
+/// N-3: a front along the edge of a taller house's overhang, which covers it to
+/// its middle and further, 2 m over the dormer's eave.
+#[test]
+fn a_front_all_along_under_an_overhang_high_above_it_is_taken() {
+    let p = job(vec![house(40.0), taller_from(12.0)]);
+    for x in [11.49, 11.5, 11.505, 11.509] {
+        let mut d = dormer(&p, DormerKind::Gable, (x, 3.0), 90.0, 0.0);
+        d.width = 1.5;
+        let host = host_slope_in(&host_roof(&p), &d).unwrap();
+        d.eave_height = ((host.height + 0.5) * 1000.0).round() / 1000.0;
+        taken_and_not_told(None, &with(&p, &d), &format!("{x}"));
+    }
+}
+
 /// The house with its front wall curved inwards from x = 2 to 10: 12 walls on a
 /// circle of 5 m round (6, -3), 8.855 degrees between two, their corners stored
 /// to millimetres. One of them is at (6, 2).
