@@ -798,6 +798,7 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_turned_on_one_face_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_corner_under_a_neighbours_overhang_is_taken`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_corner_under_a_wings_overhang_past_the_valley_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_with_its_middle_on_the_valley_line_is_refused`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_wing_with_a_higher_eave_counts_from_where_its_valley_starts`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_turned_over_a_concave_pitch_break_is_taken`

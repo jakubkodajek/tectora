@@ -825,8 +825,9 @@ fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> 
     let top = p.eave_height + wall_rise(p);
     let mid = front_middle(p);
     let behind = Point2::new(mid.x - sin * INSIDE, mid.y + cos * INSIDE);
-    let (host, slope) = super::probe::host_plane_at(geos, behind)?;
-    let own_wall = roof_at(geos, behind)?.wall;
+    // Its plane and its wall of one face, where two meet under the middle.
+    let host = roof_at(geos, behind)?;
+    let own_wall = host.wall;
     let depth = |along: f64, inwards: f64| {
         let corner = Point2::new(p.start.x + cos * along, p.start.y + sin * along);
         let beside = Point2::new(
@@ -834,7 +835,9 @@ fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> 
             corner.y + (sin * inwards + cos) * CORNER_HAIR,
         );
         let over = roof_over_corner(geos, corner, beside)?;
-        let own_at = |q: Point2| host + slope[0] * (q.x - behind.x) + slope[1] * (q.y - behind.y);
+        let own_at = |q: Point2| {
+            host.z + host.slope[0] * (q.x - behind.x) + host.slope[1] * (q.y - behind.y)
+        };
         let on_own = [corner, beside]
             .iter()
             .any(|at| on_wall_face(geos, own_wall, *at));
@@ -843,10 +846,10 @@ fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> 
             return None;
         }
         let own = own_at(corner);
-        let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * over.steep;
+        let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * over.steep();
         let below = over.z - top;
         (below.is_finite() && below > rounded && over.z - own > rounded)
-            .then_some((below, over.steep))
+            .then_some((below, over.steep()))
     };
     let (below, steep) = [depth(0.0, 1.0), depth(p.width, -1.0)]
         .into_iter()
@@ -869,21 +872,27 @@ fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> 
 /// building and wall its face belongs to.
 struct RoofAt {
     z: f64,
-    steep: f64,
+    /// Its gradient (dz/dx, dz/dy).
+    slope: [f64; 2],
     wall: (usize, usize),
+}
+
+impl RoofAt {
+    fn steep(&self) -> f64 {
+        self.slope[0].hypot(self.slope[1])
+    }
 }
 
 /// The highest roof of `geos` at `at`, `None` off the roof.
 fn roof_at(geos: &[crate::result::RoofGeometry], at: Point2) -> Option<RoofAt> {
     (geos.iter().enumerate())
         .filter_map(|(part, g)| {
-            let of = std::slice::from_ref(g);
-            let (z, g) = super::probe::host_plane_at(of, at)?;
-            let edge = super::probe::top_face_at(of, at)?.edge;
+            let face = super::probe::top_face_at(std::slice::from_ref(g), at)?;
+            let [a, b, c] = crate::check::plane_of(&face.polygon)?;
             Some(RoofAt {
-                z,
-                steep: g[0].hypot(g[1]),
-                wall: (part, edge),
+                z: a * at.x + b * at.y + c,
+                slope: [a, b],
+                wall: (part, face.edge),
             })
         })
         .max_by(|a, b| a.z.total_cmp(&b.z))
@@ -901,7 +910,8 @@ fn roof_over_corner(
 ) -> Option<RoofAt> {
     let here = roof_at(geos, corner)?;
     // Further down than the steeper of the two faces falls on the way.
-    let falls = |b: &RoofAt| WALL_HEIGHT_EPS + CORNER_HAIR * 2f64.sqrt() * here.steep.max(b.steep);
+    let falls =
+        |b: &RoofAt| WALL_HEIGHT_EPS + CORNER_HAIR * 2f64.sqrt() * here.steep().max(b.steep());
     match roof_at(geos, beside) {
         Some(beside) if here.z - beside.z > falls(&beside) => Some(beside),
         _ => Some(here),

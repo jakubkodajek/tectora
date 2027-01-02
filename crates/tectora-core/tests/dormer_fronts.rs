@@ -325,6 +325,24 @@ fn a_front_corner_under_a_wings_overhang_past_the_valley_is_refused() {
     }
 }
 
+/// The middle of the front stands on the valley line itself, where the faces of
+/// both walls lie, and the front square to it: each corner is on a face of its
+/// own, 0.7 tan 40° = 0.587 m over the middle.
+#[test]
+fn a_front_with_its_middle_on_the_valley_line_is_refused() {
+    let p = angled();
+    let mut d = default_params(
+        DormerKind::Gable,
+        Point2::new(5.7, 4.3),
+        f64::to_radians(135.0),
+        0.0,
+    );
+    d.width = 1.4 * f64::sqrt(2.0);
+    let host = host_slope_in(&host_roof(&p), &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    refused_and_told(&p, &d, 0.587, "on the line");
+}
+
 /// A crossing wing of 40 degrees with its eave at 3.6 m: up to y = 0.215 that eave
 /// hangs in the air over the house's roof, from there on the two meet in a valley.
 /// At y = 0.5 the corner lies 0.49 tan 40° + 0.6 - 1 tan 40° = 0.172 m under it.
