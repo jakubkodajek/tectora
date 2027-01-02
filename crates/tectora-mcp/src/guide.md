@@ -1303,9 +1303,13 @@ an image makes dimension text unreadable. Use the drawing tools:
   and miss here with `measure_drawing`. `possible_box_side: true` marks a
   chain that closes a box: the dimension of an edge in the same pen, or a side
   of a chimney; look at the sheet first. `no_text: true`: the page has its numbers as
-  text, but none beside this chain is as long as one of its dimensions, so it
-  is most likely a wall, rafters, tiles or an edge (or a dimension not drawn
-  to scale); such chains come last. Where numbers are in the text, chains are
+  text, but none beside this chain fits its length: most likely a wall, rafters,
+  tiles or an edge; it can also be a dimension not drawn to scale or one of a
+  detail at another scale; such chains come last. `by_numbers: true`: read
+  from the numbers beside it, its marks were not recognised: look at the
+  sheet. The rules of tables (a schedule, a list, a title block) are not
+  listed; `note` counts them (`searched.table_lines` when no chain is
+  found), and a table rule that is listed has `no_text`. Where numbers are in the text, chains are
   read by them, whatever the length or pen of their extension lines, and a
   size such as `78/118` beside a line is no dimension unless the line is
   that long. On a page without a text layer

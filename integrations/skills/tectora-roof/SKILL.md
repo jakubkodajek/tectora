@@ -49,7 +49,7 @@ app, restart the AI app, and try again.
    grid on every image.
 4. Get lengths from the drawing, not from pixels: `drawing_dimensions` gives
    the drawn length of the dimensions it finds (its `note` says how many
-   dimension-like lines it left out). A chain with `no_text`,
+   dimension-like lines it left out). A chain with `no_text`, `by_numbers`,
    `possible_pattern` or `possible_box_side` may be no dimension, and at its
    `possible_marks` it may be divided: look at the sheet. `trace_outline` gives the exact outline in
    metres (counter-clockwise: with `order_turned: true` match edges by the

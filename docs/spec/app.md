@@ -1862,6 +1862,14 @@ How `drawing_dimensions` reads a sheet:
   that has numbers as text, a chain none of whose spans a number fits has `no_text`
   and comes last (a wall, rafters, tiles, or a dimension not drawn to scale). On a page
   without a text layer no chain has it, and the note says so.
+- A chain that exists only by its numbers has `by_numbers`; its scale is that of the
+  chains read by their marks, and without such chains three agreeing numbers
+  outside tables. The rules of a table (closed cells around texts of which fewer
+  than half are as long as their cells) get no number, are not listed and are
+  counted in the note and in `searched.table_lines`. A number adds a mark inside a
+  read span only when the part on the other side has its number too; otherwise the
+  span stays whole and the place is in `possible_marks`. The spans of a chain add
+  up to its length.
 - Eight or more equal spans without a number are `possible_pattern`; under 5 mm
   they are left out and counted in the note. An edge, a row of rafters or a wall
   that closes a box is `possible_box_side`; a wall in section under 5 mm wide in a
@@ -1927,6 +1935,18 @@ How `drawing_dimensions` reads a sheet:
 - Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::every_chain_with_its_numbers_is_read`
 - Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_page_with_numbers_tells_lines_without_one`
 - Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_unit_that_is_no_number_counts_as_one`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_table_is_no_dimension`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::the_rules_of_a_table_without_numbers_are_in_doubt`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_chain_read_from_its_numbers_says_so`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::two_numbers_tell_no_chain_on_a_sheet_without_one`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_dimension_without_its_number_stays_whole`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_number_for_one_part_divides_no_dimension`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_short_dimension_keeps_its_length`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::a_number_written_across_an_axis_is_not_of_it`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::the_spans_of_a_chain_add_up_to_its_length`
+- Oracle: `crates/tectora-drawing/src/hunt_whole_r3_draw.rs::level_numbers_beside_an_upright_chain_count`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_draw.rs::the_rules_of_a_window_schedule_are_counted_and_not_listed`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_draw.rs::a_chain_read_from_its_numbers_is_flagged`
 - Oracle: `crates/tectora-drawing/src/numbers.rs::only_a_length_is_the_number_of_a_dimension`
 
 ### PAR-013 The roof check warns of walls entered at the roof edge
