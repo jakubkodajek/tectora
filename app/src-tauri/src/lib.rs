@@ -410,12 +410,13 @@ fn list_deleted(state: State<AppState>) -> CmdResult<Vec<tectora_core::store::Tr
     guard(|| Ok(state.store().try_trash()?))
 }
 
-/// Brings trash entry `entry` back (`Store::restore`, the MCP tool
-/// `restore_project`); returns the job's id, a new one when the old id was
-/// taken meanwhile. An entry that is not in the trash is `not_found`.
+/// Brings trash entry `entry` back (`jobcommands::restore_deleted`, the MCP
+/// tool `restore_project`); returns the job's id, a new one when the old id
+/// was taken meanwhile, and `unreadable` when the job is back but cannot be
+/// opened. An entry that is not in the trash is `not_found`.
 #[tauri::command(async)]
-fn restore_deleted(state: State<AppState>, entry: String) -> CmdResult<String> {
-    guard(|| Ok(state.store().restore(&entry)?))
+fn restore_deleted(state: State<AppState>, entry: String) -> CmdResult<store::Restored> {
+    guard(|| Ok(jobcommands::restore_deleted(&state.store(), &entry)?))
 }
 
 /// Gives the example jobs seeded on this first start the names `names`

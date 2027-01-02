@@ -91,8 +91,8 @@ fn an_import_ends_with_busy_while_another_program_holds_the_librarys_lock() {
     }
     let out = run.wait_with_output().unwrap();
     assert!(!out.status.success());
-    let text = String::from_utf8_lossy(&out.stdout).to_string()
-        + &String::from_utf8_lossy(&out.stderr);
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     assert!(text.contains("nothing was done, try again"), "{text}");
     assert!(lib.list().is_empty());
     drop(held);

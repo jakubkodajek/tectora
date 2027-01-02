@@ -17,7 +17,8 @@ use crate::examples::{self, StandardRoof, standard_roof};
 use crate::model::{JobInfo, RoofPart};
 use crate::settings::Settings;
 use crate::store::{
-    self, CheckedSave, FileError, RevertedChanges, Store, StoreError, USER_ACTOR, card_outlines,
+    self, CheckedSave, FileError, Restored, RevertedChanges, Store, StoreError, USER_ACTOR,
+    card_outlines,
 };
 
 /// What a command answers the UI with when it fails: a stable code, the job
@@ -118,6 +119,13 @@ pub fn duplicate_project(
     crate::library::prepare_copy(&mut project, name, job);
     // A refused copy leaves no new job (ARCH-602).
     Ok(store.copy_job(id, &project, with_files.unwrap_or(true), None)?)
+}
+
+/// Brings trash entry `entry` back (`Store::restore_reported`): the job's
+/// id, and why it cannot be opened when its file is damaged or a newer
+/// Tectora's.
+pub fn restore_deleted(store: &Store, entry: &str) -> Answer<Restored> {
+    Ok(store.restore_reported(entry, USER_ACTOR)?)
 }
 
 /// The values of the standard roof dialog, m and degrees.

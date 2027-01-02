@@ -192,7 +192,7 @@ app, restart the AI app, and try again.
    one call at a time.
    A refused call saved nothing; answers with `stored_result`,
    `load_warnings`, `review_not_written`, `record_not_written`,
-   `trash_note_not_written`, `warnings` or `roof_trouble`, and every revert answer,
+   `trash_note_not_written`, `restored_unreadable`, `warnings` or `roof_trouble`, and every revert answer,
    are explained in the guide: tell the user what they say. A refused value
    is often m against cm or mm: fix it and call again.
 7. In the check step record what you read, once the geometry is final

@@ -52,6 +52,7 @@ import type {
   TowerPresetKind,
   TowerPreview,
   TrashEntry,
+  Restored,
   UpdateProgress,
 } from "./types";
 
@@ -175,7 +176,7 @@ export const api = {
   /** Jobs and files in the library's trash (kept 30 days), newest first. */
   listDeleted: () => invoke<TrashEntry[]>("list_deleted"),
   /** Brings a trash entry back; resolves to the job's id (a new one if the old id was taken). */
-  restoreDeleted: (entry: string) => invoke<string>("restore_deleted", { entry }),
+  restoreDeleted: (entry: string) => invoke<Restored>("restore_deleted", { entry }),
   /** Names the example jobs seeded on this first start in the UI's language (example id to name). */
   nameSeededExamples: (names: Record<string, string>) => invoke<number>("name_seeded_examples", { names }),
   /** Copies a job as a new draft; `job` starts a new job from a past roof. */

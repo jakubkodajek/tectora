@@ -507,7 +507,10 @@ fn handle(store: &Store, cmd: &str, a: &Value) -> Result<Value, Fail> {
         "normalize_project" => to_json(arg::<Project>(a, "project")?),
         "delete_project" => to_json(store.delete(&id()?, USER_ACTOR, "Deleted in the app")?),
         "list_deleted" => to_json(store.try_trash()?),
-        "restore_deleted" => to_json(store.restore(&arg::<String>(a, "entry")?)?),
+        "restore_deleted" => to_json(jobcommands::restore_deleted(
+            store,
+            &arg::<String>(a, "entry")?,
+        )?),
         "name_seeded_examples" => {
             let names: std::collections::HashMap<String, String> = arg(a, "names")?;
             let seeded = std::mem::take(&mut *SEEDED.lock().unwrap_or_else(|e| e.into_inner()));
@@ -1294,6 +1297,36 @@ mod tests {
         for bad in ["0", "-5", "1.5", "30s", "600001", "99999999999999999999"] {
             assert!(action_wait(Some(bad)).is_err(), "{bad}");
         }
+    }
+
+    /// Hunt 2026-12-31 JOBS-R4-01: the app's restore says that the job it
+    /// brought back cannot be opened.
+    #[test]
+    fn the_apps_restore_says_that_the_job_cannot_be_opened() {
+        let dir = std::env::temp_dir().join(format!(
+            "tectora-ui-bridge-restore-{}-{}",
+            std::process::id(),
+            tectora_core::store::now_ms()
+        ));
+        let store = Store::new(dir.clone()).unwrap();
+        let project = examples::find("gable").unwrap().project();
+        let id = store.save(None, &project).unwrap();
+        let back = |damaged: bool| {
+            let entry = store.delete(&id, USER_ACTOR, "Old").unwrap().entry;
+            if damaged {
+                let folder = store.trash_dir().join(&entry);
+                std::fs::write(folder.join(format!("{id}.tectora")), "{ x").unwrap();
+            }
+            match handle(&store, "restore_deleted", &json!({ "entry": entry })) {
+                Ok(v) => v,
+                Err(Fail(e)) => panic!("{e}"),
+            }
+        };
+        assert_eq!(back(false), json!({ "id": id }));
+        let r = back(true);
+        assert_eq!(r["id"], json!(id));
+        assert_eq!(r["unreadable"]["code"], "unreadable", "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Hunt 2026-12-31 WR-08: what the app gets from its writes, the autosave

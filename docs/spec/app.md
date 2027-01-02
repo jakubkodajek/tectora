@@ -1056,14 +1056,22 @@ job has the id by now; when it is no longer known which job it was, because the
 file's note could not be updated (`DATA-004`), the file stays in the trash and
 the refusal says where (`file_not_linked`). A trash folder that cannot be read,
 or a link or a file in its place, is an error, never an empty trash; a missing
-one is empty.
+one is empty. A job whose file in the trash cannot be opened (damaged, or saved by
+a newer Tectora) comes back as it is, as the file is the user's, and stands among
+the library's broken files; the restore says so: to the app with the reason
+(`unreadable`), to an AI with `restored_unreadable`, the reason's `code` and a
+`note` that names the file, and by the live line `restored_unreadable`.
 
 - Status: enforced
 - Kind: decision
 - Source: owner decision 2026-11-08; hunt 2026-12-31 LIB-04, ERRJ-05, ERRJ-06,
-  SES-06
+  SES-06; decision 2027-01-02 for the job that comes back unreadable (hunt
+  2026-12-31, JOBS-R4-01)
 - Oracle: `crates/tectora-core/src/store/tests/trash.rs`
 - Oracle: `crates/tectora-mcp/src/tests/trash.rs`
+- Oracle: `crates/tectora-core/src/store/tests/trash.rs::a_job_that_comes_back_unreadable_is_restored_and_said`
+- Oracle: `crates/tectora-mcp/src/tests/trash.rs::a_restored_job_that_cannot_be_opened_is_told_with_its_file`
+- Oracle: `crates/tectora-core/examples/ui_bridge.rs::the_apps_restore_says_that_the_job_cannot_be_opened`
 
 ### DATA-004 A sidecar file never blocks the user's own act
 
