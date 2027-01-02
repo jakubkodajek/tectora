@@ -517,9 +517,10 @@ impl Server {
             Some(_) => return Err("`directions_deg` must be an array of at most 8 numbers".into()),
         };
         let content = d.content(page).map_err(|e| e.to_string())?;
-        let found = (limit > 0)
-            .then(|| content.find_lines(Some(region), min_len, limit, &directions))
-            .unwrap_or_default();
+        let found = match limit {
+            0 => tectora_drawing::LineSearch::default(),
+            _ => content.find_lines(Some(region), min_len, limit, &directions),
+        };
         let mut points_left = MAX_JOINED_OVER_ALL;
         let lines: Vec<Value> = (found.lines.iter())
             .map(|l| {
