@@ -401,6 +401,68 @@ fn a_wall_bent_in_an_outline_to_the_centimetre_keeps_its_roof() {
     assert_eq!(told, [(12.6, 4.0)]);
 }
 
+/// NEW-1: a house moved by just 1 cm with a corner put into its gable: the
+/// gable lies along its old line, whatever the arithmetic adds to the
+/// centimetre, and the longer piece keeps it.
+#[test]
+fn a_gable_moved_by_a_centimetre_and_cut_stays_on_the_longer_piece() {
+    let mut bad = Vec::new();
+    for width in 0..120 {
+        let wide = mm(10.0 + 0.07 * f64::from(width));
+        let old = [(0.0, 0.0), (wide, 0.0), (wide, 9.0), (0.0, 9.0)];
+        for by in [0.01, -0.01] {
+            let (west, east) = (by, mm(wide + by));
+            let points = [
+                (west, 0.0),
+                (east, 0.0),
+                (east, 3.1),
+                (east, 9.0),
+                (west, 9.0),
+            ];
+            let (got, told) = given(&unlike(&old), &points, &fresh());
+            let pitches: Vec<f64> = got.edges.iter().map(|e| e.pitch_deg).collect();
+            if pitches != [30.0, 12.0, 31.0, 32.0, 33.0] || told != points[1..2] {
+                bad.push((wide, by, pitches));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}: {bad:?}", bad.len());
+}
+
+/// NEW-3: the corners of a Z stored about 1 cm askew, its outline given to the
+/// centimetre without the east wing and with a corner cut off. The gable made
+/// longer lies along its old wall where that stood, though a line drawn on
+/// past its end is 1.6 cm off.
+#[test]
+fn a_wall_made_longer_keeps_its_roof_where_the_old_one_was_askew() {
+    let old = [
+        (-0.004, 0.001),
+        (9.51, 0.03),
+        (9.501, 4.736),
+        (16.873, 4.73),
+        (16.835, 12.941),
+        (7.4, 12.916),
+        (7.392, 8.249),
+        (0.013, 8.281),
+    ];
+    let points = [
+        (0.0, 0.0),
+        (7.99, 0.03),
+        (9.51, 1.55),
+        (9.51, 8.28),
+        (0.01, 8.28),
+    ];
+    let old = house(&old, &[1, 5]);
+    let eave = default_wall(&old).unwrap();
+    for first in 0..points.len() {
+        for back in [false, true] {
+            let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+            assert_eq!(listed(&got), listed(&house(&points, &[2])));
+            assert_eq!(told, points[1..2]);
+        }
+    }
+}
+
 // ------------------------- D4: neither the first corner nor the way round
 
 /// OUTA-05: a U given as its mirror image in its own place. Its south side
@@ -443,6 +505,26 @@ fn a_nearly_square_house_moved_and_corrected_is_not_turned() {
         let built = house(&points, &[1, 3]);
         let [_, f, o, t] = figures(&built);
         becomes(&house(&old, &[1, 3]), &points, &[1, 3], &[], [f, o, t]);
+    }
+}
+
+/// NEW-4: an L given as its mirror image in its own place was not mirrored
+/// (`INP-007`, 2): the end of the wing on the other side is a new wall, an eave
+/// that is named.
+#[test]
+fn the_wing_of_an_l_mirrored_in_its_place_is_new_and_named() {
+    let points: Vec<Xy> = L.iter().rev().map(|&(x, y)| (14.0 - x, y)).collect();
+    let old = house(L, &[1, 4]);
+    let eave = default_wall(&old).unwrap();
+    for first in 0..points.len() {
+        for back in [false, true] {
+            let (got, told) = given(&old, &from_corner(&points, first, back), &eave);
+            let end = (got.edges.iter())
+                .find(|e| e.start == at((14.0, 11.0)))
+                .unwrap();
+            assert_eq!(end.pitch_deg, 40.0);
+            assert!(told.contains(&(14.0, 11.0)), "{told:?}");
+        }
     }
 }
 
@@ -658,6 +740,10 @@ fn the_outline_sent_again_changes_no_wall() {
                     let (new, told) = given(&old, &from_corner(points, first, back), &fresh());
                     assert_eq!(listed(&new), listed(&unlike(points)), "{what}");
                     assert_eq!(told, [], "{what}");
+                    if points == stored {
+                        // Nothing is changed, the order of the walls neither.
+                        assert_eq!(new.edges, old.edges, "{what}");
+                    }
                 }
             }
         }
@@ -777,13 +863,54 @@ fn a_listed_direction_change_moves_with_its_building() {
     }
 }
 
+/// NEW-2: the gable past which the roof goes on was the piece (0,0)-(6.447,0)
+/// of a straight wall; a corner is put into it, and its end is 3 mm farther.
+/// That is no piece of the wall after it: both pieces are the gable's, and the
+/// shorter is named.
+#[test]
+fn of_two_pieces_of_a_continuing_gable_the_shorter_is_named() {
+    let mut old = unlike(&[
+        (-0.008, -0.009),
+        (6.447, 0.018),
+        (15.437, 0.044),
+        (15.437, 11.267),
+        (0.029, 11.357),
+    ]);
+    old.edges[0].pitch_deg = 90.0;
+    old.edges[0].roof_continues = true;
+    let points = [
+        (-0.01, -0.01),
+        (3.99, 0.01),
+        (6.45, 0.02),
+        (15.44, 11.27),
+        (0.03, 11.36),
+    ];
+    let mut new = anew(&points, &fresh());
+    let found = match_walls(&old, &mut new, &fresh());
+    assert_eq!(found.from[..2], [Some(0), Some(0)], "{found:?}");
+    assert!(found.new_walls.contains(&1), "{found:?}");
+    assert!(!found.new_walls.contains(&0), "{found:?}");
+}
+
 /// An old wall is one new wall: of several that have its definition all but one
 /// are in `new_walls`. Every wall is a gable past which the roof goes on, so
 /// pieces of a wall keep its definition.
 #[test]
 fn no_old_wall_is_two_new_ones() {
     let mut bad = Vec::new();
-    for (what, mut old, points) in changed() {
+    let mut cases = changed();
+    // As many corners as before, in the same place: a joint moved along.
+    for (name, shape) in shapes() {
+        for k in 0..shape.len() {
+            let joint = |share: f64| with(shape, k, &[(share, 0.0)]);
+            cases.push((
+                format!("{name}, a joint in wall {k} moved"),
+                unlike(&joint(0.7)),
+                joint(0.3),
+            ));
+        }
+    }
+    for (what, mut old, points) in cases {
         for e in &mut old.edges {
             e.pitch_deg = 90.0;
             e.roof_continues = true;

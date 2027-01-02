@@ -224,13 +224,51 @@ fn set_outline_turns_no_nearly_square_house() {
     assert_eq!(gable, [false, true, false, true]);
 }
 
-/// CODE-003: the tool tells that a building that still stands is not mirrored.
+/// CODE-003, NEW-4: what reads the tool, its guide and the skill is told that a
+/// building mirrored where it stands does not keep its roofs.
 #[test]
 fn set_outline_says_that_a_building_that_stands_is_not_mirrored() {
     let tool = super::super::tools::walls::set_outline_tool();
-    let text = tool["description"].as_str().unwrap();
-    assert!(text.contains("read in place, not as mirrored or turned"));
-    assert!(text.contains("mirror or turn a building with `transform_part`"));
+    for (what, text) in [
+        ("tool", tool["description"].as_str().unwrap()),
+        ("guide", include_str!("../guide.md")),
+        (
+            "skill",
+            include_str!("../../../../integrations/skills/tectora-roof/SKILL.md"),
+        ),
+    ] {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let says = "a mirrored outline keeps its roofs only when the building is placed elsewhere; in place use `transform_part`";
+        assert!(words.contains(says), "{what}");
+    }
+}
+
+/// NEW-4: an L mirrored where it stands: the end of its wing is named.
+#[test]
+fn set_outline_names_the_wing_of_an_l_mirrored_in_its_place() {
+    let old = [
+        [0.0, 0.0],
+        [14.0, 0.0],
+        [14.0, 6.0],
+        [6.0, 6.0],
+        [6.0, 11.0],
+        [0.0, 11.0],
+    ];
+    let points = [
+        [0.0, 0.0],
+        [14.0, 0.0],
+        [14.0, 11.0],
+        [8.0, 11.0],
+        [8.0, 6.0],
+        [0.0, 6.0],
+    ];
+    let mut s = server();
+    let id = create(&mut s, &old, &[1, 4]);
+    let r = set_outline(&mut s, &id, &points);
+    let new = r["new_walls"].as_array().unwrap();
+    assert!(new.contains(&json!(2)), "{r}");
+    let job = s.store.load(&id).unwrap();
+    assert!(!job.parts[0].edges[2].is_gable());
 }
 
 /// D4, OUTB-04: the same corners from another one, or the other way round,
