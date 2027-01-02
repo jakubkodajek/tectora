@@ -657,3 +657,170 @@ fn a_closed_recess_without_right_angles_has_its_figures_in_every_turn() {
         }
     }
 }
+
+/// The area of the pitched roof of `corners` in plan: one eave, 45 degrees all
+/// round. `None` where it has none.
+fn pitched_plan(corners: &[Corner]) -> Option<f64> {
+    let mut p = house(corners);
+    p.flat_roof = false;
+    let roof = &generate_project(&p)[0];
+    let area: f64 = roof.faces.iter().map(|f| f.area).sum();
+    (roof.error.is_none() && area > 0.0).then_some(area / std::f64::consts::SQRT_2)
+}
+
+/// Nine walls in a zigzag with overhangs of 0 to 2 m: sound walls whose pitched
+/// roof is refused.
+const ZIGZAG: [Corner; 9] = [
+    (-5.03, -3.99, 2.0),
+    (-2.97, -6.01, 1.0),
+    (-3.24, -3.77, 0.5),
+    (-2.01, -5.6, 0.0),
+    (0.0, -8.59, 0.5),
+    (3.04, -5.02, 0.5),
+    (2.49, -5.74, 0.0),
+    (6.0, -4.99, 0.0),
+    (5.02, -1.05, 0.0),
+];
+
+/// Area and eave of the eave outline of nine walls drawn as [`ZIGZAG`], by plane
+/// geometry. The third and the fourth wall are in one line with 0.5 m and no
+/// overhang, so the eave steps at their joint, square to them. The second wall,
+/// moved out by its 1 m, ends on that step: the third has no eave. Nor has the
+/// sixth, in the notch the overhangs close. Each corner is where two lines meet.
+fn zigzag_outline(walls: &[Corner; 9]) -> (f64, f64) {
+    // A line by a point and its direction.
+    let eave = |k: usize| {
+        let ((ax, ay, over), (bx, by, _)) = (walls[k], walls[(k + 1) % 9]);
+        let len = (bx - ax).hypot(by - ay);
+        let (x, y) = ((bx - ax) / len, (by - ay) / len);
+        ((ax + y * over, ay - x * over), (x, y))
+    };
+    let (joint, (x, y)) = eave(3);
+    let step = (joint, (-y, x));
+    let lines = [
+        eave(8),
+        eave(0),
+        eave(1),
+        step,
+        eave(3),
+        eave(4),
+        eave(6),
+        eave(7),
+    ];
+    let corners: Vec<(f64, f64)> = (0..8)
+        .map(|k| {
+            let ((p, u), (q, v)) = (lines[k], lines[(k + 1) % 8]);
+            let s = ((q.0 - p.0) * v.1 - (q.1 - p.1) * v.0) / (u.0 * v.1 - u.1 * v.0);
+            (p.0 + u.0 * s, p.1 + u.1 * s)
+        })
+        .collect();
+    let sides = (0..8).map(|k| (corners[k], corners[(k + 1) % 8]));
+    let twice: f64 = sides.clone().map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
+    (
+        twice / 2.0,
+        sides.map(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1)).sum(),
+    )
+}
+
+/// MODEL-002, FLAT-R1-01: a flat roof does not depend on whether the pitched roof
+/// on its walls comes out: 53.85 m2 and 41.15 m by plane geometry. With the second
+/// corner 1 and 2 cm farther east the pitched roof comes out, with a plan of 53.88
+/// and 53.91 m2: the same 3.3 dm2 for each centimetre.
+#[test]
+fn a_flat_roof_whose_pitched_roof_is_refused_has_its_eave_outline() {
+    assert_eq!(pitched_plan(&ZIGZAG), None);
+    let want = zigzag_outline(&ZIGZAG);
+    assert!((want.0 - 53.847).abs() < 1e-3 && (want.1 - 41.151).abs() < 1e-3);
+    let [one, two] = [0.01, 0.02].map(|by| {
+        let mut beside = ZIGZAG;
+        beside[1].0 += by;
+        pitched_plan(&beside).expect("the neighbour has a roof")
+    });
+    assert!((2.0 * one - two - want.0).abs() < 1e-3, "{one} {two}");
+    for deg in [0.0, 17.0, 73.0] {
+        let got = figures(&house(&turned(&ZIGZAG, deg, (0.0, 0.0))));
+        assert!(
+            (got.0 - want.0).abs() < 0.02 && (got.1 - want.1).abs() < 0.02,
+            "{deg} degrees: {got:?} for {want:?}"
+        );
+    }
+}
+
+/// The same for 3,000 such plans, every corner up to 5 cm aside on whole
+/// centimetres: the area is that of the pitched plan and, where that roof is
+/// refused, that by plane geometry.
+#[test]
+fn flat_roofs_of_zigzag_walls_have_their_plan_whether_or_not_a_pitched_roof_comes_out() {
+    let mut seed = 8_u64;
+    let mut aside = move || {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        ((seed >> 33) % 11) as f64 / 100.0 - 0.05
+    };
+    let cm = |v: f64| (v * 100.0).round() / 100.0;
+    let (mut refused, mut wrong) = (0, Vec::new());
+    for _ in 0..3000 {
+        let corners = ZIGZAG.map(|(x, y, over)| (cm(x + aside()), cm(y + aside()), over));
+        // The notch may come to lie across the wall beside it: no valid job.
+        if house(&corners).validate().is_err() {
+            continue;
+        }
+        let plan = pitched_plan(&corners).unwrap_or_else(|| {
+            refused += 1;
+            zigzag_outline(&corners).0
+        });
+        let got = figures(&house(&corners)).0;
+        if (got - plan).abs() > 0.02 {
+            wrong.push(format!("{got:.3} for {plan:.3}: {corners:?}"));
+        }
+    }
+    assert!(refused > 20, "{refused}");
+    assert!(
+        wrong.is_empty(),
+        "{} of {refused} wrong: {wrong:#?}",
+        wrong.len()
+    );
+}
+
+/// INP-004, REV2-02: four buildings of 500 walls, the most a job may have, their
+/// corners in turn 32 and 40 m from the middle: 25,094.94 m2. The outline alone is
+/// far less work than the pitched roof over it, which is over the bound.
+#[test]
+fn a_flat_job_at_the_limits_of_its_walls_calculates() {
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let mut p = Project::new("zigzag");
+    p.flat_roof = true;
+    for k in 0..4 {
+        let star: Vec<Corner> = (0..500)
+            .map(|i| {
+                let (sin, cos) = (f64::from(i) * 0.72).to_radians().sin_cos();
+                let far = if i % 2 == 0 { 32.0 } else { 40.0 };
+                (mm(far * cos) + 100.0 * f64::from(k), mm(far * sin), 0.5)
+            })
+            .collect();
+        p.parts.extend(house(&star).parts);
+    }
+    let (got, steps) = bounded_by(LIMIT, || figures(&p));
+    let area = got.expect("within the bound").0;
+    assert!((area - 25_094.94).abs() < 0.01, "{area}");
+    assert!(steps < LIMIT / 2, "{steps}");
+}
+
+/// MODEL-012, MODEL-013, REV2-01: the eave round a courtyard has the same lines in
+/// every pose, none shorter than two points that are one (1e-7 m): 4 of 11 m round
+/// the house, the front one too where the overhangs close the slit in it, and 4
+/// of 3 m round the courtyard. 112 m2 and 56 m.
+#[test]
+fn the_eave_round_a_courtyard_has_the_same_lines_in_every_turn() {
+    for deg in (0..72).map(|k| f64::from(k) * 5.0).chain([13.0]) {
+        let geo = &generate_project(&house(&turned(&COURT, deg, (0.0, 0.0))))[0];
+        let mut eaves: Vec<f64> = (geo.lines.iter().map(|l| l.length())).collect();
+        eaves.sort_by(f64::total_cmp);
+        let want = [3.0, 3.0, 3.0, 3.0, 11.0, 11.0, 11.0, 11.0];
+        let same = |(a, b): (&f64, &f64)| (a - b).abs() < 1e-5;
+        assert!(
+            eaves.len() == want.len() && eaves.iter().zip(&want).all(same),
+            "{deg} degrees: {eaves:?}"
+        );
+        assert!((geo.faces[0].area - 112.0).abs() < 1e-4, "{deg}");
+    }
+}
