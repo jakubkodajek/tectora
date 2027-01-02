@@ -324,3 +324,56 @@ fn a_break_at_the_eave_stays_there_when_the_eave_height_is_moved() {
         assert_eq!(p.parts[0].edges[0].breaks, to_60(eave));
     }
 }
+
+/// Eave heights finer than a millimetre, each a whole number of millimetres from
+/// the one before: two pairs, and 100 each that round down and up to the
+/// millimetre.
+fn whole_millimetres_apart() -> Vec<Vec<f64>> {
+    let typed = |v: u32| f64::from(v) / 1e4;
+    let chain = |last: u32| {
+        let at = |k: u32| typed(20_000 + 10 * ((k * k * 37 + k * 911) % 6000) + last);
+        (0..=100).map(at).collect()
+    };
+    vec![
+        vec![3.1234, 3.6234],
+        vec![3.0004, 4.0004],
+        chain(4),
+        chain(6),
+    ]
+}
+
+/// The eave height moved on from one finer than a millimetre, by whole
+/// millimetres too: nothing in the way it goes says so, the break is at the eave
+/// all the same.
+#[test]
+fn a_break_at_an_eave_finer_than_a_millimetre_stays_there_when_moved_again() {
+    use tectora_core::edit::height::set_part_eave_height;
+    let want = calc(&broken(0, 3.0, 0.0));
+    let (mut bad, mut moves) = (Vec::new(), 0);
+    for chain in whole_millimetres_apart() {
+        let mut was = house(0.0);
+        for e in &mut was.parts[0].edges {
+            e.eave_height = chain[0];
+        }
+        was.parts[0].edges[0].breaks = to_60(chain[0]);
+        for &eave in &chain[1..] {
+            moves += 1;
+            let mut p = was.clone();
+            assert!(set_part_eave_height(&mut p, 0, eave).unwrap(), "{eave}");
+            let at = p.parts[0].edges[0].breaks[0].height;
+            let got = calc(&p);
+            let same =
+                (got.area - want.area).abs() < 1e-6 && got.lines.keys().eq(want.lines.keys());
+            if at < eave || check_written(Some(&was), &p).is_err() || !same {
+                bad.push(format!(
+                    "{eave}: break at {at}, {} {:?}",
+                    got.area, got.lines
+                ));
+            }
+            p.parts[0].edges[0].breaks = to_60(eave);
+            was = p;
+        }
+    }
+    let first = bad[..bad.len().min(4)].join("\n");
+    assert!(bad.is_empty(), "{} of {moves}:\n{first}", bad.len());
+}

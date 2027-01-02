@@ -482,6 +482,56 @@ fn an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along() {
     }
 }
 
+/// Moved on from there by whole millimetres, without going back to one between:
+/// two pairs, and 100 each that round down and up to the millimetre.
+#[test]
+fn an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along() {
+    let typed = |v: u32| f64::from(v) / 1e4;
+    let chain = |last: u32| -> Vec<f64> {
+        let at = |k: u32| typed(20_000 + 10 * ((k * k * 37 + k * 911) % 6000) + last);
+        (0..=100).map(at).collect()
+    };
+    let (mut bad, mut moves) = (Vec::new(), 0);
+    for chain in [
+        vec![3.1234, 3.6234],
+        vec![3.0004, 4.0004],
+        chain(4),
+        chain(6),
+    ] {
+        let mut s = server();
+        let id = house(&mut s);
+        let wall = |x: u32, y: u32| json!({ "start": { "x": x, "y": y }, "pitch_deg": 40, "eave_height": chain[0], "overhang": 0 });
+        let mut front = wall(0, 0);
+        front["breaks"] = json!([{ "height": chain[0], "pitch_deg": 60 }]);
+        let mut p = s.store.load(&id).unwrap();
+        p.parts[0].edges =
+            serde_json::from_value(json!([front, wall(10, 0), wall(10, 8), wall(0, 8)])).unwrap();
+        s.store.save(Some(id.clone()), &p).unwrap();
+        for &eave in &chain[1..] {
+            moves += 1;
+            let args = json!({ "part": 0, "eave_height": eave });
+            if let Err(e) = call(&mut s, &id, "set_part_height", args) {
+                bad.push(format!("{eave}: {e}"));
+                continue;
+            }
+            let p = s.store.load(&id).unwrap();
+            let e = &p.parts[0].edges[0];
+            let c = s.call_tool("calc", &json!({ "id": id })).unwrap();
+            let total = &c["total"];
+            let broken = total["lines_by_dacad_code_m"].get("c").is_some();
+            if e.eave_height != eave
+                || e.breaks[0].height < eave
+                || total["roof_area_m2"] != 112.85
+                || broken
+            {
+                bad.push(format!("{eave}: {:?} {total}", e.breaks));
+            }
+        }
+    }
+    let first = bad[..bad.len().min(4)].join("\n");
+    assert!(bad.is_empty(), "{} of {moves}:\n{first}", bad.len());
+}
+
 /// A job stored with such a break takes other edits, a move and a copy.
 #[test]
 fn a_stored_break_a_hair_below_the_eave_stops_no_other_tool() {
