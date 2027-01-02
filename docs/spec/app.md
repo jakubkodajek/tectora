@@ -730,8 +730,9 @@ alone. Each wall is by the first of these that holds:
    turned and not mirrored, only corrected. So a U given as its mirror image
    where it stands has one leg made shorter and the other longer, whichever
    corner comes first; the mirror tool mirrors a building. Any other building is
-   the first of these that fits: moved only (2 cm), mirrored (2 cm), turned
-   (10 cm), not turned but of another size, turned and of another size. Where
+   the first of these that fits: moved only or corrected without a
+   turn (10 cm, so a nearly square house made a little wider is not turned),
+   mirrored (2 cm), turned (10 cm), not turned but of another size, turned and of another size. Where
    several turns fit alike (a rectangle, a square), it was not turned, else given
    in the order it had, else turned the least. A rectangle turned by exactly 180
    degrees is so read as moved: its figures are the same.
@@ -744,7 +745,8 @@ alone. Each wall is by the first of these that holds:
    old wall. In one position as many walls as before, each turned by less than 60
    degrees, are the old ones in their order; else an old wall is the longest of
    the new ones that run its way (within 2.5 degrees), by more than 1 cm, so the cheek of a porch or bay does not
-   get the roof of the long wall beside it. Where several old walls are left in
+   get the roof of the long wall beside it; this counts for all walls in that
+   position, also where they lie apart (two recesses down to the same wall). Where several old walls are left in
    one position, a new one is the one of them that is both the longest and the
    nearest, and only if the building bends the same way at its ends. Where that
    cannot be told the wall is new; the definition of a wall that is gone goes
@@ -757,7 +759,9 @@ alone. Each wall is by the first of these that holds:
    definition (`PROD-013`).
 
 `edit::outline::match_walls` also returns which old wall each new one has its
-definition from, by the numbers of the stored building, and none for a new wall.
+definition from, by the numbers of the stored building, and none for a new wall: for each wall of the building after the call, whose order
+is the stored one for the same corners. Where several name one old wall, the one
+that is not in `new_walls` is that wall.
 
 Open, because the corners alone do not say what was meant:
 
@@ -969,6 +973,12 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::the_old_wall_of_each_new_one_is_where_its_definition_went`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::both_pieces_of_a_cut_wall_name_the_old_one`
 - Oracle: `crates/tectora-core/tests/outline_matching.rs::a_listed_direction_change_moves_with_its_building`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::of_two_recesses_neither_gets_the_gable_that_is_gone`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::a_nearly_square_house_moved_and_corrected_is_not_turned`
+- Oracle: `crates/tectora-core/tests/outline_matching.rs::no_old_wall_is_two_new_ones`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_one_gable_to_no_two_walls`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_turns_no_nearly_square_house`
+- Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_says_that_a_building_that_stands_is_not_mirrored`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_gives_the_gable_of_a_wing_that_is_gone_to_no_wall`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_keeps_a_gable_pushed_out_off_the_cheek_of_a_porch`
 - Oracle: `crates/tectora-mcp/src/tests/outline_matching.rs::set_outline_finds_a_corner_written_to_the_centimetre`

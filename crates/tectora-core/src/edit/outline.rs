@@ -84,14 +84,21 @@ pub fn default_wall(part: &RoofPart) -> Option<EdgeDef> {
 
 /// Which wall of the old outline each wall of the new one is
 /// ([`match_walls`]).
+///
+/// The walls are those of the building after the call, `new.edges`. Their order
+/// is not always that of the points given: these are put counter-clockwise, and
+/// for the same corners the building keeps its stored order, so that `from` is
+/// then the identity. The old numbers are those of the building as it was
+/// stored. Where several walls name one old wall, the one that is not in
+/// `new_walls` is that wall and the others are pieces cut off it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WallMatch {
     /// For each wall of the new outline the number of the old wall whose
     /// definition it has, counted as the old building has them stored; `None`
-    /// for a wall that got none and is new. The pieces of a wall that was cut
-    /// may both name it, the shorter one is in `new_walls` too.
+    /// for a wall that got none and is new.
     pub from: Vec<Option<usize>>,
-    /// The walls that are no old one, by their numbers in the new outline.
+    /// The walls that are no old one, by their numbers in the building
+    /// after the call: those without one, and the pieces cut off an old one.
     pub new_walls: Vec<usize>,
 }
 
@@ -541,7 +548,9 @@ fn whole(old: &RoofPart, corners: &[Point2], stands: bool) -> Option<Vec<Placed>
     // Not turned: an outline runs all the way round once, so from one corner
     // at most each wall runs as it did.
     let unturned = all.iter().filter(|r| still(r)).min_by(by_off);
-    if stands || unturned.is_some_and(|r| r.off <= AS_IT_WAS) {
+    // One that fits well enough was corrected, though a house that is nearly
+    // square fits a little better turned.
+    if stands || unturned.is_some_and(|r| r.off <= EXACT + NOISE) {
         return unturned.and_then(place);
     }
     let least = all.iter().min_by(by_off).map_or(f64::INFINITY, |r| r.off);
@@ -843,14 +852,28 @@ fn by_position(was: &[Wall], now: &[Wall], from: &mut [Option<usize>], used: &mu
         gone[a] |= !used[a];
         gone[b] |= !used[b];
     }
+    let long = |w: &Wall| w.0.distance(w.1);
     // A pair found parts the walls left over anew. Each round finds the
     // longest at least, so few are needed; the bound is for odd outlines.
     for _ in 0..32 {
         let open = stands.iter().all(Option::is_none);
+        let mut gaps = gaps(was, now, &stands, used);
+        for (olds, _) in &mut gaps {
+            olds.retain(|&j| !gone[j]);
+        }
         let mut found: Vec<(usize, usize)> = Vec::new();
-        for (olds, news) in gaps(was, now, &stands, used) {
-            let olds: Vec<usize> = olds.into_iter().filter(|&j| !gone[j]).collect();
-            found.extend(pairs_in_gap(was, now, &olds, &news, open));
+        for (i, (olds, news)) in gaps.iter().enumerate() {
+            let mut pairs = pairs_in_gap(was, now, olds, news, open);
+            // Several gaps may lie between the same old walls: the longest of
+            // all their walls, if it can be told, is the old one.
+            pairs.retain(|&(j, k)| {
+                (gaps.iter().enumerate())
+                    .filter(|(other, gap)| *other != i && gap.0.contains(&j))
+                    .flat_map(|(_, gap)| &gap.1)
+                    .filter(|&&r| shared(&was[j], &now[r]).is_some_and(|s| s.way > ONE_WAY))
+                    .all(|&r| long(&now[r]) + SAME_LINE < long(&now[k]))
+            });
+            found.extend(pairs);
         }
         if found.is_empty() {
             return;
@@ -858,7 +881,6 @@ fn by_position(was: &[Wall], now: &[Wall], from: &mut [Option<usize>], used: &mu
         for (j, k) in found {
             (from[k], stands[k], used[j]) = (Some(j), Some((j, j)), true);
             // A wall that grew took the walls in line with it.
-            let long = |w: &Wall| w.0.distance(w.1);
             if long(&now[k]) <= long(&was[j]) + SAME_LINE {
                 continue;
             }
