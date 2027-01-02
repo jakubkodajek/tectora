@@ -199,6 +199,9 @@ fn a_refused_change_of_walls_is_named_by_its_place() {
 /// SES-05: `arguments: null` is a call without arguments, in every tool.
 #[test]
 fn null_arguments_are_no_arguments() {
+    // `get_settings` answers with the settings file's path, which other
+    // tests move.
+    let _settings = SETTINGS_FILE.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = server();
     house(&mut s);
     let call = |s: &mut Server, name: &str, args: Value| {
