@@ -122,32 +122,41 @@ pub fn line_totals(project: &crate::Project) -> Vec<(&'static str, f64)> {
         .collect()
 }
 
-/// The towers' line lengths per material: a line counts for the material
-/// of the tier it belongs to and, for a pitch break, also for the one of
-/// the tier below ([`tier_below`]).
+/// The towers' line lengths per material: a line counts for each of its
+/// coverings ([`line_coverings`]).
 pub fn lines_by_material(project: &crate::Project) -> Vec<(u8, &'static str, f64)> {
     let mut out = Vec::new();
     for (t, r) in project.towers.iter().zip(results(project)) {
-        let Some(r) = r else { continue };
-        let m = |i: usize| {
-            crate::result::counted_material(
-                t.tiers
-                    .get(i)
-                    .map_or(DEFAULT_TOWER_MATERIAL, |x| x.material),
-            )
-        };
-        for l in &r.lines {
-            let own = m(l.tier);
-            out.push((own, l.code, l.length));
-            if l.code == "c"
-                && l.at_bottom
-                && let Some(below) = tier_below(t, l.tier).map(m)
-                && below != own
-            {
-                out.push((below, l.code, l.length));
-            }
+        for l in r.iter().flat_map(|r| &r.lines) {
+            out.extend(
+                (line_coverings(t, l).into_iter()).map(|material| (material, l.code, l.length)),
+            );
         }
     }
+    out
+}
+
+/// The coverings (material 0 counted as the tiles) the line `l` of the tower
+/// `t` counts for, each once (`GEO-014`): that of the tier it belongs to; for
+/// a pitch break at the bottom of a tier also that of the tier below
+/// ([`tier_below`]); for the edge of the flat top over a roof tier also the
+/// top's; over a vertical tier or the shaft the edge is the top's eave alone.
+pub fn line_coverings(t: &Tower, l: &TowerLine) -> Vec<u8> {
+    let material = |tier: Option<&TowerTier>| {
+        crate::result::counted_material(tier.map_or(DEFAULT_TOWER_MATERIAL, |x| x.material))
+    };
+    // The top has the covering of the last tier.
+    let top = material(t.tiers.last());
+    if l.at_top && l.code == "T" {
+        return vec![top];
+    }
+    let mut out = vec![material(t.tiers.get(l.tier))];
+    if l.at_top {
+        out.push(top);
+    } else if l.code == "c" && l.at_bottom {
+        out.extend(tier_below(t, l.tier).map(|i| material(t.tiers.get(i))));
+    }
+    out.dedup();
     out
 }
 

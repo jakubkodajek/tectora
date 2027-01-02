@@ -570,6 +570,106 @@ mod with_material_tiers {
         }
     }
 
+    /// GEO-014, T-1: what the edge of a flat top counts for besides its tier is
+    /// no matter of the price list: with two tiers of no size under the top the
+    /// list is, row by row, the one it was before the top's covering got the
+    /// edge (written down from the revision before it, adbe25ae).
+    #[test]
+    pub(super) fn the_list_of_a_flat_top_on_empty_tiers_stays_as_it_was() {
+        let (tiles, metal) = (1, 2);
+        let on_tiles: &[&str] = &[
+            "x                                                          y",
+            "",
+            "------------------------------------------------------------",
+            "STREŠNÉ PLOCHY",
+            "------------------------------------------------------------",
+            "Z1.01 45,00° 16,971m˛",
+            "------------------------------------------------------------",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "PLOCHY",
+            "------------------------------------------------------------",
+            "Škridla -  16,971m˛",
+            "Plech -  4,000m˛",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "LÍNIE",
+            "------------------------------------------------------------",
+            "2 Nárožie - 6,928m",
+            "6 Odkvap - 16,000m",
+            "Zlom - 8,000m",
+        ];
+        let on_metal: &[&str] = &[
+            "x                                                          y",
+            "",
+            "------------------------------------------------------------",
+            "STREŠNÉ PLOCHY",
+            "------------------------------------------------------------",
+            "Z1.02 0,00° 0,000m˛",
+            "------------------------------------------------------------",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "PLOCHY",
+            "------------------------------------------------------------",
+            "Škridla -  0,000m˛",
+            "Plech -  20,971m˛",
+            "",
+            "",
+            "------------------------------------------------------------",
+            "LÍNIE",
+            "------------------------------------------------------------",
+        ];
+        for (covers, want) in [
+            ([tiles, metal, metal], on_tiles),
+            ([metal, tiles, metal], on_metal),
+        ] {
+            let mut p = tectora_core::Project::new("t");
+            let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+            t.tiers = vec![
+                tier(1.0, 2.0, 0.0, covers[0]),
+                tier(0.0, 2.0, 0.0, covers[1]),
+                tier(0.0, 2.0, 0.0, covers[2]),
+            ];
+            p.towers.push(t);
+            let opts = tectora_core::export::ListOptions::new("x", "y");
+            let list = tectora_core::export::dacad_list(&p, &opts);
+            assert_eq!(list.lines().collect::<Vec<_>>(), want, "{covers:?}");
+            assert!(list.ends_with('\n'));
+        }
+    }
+
+    /// GEO-014, T-1: a line carries the tier it bounds, never one of no size,
+    /// wherever such tiers lie; readers find the roof beside it by the index.
+    #[test]
+    pub(super) fn every_line_carries_a_tier_that_has_a_size() {
+        let empty = |w: f64| tier(0.0, w, 0.0, 4);
+        for (name, tiers) in [
+            ("roof", vec![tier(1.0, 2.0, 0.0, 1), empty(2.0), empty(2.0)]),
+            ("wall", vec![tier(1.0, 4.0, 0.0, 1), empty(4.0), empty(4.0)]),
+            (
+                "between",
+                vec![
+                    empty(4.0),
+                    tier(1.0, 2.0, 0.0, 1),
+                    empty(2.0),
+                    tier(2.0, 1.0, 0.0, 2),
+                    empty(1.0),
+                ],
+            ),
+        ] {
+            let mut t = Tower::pyramid(Point2::new(0.0, 0.0), 4.0, 10.0, 1.0);
+            t.tiers = tiers;
+            let r = t.calculate().unwrap();
+            assert!(!r.lines.is_empty());
+            for l in &r.lines {
+                assert!(r.tiers[l.tier].area > 0.0, "{name}: {} {}", l.code, l.tier);
+            }
+        }
+    }
+
     /// GEO-009, EXP-TOW-03: a tier of no size has no row among the areas by
     /// pitch; the flat top and a flat ledge keep theirs at pitch 0.
     #[test]
