@@ -214,6 +214,9 @@ pub fn context(
     })
 }
 
+/// A wall with an upright pitch break at its eave has no slope to go on with.
+const UPRIGHT: &str = "the roof of this wall is upright at its eave (a pitch break of 90°)";
+
 /// Whether wall `e` is a gable without a sloped plane of its own.
 fn no_plane(e: &EdgeDef) -> bool {
     e.is_gable() && e.breaks.is_empty()
@@ -511,6 +514,7 @@ pub fn preview(
             }
             match target {
                 Target::Pitch => return Err("merge solves for eave, overhang or position".into()),
+                _ if hc::upright_at_eave(e) => return Err(UPRIGHT.into()),
                 Target::Position => {
                     hc::merge_by_moving(es, edge, &walls).ok_or("this wall has no slope")?
                 }
@@ -541,6 +545,9 @@ pub fn preview(
             f(es, edge, other, *hip, *first, *second).ok_or(
                 "no pitches fit these lengths (both walls need a slope and the same eave height)",
             )?
+        }
+        HelperRequest::BuildUp { .. } if !e.is_gable() && hc::upright_at_eave(e) => {
+            return Err(UPRIGHT.into());
         }
         HelperRequest::BuildUp { thickness, eave } => {
             single(hc::build_up(e, *thickness, *eave).ok_or("not possible on this wall")?)

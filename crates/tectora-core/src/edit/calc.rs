@@ -501,7 +501,7 @@ pub enum BuildUpEave {
 /// vertical eave +d/cos.
 pub fn build_up(e: &EdgeDef, d: f64, eave: BuildUpEave) -> Option<EdgePatch> {
     let p = eave_pitch(e);
-    if e.is_gable() || !(p > 0.0) {
+    if e.is_gable() || upright_at_eave(e) || !(p > 0.0) {
         return None;
     }
     let p = p.to_radians();
@@ -564,6 +564,12 @@ fn at_eave(e: &EdgeDef, b: &crate::model::PitchBreak) -> bool {
 fn eave_pitch(e: &EdgeDef) -> f64 {
     let first = profile(e).first().and_then(|s| s.brk);
     first.map_or(e.pitch_deg, |i| e.breaks[i].pitch_deg)
+}
+
+/// Whether the roof of `e` stands upright at its eave, as a gable does: an
+/// upright pitch break there. Its tangent is no slope to go on with.
+pub(crate) fn upright_at_eave(e: &EdgeDef) -> bool {
+    (eave_pitch(e) - 90.0).abs() <= 90.0 - crate::model::GABLE_PITCH_DEG
 }
 
 /// The patch that gives `e` the pitch `pitch` at its eave ([`eave_pitch`]),
@@ -710,6 +716,9 @@ pub fn merge_onto(edges: &[EdgeDef], rf: usize, walls: &[usize], target: Target)
     let r = &edges[rf];
     let pitch = eave_pitch(r);
     let mut out = Patches::new();
+    if upright_at_eave(r) {
+        return out;
+    }
     for &i in walls {
         if i == rf {
             continue;
@@ -744,7 +753,7 @@ pub fn merge_by_moving(edges: &[EdgeDef], rf: usize, walls: &[usize]) -> Option<
     let e = &edges[rf];
     let pitch = eave_pitch(e);
     let tr = tan(pitch);
-    if !(tr > 0.0) {
+    if upright_at_eave(e) || !(tr > 0.0) {
         return None;
     }
     let moves: Vec<Patches> = walls
