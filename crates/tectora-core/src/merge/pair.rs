@@ -324,18 +324,6 @@ impl Pair<'_> {
         (self.a.iter().zip(&self.b)).all(|(p, q)| by.to(p.to(*q)).len() <= FIT)
     }
 
-    /// Whether most corners stand where the one of their number stood.
-    ///
-    /// Known limit (`DATA-002`): a square or an equal-legged L with all walls
-    /// alike, mirrored in its place, is the same job as before, so mirrored and
-    /// then dragged at a corner it is the same as only dragged. It is read as not
-    /// mirrored; nothing in the file could tell.
-    fn mostly_stands(&self) -> bool {
-        step(self.a.len());
-        let stay = (self.a.iter().zip(&self.b)).filter(|(p, q)| p.to(**q).len() <= FIT);
-        2 * stay.count() > self.a.len()
-    }
-
     fn fits(&self) -> Vec<Fit> {
         let (n, m) = (self.base.len(), self.a.len());
         let own = self.in_order();
@@ -368,9 +356,8 @@ impl Pair<'_> {
             return Vec::new();
         }
         match least {
-            // Only moved, or a few corners dragged, unless another way explains
-            // it better.
-            Some(l) if l >= cost && (self.moved_only() || self.mostly_stands()) => vec![fit],
+            // Only moved, unless another way explains it better.
+            Some(l) if l >= cost && self.moved_only() => vec![fit],
             // Resized, turned, mirrored or listed from another corner: all the
             // same to an even outline.
             Some(l) if l < cost && !stands => others,
@@ -407,9 +394,8 @@ impl Pair<'_> {
 /// The ways the walls `side` can have come from as many walls `base`, the ones
 /// that take the fewest edits: more than one where the outline does not tell
 /// them apart, none where it is another one or corners were deleted and put in.
-/// Of ways that are as good, the one that keeps the numbers is the answer where one
-/// vector moves every corner or most corners stand: a building that was only moved,
-/// or had a corner dragged, is never in doubt. Walls that stand
+/// Of ways that are as good, the one that moves every corner by one vector is the
+/// answer: a building that was only moved is never in doubt. Walls that stand
 /// where they stood are always among the answers, with what would explain the
 /// edits better. `None`: the walls have no places to tell them by.
 pub(super) fn fits(base: &Walls, side: &Walls) -> Option<Vec<Fit>> {
