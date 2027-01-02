@@ -125,7 +125,8 @@
   "oracle": [
    "a_gable_set_back_by_no_more_than_its_overhang_has_one_roof"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (the reported case and its variations; the shapes left open are LAYERS-R1-01)"
  },
  {
   "id": "ROOF-R1-02",
@@ -139,7 +140,8 @@
   "oracle": [
    "a_hipped_wing_runs_under_the_verge_of_the_gable_behind_it"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (the reported case and its variations; the shapes left open are LAYERS-R1-01)"
  },
  {
   "id": "ROOF-R1-03",
@@ -153,7 +155,8 @@
   "oracle": [
    "a_cut_corner_has_the_roof_of_the_eave_outline_with_eaves_at_two_heights"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (the reported case and its variations; the shapes left open are LAYERS-R1-01)"
  },
  {
   "id": "ROOF-R1-04",
@@ -167,7 +170,8 @@
   "oracle": [
    "a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (the reported case and its variations; the shapes left open are LAYERS-R1-01)"
  },
  {
   "id": "ROOF-R1-05",
@@ -353,7 +357,8 @@
   "oracle": [
    "overhangs_five_millimetres_short_of_each_other_close_a_recess_in_every_pose"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (the reported case and its variations; the shapes left open are LAYERS-R1-01)"
  },
  {
   "id": "MATH-R1-02",
@@ -719,7 +724,8 @@
   "oracle": [
    "a_half_hips_overhang_goes_on_over_the_lower_roof_at_every_overhang"
   ],
-  "status": "fixed"
+  "status": "reopened",
+  "reopened_because": "With a jog in the wall opposite the half-hip the upper layer has a hole (target/work/2026-12-31-whole-core/verify-fixed-6/GABLE-R1-01_jog_opposite.tectora: 224.759 m2 for 227.125, no notice; 1 of about 6,460 random half-hip houses), and two random houses that had a right roof are newly refused (newly_refused_31483, newly_refused_4463; suspected: as_a_gable in outside/bands.rs is one flag for the whole building). Package layers2."
  },
  {
   "id": "GABLE-R1-02",
@@ -792,12 +798,12 @@
   "title": "Left open by the layers fixes and written as Open in MODEL-017 / MODEL-002: a jog eave not level with the gable's planes still mixes two roofs (202.445 m2 at 2.8, 202.101 at 3.5), as does a gable set back by more than its overhang from a wall without one; a wing flush with the side of the house still has the band (35.13 m of eaves for 27.70); the L with a half-hip less than about 8 m deep is still refused; recess walls on half centimetres turned and stored to the millimetre still close or not by the turn (gaps 4.44 to 5.56 mm); 10 of 20,000 random houses are newly refused and 10 have less area (six not traced)",
   "severity": "A",
   "source": "/home/user/tectora-hunt-layers/target/work/",
-  "repro": "/home/user/tectora-hunt-layers/target/work/",
-  "decision": "",
-  "decision_text": "",
-  "package": "",
+  "repro": "target/work/2026-12-31-whole-core/verify-fixed-6.md",
+  "decision": "fix",
+  "decision_text": "The verifier confirmed three wrong figures among the shapes left open: a jog eave not level with the gable's planes (202.101 m2 / T 51.76 for 207.978 / 46.0), a gable set back by more than its overhang (194.618 / T 53.25 for 193.643) and a wing flush with the side of the house (T 35.13 for 27.70): the decisions of ROOF-R1-01 and ROOF-R1-02 hold for them too (one roof, no loose piece, no band across the gable). The refusals (L under 8 m deep) and the half-centimetre recess stay listed as Open in the spec.",
+  "package": "layers2",
   "oracle": [],
-  "status": "open"
+  "status": "decided"
  },
  {
   "id": "LAYERS-R1-02",
