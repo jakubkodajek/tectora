@@ -47,6 +47,29 @@ fn a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction() {
     }
 }
 
+/// R2A-01: started on the roof by the verge, and by the corner of a hip roof.
+#[test]
+fn a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction() {
+    let mut s = server();
+    let gable = house(&mut s);
+    let hip = s
+        .call_tool(
+            "create_standard_roof",
+            &json!({ "name": "Hip", "type": "hip", "length": 12, "width": 8, "pitch_deg": 40, "eave_height": 3, "overhang": 0, "summary": "start" }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (id, start, deg) in [(&gable, [11.0, 2.0], 0), (&hip, [0.5, 0.6], 270)] {
+        let at = json!({ "kind": "gable", "start": start, "width": 2.2 });
+        let mut along = at.clone();
+        along["angle_deg"] = json!(deg);
+        refused(&mut s, id, "object_off_roof", "add_dormer", along);
+        refused(&mut s, id, "object_off_roof", "add_dormer", at);
+    }
+}
+
 /// DORM-02: added, and moved there.
 #[test]
 fn a_dormer_across_a_valley_is_refused_and_saves_nothing() {

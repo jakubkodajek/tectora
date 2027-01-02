@@ -269,6 +269,192 @@ fn a_front_corner_under_a_neighbours_overhang_is_taken() {
     }
 }
 
+/// Refused as new, and told once where it is stored.
+fn refused_and_told(p: &Project, d: &DormerParams, by: f64, at: &str) {
+    let there = with(p, d);
+    let e = check_dormer(&there, 0).expect_err(at);
+    assert_eq!(e.code, "dormer_below_roof", "{at}");
+    assert!(
+        e.detail.contains("under another roof"),
+        "{at}: {}",
+        e.detail
+    );
+    let told: Vec<f64> = (input_notices(&there, &generate_project(&there)).iter())
+        .filter(|n| n.kind == "dormer_below_roof")
+        .map(|n| n.value)
+        .collect();
+    assert!(
+        matches!(told[..], [v] if (v - by).abs() < 3e-3),
+        "{at}: {told:?}"
+    );
+}
+
+/// With an overhang of 0.5 m each: 40 degrees over the front, and a wing of 60
+/// whose wall stands at x = 3 and its eave at 2.5. The valley comes out of that
+/// strip, so the corner at x = 2.99 lies under the wing's roof though not within
+/// its walls: 0.49 tan 60° = 0.849 m over the eaves, for 0.6 tan 40° = 0.503 at
+/// y = 0.1, and 0.3 tan 40° = 0.252 where the front stands out over the eave.
+/// Drawn as one outline or as two buildings it is the same roof.
+#[test]
+fn a_front_corner_under_a_wings_overhang_past_the_valley_is_refused() {
+    let over = |mut b: RoofPart| {
+        b.edges.iter_mut().for_each(|e| e.overhang = 0.5);
+        b
+    };
+    let one = [
+        (0., 0., 40.),
+        (3., 0., 60.),
+        (3., -5., 90.),
+        (8., -5., 60.),
+        (8., 0., 40.),
+        (12., 0., 90.),
+        (12., 8., 40.),
+        (0., 8., 90.),
+    ];
+    let wing = [(3., -5., 90.), (8., -5., 60.), (8., 4., 90.), (3., 4., 60.)];
+    let one = job(vec![over(building(&one, 0.0))]);
+    let two = job(vec![over(house(90.0)), over(building(&wing, 0.0))]);
+    for (p, drawn) in [(&one, "one outline"), (&two, "two buildings")] {
+        for (y, by) in [(0.1, 0.345), (-0.2, 0.597)] {
+            let d = dormer(p, DormerKind::Gable, (0.99, y), 0.0, 0.0);
+            refused_and_told(p, &d, by, &format!("{drawn}, y = {y}"));
+            // Before the valley it stands.
+            let d = dormer(p, DormerKind::Gable, (0.4, y), 0.0, 0.0);
+            check_dormer(&with(p, &d), 0).unwrap_or_else(|e| panic!("{drawn} {y}: {}", e.detail));
+        }
+    }
+}
+
+/// The middle of the front stands on the valley line itself, where the faces of
+/// both walls lie, and the front square to it: each corner is on a face of its
+/// own, 0.7 tan 40° = 0.587 m over the middle.
+#[test]
+fn a_front_with_its_middle_on_the_valley_line_is_refused() {
+    let p = angled();
+    let mut d = default_params(
+        DormerKind::Gable,
+        Point2::new(5.7, 4.3),
+        f64::to_radians(135.0),
+        0.0,
+    );
+    d.width = 1.4 * f64::sqrt(2.0);
+    let host = host_slope_in(&host_roof(&p), &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    refused_and_told(&p, &d, 0.587, "on the line");
+}
+
+/// A crossing wing of 40 degrees with its eave at 3.6 m: up to y = 0.215 that eave
+/// hangs in the air over the house's roof, from there on the two meet in a valley.
+/// At y = 0.5 the corner lies 0.49 tan 40° + 0.6 - 1 tan 40° = 0.172 m under it.
+#[test]
+fn a_wing_with_a_higher_eave_counts_from_where_its_valley_starts() {
+    let wing = [(3., -5., 90.), (8., -5., 40.), (8., 4., 90.), (3., 4., 40.)];
+    let mut parts = vec![house(90.0), building(&wing, 0.0)];
+    for (b, eave) in parts.iter_mut().zip([3.0, 3.6]) {
+        for e in &mut b.edges {
+            (e.eave_height, e.overhang) = (eave, 0.5);
+        }
+    }
+    let p = job(parts);
+    let d = dormer(&p, DormerKind::Gable, (0.99, 0.1), 0.0, 0.0);
+    check_dormer(&with(&p, &d), 0).unwrap_or_else(|e| panic!("{}", e.detail));
+    let d = dormer(&p, DormerKind::Gable, (0.99, 0.5), 0.0, 0.0);
+    refused_and_told(&p, &d, 0.172, "y = 0.5");
+}
+
+/// The same over the inner corner (6, 6) of an L, the front 0.2 m out over the
+/// eave of its wall.
+#[test]
+fn a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley() {
+    let at = [
+        (0., 0., 40.),
+        (12., 0., 40.),
+        (12., 6., 40.),
+        (6., 6., 60.),
+        (6., 12., 40.),
+        (0., 12., 40.),
+    ];
+    let mut l = building(&at, 0.0);
+    l.edges.iter_mut().for_each(|e| e.overhang = 0.5);
+    let p = job(vec![l]);
+    let d = dormer(&p, DormerKind::Gable, (8.01, 6.2), 180.0, 0.0);
+    refused_and_told(&p, &d, 0.597, "L");
+}
+
+/// The house with its front wall curved inwards from x = 2 to 10: 12 walls on a
+/// circle of 5 m round (6, -3), 8.855 degrees between two, their corners stored
+/// to millimetres. One of them is at (6, 2).
+fn curved() -> Project {
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let mut at = vec![(0., 8., 40.), (0., 0., 40.), (2., 0., 40.)];
+    at.extend((1..12).map(|k| {
+        let a = (143.13 - (143.13 - 36.87) * f64::from(k) / 12.0).to_radians();
+        (mm(6.0 + 5.0 * a.cos()), mm(-3.0 + 5.0 * a.sin()), 40.)
+    }));
+    at.extend([(10., 0., 40.), (12., 0., 40.), (12., 8., 40.)]);
+    job(vec![building(&at, 0.0)])
+}
+
+/// R2A-06: straight across the seam of two facets the corners of a front `w` wide
+/// lie w / 2 sin 4.43° tan 40° under them: 1.6 cm for 0.5 m, 3.9 cm for 1.2 m.
+#[test]
+fn a_front_across_the_seam_of_a_curved_wall_is_taken() {
+    let p = curved();
+    for w in [0.5, 0.8, 1.2] {
+        for (k, kind) in [(6.0, DormerKind::Pointed), (4.0, DormerKind::Gable)] {
+            let a = f64::to_radians(143.13 - (143.13 - 36.87) * k / 12.0);
+            let (r, along) = (6.2, a - std::f64::consts::FRAC_PI_2);
+            let start = Point2::new(
+                6.0 + r * a.cos() - w / 2.0 * along.cos(),
+                -3.0 + r * a.sin() - w / 2.0 * along.sin(),
+            );
+            let mut d = default_params(kind, start, along, 0.0);
+            d.width = w;
+            let host = host_slope_in(&host_roof(&p), &d).unwrap();
+            d.eave_height = (host.height * 1000.0).round() / 1000.0;
+            let there = with(&p, &d);
+            check_dormer(&there, 0).unwrap_or_else(|e| panic!("{w} {k}: {}", e.detail));
+            let told = input_notices(&there, &generate_project(&there));
+            assert!(
+                told.iter().all(|n| n.kind != "dormer_below_roof"),
+                "{w} {k}"
+            );
+        }
+    }
+}
+
+/// R2A-06: 2 m wide and along one of the facets, one corner lies 25 cm under the
+/// roof of the wall: refused on a curve as anywhere.
+#[test]
+fn a_front_deep_under_a_curved_wall_is_refused() {
+    let p = curved();
+    let mut d = default_params(DormerKind::Pointed, Point2::new(5.0, 3.0), 0.0, 0.0);
+    let geos = host_roof(&p);
+    d.angle = default_angle((&p.parts, &geos), &d);
+    let host = host_slope_in(&geos, &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    refused_and_told(&p, &d, 0.252, "2 m");
+}
+
+/// R2A-06: an inner corner of two straight walls that turns as little is a valley:
+/// 0.6 sin 4.43° tan 40° = 3.9 cm under the other wall's roof is refused.
+#[test]
+fn a_front_across_a_blunt_inner_corner_is_refused() {
+    let at = [
+        (0., 0., 40.),
+        (6., 0.465, 40.),
+        (12., 0., 40.),
+        (12., 8., 40.),
+        (0., 8., 40.),
+    ];
+    let p = job(vec![building(&at, 0.0)]);
+    let mut d = default_params(DormerKind::Gable, Point2::new(5.4, 1.5), 0.0, 0.0);
+    d.width = 1.2;
+    let host = host_slope_in(&host_roof(&p), &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    refused_and_told(&p, &d, 0.039, "two walls");
+}
+
 /// A stored dormer across a valley stays, is told and may be edited, only not
 /// further under the roof.
 #[test]
@@ -324,6 +510,38 @@ fn a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall() {
                 off.sin().abs() < 1e-3 && off.cos() > 0.0,
                 "{turn} {x} {y}: {got}"
             );
+        }
+    }
+}
+
+/// R2A-01: the start lies on the roof, the middle of the straight front beside
+/// it, past the verge, the corner of a hip roof or of an L. The direction stays
+/// the straight one, and the dormer is refused as with that direction given.
+#[test]
+fn a_front_whose_middle_lies_beside_the_roof_is_not_turned() {
+    for turn in [0.0_f64, 33.0] {
+        let gable = [(0., 0., 40.), (12., 0., 90.), (12., 8., 40.), (0., 8., 90.)];
+        let hip = gable.map(|(x, y, _)| (x, y, 40.0));
+        let (sin, cos) = turn.to_radians().sin_cos();
+        for (at, (x, y), deg) in [
+            (gable, (11.0, 2.0), 0.0),
+            (gable, (0.3, 6.2), 180.0),
+            (hip, (0.5, 0.6), -90.0),
+            (hip, (11.4, 0.5), 0.0),
+        ] {
+            let p = job(vec![building(&at, turn)]);
+            let start = Point2::new(x * cos - y * sin, x * sin + y * cos);
+            let mut d = default_params(DormerKind::Gable, start, 0.0, 6.0);
+            d.width = 2.2;
+            let got = default_angle((&p.parts, &host_roof(&p)), &d);
+            let off = got - f64::to_radians(turn + deg);
+            assert!(
+                off.sin().abs() < 1e-3 && off.cos() > 0.0,
+                "{turn} {x} {y}: {}",
+                got.to_degrees()
+            );
+            d.angle = got;
+            check_dormer(&with(&p, &d), 0).unwrap_err();
         }
     }
 }
