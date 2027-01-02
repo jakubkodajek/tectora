@@ -651,3 +651,30 @@ fn the_next_check_and_get_check_agree_whether_a_wall_changed() {
         cleanup(&s);
     }
 }
+
+/// OUTB-05: one bound for a far corner, the one that holds.
+#[test]
+fn a_far_corner_is_refused_with_the_bound_of_the_job_file() {
+    let mut s = server();
+    let id = house(&mut s);
+    let far = |x: f64| json!([[x - 12.0, 0], [x, 0], [x, 8], [x - 12.0, 8]]);
+    let calls = |x: f64| {
+        [
+            ("set_outline", json!({ "points": far(x) })),
+            ("add_part", json!({ "part": { "points": far(x) } })),
+            (
+                "set_openings",
+                json!({ "roof_openings": [{ "corners": far(x) }] }),
+            ),
+        ]
+    };
+    for x in [100_001.0, 999_000.0, 1_000_001.0] {
+        for (tool, args) in calls(x) {
+            let e = refused(&mut s, &id, tool, &args);
+            assert!(e.contains("at most 100000 m either way"), "{tool} {x}: {e}");
+        }
+    }
+    for (tool, args) in calls(100_000.0).into_iter().take(2) {
+        ok(&mut s, tool, of(&id, &args));
+    }
+}

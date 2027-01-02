@@ -1551,6 +1551,7 @@ A refusal never names a type of the program's own (`usize`, `u32`).
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_wall_value_too_large_names_its_real_bound_its_code_and_its_place`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::an_object_number_out_of_range_names_the_real_range`
 - Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::an_evidence_place_that_is_far_off_names_what_there_is`
+- Oracle: `crates/tectora-mcp/src/tests/hunt_whole_r3_rest.rs::a_far_corner_is_refused_with_the_bound_of_the_job_file`
 
 ### PAR-009 A required MCP argument is never made up
 
