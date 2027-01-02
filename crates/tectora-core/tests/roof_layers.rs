@@ -5,7 +5,9 @@
 mod support;
 
 use support::*;
+use tectora_core::check::WarningKind;
 use tectora_core::geom::Point2;
+use tectora_core::model::HalfHip;
 use tectora_core::{EdgeDef, Project};
 
 /// `p` with every corner where `to` puts it.
@@ -80,6 +82,17 @@ struct Meant {
     lines: Vec<(&'static str, f64)>,
 }
 
+/// The warnings of `roof` that say that some of an overhang has no roof.
+fn left_out(roof: &Roof) -> impl Iterator<Item = WarningKind> {
+    let says = |k: &WarningKind| {
+        matches!(
+            k,
+            WarningKind::OverhangLeftOut | WarningKind::LayerLeftOut | WarningKind::OutsideOutline
+        )
+    };
+    kinds(roof, 0).into_iter().filter(says)
+}
+
 /// What is wrong with the roof in any of `poses` against `want`.
 fn against(name: &str, poses: Vec<(String, Project, f64)>, want: &Meant) -> Vec<String> {
     let mut wrong = Vec::new();
@@ -104,6 +117,7 @@ fn against(name: &str, poses: Vec<(String, Project, f64)>, want: &Meant) -> Vec<
                 ask(code, *len, 0.0);
             }
         }
+        wrong.extend(left_out(&roof).map(|k| format!("{name} {pose}: told {k:?}")));
     }
     wrong
 }
@@ -189,4 +203,69 @@ fn overhangs_five_millimetres_short_of_each_other_close_a_recess_in_every_pose()
         open.area
     );
     assert!((open.line("T") - 46.0).abs() < 1e-4, "{}", open.line("T"));
+}
+
+/// A house `(0, 0) (12, 0) (10, 8) (0, 8)` at 40 degrees, its eaves south and
+/// north with overhangs of `over`, its gables with one of `verge`.
+fn oblique_end(over: f64, verge: f64) -> Project {
+    project(walls(&[
+        (0.0, 0.0, 40.0, 3.0, over),
+        (12.0, 0.0, G, 3.0, verge),
+        (10.0, 8.0, 40.0, 3.0, over),
+        (0.0, 8.0, G, 3.0, verge),
+    ]))
+}
+
+/// MODEL-024, GEO-010 (ROOF-R1-04): a plane that passes over a gable ends in a
+/// verge on the gable's eave line, and where that line cuts the end off the strip
+/// of the eave beside it nothing of the overhang is missing. The oblique gable
+/// runs by `x = 12 - y / 4`, its eave line `w = v sqrt(1 + 1 / 16)` farther out, so
+/// the roof is `11 + w + v` wide at half its depth, where the ridge is, and its
+/// eaves are twice that together. Its plan is `(8 + 2 o)` times as much, and its
+/// verges go up over `4 + o` of depth, on the oblique end over
+/// `(4 + o) sqrt(1 + 1 / 16)`. Flush, with overhangs of 0.5: 99 / cos 40 = 129.235.
+#[test]
+fn a_gable_that_cuts_an_overhang_at_an_oblique_corner_leaves_nothing_out() {
+    let askew = 1.0625f64.sqrt();
+    let mut wrong = Vec::new();
+    for (over, verge) in [(0.5, 0.0), (0.5, 0.1), (0.5, 0.5), (0.2, 1.0), (0.0, 1.0)] {
+        let wide = 11.0 + verge * askew + verge;
+        let (deep, rise) = (4.0 + over, (4.0 + over) * tan(40.0));
+        let want = Meant {
+            area: wide * 2.0 * deep / cos(40.0),
+            top: 3.0 + rise,
+            lines: vec![
+                ("F", wide),
+                ("T", 2.0 * wide),
+                ("OL", slant(deep, rise)),
+                ("OR", slant(deep, rise)),
+                ("OS", 2.0 * slant(deep * askew, rise)),
+            ],
+        };
+        let name = format!("{over} beside {verge}");
+        wrong.extend(against(&name, poses(&oblique_end(over, verge)), &want));
+    }
+    // With the eave beyond the gable 10 cm lower or higher, or a half-hip in
+    // the gable, the planes end on the same line and the plan is the same.
+    let area = 99.0 / cos(40.0);
+    for (wall, eave, hip) in [(0, 2.9, None), (2, 2.9, None), (0, 3.0, Some(5.0))] {
+        let mut p = oblique_end(0.5, 0.0);
+        let edges = &mut p.parts[0].edges;
+        edges[wall].eave_height = eave;
+        edges[1].half_hip = hip.map(|height| HalfHip {
+            height,
+            pitch_deg: 40.0,
+        });
+        for (pose, q, slack) in poses(&p) {
+            let roof = calc(&q);
+            if (roof.area - area).abs() > slack || left_out(&roof).next().is_some() {
+                let told = left_out(&roof).collect::<Vec<_>>();
+                let area = roof.area;
+                wrong.push(format!(
+                    "{wall} at {eave}, {hip:?}, {pose}: {area} {told:?}"
+                ));
+            }
+        }
+    }
+    none(&wrong);
 }
