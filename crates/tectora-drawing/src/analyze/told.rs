@@ -35,6 +35,9 @@ const OTHER_SIDE_MM: f64 = 2.0;
 const NOT_READ_MM: f64 = 0.5;
 /// Lines looked at for one number at most, the nearest first.
 const MAX_LINES_OF_ONE: usize = 12;
+/// For so few of them every line of the sheet is looked at, which takes less
+/// time than sorting all lines by where they lie.
+const FEW: usize = 24;
 /// Places looked at on one line for one number at most.
 const MAX_PLACES: usize = 400;
 
@@ -429,7 +432,7 @@ impl<'a> Sheet<'a> {
 /// The lines `on` that each of `numbers` lies beside, the nearest first.
 fn beside(on: &[usize], lines: &[Segment], numbers: &[Number]) -> Vec<Vec<Beside>> {
     let segs: Vec<Segment> = on.iter().map(|&l| lines[l]).collect();
-    let index = GridIndex::new(&segs, super::CELL_MM);
+    let index = (numbers.len() > FEW).then(|| GridIndex::new(&segs, super::CELL_MM));
     let of_number = |n: &Number| {
         let (s, c) = n.angle_deg.to_radians().sin_cos();
         let arm = |[dx, dy]: [f64; 2], k: f64| Segment {
@@ -438,8 +441,14 @@ fn beside(on: &[usize], lines: &[Segment], numbers: &[Number]) -> Vec<Vec<Beside
             width: 0.0,
             dashed: false,
         };
-        let mut near = index.near(&arm([c, s], n.half[0] + BESIDE_MM));
-        near.extend(index.near(&arm([-s, c], n.half[1] + BESIDE_MM)));
+        let mut near: Vec<usize> = match &index {
+            Some(index) => {
+                let mut near = index.near(&arm([c, s], n.half[0] + BESIDE_MM));
+                near.extend(index.near(&arm([-s, c], n.half[1] + BESIDE_MM)));
+                near
+            }
+            None => (0..segs.len()).collect(),
+        };
         near.sort_unstable();
         near.dedup();
         let mut close: Vec<(f64, Beside)> = (near.into_iter())
@@ -488,23 +497,24 @@ fn places(
     if wanted.is_empty() {
         return HashMap::new();
     }
-    let index = GridIndex::new(lines, super::CELL_MM);
+    let index = (wanted.len() > FEW).then(|| GridIndex::new(lines, super::CELL_MM));
     let on_line = |l: usize| {
         let on = &lines[l];
         let len = on.length();
         let (dx, dy) = ((on.b[0] - on.a[0]) / len, (on.b[1] - on.a[1]) / len);
         let across = |p: [f64; 2]| (p[1] - on.a[1]) * dx - (p[0] - on.a[0]) * dy;
         let mut met: Vec<(f64, Meets)> = Vec::new();
-        for k in index.near(on) {
+        let near = index.as_ref().map(|i| i.near(on));
+        for k in near.unwrap_or_else(|| (0..lines.len()).collect()) {
             let m = &lines[k];
+            let (sa, sb) = (across(m.a), across(m.b));
+            if sa * sb > 0.0 && sa.abs().min(sb.abs()) > TOUCH_MM {
+                continue;
+            }
             let turn = angle_between(m.angle_deg(), on.angle_deg());
             let square = turn >= SQUARE_DEG;
             let long = m.length();
             if k == l || long < MARK_MIN_MM || turn < MIN_MARK_DEG || !square && long > SLASH_MM {
-                continue;
-            }
-            let (sa, sb) = (across(m.a), across(m.b));
-            if sa * sb > 0.0 && sa.abs().min(sb.abs()) > TOUCH_MM {
                 continue;
             }
             let k_on = if sa == sb {
@@ -532,10 +542,12 @@ fn places(
             }
         }
         // The places read stay as they are.
+        let met = out.len();
         for &t in read.get(&l).into_iter().flatten() {
-            match out.iter_mut().find(|p| (p.t - t).abs() < SAME_MARK_MM) {
-                Some(p) => p.t = t,
-                None => out.push(Place { t, by: Vec::new() }),
+            let k = out[..met].partition_point(|p| p.t <= t - SAME_MARK_MM);
+            match out[..met].get_mut(k) {
+                Some(p) if p.t < t + SAME_MARK_MM => p.t = t,
+                _ => out.push(Place { t, by: Vec::new() }),
             }
         }
         out.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -581,12 +593,11 @@ fn tell(c: &mut Found, spans: &[(f64, f64)], places: &[Place], lines: &[Segment]
     };
     c.at.retain(|&t| !inside(t));
     let more = more_marks(spans, places, on.length());
-    for t in spans.iter().flat_map(|s| [s.0, s.1]).chain(more) {
-        if c.at.iter().all(|u| (t - u).abs() >= SAME_MARK_MM) {
-            c.at.push(t);
-        }
-    }
+    let told = spans.iter().flat_map(|s| [s.0, s.1]).chain(more);
+    let new: Vec<f64> = told.filter(|&t| !is_near(&c.at, t, SAME_MARK_MM)).collect();
+    c.at.extend(new);
     c.at.sort_by(f64::total_cmp);
+    c.at.dedup_by(|a, b| (*a - *b).abs() < SAME_MARK_MM);
     c.others
         .retain(|&t| !inside(t) && !is_near(&c.at, t, SAME_MARK_MM));
     c.write(on);
