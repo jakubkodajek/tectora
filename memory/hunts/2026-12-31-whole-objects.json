@@ -370,7 +370,7 @@
     "source": "target/work/2026-12-31-whole-objects/pair.md",
     "repro": "target/work/2026-12-31-whole-objects/pair/pair02_06.py",
     "decision": "refuse",
-    "decision_text": "The 2 cm of INP-006 for a dormer beside its building is absolute, not granted again per write",
+    "decision_text": "The 2 cm of INP-006 for a dormer beside its building is absolute, not granted again per write. Second verifier 2027-01-01: the creep within 2 cm and the false refusal along a turned verge are fixed; it withheld 'fixed' for a variation that the code before the hunt had too (PAIR-07). A dormer stored out can still go 0.7 to 0.99 mm per millimetre nudge on a turned house (accepted limit)",
     "package": "PAIR",
     "oracle": [
       "a_dormer_does_not_creep_off_its_building",
@@ -427,8 +427,9 @@
       "an_object_past_the_verge_is_not_put_off_the_roof_by_making_it_smaller",
       "a_chimney_past_the_verge_is_not_made_smaller_and_put_off_the_roof"
     ],
-    "status": "fixed",
-    "reopened_because": "A chimney 0.8 x 0.8 lying 0.4 m past the verge, made 0.5 x 0.5 and moved to x 15 in one write, is saved 5 m beside the house (verify-fixed/pair/hole.py)"
+    "status": "verified",
+    "reopened_because": "A chimney 0.8 x 0.8 lying 0.4 m past the verge, made 0.5 x 0.5 and moved to x 15 in one write, is saved 5 m beside the house (verify-fixed/pair/hole.py)",
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-01"
   },
   {
     "id": "PAIR-06",
@@ -582,5 +583,17 @@
       "a_shaft_side_along_a_verge_needs_roof_under_and_before_it"
     ],
     "status": "fixed"
+  },
+  {
+    "id": "PAIR-07",
+    "title": "A dormer stored beside its building is made narrower and put wholly beside the house in one write",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-objects/verify-fixed/pair2.md",
+    "repro": "target/work/2026-12-31-whole-objects/verify-fixed/pair2/c.py (last block)",
+    "decision": "refuse",
+    "decision_text": "The rule of PAIR-05 for dormers too: a dormer stored beside its building must still stand partly on it after the write, and neither the width beside the building nor its share of the front may grow (beyond the 1 mm of rounding)",
+    "package": "R2",
+    "oracle": [],
+    "status": "decided"
   }
 ]
