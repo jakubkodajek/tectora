@@ -1,4 +1,4 @@
-//! `DATA-002` over MCP: of two AIs that move the corners of one building or the
+//! `DATA-002` over MCP: of two AIs that move one corner of a building or the
 //! place of one object at once, the second is refused (hunt 2026-12-31 OUTB-02:
 //! houses of 12 x 2 and 2 x 8 m were stored as one of 2 x 2 m).
 
@@ -69,11 +69,9 @@ fn the_second_of_two_outlines_given_at_once_is_refused() {
 }
 
 #[test]
-fn the_second_of_two_moves_of_corners_at_once_is_refused() {
+fn the_second_of_two_moves_of_one_corner_at_once_is_refused() {
     let args = [corner(2, 14., 8.), corner(2, 12., 10.)];
     at_once(["edit_walls"; 2], args, "parts[0].edges[2].start").unwrap_err();
-    let args = [corner(1, 14., 0.), corner(3, 0., 10.)];
-    at_once(["edit_walls"; 2], args, "parts[0].edges[3].start").unwrap_err();
 }
 
 #[test]

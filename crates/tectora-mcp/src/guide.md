@@ -85,9 +85,10 @@ in the user's language, e.g. "Pitch of the street side set to 42° per drawing".
     app saved a change meanwhile and the merged job breaks a rule, nothing
     is saved: load the job again and repeat the change. The same
     (`edit_conflict`, which names the places) when both changed one value.
-    A point is one value, and so is the outline of one building or dormer:
-    of two writers that move corners of one building at once the second is
-    refused, while a pitch set beside a moved corner is saved with it.
+    A point (a corner, a window, the centre of a tower) is one value: of two
+    writers that move it at once the second is refused. Changes of different
+    corners of one building are saved together when the roof can be built:
+    look at the outline in the answer.
   - A wall's eave `pitch_deg` stays below 89.999°: from there the wall is a
     gable, so 89.9995 is refused like 90 (use `gable: true`).
 - Typical values: pitch 25–45° (tiles), 5–15° (sheet metal / shed roofs),

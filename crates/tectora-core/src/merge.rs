@@ -9,10 +9,9 @@
 //! win silently.
 //!
 //! A point is one value: its x is never taken from one side and its y from the
-//! other. So is the outline of one building or dormer: where both sides moved
-//! its corners, and not to the same places, every corner that differs is a
-//! conflict, also one only one side moved. The other values of the walls merge
-//! on.
+//! other. The corners of one outline are values of their own: where the sides
+//! moved different ones both are taken, and who writes the job judges it again
+//! (`edit::check_written`).
 //!
 //! In a list both sides changed, an item is told by where it stands, never by
 //! its number alone ([`pair`]): walls are paired through a mirror, a turn or
@@ -270,12 +269,6 @@ impl Merger {
                 if torn && o.keys().chain(t.keys()).all(coord) {
                     return self.conflict(ours, path);
                 }
-                // The end of a dormer's walls is a corner of its outline.
-                let ends = ([base, ours, theirs].iter()).any(|v| v.get("end").is_some());
-                let apart = ends
-                    && pair::walls_at(&format!("{path}.edges"))
-                    && Walls::of_each([base, ours, theirs])
-                        .is_some_and(|w| pair::two_outlines(w, Fit::Same, Fit::Same));
                 let empty = Map::new();
                 let b = base.as_object().unwrap_or(&empty);
                 let mut out = Map::new();
@@ -290,12 +283,12 @@ impl Merger {
                         format!("{path}.{k}")
                     };
                     let walls = pair::walls_at(&at)
-                        .then(|| Walls::of_each([base, ours, theirs]))
+                        .then(|| Some([Walls::of(base)?, Walls::of(ours)?, Walls::of(theirs)?]))
                         .flatten();
                     let (mine, other) = (get(ours, k), get(theirs, k));
-                    let v = match walls.and_then(|w| self.walls(w, &at, apart)) {
+                    let v = match walls.and_then(|w| self.walls(w, &at)) {
                         Some(v) => v,
-                        None if (torn && coord(k)) || (apart && k == "end") => {
+                        None if torn && coord(k) => {
                             if same(mine, other) {
                                 mine.clone()
                             } else {
@@ -352,81 +345,56 @@ impl Merger {
 
     /// The walls of one building or dormer both sides changed, each merged with
     /// the wall it was. `None` where only one side changed them, their number
-    /// is not the same or they have no places: merged as any list. `apart`: both
-    /// sides changed the outline of a dormer, its end counted, so its corners
-    /// stay those of `ours` in any case.
-    fn walls(&mut self, [b, o, t]: [Walls; 3], path: &str, apart: bool) -> Option<Value> {
+    /// is not the same or they have no places: merged as any list.
+    fn walls(&mut self, [b, o, t]: [Walls; 3], path: &str) -> Option<Value> {
         let n = b.list.len();
-        let vo = || Value::Array(o.list.to_vec());
         if o.list.len() != n || t.list.len() != n {
-            return apart.then(|| self.conflict(&vo(), path));
-        }
-        let alike = |a: &Walls, b: &Walls| a.list.iter().zip(b.list).all(|(a, b)| same(a, b));
-        if !apart && (alike(&o, &b) || alike(&t, &b) || alike(&o, &t)) {
             return None;
         }
-        let (Some(fits_o), Some(fits_t)) = (pair::fits(&b, &o), pair::fits(&b, &t)) else {
-            return apart.then(|| self.conflict(&vo(), path));
-        };
+        let alike = |a: &Walls, b: &Walls| a.list.iter().zip(b.list).all(|(a, b)| same(a, b));
+        if alike(&o, &b) || alike(&t, &b) || alike(&o, &t) {
+            return None;
+        }
+        let vo = Value::Array(o.list.to_vec());
+        let (fits_o, fits_t) = (pair::fits(&b, &o)?, pair::fits(&b, &t)?);
         // Every way the walls can be paired; the answer counts only where it is
         // the same in all of them.
         let mut found: Option<(Merger, Value)> = None;
         for (fo, ft) in (fits_o.iter()).flat_map(|o| fits_t.iter().map(move |t| (*o, *t))) {
             let Some((m, v)) = Merger::paired([b, o, t], fo, ft, path) else {
-                return Some(self.conflict(&vo(), path));
+                return Some(self.conflict(&vo, path));
             };
             match &mut found {
                 Some((f, w)) if *w != v || f.conflicts != m.conflicts => {
-                    return Some(self.conflict(&vo(), path));
+                    return Some(self.conflict(&vo, path));
                 }
                 Some((f, _)) => f.moved = known(path, n, [&f.moved, &m.moved]),
                 None => found = Some((m, v)),
             }
         }
         let Some((m, v)) = found else {
-            return Some(self.conflict(&vo(), path));
+            return Some(self.conflict(&vo, path));
         };
         self.conflicts.extend(m.conflicts);
         self.moved.extend(m.moved);
         Some(v)
     }
 
-    /// The walls of a building whose corners both sides moved: each corner that
-    /// differs is a conflict, the other values are merged.
-    fn corners_of_ours(&mut self, [b, o, t]: [Walls; 3], path: &str) -> Value {
-        let mut theirs = t.list.to_vec();
-        for (i, (wall, base)) in theirs.iter_mut().zip(b.list).enumerate() {
-            if !same(get(&o.list[i], "start"), get(wall, "start")) {
-                self.conflicts.push(format!("{path}[{i}].start"));
-            }
-            if let Some(wall) = wall.as_object_mut() {
-                wall.insert("start".into(), get(base, "start").clone());
-            }
-        }
-        Value::Array(self.items(b.list, o.list, &theirs, path))
-    }
-
     /// The walls merged as `ours` lies to `base` by `fo` and `theirs` by `ft`.
     /// `None` where that cannot be done: both sides put them in another order,
-    /// one turned or mirrored the building and the other moved its corners, both
-    /// moved corners of a list one of them begins elsewhere, or both changed one
-    /// value of a wall that has another number now.
+    /// one turned or mirrored the building and the other moved its corners, or
+    /// both changed one value of a wall that has another number now.
     fn paired([b, o, t]: [Walls; 3], fo: Fit, ft: Fit, path: &str) -> Option<(Merger, Value)> {
         let turns = |f: Fit| matches!(f, Fit::Turned | Fit::Mirrored);
         if (turns(fo) && !t.same_place(&b)) || (turns(ft) && !o.same_place(&b)) {
             return None;
         }
         let mut m = Merger::default();
-        let torn = pair::two_outlines([b, o, t], fo, ft);
         if fo.in_order() && ft.in_order() {
-            if torn {
-                let v = m.corners_of_ours([b, o, t], path);
-                return Some((m, v));
-            }
             let v = m.items(b.list, o.list, t.list, path);
             return Some((m, Value::Array(v)));
         }
-        if torn || (!fo.in_order() && !ft.in_order()) {
+        if !fo.in_order() && !ft.in_order() {
             return None;
         }
         let n = b.list.len();
@@ -940,63 +908,67 @@ mod tests {
 
     /// OUTB-02: 12 x 2 and 2 x 8 m were stored as 2 x 2 m.
     #[test]
-    fn two_outlines_of_one_building_are_never_put_together() {
+    fn two_outlines_that_move_one_corner_are_never_put_together() {
         let job = |house: Value| json!({ "parts": [house] });
         let base = job(rect(12., 8.));
         let cases = [
-            (rect(12., 2.), rect(2., 8.), vec![1, 2, 3]),
-            // Each side moved another corner.
+            (rect(12., 2.), rect(2., 8.), 2),
             (
-                outline([(0., 0.), (14., 0.), (12., 8.), (0., 8.)]),
-                outline([(0., 0.), (12., 0.), (12., 8.), (0., 10.)]),
-                vec![1, 3],
+                outline([(0., 0.), (12., 0.), (10., 8.), (2., 8.)]),
+                outline([(0., 0.), (12., 3.), (12., 8.), (0., 11.)]),
+                3,
             ),
             // One side moved the house, the other a corner.
             (
                 outline([(5., 0.), (17., 0.), (17., 8.), (5., 8.)]),
                 outline([(0., 0.), (12., 0.), (12., 9.), (0., 8.)]),
-                vec![0, 1, 2, 3],
+                2,
             ),
         ];
-        for (a, b, corners) in cases {
+        for (a, b, corner) in cases {
+            let (a, b) = (job(a), job(b));
             for (ours, theirs) in [(&a, &b), (&b, &a)] {
-                let (ours, theirs) = (job(ours.clone()), job(theirs.clone()));
-                let named: Vec<String> = (corners.iter())
-                    .map(|i| format!("parts[0].edges[{i}].start"))
-                    .collect();
-                let (kept, conflicts) = merge3_keep_ours(&base, &ours, &theirs);
-                assert_eq!((&kept, &conflicts), (&ours, &named));
-                assert_eq!(merge3(&base, &ours, &theirs), Err(named));
+                let named = vec![format!("parts[0].edges[{corner}].start")];
+                assert_eq!(merge3(&base, ours, theirs), Err(named));
             }
             // The same outline from both is no conflict.
-            let (one, mut two) = (job(a.clone()), job(a));
+            let mut two = a.clone();
             two["parts"][0]["edges"][0]["pitch_deg"] = 50.0.into();
-            assert_eq!(merge3(&base, &one, &two).as_ref(), Ok(&two));
+            assert_eq!(merge3(&base, &a, &two).as_ref(), Ok(&two));
         }
     }
 
+    /// The corners of an outline are merged one by one (`DATA-002`): the writer
+    /// judges what comes of it, as `edit::check_written` does here.
     #[test]
-    fn two_outlines_of_one_dormer_are_never_put_together() {
-        let base = full();
-        let at = |p: &str, by: f64| with(&base, &[(format!("/dormers/0{p}"), by)]);
-        let (front, end) = (at("/edges/1/start/y", -0.5), at("/end/y", 0.5));
-        let named = ["dormers[0].edges[1].start", "dormers[0].end"];
-        for (ours, theirs) in [(&front, &end), (&end, &front)] {
-            let (kept, conflicts) = merge3_keep_ours(&base, ours, theirs);
-            assert_eq!(
-                (&kept, &conflicts[..]),
-                (ours, &named.map(String::from)[..])
-            );
-        }
-        // A wall deleted on one side, the end moved on the other.
-        let mut fewer = base.clone();
-        let walls = fewer["dormers"][0]["edges"].as_array_mut().unwrap();
-        walls.remove(1);
-        for (ours, theirs) in [(&fewer, &end), (&end, &fewer)] {
-            let (kept, conflicts) = merge3_keep_ours(&base, ours, theirs);
-            assert_eq!(&kept, ours);
-            assert_eq!(conflicts, ["dormers[0].edges", "dormers[0].end"]);
-        }
+    fn different_corners_of_one_building_are_merged_and_judged_again() {
+        use crate::edit::check_written;
+        use crate::model::Project;
+        let job = |c: [(f64, f64); 4]| {
+            let e = |(x, y)| crate::edit::plain_edge(crate::geom::Point2::new(x, y), 35., 3., 0.5);
+            let mut p = Project::new("Job");
+            let walls = c.map(e).to_vec();
+            p.parts.push(crate::model::RoofPart::new("A", walls));
+            p
+        };
+        let v = |p: &Project| serde_json::to_value(p).unwrap();
+        let base = job([(0., 0.), (12., 0.), (12., 8.), (0., 8.)]);
+        let merged = |a: &Project, b: &Project| -> Project {
+            assert_eq!(check_written(Some(&base), a), Ok(()));
+            assert_eq!(check_written(Some(&base), b), Ok(()));
+            serde_json::from_value(merge3(&v(&base), &v(a), &v(b)).unwrap()).unwrap()
+        };
+        // Both corners moved: a house that can be built is taken.
+        let a = job([(0., 0.), (14., 0.), (12., 8.), (0., 8.)]);
+        let b = job([(0., 0.), (12., 0.), (12., 8.), (0., 10.)]);
+        let both = merged(&a, &b);
+        assert_eq!(both, job([(0., 0.), (14., 0.), (12., 8.), (0., 10.)]));
+        assert_eq!(check_written(Some(&b), &both), Ok(()));
+        // The front wall 5 m in and the back wall 5 m in, of 8 m: refused.
+        let a = job([(0., 5.), (12., 5.), (12., 8.), (0., 8.)]);
+        let b = job([(0., 0.), (12., 0.), (12., 3.), (0., 3.)]);
+        let e = check_written(Some(&b), &merged(&a, &b)).unwrap_err();
+        assert!(e.to_string().contains("wall_past_opposite"), "{e}");
     }
 
     #[test]
@@ -1013,21 +985,9 @@ mod tests {
             assert_eq!(merge3(&base, &moved, &values).as_ref(), Ok(&want));
             assert_eq!(merge3(&base, &values, &moved).as_ref(), Ok(&want));
         }
-        // Beside two outlines the values of the walls merge on.
-        let ours = job(rect(12., 2.));
-        let mut theirs = job(rect(2., 8.));
-        theirs["parts"][0]["edges"][1]["pitch_deg"] = 60.0.into();
-        let (kept, conflicts) = merge3_keep_ours(&base, &ours, &theirs);
-        assert_eq!(pitches(&kept["parts"][0]), [35., 60., 35., 35.]);
-        assert_eq!(
-            kept["parts"][0]["edges"][1]["start"],
-            ours["parts"][0]["edges"][1]["start"]
-        );
-        assert_eq!(conflicts.len(), 3, "{conflicts:?}");
     }
 
-    /// A list begun at another corner moved none; one that moved a corner too
-    /// has another outline.
+    /// A list begun at another corner moved none of them.
     #[test]
     fn an_outline_listed_from_another_corner_is_the_same_outline() {
         let base = l_shape([35., 60., 35., 35., 35., 35.]);
@@ -1044,6 +1004,8 @@ mod tests {
         want["edges"][5]["start"]["x"] = 15.0.into();
         assert_eq!(merge3(&base, &listed(0.0), &corner).as_ref(), Ok(&want));
         assert_eq!(merge3(&base, &corner, &listed(0.0)).as_ref(), Ok(&want));
+        // One corner moved by both sides: no number tells it, so the list does.
+        corner["edges"][4]["start"]["x"] = 8.0.into();
         for (ours, theirs) in [(listed(1.0), corner.clone()), (corner, listed(1.0))] {
             assert_eq!(merge3(&base, &ours, &theirs).unwrap_err(), ["edges"]);
         }

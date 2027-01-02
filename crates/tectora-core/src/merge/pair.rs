@@ -95,12 +95,6 @@ impl<'a> Walls<'a> {
         })
     }
 
-    /// The walls of one building or dormer in `base`, `ours` and `theirs`.
-    pub(super) fn of_each(owners: [&'a Value; 3]) -> Option<[Walls<'a>; 3]> {
-        let [b, o, t] = owners.map(Walls::of);
-        Some([b?, o?, t?])
-    }
-
     /// The corners, a chain's end last. `None` where one has no place.
     fn corners(&self) -> Option<Vec<P>> {
         let starts = self.list.iter().map(|w| w.get("start").and_then(P::of));
@@ -419,23 +413,6 @@ pub(super) fn fits(base: &Walls, side: &Walls) -> Option<Vec<Fit>> {
         ring,
     };
     Some(pair.fits())
-}
-
-/// Whether both sides moved a corner of the walls of `base`, an end or their
-/// number counted, and the two outlines differ. `fo` and `ft` say where its walls
-/// are on each side: a list that only begins at another corner moved none.
-pub(super) fn two_outlines([b, o, t]: [Walls; 3], fo: Fit, ft: Fit) -> bool {
-    let differ = |(a, fa): (&Walls, Fit), (b, fb): (&Walls, Fit)| {
-        let n = a.list.len();
-        b.list.len() != n
-            || !same(a.end.unwrap_or(&NULL), b.end.unwrap_or(&NULL))
-            || (0..n).any(|i| {
-                let (p, q) = (&a.list[fa.at(i, n)], &b.list[fb.at(i, n)]);
-                !same(get(p, "start"), get(q, "start"))
-            })
-    };
-    let (base, ours, theirs) = ((&b, Fit::Same), (&o, fo), (&t, ft));
-    differ(ours, base) && differ(theirs, base) && differ(ours, theirs)
 }
 
 /// The lists whose items have a place of their own.
