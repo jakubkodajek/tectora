@@ -117,7 +117,7 @@
     "severity": "B",
     "source": "target/work/2026-12-31-whole-objects/dorm.md",
     "repro": "target/work/2026-12-31-whole-objects/dorm/repro.py",
-    "status": "fixed",
+    "status": "reopened",
     "decision": "refuse",
     "decision_text": "dormer_below_roof also refuses a front corner under a roof that is higher there than the plane under the middle of the front (a valley); a dormer turned on one plain face stays accepted; a stored dormer stays",
     "package": "DORM",
@@ -128,7 +128,7 @@
       "a_dormer_across_a_valley_is_refused_and_saves_nothing",
       "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused"
     ],
-    "reopened_because": "The valley repro is refused, but three dormers without a valley are refused too: a front corner under a taller neighbour's overhang, a turned front on a mansard face near the break, a straight front beside a hip of unequal pitches (verify-fixed/dorm/d03.py, d06.py)"
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm3.md): A-1 closed, but N-1 a valley inside one outline with a higher wing eave is accepted, N-2 a corner past a hip under a taller neighbour overhang in the air is refused"
   },
   {
     "id": "DORM-03",
@@ -558,7 +558,8 @@
     "oracle": [
       "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused"
     ],
-    "status": "fixed"
+    "status": "reopened",
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm3.md): A-1 closed, but N-1 a valley inside one outline with a higher wing eave is accepted, N-2 a corner past a hip under a taller neighbour overhang in the air is refused"
   },
   {
     "id": "CODE-002",
@@ -611,14 +612,15 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-01)",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "INP-007: the default direction is the straight one whenever the middle of the straight front lies on no face; the dormer is then refused with object_off_roof instead of being turned onto a roof (edit/dormers.rs default_angle). A middle on another face still takes a direction that suits that face",
     "package": "DORM",
     "oracle": [
       "a_front_whose_middle_lies_beside_the_roof_is_not_turned",
       "a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2A-02",
@@ -641,14 +643,15 @@
     "severity": "B",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-03)",
-    "status": "fixed",
+    "status": "reopened",
     "decision": "fix",
     "decision_text": "Same as DORM-02 third pass (A-1): a corner is judged unless it lies on the dormer own face",
     "package": "DORM",
     "oracle": [
       "a_front_corner_under_a_wings_overhang_past_the_valley_is_refused",
       "a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley"
-    ]
+    ],
+    "reopened_because": "FIXED 2027-01-02 (verify-fixed/dorm3.md): A-1 closed, but N-1 a valley inside one outline with a higher wing eave is accepted, N-2 a corner past a hip under a taller neighbour overhang in the air is refused"
   },
   {
     "id": "R2A-04",
@@ -683,14 +686,15 @@
     "severity": "C",
     "source": "hunt 2026-12-31-whole-objects round 2, R2A",
     "repro": "cd target/work/2026-12-31-whole-objects/r2a && python3 repro.py (block R2A-06)",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "INP-007: on a curved wall (facets found by edit::arcs::arc_run) a front corner lying no more than 5 cm under the next facet of the same arc is not refused; deeper stays refused. Old code accepted all of these, so the 1.6 to 3.9 cm cases are a regression of DORM-02",
     "package": "DORM",
     "oracle": [
       "a_front_across_the_seam_of_a_curved_wall_is_taken",
       "a_front_deep_under_a_curved_wall_is_refused"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2A-07",
@@ -710,14 +714,15 @@
     "severity": "C",
     "source": "target/work/2026-12-31-whole-objects/r2b.md",
     "repro": "target/work/2026-12-31-whole-objects/r2b/f01.py",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "GEO-015: the 5 mm is asked per roof face; a roof that does not go on for 5 mm before the side is none for that side",
     "package": "TOW",
     "oracle": [
       "a_shaft_before_a_dormers_front_is_clad_from_the_dormer_at_every_turn",
       "a_shaft_side_on_a_taller_houses_wall_is_clad_from_that_house_at_every_turn"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   },
   {
     "id": "R2B-02",
@@ -737,13 +742,14 @@
     "severity": "A",
     "source": "target/work/2026-12-31-whole-objects/r2b.md",
     "repro": "target/work/2026-12-31-whole-objects/r2b/f03.py",
-    "status": "fixed",
+    "status": "verified",
     "decision": "fix",
     "decision_text": "GEO-014: a rectangular tower seam is judged on both pairs of sides; the whole ring is listed when either folds more than 0.5 degrees",
     "package": "TOW",
     "oracle": [
       "a_rectangles_pitch_break_does_not_depend_on_which_side_is_the_width",
       "a_rectangular_tower_is_the_same_whichever_side_is_the_width"
-    ]
+    ],
+    "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
   }
 ]
