@@ -341,7 +341,9 @@ The tools cover every operation of the Tectora editor:
   (its reply's `placement` has `on_dormer` too):
   `from_eave` and one of `from_left` / `from_right`, each optional, in one
   save. A distance of 0 puts the object at the very edge, up to 1 mm inside
-  its face.
+  its face. A window is measured on the face under its foot, the one `calc`
+  takes it off; its middle stays on that face too, and a `from_eave` that is
+  refused names the largest one that is taken.
 - `add_object` adds one chimney, roof window or opening at a plan point
   with the editor's defaults (chimney 0.6 × 0.6 m, top 1 m above the roof;
   opening 1 × 1 m; both along the eave of the roof face under the point, off

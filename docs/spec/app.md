@@ -1072,14 +1072,27 @@ by its mean width; the one allowance is the rounding of the arithmetic, 0.1 µm
 face is judged as if it stood on the nearest, so that a stored one comes nearer by
 the same steps on every side; all of it past the edge counts then, slivers too.
 
+A window's place as it is measured (wall, pitch, from the eave, from the sides:
+`edit::position`, the editor's distance fields, `placements` and `place_item` over
+MCP) is read on the building's face that holds its foot, the one the calculation
+takes it off (`MODEL-019`), also where most of it reaches over a ridge, a hip or a
+pitch break; only one on no face is read on the face under its middle. A distance
+moves it on that face: its foot stays on it and its middle goes no farther past it
+than it lay, so a window stands at most half its height below the ridge, and one
+stored farther over it can be brought down, not up. A distance from the eave beyond
+that is refused with the farthest one that is taken. Chimneys, openings and dormers
+are read on the face under their middle.
+
 - Status: enforced
 - Kind: decision
-- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02, R2C-02
+- Source: owner decisions 2026-11-28 (objects stay on the roof), 2026-12-24 (the core refuses any placement that makes no real-world sense), 2026-12-26 (a window could be placed partly off the roof) and 2026-12-29 (a refused place is only red, without words); orchestrator decision 2026-12-31, hunt whole-objects PAIR-02, PAIR-04, PAIR-05, PAIR-07, R2A-02, R2C-02; orchestrator decision 2027-01-02, R3-TOOLS-06 (the face a window is measured on)
 - Oracle: `app/e2e/audit-1229-r2-ui.e2e.ts`
 - Oracle: `crates/tectora-core/tests/off_roof_edits.rs`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_typed_a_hair_past_an_edge_is_deducted_on_every_side`
 - Oracle: `crates/tectora-core/tests/window_edges.rs::a_window_farther_past_an_eave_is_refused_on_both_sides`
 - Oracle: `crates/tectora-core/tests/window_past_edge.rs`
+- Oracle: `crates/tectora-core/tests/window_placement.rs`
+- Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_window_over_the_ridge_is_placed_on_the_face_of_its_foot`
 - Oracle: `crates/tectora-mcp/src/tests/object_pairs.rs::a_window_over_2_cm_past_any_edge_is_refused_and_not_saved`
 - Oracle: `crates/tectora-core/tests/off_roof_with_building.rs`
 - Oracle: `crates/tectora-core/tests/object_pairs.rs::a_dormer_does_not_creep_off_its_building`

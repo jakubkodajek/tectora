@@ -388,3 +388,44 @@ fn a_stored_dormer_before_the_eave_is_moved_along_and_not_out() {
     taken(&mut s, "update_dormer", &nearer);
     refused(&mut s, "transform_items", &by(0.0, -0.1, 0), off);
 }
+
+/// R3-TOOLS-06: a window with its foot just below the ridge of a roof of 50
+/// and 25 degrees is listed on the face `calc` takes it off; a distance past
+/// the ridge is refused with the largest one and saves nothing, and a smaller
+/// one brings the window down.
+#[test]
+fn a_window_over_the_ridge_is_placed_on_the_face_of_its_foot() {
+    let mut s = server();
+    let wall = |x: f64, y: f64| json!([x, y]);
+    let r = s
+        .call_tool(
+            "create_project",
+            &json!({ "name": "A", "summary": "x", "parts": [{
+                "points": [wall(0.0, 0.0), wall(12.0, 0.0), wall(12.0, 8.0), wall(0.0, 8.0)],
+                "defaults": { "pitch_deg": 50, "eave_height": 3, "overhang": 0.5 },
+                "edges": [{}, { "gable": true }, { "pitch_deg": 25 }, { "gable": true }],
+            }] }),
+        )
+        .unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let window = json!({ "id": id, "kind": "window", "x": 3, "y": 1.831, "width": 0.78, "height": 1.18, "summary": "x" });
+    taken(&mut s, "add_object", &window);
+    let listed = |s: &mut Server| {
+        let got = s.call_tool("get_project", &json!({ "id": id })).unwrap();
+        let at = &got["placements"]["windows"][0];
+        assert_eq!((&at["edge"], &at["pitch_deg"]), (&json!(0), &json!(50.0)));
+        at["from_eave"].as_f64().unwrap()
+    };
+    // 2.331 m in plan from the edge of the overhang.
+    let here = 2.331 / 50f64.to_radians().cos();
+    assert!((listed(&mut s) - here).abs() < 1e-3);
+    let to = |from_eave: f64| json!({ "id": id, "kind": "window", "index": 0, "from_eave": from_eave, "summary": "x" });
+    refused(
+        &mut s,
+        "place_item",
+        &to(6.0),
+        "the object would leave its roof face (from the eave); give a smaller distance, at most 3.626 m",
+    );
+    taken(&mut s, "place_item", &to(2.0));
+    assert!((listed(&mut s) - 2.0).abs() < 1e-3);
+}
