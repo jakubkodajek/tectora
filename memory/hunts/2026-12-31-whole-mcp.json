@@ -2599,5 +2599,539 @@
       "the_guide_and_the_skills_say_what_round_2_found"
     ],
     "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-01",
+    "title": "A chain loses or merges dimensions when an extension line lies in one row with a wall broken by windows or doors",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-01.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-02",
+    "title": "A dimension line drawn with a wider pen than its extension lines is not found when those end on it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-02.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-03",
+    "title": "The outermost of stacked dimensions disappears when the extension lines are wider than the dimension line and end on it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-03.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-04",
+    "title": "A dimension of an edge in the same pen is dropped as 'a wall in section' as soon as the sheet has a thin hatch",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-04.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-05",
+    "title": "A dash-dot axis written stroke by stroke splits the dimensions it crosses into wrong lengths",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-05.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-06",
+    "title": "drawing_lines cuts its list at `limit` without a word",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-06.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_lines_left_out_are_counted",
+      "a_cut_list_of_lines_says_how_many_there_are"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-07",
+    "title": "A line or dimension that runs through the region with both ends outside is left out, and a chain is cut at the region edge, without a word",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-07.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "a_line_that_runs_through_the_region_is_given_whole",
+      "a_chain_that_touches_the_region_is_given_whole",
+      "every_chain_is_the_same_in_a_crop",
+      "a_crop_gives_the_lines_and_chains_in_it_whole"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-08",
+    "title": "Lines hidden by a clip are given at full length",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-08.json",
+    "decision": "owner",
+    "decision_text": "Clipped and hidden content of a PDF is read as drawn: no rule says what a reader does with a clip path; the owner decides whether it is worth building.",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "R3-DRAW-09",
+    "title": "A middle mark is lost when the outer extension lines cross the dimension line and the middle one ends on it",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-09.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read",
+      "a_line_that_may_divide_a_dimension_is_named",
+      "a_dimension_that_may_be_two_says_where"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-10",
+    "title": "An extension line over 25 mm is no mark, so the two dimensions beside it are given as one",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-10.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "every_sheet_is_read_as_written",
+      "every_sheet_is_read_as_written_when_it_is_turned",
+      "no_style_of_drawing_changes_what_is_read"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-11",
+    "title": "On a plan turned on the sheet the pieces of a wall are not merged",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-11.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_pieces_of_a_wall_are_one_line_on_a_turned_plan",
+      "lines_at_a_small_angle_are_not_joined"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-12",
+    "title": "check_roof does not say that the sheet's PDF is cut off, and blames the model",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib-new /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-12.json",
+    "decision": "fix",
+    "decision_text": "check_roof says that the file is cut off (drawing_not_checked, file_truncated) and never blames the roof.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-DRAW-13",
+    "title": "A PDF cut before its first page says 'page 0 does not exist (the drawing has 0 pages)'",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-13.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "a_file_cut_before_its_first_page_is_told",
+      "a_file_cut_before_its_first_page_says_so"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-14",
+    "title": "`joined_over` makes the default drawing_lines answer four times as long",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-14.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_crossings_of_a_grid_do_not_fill_the_answer"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-15",
+    "title": "Dimensions under 1 mm on the sheet are left out of a chain even with `min_length_mm: 0`",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-15.json",
+    "decision": "no_change",
+    "decision_text": "Dimensions under 1 mm on the sheet are below what a sheet can carry; the guide says to compare the sum with the chain.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "R3-DRAW-16",
+    "title": "A page with `/UserUnit` is given in the wrong size",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-16.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_unit_of_a_page_counts",
+      "a_crop_of_a_page_with_a_unit_shows_its_lines"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-17",
+    "title": "view_drawing answers the grid step asked for, not the one drawn",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-17.json",
+    "decision": "fix",
+    "decision_text": "Round 3: the dimension reader is rebuilt on rules of geometry with a corpus of sheets as its test (reports/r3-draw.md).",
+    "package": "r3-draw",
+    "oracle": [
+      "the_grid_step_told_is_the_one_drawn",
+      "view_drawing_tells_the_grid_step_it_drew"
+    ],
+    "status": "fixed"
+  },
+  {
+    "id": "R3-DRAW-18",
+    "title": "set_evidence takes a reading at a place outside its sheet",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/report.md",
+    "repro": "TECTORA_BIN=/home/user/tectora-r2-bin python3 /home/user/Tectora/target/work/2026-12-31-whole-mcp/mcp.py /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/lib-new /home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/draw/repro/R3-DRAW-18.json",
+    "decision": "refuse",
+    "decision_text": "set_evidence refuses a reading placed outside the page of its sheet.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-01",
+    "title": "A pitch break up to 5 mm below the eave is saved without a word and is then not in effect: the area jumps from 124.51 to 152.73 m2",
+    "severity": "A",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/01-break-under-eave.json",
+    "decision": "other_thread",
+    "decision_text": "Roof core: a stored break up to 5 mm below its eave is calculated at the eave, a new one is refused (core batch 4e88b004; confirmed by section core 2027-01-02).",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "core"
+  },
+  {
+    "id": "R3-TOOLS-02",
+    "title": "`defaults.pitch_deg` beside `defaults.gable: true` is not given to the walls made eaves with `gable: false`; they get the settings' 40 degrees",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/02-defaults-pitch.json",
+    "decision": "fix",
+    "decision_text": "defaults.pitch_deg goes to every wall that ends as an eave; not used only when no wall is one.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-03",
+    "title": "`roof_helper` without `apply` says \"call again with apply: true to save\" for values that apply refuses",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/03-dry-run.json",
+    "decision": "fix",
+    "decision_text": "roof_helper without apply foretells every refusal of the write.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-04",
+    "title": "A reading of the whole job's area given with `part` is stored with that part and compared with the whole job",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/04-evidence-part.json",
+    "decision": "fix",
+    "decision_text": "A roof_area / plan_area reading with `part` is compared with that part; unused arguments of a reading are named.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-05",
+    "title": "`target_state` of a finding stays `same` after its wall, dormer, tower, chimney or window was changed",
+    "severity": "B",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/05-target-state.py",
+    "decision": "fix",
+    "decision_text": "target_state compares the whole stored target.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-06",
+    "title": "A window whose foot is just under the ridge is listed on the face behind the ridge, and `place_item` cannot move it back",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/06-window-over-ridge.json",
+    "decision": "other_thread",
+    "decision_text": "Section objects (MODEL-019, edit/position.rs); repro sent 2027-01-02.",
+    "package": "",
+    "oracle": [],
+    "status": "other_thread",
+    "section": "objects"
+  },
+  {
+    "id": "R3-TOOLS-07",
+    "title": "`add_object` within about 3 cm of a hip turns the object along the other face's eave",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/07-near-hip.json",
+    "decision": "fix",
+    "decision_text": "The default turn follows the face that holds the object.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-08",
+    "title": "Two PAR-010 gaps in `roof_helper`: an unread `width_includes_overhang` is not named, and `value` is called unused by the whole tool",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/08-not-used-words.json",
+    "decision": "fix",
+    "decision_text": "PAR-010 words of roof_helper.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-09",
+    "title": "Reverting a second, equal `store_result` tells the user that the offer figures are other ones",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/09-revert-same-figures.json",
+    "decision": "fix",
+    "decision_text": "A revert of an equal stored result does not say the figures differ.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-TOOLS-10",
+    "title": "A dormer 0.099 m wide is taken though the limit is 0.1 m",
+    "severity": "C",
+    "source": "target/work/2026-12-31-whole-mcp/r3/tools/report.md",
+    "repro": "target/work/2026-12-31-whole-mcp/r3/tools/repro/10-dormer-width.json",
+    "decision": "no_change",
+    "decision_text": "Decided by section objects: edit/dormers.rs allows 1.5 mm of plan rounding under the 0.1 m bound on purpose (0.098 is refused); INP-007 gets the words.",
+    "package": "",
+    "oracle": [],
+    "status": "no_change"
+  },
+  {
+    "id": "R3-NAIVE-01",
+    "title": "The roof edge entered as the walls, with the overhangs added again, passes check_roof with every wall \"on\" the drawing: 176.53 instead of 155.88 m2",
+    "severity": "A",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "warn",
+    "decision_text": "check_roof warns `walls_on_roof_edge` when, on a roof plan, the walls lie on drawn lines and no drawn line lies along their eaves.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-NAIVE-02",
+    "title": "The checker is told to read a reading at its sheet position and the extent printed there is the roof edge: a correct job ends in reading_mismatch and the builder is sent to the wrong fix",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "fix",
+    "decision_text": "start_check says what each reading measures and gives the builder note; the brief says to take off the overhangs where the sheet measures the roof edge.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-NAIVE-03",
+    "title": "create_project fills in pitch, eave height, overhang and covering nobody gave and answers a complete result without naming them",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "warn",
+    "decision_text": "Write answers that made walls name the roof values taken from the defaults (`defaults_used`).",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-NAIVE-04",
+    "title": "The guide says in one topic that the eave height is at the outer (overhang) line and in another that it is at the outline",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "fix",
+    "decision_text": "Both topics say what the core does.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-NAIVE-07",
+    "title": "A check that is incomplete for want of a roof plan says next: check_again",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "fix",
+    "decision_text": "`next` tells to ask the user for the roof plan.",
+    "package": "r3-check",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-NAIVE-08",
+    "title": "building_height stays at the default 3.0 m under an eave at 4.5 m without a word",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "warn",
+    "decision_text": "Named in the write answer and get_project; not refused.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-NAIVE-10",
+    "title": "The result key lines_by_dacad_code_m carries the name of the reference program",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/report.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/r3/naive/",
+    "decision": "owner",
+    "decision_text": "Renaming the key breaks every AI client and stored skill; the owner decides (the UI rule of no DACAD name speaks of the UI).",
+    "package": "",
+    "oracle": [],
+    "status": "owner"
+  },
+  {
+    "id": "R3-CORE-07",
+    "title": "edit_walls on a building without walls panics and answers a raw overflow text (from section core, WALL-R1-07)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "Refused in words, nothing saved.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-CORE-02",
+    "title": "The height and pitch helpers read a break exactly at the eave with the wall pitch where the roof uses the break pitch (from section core, MODEL-R1-02)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "edit/calc.rs reads it as the roof does.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-JOBS-01",
+    "title": "Store errors over MCP still begin with the job id, not their code: NotFound, io, foreign_entry, permission_denied, disk_full, TooLarge (from section jobs)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "Every store error with a code begins with it over MCP unless a tool gives its own words.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-JOBS-02",
+    "title": "list_deleted does not name job_in_trash; the skill does not name files_unreadable (from section jobs)",
+    "severity": "C",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "Texts.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
+  },
+  {
+    "id": "R3-JOBS-04",
+    "title": "tectora mcp without --dir refuses while the settings are damaged even with TECTORA_PROJECTS_DIR (from section jobs)",
+    "severity": "B",
+    "source": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "repro": "/home/user/Tectora/target/work/2026-12-31-whole-mcp/R3-NOTES.md",
+    "decision": "fix",
+    "decision_text": "The environment names the folder; the settings tools say the settings cannot be read.",
+    "package": "r3-tools",
+    "oracle": [],
+    "status": "decided"
   }
 ]
