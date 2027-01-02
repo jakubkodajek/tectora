@@ -556,6 +556,54 @@ fn a_front_deep_under_a_curved_wall_is_refused() {
     refused_and_told(&p, &d, 0.252, "2 m");
 }
 
+/// The house of [`curved`] with its arc in 17 walls of 0.545 m, 6.25 degrees
+/// between two.
+fn finely_curved() -> Project {
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let mut at = vec![(0., 8., 40.), (0., 0., 40.), (2., 0., 40.)];
+    at.extend((1..17).map(|k| {
+        let a = (143.13 - (143.13 - 36.87) * f64::from(k) / 17.0).to_radians();
+        (mm(6.0 + 5.0 * a.cos()), mm(-3.0 + 5.0 * a.sin()), 40.)
+    }));
+    at.extend([(10., 0., 40.), (12., 0., 40.), (12., 8., 40.)]);
+    job(vec![building(&at, 0.0)])
+}
+
+/// A gable dormer `w` wide, 0.3 m behind the seam in the middle of that arc and
+/// straight across it, its eave on the roof.
+fn across_a_fine_seam(p: &Project, w: f64) -> DormerParams {
+    let a = f64::to_radians(143.13 - (143.13 - 36.87) * 8.0 / 17.0);
+    let (r, along) = (5.3, a - std::f64::consts::FRAC_PI_2);
+    let start = Point2::new(
+        6.0 + r * a.cos() - w / 2.0 * along.cos(),
+        -3.0 + r * a.sin() - w / 2.0 * along.sin(),
+    );
+    let mut d = default_params(DormerKind::Gable, start, along, 0.0);
+    d.width = w;
+    let host = host_slope_in(&host_roof(p), &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    d
+}
+
+/// L-2: on facets of 0.545 m a front of 1.2 m ends 3.0 cm under the second facet
+/// from its middle on, one of 1.4 m 4.3 cm: no more of a valley than the first.
+#[test]
+fn a_front_that_reaches_the_second_facet_of_a_curved_wall_is_taken() {
+    let p = finely_curved();
+    for w in [1.2, 1.4] {
+        let there = with(&p, &across_a_fine_seam(&p, w));
+        taken_and_not_told(None, &there, &format!("{w}"));
+    }
+}
+
+/// L-2: one that lies deeper than 5 cm there is refused as before: 2.2 m wide,
+/// (0.578 sin 3.1° + 0.522 sin 9.4°) tan 40° = 9.8 cm.
+#[test]
+fn a_front_deep_under_the_second_facet_of_a_curved_wall_is_refused() {
+    let p = finely_curved();
+    refused_and_told(&p, &across_a_fine_seam(&p, 2.2), 0.098, "2.2 m");
+}
+
 /// R2A-06: an inner corner of two straight walls that turns as little is a valley:
 /// 0.6 sin 4.43° tan 40° = 3.9 cm under the other wall's roof is refused.
 #[test]

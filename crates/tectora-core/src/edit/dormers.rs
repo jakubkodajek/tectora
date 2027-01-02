@@ -813,7 +813,8 @@ const CORNER_HAIR: f64 = 1.5 * PLAN_ROUNDING;
 ///   corner of a front turned there is none under another roof;
 /// - an overhang that hangs in the air there ([`FrontRoofs::hangs`]), as that of
 ///   a taller house beside it;
-/// - one at most [`MAX_UNDER_FACET`] over it, of the next facet of a curved wall.
+/// - one at most [`MAX_UNDER_FACET`] over it, of another facet of the same curved
+///   wall.
 ///
 /// Not of a dormer of no standard kind, whose front has several walls.
 fn corner_below_roof(
@@ -867,7 +868,7 @@ fn corner_below_roof(
             .find_map(|at| Some((at, judged(at)?)))?;
         let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * steep;
         let below = z - top;
-        if below <= MAX_UNDER_FACET && next_facet(parts, own_wall, wall) {
+        if below <= MAX_UNDER_FACET && same_arc(parts, own_wall, wall) {
             return None;
         }
         (below.is_finite() && below > rounded && z - own_at(at) > rounded).then_some((below, steep))
@@ -889,19 +890,19 @@ fn corner_below_roof(
     })
 }
 
-/// How deep a front corner may lie under the next facet of the curved wall the
+/// How deep a front corner may lie under another facet of the curved wall the
 /// dormer stands on, m: the curve is drawn in straight pieces, and a front across
-/// their seam crosses no valley anyone sees (`INP-007`, R2A-06).
+/// their seams crosses no valley anyone sees (`INP-007`, R2A-06, L-2).
 const MAX_UNDER_FACET: f64 = 0.05;
 
-/// Whether the walls `a` and `b` (building and number) are neighbours in one arc
-/// of a building ([`super::arcs::arc_run`]).
-fn next_facet(parts: &[RoofPart], a: (usize, usize), b: (usize, usize)) -> bool {
+/// Whether the walls `a` and `b` (building and number) are of one arc of a
+/// building ([`super::arcs::arc_run`]).
+fn same_arc(parts: &[RoofPart], a: (usize, usize), b: (usize, usize)) -> bool {
     let Some(part) = parts.get(a.0).filter(|_| a.0 == b.0) else {
         return false;
     };
     let n = part.edges.len();
-    if a.1 >= n || b.1 >= n || !((a.1 + 1) % n == b.1 || (b.1 + 1) % n == a.1) {
+    if a.1 >= n || b.1 >= n {
         return false;
     }
     let run = |wall: usize| {
