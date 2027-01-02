@@ -781,13 +781,16 @@ pub fn check_params(
     }
 }
 
-/// The faults of `p` on the calculated roof `geos` without dormers, with
+/// The faults of `p` on the calculated roof `geos` of `parts` without dormers, with
 /// `dormer_direction`; how high it stands is asked of the calculation
 /// ([`too_high`]). Where a dormer of no standard kind faces is not judged: its
 /// front has several walls.
-pub(crate) fn faults_on(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Vec<Fault> {
+pub(crate) fn faults_on(
+    (parts, geos): (&[RoofPart], &[crate::result::RoofGeometry]),
+    p: &DormerParams,
+) -> Vec<Fault> {
     let mut out = faults(p, host_slope_in(geos, p), turn_in(geos, p));
-    if let Some(corner) = corner_below_roof(geos, p) {
+    if let Some(corner) = corner_below_roof((parts, geos), p) {
         match out.iter_mut().find(|f| f.code == corner.code) {
             Some(middle) if middle.by >= corner.by => {}
             Some(middle) => *middle = corner,
@@ -813,8 +816,12 @@ const CORNER_HAIR: f64 = 1.5 * PLAN_ROUNDING;
 /// counts. Where the corner lies off that
 /// face, as past a valley, the roof there counts ([`roof_over_corner`]),
 /// whichever building it belongs to, where it is higher than the plane of the
-/// middle. Not of a dormer of no standard kind, whose front has several walls.
-fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> Option<Fault> {
+/// middle; under the next facet of a curved wall only deeper than [`MAX_UNDER_FACET`].
+/// Not of a dormer of no standard kind, whose front has several walls.
+fn corner_below_roof(
+    (parts, geos): (&[RoofPart], &[crate::result::RoofGeometry]),
+    p: &DormerParams,
+) -> Option<Fault> {
     /// Behind the middle of the front, m: the face it stands on, as in
     /// [`host_slope_in`].
     const INSIDE: f64 = 0.01;
@@ -848,6 +855,9 @@ fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> 
         let own = own_at(corner);
         let rounded = WALL_HEIGHT_EPS + PLAN_ROUNDING * over.steep();
         let below = over.z - top;
+        if below <= MAX_UNDER_FACET && next_facet(parts, own_wall, over.wall) {
+            return None;
+        }
         (below.is_finite() && below > rounded && over.z - own > rounded)
             .then_some((below, over.steep()))
     };
@@ -865,6 +875,35 @@ fn corner_below_roof(geos: &[crate::result::RoofGeometry], p: &DormerParams) -> 
             -below,
             round_to(p.eave_height + below, 3)
         ),
+    })
+}
+
+/// How deep a front corner may lie under the next facet of the curved wall the
+/// dormer stands on, m: the curve is drawn in straight pieces, and a front across
+/// their seam crosses no valley anyone sees (`INP-007`, R2A-06).
+const MAX_UNDER_FACET: f64 = 0.05;
+
+/// Whether the walls `a` and `b` (building and number) are neighbours in one arc
+/// of a building ([`super::arcs::arc_run`]).
+fn next_facet(parts: &[RoofPart], a: (usize, usize), b: (usize, usize)) -> bool {
+    let Some(part) = parts.get(a.0).filter(|_| a.0 == b.0) else {
+        return false;
+    };
+    let n = part.edges.len();
+    if a.1 >= n || b.1 >= n || !((a.1 + 1) % n == b.1 || (b.1 + 1) % n == a.1) {
+        return false;
+    }
+    let run = |wall: usize| {
+        crate::work::tick(n);
+        super::arcs::arc_run(part, wall)
+    };
+    let holds = |r: &super::arcs::ArcRun, wall: usize| (wall + n - r.start) % n < r.walls;
+    // Corners stored to millimetres can end the run of a wall in the middle of
+    // its arc, where that of another one goes through: any run with both will do.
+    [a.1, b.1].into_iter().filter_map(run).any(|found| {
+        (0..found.walls)
+            .filter_map(|k| run((found.start + k) % n))
+            .any(|r| holds(&r, a.1) && holds(&r, b.1))
     })
 }
 
@@ -1172,7 +1211,7 @@ pub fn check_edit(
     was: Option<&Dormer>,
     (d, p): (&Dormer, &DormerParams),
 ) -> Result<Option<f64>, (&'static str, String)> {
-    let mut found = faults_on(geos, p);
+    let mut found = faults_on((&walls.parts, geos), p);
     let (above, judged) = heights_of(walls, d);
     found.extend(too_high(judged));
     if found.is_empty() {
@@ -1180,7 +1219,7 @@ pub fn check_edit(
     }
     let mut had = Vec::new();
     if let Some(w) = was {
-        had = faults_on(geos, &parse_dormer(w));
+        had = faults_on((&walls.parts, geos), &parse_dormer(w));
         if found.iter().any(|f| f.code == "dormer_too_high") {
             had.extend(too_high(heights_of(walls, w).1));
         }

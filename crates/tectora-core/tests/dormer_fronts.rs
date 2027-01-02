@@ -381,6 +381,80 @@ fn a_front_out_over_the_eave_of_an_l_is_refused_past_the_valley() {
     refused_and_told(&p, &d, 0.597, "L");
 }
 
+/// The house with its front wall curved inwards from x = 2 to 10: 12 walls on a
+/// circle of 5 m round (6, -3), 8.855 degrees between two, their corners stored
+/// to millimetres. One of them is at (6, 2).
+fn curved() -> Project {
+    let mm = |v: f64| (v * 1000.0).round() / 1000.0;
+    let mut at = vec![(0., 8., 40.), (0., 0., 40.), (2., 0., 40.)];
+    at.extend((1..12).map(|k| {
+        let a = (143.13 - (143.13 - 36.87) * f64::from(k) / 12.0).to_radians();
+        (mm(6.0 + 5.0 * a.cos()), mm(-3.0 + 5.0 * a.sin()), 40.)
+    }));
+    at.extend([(10., 0., 40.), (12., 0., 40.), (12., 8., 40.)]);
+    job(vec![building(&at, 0.0)])
+}
+
+/// R2A-06: straight across the seam of two facets the corners of a front `w` wide
+/// lie w / 2 sin 4.43° tan 40° under them: 1.6 cm for 0.5 m, 3.9 cm for 1.2 m.
+#[test]
+fn a_front_across_the_seam_of_a_curved_wall_is_taken() {
+    let p = curved();
+    for w in [0.5, 0.8, 1.2] {
+        for (k, kind) in [(6.0, DormerKind::Pointed), (4.0, DormerKind::Gable)] {
+            let a = f64::to_radians(143.13 - (143.13 - 36.87) * k / 12.0);
+            let (r, along) = (6.2, a - std::f64::consts::FRAC_PI_2);
+            let start = Point2::new(
+                6.0 + r * a.cos() - w / 2.0 * along.cos(),
+                -3.0 + r * a.sin() - w / 2.0 * along.sin(),
+            );
+            let mut d = default_params(kind, start, along, 0.0);
+            d.width = w;
+            let host = host_slope_in(&host_roof(&p), &d).unwrap();
+            d.eave_height = (host.height * 1000.0).round() / 1000.0;
+            let there = with(&p, &d);
+            check_dormer(&there, 0).unwrap_or_else(|e| panic!("{w} {k}: {}", e.detail));
+            let told = input_notices(&there, &generate_project(&there));
+            assert!(
+                told.iter().all(|n| n.kind != "dormer_below_roof"),
+                "{w} {k}"
+            );
+        }
+    }
+}
+
+/// R2A-06: 2 m wide and along one of the facets, one corner lies 25 cm under the
+/// roof of the wall: refused on a curve as anywhere.
+#[test]
+fn a_front_deep_under_a_curved_wall_is_refused() {
+    let p = curved();
+    let mut d = default_params(DormerKind::Pointed, Point2::new(5.0, 3.0), 0.0, 0.0);
+    let geos = host_roof(&p);
+    d.angle = default_angle((&p.parts, &geos), &d);
+    let host = host_slope_in(&geos, &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    refused_and_told(&p, &d, 0.252, "2 m");
+}
+
+/// R2A-06: an inner corner of two straight walls that turns as little is a valley:
+/// 0.6 sin 4.43° tan 40° = 3.9 cm under the other wall's roof is refused.
+#[test]
+fn a_front_across_a_blunt_inner_corner_is_refused() {
+    let at = [
+        (0., 0., 40.),
+        (6., 0.465, 40.),
+        (12., 0., 40.),
+        (12., 8., 40.),
+        (0., 8., 40.),
+    ];
+    let p = job(vec![building(&at, 0.0)]);
+    let mut d = default_params(DormerKind::Gable, Point2::new(5.4, 1.5), 0.0, 0.0);
+    d.width = 1.2;
+    let host = host_slope_in(&host_roof(&p), &d).unwrap();
+    d.eave_height = (host.height * 1000.0).round() / 1000.0;
+    refused_and_told(&p, &d, 0.039, "two walls");
+}
+
 /// A stored dormer across a valley stays, is told and may be edited, only not
 /// further under the roof.
 #[test]

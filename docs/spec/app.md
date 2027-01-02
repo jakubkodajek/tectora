@@ -494,7 +494,10 @@ middle stands on (past a hip it mostly falls). It is read at the corner itself,
 never a face beside it drawn on to it; at a step, the wall of a higher building
 the front ends at, it is the roof on the front's side. A corner beside the roof
 has no roof over it. The reason is that no dormer is built across a valley; what
-is judged is the roof of another wall at the corner.
+is judged is the roof of another wall at the corner. A curved wall is drawn in
+straight pieces, each a wall: a corner at most 5 cm (`MAX_UNDER_FACET`) under the
+next facet of the same arc (`edit::arcs::arc_run`) is not refused, one that lies
+deeper is.
 
 Open: so two fronts are refused that cross no valley, both on a wall with a
 concave pitch break (25 degrees, then 50): one turned so that its corner lies
@@ -720,7 +723,7 @@ too complex to calculate the dormer goes alone.
 
 - Status: enforced
 - Kind: decision
-- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments)
+- Source: Fable decision 2026-12-26 on the owner rule of 2026-12-24 (the core refuses what makes no sense in the real world); owner decision 2026-12-29 (no wall without length); Fable decision 2026-12-29 (review 2026-12-27 ERR-007, TEST-003: a save that carries several edits); issue #128 (names after Undo); orchestrator decision 2026-12-31, hunt whole-objects DORM-01 (start off the roof), DORM-02 (front corners, on the owner's word of 2026-11-30 that no dormer is built across a valley; the roof read at the corner, 2027-01-01; only off the dormer's own face, 2027-01-02), R2A-01 (a middle beside the roof, 2027-01-02), R2A-06 (the facets of a curved wall, 2027-01-02), DORM-06 (`reshaped` keeps the front wall for segments)
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_beside_the_dormer_is_taken_in_either_order`
 - Oracle: `crates/tectora-core/tests/dormer_windows.rs::a_window_that_reaches_past_the_dormer_is_measured_on_the_house`
@@ -809,6 +812,9 @@ too complex to calculate the dormer goes alone.
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_dormer_that_starts_off_the_roof_looks_out_of_the_nearest_eave_wall`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_whose_middle_lies_beside_the_roof_is_not_turned`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_that_runs_past_the_roof_is_refused_with_and_without_a_direction`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_across_the_seam_of_a_curved_wall_is_taken`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_deep_under_a_curved_wall_is_refused`
+- Oracle: `crates/tectora-core/tests/dormer_fronts.rs::a_front_across_a_blunt_inner_corner_is_refused`
 - Oracle: `crates/tectora-core/tests/dormer_fronts.rs::another_number_of_segments_keeps_the_front_wall`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_in_front_of_the_eave_is_refused_with_and_without_a_direction`
 - Oracle: `crates/tectora-mcp/src/tests/dormer_fronts.rs::a_dormer_across_a_valley_is_refused_and_saves_nothing`
