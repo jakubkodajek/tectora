@@ -151,6 +151,16 @@ pub(super) fn clad_gables(
                     shown.push((a.0 + (b.0 - a.0) * (z0 - a.1) / (b.1 - a.1), z0));
                 }
             }
+            // Where the roof starts below the eave height the cut runs out along
+            // it and back: no face stands there.
+            while let Some(i) = (0..shown.len()).find(|&i| {
+                let n = shown.len();
+                let (a, b, c) = (shown[(i + n - 1) % n], shown[i], shown[(i + 1) % n]);
+                let level = a.1 == b.1 && b.1 == c.1;
+                n > 2 && level && (b.0 - a.0) * (c.0 - b.0) <= 0.0
+            }) {
+                shown.remove(i);
+            }
             let twice: f64 = (0..shown.len())
                 .map(|i| {
                     let (a, b) = (shown[i], shown[(i + 1) % shown.len()]);

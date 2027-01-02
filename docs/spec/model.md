@@ -5466,6 +5466,7 @@ is refused by name (`MODEL-015`).
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_clad_gable_goes_on_as_the_cheek_between_two_planes`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::a_cheek_from_a_raised_eave_bends_where_the_lower_plane_passes_it`
 - Oracle: `crates/tectora-core/tests/own_cases.rs::what_stands_against_a_clad_gable_does_not_depend_on_the_pose`
+- Oracle: `crates/tectora-core/tests/own_cases.rs::what_stands_beside_the_face_of_a_raised_clad_gable_is_not_against_it`
 - Oracle: `crates/tectora-core/tests/face_order.rs::a_clad_gable_has_its_own_walls_number_either_way_round`
 
 ### MODEL-023 A wall may lean outward

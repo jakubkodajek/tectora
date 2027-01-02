@@ -906,10 +906,53 @@ fn what_stands_against_a_clad_gable_does_not_depend_on_the_pose() {
             );
         }
     }
+    // Typed to the tolerance every pose answers alike (MODEL-018).
+    let edge = with(
+        [(10.505, 3.0), (13.0, 3.0), (13.0, 5.0), (10.505, 5.0)],
+        0.0,
+    );
     for turn in [0.0, 0.3, std::f64::consts::FRAC_PI_4, 2.4] {
-        match generate_project(&posed(&against, turn)).unwrap_err() {
-            OwnError::NotCovered(what) => assert!(what.text().contains("clad gable"), "{what}"),
-            e => panic!("{turn}: {e:?}"),
+        for p in [&against, &edge] {
+            match generate_project(&posed(p, turn)).unwrap_err() {
+                OwnError::NotCovered(what) => assert!(what.text().contains("clad gable"), "{what}"),
+                e => panic!("{turn}: {e:?}"),
+            }
+        }
+    }
+}
+
+/// MODEL-022: a clad gable whose own eave height is 2 m above the eaves shows
+/// only the triangle over the middle 4 m, 4 m2: a lower building at the foot of
+/// the wall beside that stands not against its face.
+#[test]
+fn what_stands_beside_the_face_of_a_raised_clad_gable_is_not_against_it() {
+    let corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
+    let mut house = uniform(&corners, 45.0, 3.0, 0.0);
+    house.parts[0].edges[1].pitch_deg = 90.0;
+    house.parts[0].edges[3].pitch_deg = 90.0;
+    house.parts[0].edges[1].eave_height = 5.0;
+    house.parts[0].edges[1].clad = true;
+    for gap in [0.004, 0.05] {
+        let (x0, x1) = (10.0 + gap, 12.5 + gap);
+        let mut low = uniform(
+            &[(x0, 0.0), (x1, 0.0), (x1, 1.5), (x0, 1.5)],
+            45.0,
+            3.0,
+            0.0,
+        );
+        low.parts[0].edges[1].pitch_deg = 90.0;
+        low.parts[0].edges[3].pitch_deg = 90.0;
+        let mut p = house.clone();
+        p.parts.push(low.parts.remove(0));
+        for turn in [0.0, 0.3, 2.4] {
+            let geos = generate_project(&posed(&p, turn)).unwrap();
+            let clad = geos[0].clad_area;
+            assert!(
+                (clad - 4.0).abs() < 1e-6,
+                "gap {gap}, turned {turn}: {clad}"
+            );
+            let corners: usize = geos[0].clad_faces[0].pieces.iter().map(Vec::len).sum();
+            assert_eq!(corners, 6, "two triangles");
         }
     }
 }

@@ -1750,7 +1750,7 @@ fn clad(s: &Scene<'_>, j: &Joins<'_>, out: &mut [RoofGeometry]) -> Result<(), Ow
                     .filter(|&(j, _)| j != k)
                     .map(|(_, o)| o)
                     .chain(&dormers)
-                    .any(|o| Euclidean.distance(&face, o) <= DRAWN_EPS)
+                    .any(|o| Euclidean.distance(&face, o) <= DRAWN_EPS + SURFACE_EPS)
             })
         });
         if let Some(c) = met {
