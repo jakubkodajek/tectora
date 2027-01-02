@@ -810,11 +810,14 @@
     "severity": "C",
     "source": "section mcp round 3, via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/mcp-r3-tools-06/ (README.md, 06-window-over-ridge.json, mcp.py)",
-    "status": "decided",
+    "status": "fixed",
     "decision": "fix",
     "decision_text": "MODEL-019: the placement of a window (edit/position.rs: wall, pitch, from_eave) is read on the face that holds its lower corner, the face calc deducts it from; place_item then moves it on that face",
     "package": "POS",
-    "oracle": []
+    "oracle": [
+      "a_window_is_measured_on_the_face_it_is_deducted_from",
+      "a_window_over_the_ridge_is_placed_on_the_face_of_its_foot"
+    ]
   },
   {
     "id": "R2C-01",
@@ -892,10 +895,10 @@
     "severity": "C",
     "source": "section export report (export-report.md, For section objects), via the main thread 2027-01-02",
     "repro": "/mnt/project-files/whole-app-test-2026-12-31/export-report.md",
-    "status": "decided",
-    "decision": "fix",
-    "decision_text": "Reproduce first; the plan area and outline of a window on a dormer's own roof use that roof's pitch (MODEL-019/MODEL-020), on the version of edit/position.rs that section export changed (on_dormer)",
-    "package": "POS",
+    "status": "no_change",
+    "decision": "no_change",
+    "decision_text": "Reproduced and correct under MODEL-019: a window has one place in plan, on a dormer the same rectangle by the house pitch (own/joined.rs:1678, test own_list.rs::a_window_on_a_dormer_is_deducted_where_it_is_drawn); the deduction and slope area are taken off the dormer face and do not depend on the pitch (0.12 m2 at 45 and 25 degrees). Changing it would be a MODEL-019 change for section core and the owner",
+    "package": "",
     "oracle": []
   },
   {
