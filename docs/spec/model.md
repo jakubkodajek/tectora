@@ -810,7 +810,7 @@ to a micrometre), and the result is labelled by the walls as drawn.
 | break | a plane changes its pitch, or ends on a parallel plane that goes on (`MODEL-008`) | `c` |
 | shed top | a plane's horizontal top against an upright face, but at the foot of a cheek (above) | `P` |
 | gutter | the roofs of two buildings meet in a horizontal line and both rise away from it (`MODEL-018`) | `S` |
-| wall abutment, front / rear | a plane ends level on the wall of another building, at its top / at its bottom, where the water runs to the wall (`MODEL-018`) | `WV` / `WH` |
+| wall abutment, front / rear | a plane ends level on the wall of another building, or below the edge of its overhang, at its top / at its bottom, where the water runs to the wall (`MODEL-018`) | `WV` / `WH` |
 
 The codes are DACAD's, kept because TERRAN's offers and price sheet use
 them. Two upright faces meeting are no roof line.
@@ -3899,6 +3899,33 @@ the same building (`MODEL-017`): there the solid ends at the lower roof. Each bu
   walls whose overhangs cross and differ so, the two nearest to each other,
   then the longest (decided 2026-12-23, math review own-core-87,
   GAP-MATH-002: the jump was at 1 µm, and nothing told it).
+  The overhang of a wall is one overhang, whatever planes pass over it (decided
+  2027-01-02, hunt JOIN-R1-01): of two buildings of one pitch with level eaves it is
+  asked of the two overhangs as wholes whether they cross, over each piece of plan
+  they share, not plane by plane. Where they do, the overhang before a stretch of wall
+  that stands in the other building, or within `DRAWN_EPS` of its wall, ends under all
+  the planes of the other overhang: the roof behind it is in that building, and no
+  strip of it hangs alone under the verge. So where nothing of one building comes out
+  of the other's roof again the two have the area of the one building with their common
+  outline. A wing of 5 m before a house of 12 x 8 m, its west wall in line with the
+  house's west gable, all at 40 degrees with 0.5 m of overhang, has `(13 · 9 + 6 · 5) /
+  cos 40` = 191.895 m² and `T` 30 m from 2.5 to 5 m deep into the house, and again
+  drawn through it; past the house's ridge it had up to 2.6 m² and 3.5 m of eave more.
+  At the other depths its own north gable stands out of the house's slope, and its
+  verge overhang and the slope below are both roof (first sentence above): `((d -
+  5)² - max(d - 5.5, 0)²) / cos 40` more for `d` from 5 to 7.5 m, 194.179 at 7 m. An
+  overhang whose own roof goes on behind it under the other's verge is asked plane by
+  plane as before, and so are two pitches, two buildings with a gap between their walls
+  and two corner to corner.
+  Where a level overhang ends so and the other roof's edge above it stands more than
+  `DRAWN_EPS` higher somewhere along it, it ends there as on a wall: the edge is the
+  wall abutment of `MODEL-010`, `WS` on a slope, `WV` at the top of its plane, `WH` at
+  its bottom (decided 2027-01-02, hunt GAP-JOIN-R1-01; DACAD books such edges `WS`:
+  captured M3_0127 and M3_0327). A hipped house of 11 x 7 m, 25 degrees, 1 m beside the
+  gable of a garage of 4 m, 30 degrees, 0.8 m of overhang, has `WH` `5.6 - 2 · 0.6 tan
+  25 / tan 30` = 4.631 m below the garage's verge. An edge that the other roof covers on
+  both sides is in the roof and no line, and one no higher than that is one surface with
+  the other as drawn.
 - Where faces of two buildings are one plane as drawn, the common part is
   counted once: with the building whose face lies within the other's in
   plan (a box drawn in the house's own roof plane keeps its face, and the
@@ -4402,6 +4429,17 @@ other's centre lies inside its walls.
 Open: pitches a hair apart are not one pitch (math review nonsense-102c, GAP-MATH2-003): the
 fronts of two houses in one line at 40 and 40.02 degrees have 231.42 m² for 230.76.
 
+Open: a level overhang of one pitch that lies under the other building's without
+crossing it stays, also before a wall that stands in that building: an annex of 6 x 5 m
+with gables east and west, its front 0.3 m before the front of the house above and 2 m
+from its corner, has 160.761 m² with 6 m of the house's eave under its own. One
+building with the common outline has none. Drawn askew it is one of the two fronts of the
+entries above. So too two pitches: the wing above at 35 degrees keeps its strip behind
+the house's ridge, `1.5 · 0.5 / cos 35` m² at 5 m. And where a level roof goes on under a
+verge inside its own walls but its overhang beyond them crosses that verge's, a slot
+is left between its wall line and the verge's edge, however narrow, and the edge is an
+abutment.
+
 Open: at which angle a garage's strip under a house's verge ends. A hipped
 garage of 3 x 5 m and 20 degrees 0.8 m beside a gable house of 14 x 9 m and 35
 degrees, overhang 0.8 m, turned about its front corner, keeps its eave under the
@@ -4516,6 +4554,14 @@ the wing's inside its walls (GAP-MATH-001 there). The first is built.
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_across_a_gable_has_one_gutter_in_every_pose`
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_shed_that_rises_into_a_slope_just_above_its_wall_has_one_break_in_every_pose`
 - Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_level_wing_flush_with_a_gable_has_no_strip_under_the_verge_at_any_depth`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_level_wing_under_the_roof_of_the_house_has_the_area_of_one_outline`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_flush_wing_is_level_a_millimetre_off_and_not_six`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_flush_wing_of_another_pitch_keeps_its_strip_and_its_valleys`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::the_roof_behind_an_overhang_keeps_it_under_the_verge_of_another`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_level_overhang_ends_below_the_verge_over_it_in_an_abutment`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::every_edge_of_two_level_buildings_carries_a_line`
+- Oracle: `crates/tectora-core/tests/lines_on_walls.rs::a_valley_on_the_diagonal_of_a_square_building_is_whole`
 
 ### MODEL-019 Chimneys, openings and roof windows
 

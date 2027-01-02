@@ -776,3 +776,404 @@ fn a_wall_shows_where_the_roofs_meet_further_behind_it_than_drawn() {
     let bare = job(vec![house(3.0), shed]);
     in_every_pose("no overhang", &bare, 117.0 * s40, &want);
 }
+
+/// The house with its west gable on `x = 0` and a wing of 5 m before it, its gables
+/// south and north and its west wall in line with that gable, from `y = -5` to
+/// `y = depth`: `pitch` degrees on its long walls, eaves at `eave`.
+fn flush_wing(depth: f64, pitch: f64, eave: f64) -> Project {
+    let (e, g) = ((pitch, eave, 0.5), (G, eave, 0.5));
+    let wing = block("Wing", 0.0, -5.0, 5.0, 5.0 + depth, [g, e, g, e]);
+    job(vec![house(3.0), wing])
+}
+
+/// The poses of [`exact_poses`] and the one turned by 37.3 degrees.
+fn exact_poses_and_37(p: &Project) -> Vec<(String, Project)> {
+    let mut poses = exact_poses(p);
+    poses.push(("turned 37.3".into(), turned(p, 37.3)));
+    poses
+}
+
+/// MODEL-018 (hunt JOIN-R1-01): a level wing on the corner of a house, drawn to any
+/// depth into it. Every plane is at 40 degrees, so the area is the plan over
+/// `cos 40`. The roof of the two is that of the one building with their common
+/// outline wherever nothing of the wing comes out of the house's roof again: the
+/// house's `13 x 9` and the wing's `6 x 5` before the house's eave line, `147 /
+/// cos 40` = 191.895. `T` 13 north, 7 south, 2 x 5 of the wing; `F` 13 and from
+/// `y = -5.5` to where the wing's ridge meets the slope, `y = 2.5`, 8; two valleys
+/// of 3 m in `x` and in `y`, `3 k` with `k = sqrt(2 + tan² 40)`; verges `18 / cos 40`
+/// of the house and `6 / cos 40` of the wing.
+///
+/// The wing's own north gable is drawn too, and where it stands out of a slope its
+/// verge overhang, `d` to `d + 0.5`, lies over the slope and both are roof
+/// (MODEL-018: a roof under an overhang stays as far as the other's wall): over
+/// `5 - 2y` of the front slope for `y` under 2.5, over `2 (y - 5.5)` of the back one
+/// from 5.5 to the wall at 8. The lines go with it: where the gable stands over
+/// the front slope valleys and ridge end at `d + 0.5`, and the slope ends on its
+/// wall, `WH` `5 - 2d`; past the house's ridge the wing has its two more valleys,
+/// verges and ridge as far as it comes out, and the slope `WV` `2 (d - 5.5)` at its
+/// wall. From 7.5 on the verge lies over the house's eave overhang as well: that one
+/// ends on it, `WV` `2 (d - 5)`. Through the house (8 m) the eave of 6 m between
+/// the verges is gone.
+///
+/// It was the house's figures and a strip 0.5 m wide under the west verge, `y = 4` to
+/// `d + 0.5`: at 5 m 192.874 m², `T` 31.5, `WV` 1.5, and up to 2.6 m² of it at 7.5 m.
+#[test]
+fn a_level_wing_flush_with_a_gable_has_no_strip_under_the_verge_at_any_depth() {
+    let (c, k) = (cos(40.0), (2.0 + tan(40.0).powi(2)).sqrt());
+    for step in 0..=32 {
+        let d = 0.25 * f64::from(step);
+        // The plan of the verge overhang over a slope: the whole of the integral
+        // of its width up to `y`.
+        let front = |y: f64| 5.0 * y.min(2.5) - y.min(2.5).powi(2);
+        let back = |y: f64| f64::max(y.min(8.0) - 5.5, 0.0).powi(2);
+        let twice = front(d + 0.5) - front(d) + back(d + 0.5) - back(d);
+        // How far the wing's ridge runs in the front slope, and out of the back one.
+        let (inner, out) = (f64::min(d + 0.5, 2.5), f64::max(d - 5.0, 0.0));
+        let through = d == 8.0;
+        let at_wall = if through { 0.0 } else { f64::max(d - 5.5, 0.0) };
+        let at_verge = if d > 7.5 && !through { d - 5.0 } else { 0.0 };
+        let want = [
+            ("T", if through { 24.0 } else { 30.0 }),
+            ("F", 13.0 + 5.5 + inner + out),
+            ("K", 2.0 * k * (inner + 0.5 + out)),
+            ("O", (18.0 + 6.0 + 2.0 * (2.5 - inner) + 2.0 * out) / c),
+            ("WH", f64::max(5.0 - 2.0 * d, 0.0)),
+            ("WV", 2.0 * (at_wall + at_verge)),
+        ];
+        let (what, p) = (format!("{d} m deep"), flush_wing(d, 40.0, 3.0));
+        let area = (147.0 + twice) / c;
+        if (2.5..=5.0).contains(&d) || through {
+            assert!((area - 191.895).abs() < 1e-3);
+        }
+        figures_in(exact_poses_and_37(&p), &what, area, &want, EXACT);
+        if [3.5, 3.75, 5.0, 7.0, 7.75, 8.0].contains(&d) {
+            figures_in(stored_poses(&p), &what, area, &want, ROUNDED);
+        }
+    }
+}
+
+/// The same wing against the one building with the outline of the two, an L: the
+/// same area at every depth at which the wing ends under the house's roof. (The
+/// lines are not compared: the L has no eave wall of the house's west of the wing, so
+/// its west corner is a wall in line, half eave and half gable, and has no valley.)
+#[test]
+fn a_level_wing_under_the_roof_of_the_house_has_the_area_of_one_outline() {
+    let (e, g) = ((40.0, 3.0, 0.5), (G, 3.0, 0.5));
+    let corners = [
+        (0.0, -5.0, g),
+        (5.0, -5.0, e),
+        (5.0, 0.0, e),
+        (12.0, 0.0, g),
+        (12.0, 8.0, e),
+        (0.0, 8.0, g),
+        (0.0, 0.0, e),
+    ];
+    let mut one = house(3.0);
+    one.edges = corners
+        .iter()
+        .map(|&(x, y, (p, h, o))| edge(x, y, p, h, o))
+        .collect();
+    let want = calc(&job(vec![one])).area;
+    for step in 10..=20 {
+        let d = 0.25 * f64::from(step);
+        for (pose, p) in exact_poses_and_37(&flush_wing(d, 40.0, 3.0)) {
+            near(&format!("{d} m deep, {pose}"), calc(&p).area, want, 1e-6);
+        }
+    }
+}
+
+/// Eaves 1 mm apart are level (`DRAWN_EPS`): the figures of one building, whichever is
+/// the lower, in every pose. 6 mm apart they are not and nothing is cut: the wing's
+/// west strip runs under the house's verge to its north verge, `6 x 0.5` of plan
+/// more, and the two front overhangs over each other at the east corner, `0.5 x 0.5`:
+/// `150.25 / cos 40`; `T` 6 + 0.5 of the wing and 2 x 0.5 of the house more; the valleys
+/// are those inside the walls, `5 k`; the strip ends at the gable wall in `WV`
+/// 5.5 and has a verge of `0.5 / cos 40`, and the strips before the house's wall end
+/// there and at the wing's in `WS`, three of that length.
+#[test]
+fn a_flush_wing_is_level_a_millimetre_off_and_not_six() {
+    let (c, k) = (cos(40.0), (2.0 + tan(40.0).powi(2)).sqrt());
+    let level = [("T", 30.0), ("F", 21.0), ("K", 6.0 * k), ("O", 24.0 / c)];
+    let apart = [
+        ("T", 37.5),
+        ("F", 21.0),
+        ("K", 5.0 * k),
+        ("O", 24.5 / c),
+        ("WV", 5.5),
+        ("WS", 1.5 / c),
+    ];
+    // A height a few millimetres off moves the end of a line by up to twice as much.
+    let tol = ROUNDED + 0.01;
+    for eave in [3.001, 2.999] {
+        let (what, p) = (format!("eave {eave}"), flush_wing(5.0, 40.0, eave));
+        figures_in(exact_poses_and_37(&p), &what, 147.0 / c, &level, tol);
+        figures_in(stored_poses(&p), &what, 147.0 / c, &level, tol);
+    }
+    for eave in [3.006, 2.994] {
+        let (what, p) = (format!("eave {eave}"), flush_wing(5.0, 40.0, eave));
+        figures_in(exact_poses_and_37(&p), &what, 150.25 / c, &apart, 2.0 * tol);
+        figures_in(stored_poses(&p), &what, 150.25 / c, &apart, 2.0 * tol);
+    }
+}
+
+/// Two pitches are no one pitch: a wing of 35 degrees keeps its valleys with the house and
+/// its strip under the house's verge behind the ridge. 5 m deep it has, for 3 m, the
+/// strip from `y = 4` to 5.5 more: `1.5 x 0.5 / cos 35`, `T` and `WV` 1.5 and a verge of
+/// `0.5 / cos 35`, with the same valleys.
+#[test]
+fn a_flush_wing_of_another_pitch_keeps_its_strip_and_its_valleys() {
+    let (near, deep) = (flush_wing(3.0, 35.0, 3.0), flush_wing(5.0, 35.0, 3.0));
+    let s = 1.0 / cos(35.0);
+    for ((pose, a), (_, b)) in exact_poses_and_37(&near)
+        .into_iter()
+        .zip(exact_poses_and_37(&deep))
+    {
+        let (a, b) = (calc(&a), calc(&b));
+        let verges = |r: &Roof| r.line("OL") + r.line("OR");
+        let k = (2.0 * 2.0f64.sqrt(), 20.0);
+        assert!(a.line("K") > k.0 && a.line("K") < k.1, "{pose}");
+        for (what, more, want) in [
+            ("area", b.area - a.area, 0.75 * s),
+            ("T", b.line("T") - a.line("T"), 1.5),
+            ("WV", b.line("WV") - a.line("WV"), 1.5),
+            ("O", verges(&b) - verges(&a), 0.5 * s),
+            ("K", b.line("K") - a.line("K"), 0.0),
+        ] {
+            near_as_calculated(&format!("{pose}: {what}"), more, want);
+        }
+    }
+}
+
+fn near_as_calculated(what: &str, got: f64, want: f64) {
+    near(what, got, want, EXACT);
+}
+
+/// A hipped house of 11 x 7 m, 25 degrees, and a garage of 7 x 4 m, 30 degrees, 1 m
+/// beside it with its gable towards it, eaves level, 0.8 m of overhang.
+fn garage_gable_to_the_house() -> Project {
+    let (h, e, g) = ((25.0, 3.0, 0.8), (30.0, 3.0, 0.8), (G, 3.0, 0.8));
+    job(vec![
+        block("House", 0.0, 0.0, 11.0, 7.0, [h; 4]),
+        block("Garage", 12.0, 2.0, 7.0, 4.0, [e, e, e, g]),
+    ])
+}
+
+/// MODEL-018 (hunt GAP-JOIN-R1-01): the house's level overhang ends below the edge of the
+/// garage's verge overhang, `x = 11.2`, where the garage's roof is the higher one. There the
+/// house's plane is at `3 + 0.6 tan 25` = 3.2798, and the garage's verge passes that
+/// height `a = 0.6 tan 25 / tan 30` in from each of its eaves, 5.6 m apart: the edge is
+/// `5.6 - 2a` = 4.6308 m long, level at the bottom of the plane, `WH`. It had no line.
+/// On each side of it the two roofs meet in a valley to the corner of the
+/// eave lines, `a` in `y` and 0.6 in `x`. The house's eave is gone over those 5.6 m.
+#[test]
+fn a_level_overhang_ends_below_the_verge_over_it_in_an_abutment() {
+    let (rise, t30) = (0.6 * tan(25.0), tan(30.0));
+    let a = rise / t30;
+    assert!((5.6 - 2.0 * a - 4.6308).abs() < 1e-3);
+    let p = garage_gable_to_the_house();
+    let valley = (0.36 + a * a + rise * rise).sqrt();
+    // The house: 12.6 x 8.6, ridge 4, hips of 4.3 in x and y; what it loses is the
+    // trapezium before the valleys. The garage: 8.6 x 5.6, one hipped end.
+    let lost = 0.5 * 0.6 * (5.6 + 5.6 - 2.0 * a);
+    let hips = |w: f64, deg: f64| w * (2.0 + tan(deg).powi(2)).sqrt();
+    let cut = 0.6 * a;
+    let area = (12.6 * 8.6 - lost) / cos(25.0) + (8.6 * 5.6 - cut) / cos(30.0);
+    let want = [
+        ("WH", 5.6 - 2.0 * a),
+        ("K", 2.0 * valley),
+        ("T", 2.0 * (12.6 + 8.6) - 5.6 + 2.0 * (8.6 - 0.6) + 5.6),
+        ("F", 4.0 + 5.8),
+        ("G", 4.0 * hips(4.3, 25.0) + 2.0 * hips(2.8, 30.0)),
+        ("O", 2.0 * (2.8 - a) / cos(30.0)),
+    ];
+    in_every_pose("garage", &p, area, &want);
+}
+
+/// What of the edges of the faces of `p` carries no line: lengths with their places. An
+/// edge is asked every 5 cm. It needs none where the roof goes on in its plane, and where
+/// the other building's roof lies above the face up to that edge: that edge lies in
+/// the roof and no one sees it.
+fn edges_without_a_line(p: &Project) -> Vec<String> {
+    let roof = calc(p);
+    let faces: Vec<(usize, &[[f64; 3]])> = (roof.geos.iter().enumerate())
+        .flat_map(|(k, g)| g.faces.iter().map(move |f| (k, f.polygon.as_slice())))
+        .collect();
+    let lines: Vec<([f64; 3], [f64; 3])> = (roof.geos.iter())
+        .flat_map(|g| g.lines.iter().map(|l| (l.a, l.b)))
+        .collect();
+    // The plane of a face, from its three corners farthest from one line.
+    let plane = |f: &[[f64; 3]]| -> (f64, f64, f64) {
+        let (mut n, m) = ([0.0; 3], f.len());
+        for i in 0..m {
+            let (a, b) = (f[i], f[(i + 1) % m]);
+            n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+            n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+            n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        let (x, y) = (-n[0] / n[2], -n[1] / n[2]);
+        (x, y, f[0][2] - x * f[0][0] - y * f[0][1])
+    };
+    let planes: Vec<(f64, f64, f64)> = faces.iter().map(|(_, f)| plane(f)).collect();
+    let inside = |f: &[[f64; 3]], x: f64, y: f64| {
+        let m = f.len();
+        (0..m).fold(false, |odd, i| {
+            let (a, b) = (f[i], f[(i + 1) % m]);
+            let cuts =
+                (a[1] > y) != (b[1] > y) && x < a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+            odd != cuts
+        })
+    };
+    let to_line = |p: [f64; 3], (a, b): ([f64; 3], [f64; 3])| {
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        let t = (dot([p[0] - a[0], p[1] - a[1], p[2] - a[2]], d) / dot(d, d).max(1e-12))
+            .clamp(0.0, 1.0);
+        let v = [0, 1, 2].map(|i| p[i] - a[i] - t * d[i]);
+        dot(v, v).sqrt()
+    };
+    let mut out = Vec::new();
+    for (i, (part, f)) in faces.iter().enumerate() {
+        for c in 0..f.len() {
+            let (a, b) = (f[c], f[(c + 1) % f.len()]);
+            let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let n = ((len / 0.05) as usize).max(2);
+            let mut bare = 0;
+            for s in 0..n {
+                let t = (s as f64 + 0.5) / n as f64;
+                let p = [0, 1, 2].map(|i| a[i] + t * (b[i] - a[i]));
+                if len < 0.02 || lines.iter().any(|l| to_line(p, *l) < 2e-3) {
+                    continue;
+                }
+                // 2 mm out of the face, and into it.
+                let (nx, ny) = (2e-3 * (b[1] - a[1]) / len, -2e-3 * (b[0] - a[0]) / len);
+                let goes_on = (faces.iter().zip(&planes).enumerate()).any(|(j, ((_, g), q))| {
+                    j != i
+                        && (q.0 - planes[i].0).hypot(q.1 - planes[i].1) < 1e-2
+                        && (q.0 * p[0] + q.1 * p[1] + q.2 - p[2]).abs() < 7e-3
+                        && inside(g, p[0] + nx, p[1] + ny)
+                });
+                let (x, y) = (p[0] - nx, p[1] - ny);
+                let under = (faces.iter().zip(&planes)).any(|((k, g), q)| {
+                    k != part && inside(g, x, y) && q.0 * x + q.1 * y + q.2 > p[2]
+                });
+                bare += usize::from(!goes_on && !under);
+            }
+            // One point in twenty may fall into the corner where two edges end.
+            if bare > n / 20 + 1 {
+                out.push(format!(
+                    "part {part}: {:.2} m of {a:?} to {b:?}",
+                    bare as f64 * len / n as f64
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Every edge of a face carries a line, or lies under the other roof: on that house and
+/// garage, and on 200 pairs of level buildings whose overhangs have plan in common,
+/// gabled and hipped, of one pitch and of two, as drawn and with one turned.
+#[test]
+fn every_edge_of_two_level_buildings_carries_a_line() {
+    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut bad: Vec<String> = edges_without_a_line(&garage_gable_to_the_house());
+    let mut asked = 0;
+    while asked < 200 {
+        // To the centimetre, off the lines of the house.
+        let mut range = |a: f64, b: f64| ((a + (b - a) * next()) * 100.0).round() / 100.0;
+        let pitches = [25.0, 30.0, 40.0, 45.0];
+        let mut pick = |n: usize| (range(0.0, n as f64 - 0.01) as usize).min(n - 1);
+        let (one, p, q) = (pick(2) == 0, pitches[pick(4)], pitches[pick(4)]);
+        let over = [0.3, 0.5, 0.8][pick(3)];
+        let (kind, kind2) = (pick(4), pick(4));
+        let defs = |pitch: f64, kind: usize| {
+            let (e, g) = ((pitch, 3.0, over), (G, 3.0, over));
+            [[e, g, e, g], [g, e, g, e], [e, e, e, e], [e, e, e, g]][kind]
+        };
+        let (w, d, w2, d2) = (
+            range(6.0, 13.0),
+            range(5.0, 10.0),
+            range(3.0, 8.0),
+            range(3.0, 8.0),
+        );
+        let (x, y) = (range(-w2 - 1.0, w + 1.0), range(-d2 - 1.0, d + 1.0));
+        let out = |x: f64, w2: f64, w: f64| x + w2 + over < -over || x - over > w + over;
+        if out(x, w2, w) || out(y, d2, d) {
+            continue;
+        }
+        asked += 1;
+        let pair = job(vec![
+            block("One", 0.0, 0.0, w, d, defs(p, kind)),
+            block("Two", x, y, w2, d2, defs(if one { p } else { q }, kind2)),
+        ]);
+        for (pose, r) in [("as drawn", pair.clone()), ("turned", turned(&pair, 37.3))] {
+            for e in edges_without_a_line(&r) {
+                bad.push(format!("pair {asked} {pose}: {e}"));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} edges without a line:\n{}",
+        bad.len(),
+        bad[..bad.len().min(12)].join("\n")
+    );
+}
+
+/// The valley of two level hips of 30 degrees runs from their common eave corner (-0.5,
+/// 1.7) to the verge at (1.7, -0.5): 2.2 m in `x` and in `y`, `2.2 sqrt(2 + tan² 30)` =
+/// 3.3606. It lies on the diagonal of the second building's square walls, along which
+/// they are cut into triangles for the join; the part of it over the overhangs had no line
+/// there (`K` 2.5968, mirrored 1.8330).
+#[test]
+fn a_valley_on_the_diagonal_of_a_square_building_is_whole() {
+    let (e, g) = ((30.0, 3.0, 0.5), (G, 3.0, 0.5));
+    let p = job(vec![
+        block("House", 0.0, 0.0, 12.3, 6.1, [g, e, e, e]),
+        block("Square", 0.0, -4.85, 6.05, 6.05, [e, e, e, g]),
+    ]);
+    let want = 2.2 * (2.0 + tan(30.0).powi(2)).sqrt();
+    for (pose, q) in exact_poses_and_37(&p) {
+        near(&pose, calc(&q).line("K"), want, EXACT);
+        let bare = edges_without_a_line(&q);
+        assert!(bare.is_empty(), "{pose}: {bare:?}");
+    }
+}
+
+/// An overhang ends under another as a whole only before a wall that stands in
+/// the other building. A hipped house and a level building in it whose west gable stands
+/// `x` in from the house's west wall, its verge overhang, 0.8 m, over the house's roof and
+/// eave overhang: the house's roof goes on under that verge to the gable wall, and its
+/// south-west hip with it, from (-0.8, -0.8) to (x, x). So 0.2 m more of `x` is `0.2
+/// sqrt(2 + tan² 40)` more of `G` and nothing of the eave, also where the verge passes
+/// the house's wall line.
+#[test]
+fn the_roof_behind_an_overhang_keeps_it_under_the_verge_of_another() {
+    let (e, g) = ((40.0, 3.0, 0.8), (G, 3.0, 0.8));
+    let pair = |x: f64| {
+        job(vec![
+            block("House", 0.0, 0.0, 12.0, 8.0, [e; 4]),
+            block("In it", x, 0.0, 8.0, 5.0, [e, e, e, g]),
+        ])
+    };
+    let k = (2.0 + tan(40.0).powi(2)).sqrt();
+    for ((pose, a), (_, b)) in exact_poses_and_37(&pair(0.65))
+        .into_iter()
+        .zip(exact_poses_and_37(&pair(0.85)))
+    {
+        let (a, b) = (calc(&a), calc(&b));
+        near(
+            &format!("{pose}: G"),
+            b.line("G") - a.line("G"),
+            0.2 * k,
+            EXACT,
+        );
+        near(&format!("{pose}: T"), b.line("T"), a.line("T"), EXACT);
+    }
+}
