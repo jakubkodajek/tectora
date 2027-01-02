@@ -635,3 +635,78 @@ fn a_dormer_past_the_verge_comes_back_in_steps() {
         }
     }
 }
+
+/// A dormer 1.6 m wide, its front from `(x, y)` turned by `deg`, its eave a
+/// metre above the slope under its start.
+fn turned(x: f64, y: f64, deg: f64, kind: DormerKind) -> Dormer {
+    let eave = 3.0 + y.max(0.0) * 42f64.to_radians().tan() + 1.0;
+    let mut d = default_params(kind, Point2::new(x, y), deg.to_radians(), eave);
+    d.width = 1.6;
+    d.overhang = 0.0;
+    d.side_overhang = 0.0;
+    build_dormer(&d)
+}
+
+fn with(d: Dormer) -> Project {
+    let mut p = house();
+    p.dormers.push(d);
+    p
+}
+
+/// R2A-02: turned so that it looks back over the house the front of a dormer
+/// stands as far past the verge, 0.5 m at 0 and 0.16 m at 40 degrees.
+#[test]
+fn a_turned_dormer_whose_front_passes_the_verge_is_refused() {
+    for kind in [DormerKind::Gable, DormerKind::Shed] {
+        for deg in [0.0, 2.0, 3.0, 5.0, 20.0, 40.0] {
+            let past = with(turned(12.9, 1.6, deg, kind));
+            refused_as(&house(), &past, "object_off_roof: dormer 0");
+            // The start past the other verge, turned the other way.
+            let (sin, cos) = f64::to_radians(deg).sin_cos();
+            let start = (1.1 - 1.6 * cos, 1.6 + 1.6 * sin);
+            let west = with(turned(start.0, start.1, -deg, kind));
+            refused_as(&house(), &west, "object_off_roof: dormer 0");
+            let on = with(turned(8.0, 1.6, deg, kind));
+            assert_eq!(refusal(&house(), &on), None, "{kind:?} at {deg}");
+        }
+    }
+}
+
+/// R2A-02: before the eave the front of a dormer that names its wall
+/// (`MODEL-020`) stands in the air too; on the eave, and less than 2 cm before
+/// it, it is on the roof.
+#[test]
+fn a_dormer_whose_front_stands_before_the_eave_is_refused() {
+    for (y, ok) in [(0.0, true), (-0.01, true), (-0.03, false), (-0.5, false)] {
+        let mut d = turned(5.0, y, 0.0, DormerKind::Gable);
+        d.host_wall = Some([Point2::new(0.0, 0.0), Point2::new(14.0, 0.0)]);
+        let p = with(d);
+        let why = refusal(&house(), &p);
+        assert_eq!(why.is_none(), ok, "{y}: {why:?}");
+        assert!(why.is_none_or(|w| w.starts_with("object_off_roof: dormer 0")));
+    }
+}
+
+/// R2A-02: one stored so stays, comes back and goes no further.
+#[test]
+fn a_stored_turned_dormer_past_the_verge_comes_back_and_not_out() {
+    let at = |x: f64, y: f64, deg: f64| with(turned(x, y, deg, DormerKind::Gable));
+    let stored = at(12.9, 1.6, 20.0);
+    for (x, y, deg, ok) in [
+        (12.8, 1.6, 20.0, true),
+        (12.0, 1.6, 20.0, true),
+        (12.9, 1.7, 20.0, true),
+        (12.9, 1.6, 30.0, true),
+        (12.91, 1.6, 20.0, false),
+        (13.1, 1.6, 20.0, false),
+        (12.9, 1.6, 0.0, false),
+    ] {
+        let why = refusal(&stored, &at(x, y, deg));
+        assert_eq!(why.is_none(), ok, "{x}, {y} at {deg}: {why:?}");
+    }
+    // With its house it goes anywhere.
+    let mut moved = stored.clone();
+    let centre = Point2::new(0.0, 0.0);
+    transform_part(&mut moved, 0, PlanMap::Rotate { centre, deg: 33.0 }, 0);
+    assert_eq!(refusal(&stored, &moved), None);
+}

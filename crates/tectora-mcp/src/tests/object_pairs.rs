@@ -210,3 +210,26 @@ fn a_dormer_past_the_verge_is_not_made_narrower_and_put_off_the_roof() {
     refused(&mut s, "update_dormer", &to(19.5, 1.8), off);
     taken(&mut s, "update_dormer", &to(12.0, 1.8));
 }
+
+/// R2A-02: turned to look back over the house a dormer whose front passes the
+/// verge at 14 is refused as the straight one is.
+#[test]
+fn a_turned_dormer_past_the_verge_is_refused_and_not_saved() {
+    let mut s = server();
+    let id = house(&mut s);
+    let off = "object_off_roof: dormer 0";
+    let at = |x: f64, deg: f64| json!({ "id": id, "kind": "gable", "start": [x, 1.6], "width": 1.6, "angle_deg": deg, "summary": "x" });
+    for deg in [0, 2, 3, 5, 20, 40] {
+        refused(&mut s, "add_dormer", &at(12.9, f64::from(deg)), off);
+    }
+    taken(&mut s, "add_dormer", &at(8.0, 20.0));
+    let by = |dx: f64| json!({ "id": id, "op": "move", "dx": dx, "dy": 0, "items": [{ "kind": "dormer", "index": 0 }], "summary": "x" });
+    refused(&mut s, "transform_items", &by(4.9), off);
+    for deg in [2, 5, 40] {
+        taken(
+            &mut s,
+            "update_dormer",
+            &json!({ "id": id, "index": 0, "angle_deg": deg, "summary": "x" }),
+        );
+    }
+}
