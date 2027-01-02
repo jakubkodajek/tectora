@@ -768,7 +768,10 @@ pub(crate) fn roof_trouble_of(geos: &[RoofGeometry], project: &Project) -> Optio
 /// cannot be read, audit 2026-11-23 ARCH-1503), `revert_outside` (a
 /// revert of the whole review while another program saved the job
 /// unlogged, ADR 0007), `internal` (the check of a revert failed inside;
-/// nothing was reverted, `INP-007`). `objects_overlap` begins with its code already.
+/// nothing was reverted, `INP-007`), and the refusals of a revert
+/// (`no_such_change`, `nothing_to_revert`, `revert_created`,
+/// `revert_conflict`), whose text would else begin with the job's id where a
+/// client looks for the code. `objects_overlap` begins with its code already.
 pub(crate) fn coded(e: StoreError) -> String {
     match e {
         StoreError::RevertStale { .. }
@@ -783,7 +786,11 @@ pub(crate) fn coded(e: StoreError) -> String {
         | StoreError::CheckFileLimit { .. }
         | StoreError::TooLarge { .. }
         | StoreError::FileJobInTrash { .. }
-        | StoreError::FileNotLinked { .. } => {
+        | StoreError::FileNotLinked { .. }
+        | StoreError::NothingToRevert(_)
+        | StoreError::RevertCreated(_)
+        | StoreError::NoSuchChange { .. }
+        | StoreError::RevertConflict { .. } => {
             format!("{}: {e}", e.code())
         }
         e => e.to_string(),

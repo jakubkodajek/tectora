@@ -144,3 +144,41 @@ fn a_review_of_an_older_format_closes_with_the_revert_over_mcp() {
     .unwrap();
     assert!(s.store.pending_review("old").unwrap().is_none());
 }
+
+/// A refused revert begins with its code, as the other refusals of the
+/// store do, and not with the job's id, which a client read as the code
+/// (`h: no recorded change at 5`; hunt 2026-12-31 SES-15).
+#[test]
+fn a_refused_revert_begins_with_its_code_and_not_with_the_job() {
+    let mut s = server();
+    let id = job(&mut s, &hip(), 0, &[1]);
+    let e = call(
+        &mut s,
+        "revert_to",
+        json!({ "id": id, "ts_ms": 5u64, "summary": "Back" }),
+    )
+    .unwrap_err();
+    assert!(e.starts_with("no_such_change: "), "{e}");
+    assert!(e.contains(&id), "{e}");
+    // The user sets the same value: the revert is a conflict.
+    user(&s, &id, |p| p.parts[0].edges[1].pitch_deg = 50.0);
+    let e = call(
+        &mut s,
+        "revert_last_change",
+        json!({ "id": id, "summary": "Back" }),
+    )
+    .unwrap_err();
+    assert!(e.starts_with("revert_conflict: "), "{e}");
+    // A job nobody changed after it was made.
+    let made = s.store.save_as(None, &hip(), "user", "Made.").unwrap();
+    let e = call(
+        &mut s,
+        "revert_last_change",
+        json!({ "id": made, "summary": "Back" }),
+    )
+    .unwrap_err();
+    assert!(
+        e.starts_with("revert_created: ") || e.starts_with("nothing_to_revert: "),
+        "{e}"
+    );
+}
