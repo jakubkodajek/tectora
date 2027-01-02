@@ -356,8 +356,9 @@
    "an_eave_height_finer_than_a_millimetre_takes_the_break_at_the_eave_along",
    "an_eave_height_moved_on_by_whole_millimetres_takes_the_break_along"
   ],
-  "status": "fixed",
-  "reopened_because": "With a break at the eave, set_part_height with an eave not on a whole millimetre (3.0004, 3.1234) is refused with break_below_eave: edit/height.rs shift rounds the moved break to the millimetre (target/work/2026-12-31-whole-core/verify-fixed-1.md). Package rev1."
+  "status": "verified",
+  "reopened_because": "With a break at the eave, set_part_height with an eave not on a whole millimetre (3.0004, 3.1234) is refused with break_below_eave: edit/height.rs shift rounds the moved break to the millimetre (target/work/2026-12-31-whole-core/verify-fixed-1.md). Package rev1.",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "MATH-R1-03",
@@ -519,7 +520,8 @@
    "a_window_on_the_line_between_two_flat_roofs_is_taken_off_one_of_them",
    "a_window_is_told_off_a_flat_roof_only_where_it_is_not_deducted"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "GAP-CONT-R1-01",
@@ -582,7 +584,8 @@
    "a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof",
    "a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls"
   ],
-  "status": "fixed"
+  "status": "reopened",
+  "reopened_because": "Where the kernel refuses a valid outline (not_covered, overhang) own::eave_outline returns None and flat.rs::corner_by_corner takes over, which takes no wall out: target/work/2026-12-31-whole-core/verify-fixed-4/fallback-cm.tectora gives 45.08 m2 / T 69.89 for 53.88 / 41.16, complete, no warning (old code 53.85 / 41.16). Package flat3."
  },
  {
   "id": "DRAWN-R1-01",
@@ -609,7 +612,8 @@
    "a_recess_a_hair_narrower_at_its_mouth_is_closed_on_a_flat_roof",
    "a_closed_recess_without_right_angles_has_its_figures_in_every_turn"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "REV1-02",
@@ -623,7 +627,8 @@
   "oracle": [
    "a_stored_break_five_millimetres_below_has_its_roof_at_every_eave_height"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "REV1-03",
@@ -638,7 +643,8 @@
    "a_joint_a_nanometre_off_a_short_wall_keeps_the_step_between_two_overhangs",
    "the_walls_beside_a_joint_are_parallel_however_finely_it_is_stored"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
  },
  {
   "id": "REV1-04",
@@ -652,7 +658,8 @@
   "oracle": [
    "a_window_is_drawn_on_the_face_it_is_deducted_from"
   ],
-  "status": "fixed"
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02 (by reading; its oracle is a guard)"
  },
  {
   "id": "CUT-01C",
