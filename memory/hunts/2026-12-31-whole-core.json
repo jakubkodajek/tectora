@@ -599,9 +599,12 @@
   "package": "flat2",
   "oracle": [
    "a_courtyard_whose_mouth_the_overhangs_close_is_open_on_a_flat_roof",
-   "a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls"
+   "a_flat_roof_has_the_plan_of_the_pitched_roof_on_the_same_walls",
+   "a_flat_roof_whose_pitched_roof_is_refused_has_its_eave_outline",
+   "flat_roofs_of_zigzag_walls_have_their_plan_whether_or_not_a_pitched_roof_comes_out",
+   "a_flat_roof_without_an_eave_outline_says_so_as_a_pitched_one_does"
   ],
-  "status": "reopened",
+  "status": "fixed",
   "reopened_because": "Where the kernel refuses a valid outline (not_covered, overhang) own::eave_outline returns None and flat.rs::corner_by_corner takes over, which takes no wall out: target/work/2026-12-31-whole-core/verify-fixed-4/fallback-cm.tectora gives 45.08 m2 / T 69.89 for 53.88 / 41.16, complete, no warning (old code 53.85 / 41.16). Package flat3."
  },
  {
@@ -723,8 +726,10 @@
   "decision": "fix",
   "decision_text": "MODEL-012 / MODEL-013: ring corners within POINT_EPS are one corner before the splice, and eave pieces in one line are one line, as on the pitched roof.",
   "package": "flat3",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "the_eave_round_a_courtyard_has_the_same_lines_in_every_turn"
+  ],
+  "status": "fixed"
  },
  {
   "id": "REV2-02",
@@ -735,8 +740,10 @@
   "decision": "fix",
   "decision_text": "INP-004 holds; the flat roof asks the kernel for the eave outline alone where that is possible, else the lost capacity is written into INP-004.",
   "package": "flat3",
-  "oracle": [],
-  "status": "decided"
+  "oracle": [
+   "a_flat_job_at_the_limits_of_its_walls_calculates"
+  ],
+  "status": "fixed"
  },
  {
   "id": "REV2-03",
