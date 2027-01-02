@@ -1522,9 +1522,11 @@ over `p` are:
   overhang at the cut, had two triangles of `0.5² / 2` outside its eave outline; with a
   half-hip at 4.5 of 45 degrees it has 138.090, 139.534 and 140.375 m² with
   overhangs of 0, 0.3 and 0.5 at the cut. Of 20,000 random convex houses with cut corners and
-  two eave heights 14,676 had been refused for it, now 41 are, and 18,958 of the
+  two eave heights 14,678 had been refused, now 173 are, and 18,835 of the
   19,036 in the scope have the lowest of their planes over the eave outline,
-  before 2,322). Otherwise outside the walls the strip is exactly as long as its
+  before 2,322). An eave wall raised above the roof, with no plane in it, keeps its
+  whole strip when what has no roof is looked for: where a lower eave line cuts it
+  the roof is refused as before, from `DRAWN_EPS` on (157 of the 173). Otherwise outside the walls the strip is exactly as long as its
   wall: at an inside corner and at a joint in line it ends at the wall's
   end, whatever the neighbour is, and whether or not the neighbour has a
   side in the eave outline. The band carried past a wall's end (above)
