@@ -573,6 +573,37 @@ fn a_hip_across_coverings_counts_once() {
     }
 }
 
+/// A pyramid roof over `count` walls of 0.5 m in two coverings by turns.
+fn strips(count: usize) -> Project {
+    let side = count / 4;
+    let s = side as f64 / 2.0;
+    let w: Vec<(f64, f64, f64, u8)> = (0..4 * side)
+        .map(|i| {
+            let a = (i % side) as f64 / 2.0;
+            let (x, y) = [(a, 0.0), (s, a), (s - a, s), (0.0, s - a)][i / side];
+            (x, y, 40.0, 2 + (i % 2) as u8)
+        })
+        .collect();
+    project(json!({ "name": "strips", "parts": [walls("strips", 0.0, &w)] }))
+}
+
+/// R3-FIX-01: the faces a change of covering parted are found once for the
+/// roof, not anew for every piece of a hip, so a building of 400 walls in two
+/// coverings by turns calculates inside the bound every calculation has
+/// (`INP-004`), and its hips are four as in one covering.
+#[test]
+fn a_building_of_many_coverings_by_turns_calculates_inside_the_bound() {
+    for (n, deg) in [(100, 0.0), (400, 0.0), (400, 37.0)] {
+        let p = turned(strips(n), deg, 0.0, 0.0);
+        assert_eq!(p.parts[0].edges.len(), n);
+        let calc = commands::calc(&p).unwrap_or_else(|e| panic!("{n} walls, {deg}: {e:?}"));
+        for q in [&calc["totals"], &calc["parts"][0]["quantities"]] {
+            assert_eq!(q["hip_count"], 4, "{n} walls, {deg}");
+            assert_eq!(q["valley_count"], 0, "{n} walls, {deg}");
+        }
+    }
+}
+
 /// The same of a valley: a wing's two valleys climb the front slope of a house
 /// whose front wall changes its covering under one of them, whichever building
 /// is listed first and with a chimney where the coverings meet.

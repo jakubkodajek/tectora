@@ -435,7 +435,8 @@ fn whole_lines(geos: &[RoofGeometry]) -> (Vec<JobLine>, Vec<RoofLines>) {
     let runs = &roofs;
     let earlier =
         |i: usize| (near[of[i]].iter()).flat_map(move |&j| runs[j].1.start..runs[j].1.end.min(i));
-    let line = crate::result::lines_of_pieces(&pieces, earlier, geos, in_plane_with);
+    let line =
+        crate::result::lines_of_pieces(&pieces, earlier, geos, |g, f| in_plane_with(&geos[g], f));
     let mut sets: Vec<Vec<usize>> = vec![Vec::new(); pieces.len()];
     for (i, &l) in line.iter().enumerate() {
         sets[l].push(i);

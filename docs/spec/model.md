@@ -5747,6 +5747,7 @@ mirrored and turned it was still booked).
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_parted_hip_counts_once_at_any_size_pitch_and_turn`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hip_across_coverings_counts_once`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_valley_across_coverings_counts_once`
+- Oracle: `crates/tectora-core/tests/settled_figures.rs::a_building_of_many_coverings_by_turns_calculates_inside_the_bound`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::hips_of_other_faces_are_counted_apart`
 - Oracle: `crates/tectora-core/tests/settled_figures.rs::a_hand_drawn_line_of_no_length_is_not_counted`
 - Oracle: `crates/tectora-core/tests/properties.rs::no_line_of_a_roof_is_given_in_pieces`
