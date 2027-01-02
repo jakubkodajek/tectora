@@ -591,9 +591,239 @@
   "source": "section core, via the main thread",
   "repro": "",
   "decision": "fix",
-  "decision_text": "Taken in on the last day; not fixed in this run.",
+  "decision_text": "With no roof (no building, or a building the calculation gives no roof) every object counts as off the roof (DEP-006).",
+  "package": "R3",
+  "oracle": [
+   "no_object_is_on_the_roof_of_a_job_without_a_building",
+   "no_object_is_on_the_roof_of_a_building_that_has_none",
+   "objects_over_a_building_without_a_roof_are_off_it_beside_a_sound_one",
+   "calc_counts_no_object_on_a_roof_that_is_not_there"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "R3-OUT-01",
+  "title": "The text list of a turned flat roof with rounded corners differs from main (172,005 to 172,000 m2)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "no_change",
+  "decision_text": "Decided by the main thread: the list format is frozen, its figures are the roof's; the new figure is the area of the straightened walls (MODEL-012, MODEL-026, core WALLS-01/02). Listed in the report as changed for users; guarded by the turned flat roof test.",
   "package": "R3",
   "oracle": [],
-  "status": "decided"
+  "status": "no_change"
+ },
+ {
+  "id": "R3-FIG-01",
+  "title": "A hip or valley that crosses the line between two coverings counts twice",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-fig.md",
+  "repro": "target/work/2026-12-31-whole-export/r3-fig/count2.py",
+  "decision": "fix",
+  "decision_text": "For the count, faces parted only by a change of covering are one face (MODEL-025). The Calculation window still shows the number of pieces (app/src/lib/Breakdown.svelte): passed to section ui. Not verified again after the speed fix R3-FIX-01.",
+  "package": "R3",
+  "oracle": [
+   "a_hip_across_coverings_counts_once",
+   "a_valley_across_coverings_counts_once",
+   "valleys_on_one_line_that_share_one_face_are_counted_apart"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "R3-FIX-01",
+  "title": "The hip count across coverings makes a building of 400 walls too complex to calculate",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/fixed/r3.md",
+  "repro": "target/work/2026-12-31-whole-export/fixed/r3/strips400.tectora",
+  "decision": "fix",
+  "decision_text": "The faces of a roof are grouped once; the cost is back to what it was before the count fix and counts toward the work bound (INP-004).",
+  "package": "R3",
+  "oracle": [
+   "a_building_of_many_coverings_by_turns_calculates_inside_the_bound"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "R3-FIG-02",
+  "title": "The deducted sum in the Results panel is not settled (1.75 against 1.74 by position)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-fig.md",
+  "repro": "",
+  "decision": "other_thread",
+  "decision_text": "Section ui: the sum is added in Results.svelte; every figure the UI shows should come from the core.",
+  "package": "R3",
+  "oracle": [],
+  "status": "other_thread"
+ },
+ {
+  "id": "R3-FIG-03",
+  "title": "A job whose dormer is left out of the calculation counts as complete and exports",
+  "severity": "B",
+  "source": "target/work/2026-12-31-whole-export/r3-fig.md",
+  "repro": "",
+  "decision": "owner",
+  "decision_text": "DATA-006 does not say whether a dormer left out (dormer_not_calculated) makes the job unfinished. Proposed: partial, export refused like a building without a roof.",
+  "package": "R3",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "R3-OUT-02",
+  "title": "The plan sheet of an unfinished job prints A = without saying a part is left out",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "owner",
+  "decision_text": "What the sheet of an unfinished job should say is the owner's; tied to the ui entry on exporting unfinished jobs.",
+  "package": "R3",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "R3-OUT-03",
+  "title": "The PDF document title loses accented letters",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "owner",
+  "decision_text": "An older test (the_pdf_keeps_czech_letters_and_typographic_quotes) pins the plain ASCII title, so changing it needs the owner. The patch with its test is in the run folder (fixed/r3-out-03-title.patch).",
+  "package": "R3",
+  "oracle": [],
+  "status": "owner"
+ },
+ {
+  "id": "R3-OUT-04",
+  "title": "A covering's lengths can start the next foot column without its name",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "A covering's name row and length rows stay in one column (PROD-014).",
+  "package": "R3",
+  "oracle": [
+   "a_coverings_lengths_stand_under_its_name_in_one_column"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "R3-OUT-05",
+  "title": "Covering names in CJK or emoji run over the next column and off the page",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "The width estimate counts wide characters (PROD-014).",
+  "package": "R3",
+  "oracle": [
+   "covering_names_in_wide_letters_keep_to_their_column"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "R3-OUT-06",
+  "title": "Zero-width and separator characters print as ? in the PDF",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "Characters nobody sees are dropped, separators become a space, in SVG and PDF (PROD-014).",
+  "package": "R3",
+  "oracle": [
+   "characters_nobody_sees_are_in_neither_the_svg_nor_the_pdf"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "R3-OUT-07",
+  "title": "A covering named only with invisible characters prints an empty name",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "Such a name falls back to the covering's default name.",
+  "package": "R3",
+  "oracle": [
+   "a_covering_named_with_nothing_to_see_has_its_default_name"
+  ],
+  "status": "verified",
+  "verified_by": "tectora-finding-verifier FIXED 2027-01-02"
+ },
+ {
+  "id": "R3-OUT-08",
+  "title": "The printed scale is rounded to 5 (1:8.23 prints 1 : 10)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-out.md",
+  "repro": "",
+  "decision": "no_change",
+  "decision_text": "As on main; no rule asks for an exact scale and the sheet is not printed to scale. The printed value is now pinned by the_scale_on_the_sheet_is_the_one_it_is_drawn_at.",
+  "package": "R3",
+  "oracle": [],
+  "status": "no_change"
+ },
+ {
+  "id": "R3-TEST-01",
+  "title": "Mutation review: 13 gaps in the tests of the text list (findings 01-08, 11, 16, 27)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-export/r3-test.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "Tests pin today's rows byte for byte; each kills its mutation (shown by the test engineer, not by a verifier).",
+  "package": "R3",
+  "oracle": [
+   "the_list_of_two_buildings_is_pinned",
+   "the_dach_nummer_rows_are_less_the_holes",
+   "a_rectangular_tower_lists_the_sides_along_its_depth_once",
+   "the_pitch_break_between_tiles_and_metal_of_a_tower_is_listed",
+   "a_tower_is_numbered_after_the_faces_drawn_by_hand",
+   "every_line_word_of_the_list_is_pinned",
+   "every_covering_word_of_the_list_is_pinned",
+   "a_rafter_length_goes_through_single_precision",
+   "control_characters_are_left_out_of_the_head_line",
+   "faces_without_a_covering_have_no_row_of_a_covering",
+   "the_tiles_total_of_lines_in_stretches_is_settled",
+   "a_turned_flat_roof_lists_the_area_and_the_eave_it_has_as_drawn"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "R3-TEST-02",
+  "title": "Mutation review: 21 gaps in the tests of figures, sheet, PDF, CLI and MCP (findings 09-15, 17-26, 29-32)",
+  "severity": "A",
+  "source": "target/work/2026-12-31-whole-export/r3-test.md",
+  "repro": "",
+  "decision": "fix",
+  "decision_text": "Tests from the rules and closed forms; each kills its mutation (shown by the test engineer, not by a verifier).",
+  "package": "R3",
+  "oracle": [
+   "the_sheets_total_has_hand_drawn_faces_and_towers",
+   "the_plan_file_is_the_sheet_of_the_preview",
+   "ridges_in_stretches_add_up_to_the_half_centimetre_and_are_rounded_up",
+   "a_metal_flat_top_on_a_wall_stage_splits_the_lines",
+   "an_eave_is_cut_where_its_covering_changes",
+   "the_uncounted_total_is_the_sum_of_its_rows",
+   "a_window_off_the_roof_is_on_the_page_without_an_area",
+   "a_labels_box_holds_its_letters",
+   "the_scale_on_the_sheet_is_the_one_it_is_drawn_at",
+   "the_pdfs_texts_are_whole_turned_and_aligned",
+   "a_roof_of_two_coverings_has_its_rows_and_rounded_areas",
+   "a_part_lists_its_own_lines_and_the_totals_of_the_whole_roof"
+  ],
+  "status": "fixed"
+ },
+ {
+  "id": "R3-TEST-03",
+  "title": "Mutation review: minus_lines and cut_lines are never filled, so tests of deductions on them check nothing (finding 35); no test can prove the file sync (34)",
+  "severity": "C",
+  "source": "target/work/2026-12-31-whole-export/r3-test.md",
+  "repro": "",
+  "decision": "no_change",
+  "decision_text": "Dead code in another section's area (core): reported to it; removing it is not a fix of this section.",
+  "package": "R3",
+  "oracle": [],
+  "status": "no_change"
  }
 ]
