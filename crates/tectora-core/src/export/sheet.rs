@@ -113,6 +113,16 @@ pub fn plan_sheet_named_of(
     info: &SheetInfo,
     names: &BTreeMap<String, String>,
 ) -> Vec<Shape> {
+    draw(project, geos, info, names).0
+}
+
+/// The sheet, and the steps its label placement took ([`Placer`]).
+fn draw(
+    project: &Project,
+    geos: &[RoofGeometry],
+    info: &SheetInfo,
+    names: &BTreeMap<String, String>,
+) -> (Vec<Shape>, u64) {
     let d = info.decimals.min(6);
     let mut shapes = Vec::new();
 
@@ -162,7 +172,12 @@ pub fn plan_sheet_named_of(
         dashed: false,
     });
 
-    // Fit the plan into the box between head and foot.
+    // Fit the plan into the box between head and foot: everything that is
+    // drawn below, so nothing leaves it (`PROD-014`).
+    let towers: Vec<_> = crate::tower::results(project)
+        .into_iter()
+        .flatten()
+        .collect();
     let mut pts: Vec<[f64; 2]> = Vec::new();
     for g in geos {
         pts.extend(
@@ -174,13 +189,19 @@ pub fn plan_sheet_named_of(
             g.all_lines()
                 .flat_map(|l| [[l.a[0], l.a[1]], [l.b[0], l.b[1]]]),
         );
+        pts.extend(g.footprints.iter().flatten().map(|p| [p.x, p.y]));
+    }
+    for r in &towers {
+        let rings = r.tiers.iter().flat_map(|t| &t.rings).flatten();
+        let lines = r.lines.iter().flat_map(|l| &l.points);
+        let cap = r.cap.iter().flat_map(|c| &c.ring);
+        pts.extend(rings.chain(lines).chain(cap).map(|p| [p[0], p[1]]));
     }
     for part in &project.parts {
         pts.extend(part.edges.iter().map(|e| [e.start.x, e.start.y]));
     }
-    for c in project.chimneys.iter().chain(&project.roof_openings) {
-        pts.extend(c.corners.iter().map(|p| [p.x, p.y]));
-    }
+    // Chimneys, roof openings and tower shafts.
+    pts.extend(cutouts(project).iter().flatten().map(|p| [p.x, p.y]));
     for w in &project.windows {
         let o = crate::planar::window_outline(geos, w);
         pts.extend(o.iter().map(|p| [p.x, p.y]));
@@ -199,15 +220,12 @@ pub fn plan_sheet_named_of(
     let covering = covering_lines_of(project, geos);
     let codes: Vec<(String, f64)> = match &covering {
         Some(c) => c.tiles.codes.clone(),
-        None => crate::quantities::dacad_line_totals(project),
+        None => crate::quantities::dacad_line_totals_of(geos, project),
     }
     .into_iter()
     .filter(|(_, v)| v.abs() > 1e-9)
     .collect();
     let areas = crate::quantities::roof_totals_of(geos, project).area_by_material;
-    let other_rows = covering_rows(project, covering.as_ref(), &areas, names, d);
-    let code_rows = foot_rows(codes.len()) + other_rows.len();
-    let foot_extra = code_rows.saturating_sub(1) as f64 * FOOT_ROW_H;
     // The legend names the other coverings' codes too.
     let mut named = codes.clone();
     for (code, v) in covering
@@ -220,16 +238,32 @@ pub fn plan_sheet_named_of(
         }
     }
     let legend = legend_rows(&named, names);
-    // The legend's rows start under the totals; the foot grows with them.
-    let legend_y = 18.0 + code_rows as f64 * FOOT_ROW_H;
-    let legend_end = legend_y + legend.len().saturating_sub(1) as f64 * LEGEND_ROW_H + 8.0;
-    let foot_h = (46.0 + foot_extra).max(if legend.is_empty() { 0.0 } else { legend_end });
-    let (bx0, by0, bx1, by1) = (
+    // The foot's height with covering rows of a height `rows_h`: the
+    // totals, the covering rows, and the legend's rows under them.
+    let codes_h = (foot_rows(codes.len()) - 1) as f64 * FOOT_ROW_H;
+    let legend_y = |rows_h: f64| 18.0 + codes_h + rows_h + FOOT_ROW_H;
+    let foot_height = |rows_h: f64| {
+        let legend_end = legend_y(rows_h) + legend.len().saturating_sub(1) as f64 * LEGEND_ROW_H;
+        (46.0 + codes_h + rows_h).max(if legend.is_empty() {
+            0.0
+        } else {
+            legend_end + 8.0
+        })
+    };
+    let by0 = MARGIN + 60.0;
+    let foot_max = PAGE_H - MARGIN - 20.0 - by0 - MIN_BOX_H;
+    let others = CoveringFoot::fitting(foot_max - foot_height(0.0), |width, size| {
+        covering_rows(project, covering.as_ref(), &areas, names, d, width, size)
+    });
+    let foot_extra = codes_h + others.height();
+    let legend_y = legend_y(others.height());
+    let foot_h = foot_height(others.height());
+    let (bx0, bx1, by1) = (
         MARGIN + 20.0,
-        MARGIN + 60.0,
         PAGE_W - MARGIN - 20.0,
         PAGE_H - MARGIN - foot_h - 20.0,
     );
+    let fy = PAGE_H - MARGIN - foot_h;
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for p in pts.iter().filter(|p| p[0].is_finite() && p[1].is_finite()) {
         x0 = x0.min(p[0]);
@@ -356,7 +390,7 @@ pub fn plan_sheet_named_of(
     // flat top, with its own area and pitch: a turret's tiers differ by
     // 20° and more (audit r2 UX-006). The labels add up to the tower's
     // roof area; a rectangle's tier of two pitches names both.
-    for r in crate::tower::results(project).into_iter().flatten() {
+    for r in &towers {
         let page =
             |ring: &[[f64; 3]]| -> Vec<[f64; 2]> { ring.iter().map(|p| map(p[0], p[1])).collect() };
         for t in &r.tiers {
@@ -460,11 +494,14 @@ pub fn plan_sheet_named_of(
         }
     }
 
-    let mut obstacles = Obstacles::of(&shapes);
+    // No label leaves the box between the head line and the foot line.
+    let bounds = [MARGIN, MARGIN + 34.0, PAGE_W - MARGIN, fy];
+    let n_labels = cut_labels.len() + line_labels.len() + face_labels.len();
+    let mut placer = Placer::new(&shapes, bounds, n_labels);
 
     // Cut-out areas: in the cut-out, or as near to it as is free.
     for (poly, color, text) in cut_labels {
-        let Some(c) = centroid(&poly) else { continue };
+        let Some(c) = middle(&poly) else { continue };
         let at_label = |at: [f64; 2]| Shape::Text {
             at: [at[0], at[1] + 2.5],
             angle: 0.0,
@@ -481,15 +518,18 @@ pub fn plan_sheet_named_of(
             [b[2] + 30.0, b[3] + 30.0],
             [b[0] - 30.0, b[3] + 30.0],
         ];
-        let at = free_spot(&near, c, |at| obstacles.free(&[at_label(at)])).unwrap_or(c);
-        obstacles.put(&mut shapes, at_label(at));
+        let label = |at| [at_label(at)];
+        let at = placer
+            .spot(&near, c, label)
+            .unwrap_or_else(|| placer.moved_in(c, label));
+        placer.put(&mut shapes, at_label(at));
     }
 
     // From here on the inside of a window, chimney or roof opening is
     // never free: a short side of a chimney gets its length outside the
     // chimney, not across its outline.
     for b in &cut_boxes {
-        obstacles.add_quad(box_quad(*b));
+        placer.add_quad(box_quad(*b));
     }
 
     // Line lengths: upright along the line, just off it, at the middle or,
@@ -521,7 +561,14 @@ pub fn plan_sheet_named_of(
                     anchor: 0.5,
                     text: text.clone(),
                 };
-                let cost = obstacles.cost(&s);
+                // Past the bound on the work only the first place is tried.
+                if best.is_some() && placer.spent() {
+                    break 'search;
+                }
+                if !placer.inside(&s) {
+                    continue;
+                }
+                let cost = placer.cost(&s);
                 if best.as_ref().is_none_or(|(c, _)| cost < *c) {
                     best = Some((cost, s));
                 }
@@ -536,7 +583,7 @@ pub fn plan_sheet_named_of(
         if let Some((cost, s)) = best
             && cost < TEXT_COST
         {
-            obstacles.put(&mut shapes, s);
+            placer.put(&mut shapes, s);
         }
     }
 
@@ -546,7 +593,7 @@ pub fn plan_sheet_named_of(
     // free, however large it is (the boxes are obstacles since the line
     // lengths).
     for (poly, area_text, pitch_text) in face_labels {
-        let Some(c) = centroid(&poly) else { continue };
+        let Some(c) = middle(&poly) else { continue };
         let rows = |at: [f64; 2]| {
             [
                 Shape::Text {
@@ -569,21 +616,28 @@ pub fn plan_sheet_named_of(
                 },
             ]
         };
-        let at = match free_spot(&poly, c, |at| obstacles.free(&rows(at))) {
+        let at = match placer.spot(&poly, c, rows) {
             Some(at) => at,
             // A face too small for its label (a dormer cheek): the label
             // goes beside it with a thin leader to the face (UX-011).
             None => {
                 let b = bbox(&poly);
-                let near = box_quad([b[0] - 60.0, b[1] - 60.0, b[2] + 60.0, b[3] + 60.0]);
-                match free_spot(&near, c, |at| obstacles.free(&rows(at))) {
+                let near = |by: f64| box_quad([b[0] - by, b[1] - by, b[2] + by, b[3] + by]);
+                placer.kept_in.set(false);
+                let beside = placer.spot(&near(60.0), c, rows).or_else(|| {
+                    // Free places there are, but over the head, the foot or
+                    // the margin: farther off is better than on another label.
+                    let far = placer.kept_in.get() && !placer.spent();
+                    far.then(|| placer.spot(&near(200.0), c, rows)).flatten()
+                });
+                match beside {
                     Some(at) => {
                         let quads: Vec<[f64; 2]> =
                             rows(at).iter().filter_map(text_quad).flatten().collect();
                         let lb = bbox(&quads);
                         let from = [c[0].clamp(lb[0], lb[2]), c[1].clamp(lb[1], lb[3])];
                         if (from[0] - c[0]).hypot(from[1] - c[1]) > 1.0 {
-                            obstacles.add_segment([from, c]);
+                            placer.add_segment([from, c]);
                             shapes.push(Shape::Line {
                                 a: from,
                                 b: c,
@@ -594,16 +648,15 @@ pub fn plan_sheet_named_of(
                         }
                         at
                     }
-                    None => c,
+                    None => placer.moved_in(c, rows),
                 }
             }
         };
         for s in rows(at) {
-            obstacles.put(&mut shapes, s);
+            placer.put(&mut shapes, s);
         }
     }
     // Foot: total area and line totals by code.
-    let fy = PAGE_H - MARGIN - foot_h;
     shapes.push(Shape::Line {
         a: [MARGIN, fy],
         b: [PAGE_W - MARGIN, fy],
@@ -611,7 +664,7 @@ pub fn plan_sheet_named_of(
         width: 0.5,
         dashed: false,
     });
-    let q = crate::report::calc(project);
+    let q = crate::report::calc_of(project, geos);
     let total = q["totals"]["roof_area"].as_f64().unwrap_or(0.0);
     shapes.push(Shape::Text {
         at: [MARGIN, fy + 18.0],
@@ -647,14 +700,12 @@ pub fn plan_sheet_named_of(
             text: format!("{} m", num(*v, d)),
         });
     }
-    for (i, row) in other_rows.into_iter().enumerate() {
+    let (size, rows_y) = (others.size, fy + 18.0 + codes_h);
+    for (at, row) in others.placed() {
         shapes.push(Shape::Text {
-            at: [
-                MARGIN + 150.0,
-                fy + 18.0 + (foot_rows(codes.len()) + i) as f64 * FOOT_ROW_H,
-            ],
+            at: [MARGIN + 150.0 + at[0], rows_y + at[1]],
             angle: 0.0,
-            size: 9.0,
+            size,
             color: MUTED,
             bold: false,
             anchor: 0.0,
@@ -681,7 +732,251 @@ pub fn plan_sheet_named_of(
             text: row,
         });
     }
-    shapes
+    (shapes, placer.steps.get())
+}
+
+/// The least height of the drawing's box, pt: about a third of what a job of
+/// one covering has.
+const MIN_BOX_H: f64 = 150.0;
+/// The room beside the area for the foot's rows, pt.
+const FOOT_W: f64 = PAGE_W - 2.0 * MARGIN - 150.0;
+/// The gap between two columns of covering rows, pt.
+const COLUMN_GAP: f64 = 12.0;
+
+/// The foot's rows by covering ([`covering_rows`]) as they are laid out: in
+/// one column at 9 pt while there is room for them, else in more columns
+/// and, where these do not do either, smaller. No row is ever left out.
+struct CoveringFoot {
+    rows: Vec<String>,
+    columns: usize,
+    size: f64,
+}
+
+impl CoveringFoot {
+    /// The layout of the largest letters, then of the fewest columns, that is
+    /// at most `room` high. `rows` gives the rows wrapped to a width at a
+    /// size.
+    fn fitting(room: f64, rows: impl Fn(f64, f64) -> Vec<String>) -> Self {
+        let mut foot = CoveringFoot {
+            rows: rows(FOOT_W, 9.0),
+            columns: 1,
+            size: 9.0,
+        };
+        // Wrapping to a narrower column never gives fewer rows; it gives at
+        // least one for each covering.
+        let coverings = foot.rows.iter().filter(|r| r.contains(": ")).count();
+        while foot.height() > room && foot.size > 0.1 {
+            for columns in 1..=12usize {
+                let width = (FOOT_W + COLUMN_GAP) / columns as f64 - COLUMN_GAP;
+                if coverings.div_ceil(columns) as f64 * row_height(foot.size) > room {
+                    continue;
+                }
+                let next = CoveringFoot {
+                    rows: rows(width, foot.size),
+                    columns,
+                    size: foot.size,
+                };
+                let wide = |r: &String| text_width(&ansi(r), next.size, false) > width;
+                if next.height() <= room && !(columns > 1 && next.rows.iter().any(wide)) {
+                    return next;
+                }
+            }
+            foot.size *= 0.9;
+        }
+        foot
+    }
+
+    fn per_column(&self) -> usize {
+        self.rows.len().div_ceil(self.columns).max(1)
+    }
+
+    /// What the rows add to the height of the foot, pt.
+    fn height(&self) -> f64 {
+        self.rows.len().div_ceil(self.columns) as f64 * row_height(self.size)
+    }
+
+    /// Every row with its place, right of and under the last row of totals;
+    /// down one column after the other.
+    fn placed(self) -> impl Iterator<Item = ([f64; 2], String)> {
+        let (per, h) = (self.per_column(), row_height(self.size));
+        let step = (FOOT_W + COLUMN_GAP) / self.columns as f64;
+        (self.rows.into_iter().enumerate())
+            .map(move |(i, row)| ([(i / per) as f64 * step, (i % per + 1) as f64 * h], row))
+    }
+}
+
+/// The height of a covering row in letters of `size` pt.
+fn row_height(size: f64) -> f64 {
+    FOOT_ROW_H * size / 9.0
+}
+
+/// Places the labels: inside `bounds`, clear of the [`Obstacles`], and in a
+/// bounded number of steps (`PROD-014`). Faces stacked on each other put
+/// hundreds of outlines in one place, and each label that finds none free
+/// tried every point of its face against all of them: 500 faces took over a
+/// minute (audit 2026-12-31 PLAN-07).
+///
+/// A step is one obstacle in the page cells under a label that is tried, or
+/// one corner of the face for each point of its grid. They are counted
+/// before the work, from the job alone, so a sheet is the same on every
+/// machine. Past the limit a label is tried at its first place only.
+struct Placer {
+    obstacles: Obstacles,
+    bounds: [f64; 4],
+    /// Obstacles by page cell of [`CELL`], as [`Obstacles`] keeps them.
+    crowd: Vec<u32>,
+    steps: std::cell::Cell<u64>,
+    limit: u64,
+    /// Whether a place free of obstacles was refused for the bounds alone.
+    kept_in: std::cell::Cell<bool>,
+}
+
+/// Page cells across and down.
+const CELLS: [usize; 2] = [(PAGE_W / CELL) as usize + 1, (PAGE_H / CELL) as usize + 1];
+/// Steps the labels of one sheet may take: so many, and more for each label.
+/// 100 houses that stand apart take up to four fifths of it; 200, or a
+/// terrace of 80 with overlapping eaves, reach it.
+const PLACE_STEPS: u64 = 150_000_000;
+const PLACE_STEPS_PER_LABEL: u64 = 200_000;
+
+impl Placer {
+    fn new(shapes: &[Shape], bounds: [f64; 4], labels: usize) -> Self {
+        let mut p = Placer {
+            obstacles: Obstacles::of(&[]),
+            bounds,
+            crowd: vec![0; CELLS[0] * CELLS[1]],
+            steps: Default::default(),
+            kept_in: Default::default(),
+            limit: PLACE_STEPS + PLACE_STEPS_PER_LABEL * labels as u64,
+        };
+        for s in shapes {
+            match s {
+                Shape::Line { a, b, .. } => p.add_segment([*a, *b]),
+                Shape::Text { .. } => {
+                    if let Some(q) = text_quad(s) {
+                        p.add_quad(q);
+                    }
+                }
+            }
+        }
+        p
+    }
+
+    /// The page cells a box meets; what lies off the page counts at its edge.
+    fn cells(b: [f64; 4]) -> impl Iterator<Item = usize> {
+        let c = |v: f64, axis: usize| ((v / CELL).max(0.0) as usize).min(CELLS[axis] - 1);
+        let (x0, x1, y0, y1) = (c(b[0], 0), c(b[2], 0), c(b[1], 1), c(b[3], 1));
+        (y0..=y1).flat_map(move |y| (x0..=x1).map(move |x| y * CELLS[0] + x))
+    }
+
+    fn enter(&mut self, b: [f64; 4]) {
+        for i in Self::cells(b) {
+            self.crowd[i] += 1;
+        }
+    }
+
+    fn add_segment(&mut self, s: [[f64; 2]; 2]) {
+        self.enter(bbox(&s));
+        self.obstacles.add_segment(s);
+    }
+
+    fn add_quad(&mut self, q: Quad) {
+        self.enter(bbox(&q));
+        self.obstacles.add_quad(q);
+    }
+
+    /// Draws the text and keeps later labels off it.
+    fn put(&mut self, shapes: &mut Vec<Shape>, s: Shape) {
+        if let Some(q) = text_quad(&s) {
+            self.enter(bbox(&q));
+        }
+        self.obstacles.put(shapes, s);
+    }
+
+    fn count(&self, steps: u64) {
+        self.steps.set(self.steps.get().saturating_add(steps));
+    }
+
+    fn spent(&self) -> bool {
+        self.steps.get() >= self.limit
+    }
+
+    /// Counts the obstacles a text is tested against.
+    fn count_tests(&self, s: &Shape) {
+        let near = text_quad(s).map_or(0, |q| {
+            Self::cells(bbox(&q))
+                .map(|i| u64::from(self.crowd[i]))
+                .sum()
+        });
+        self.count(near + 1);
+    }
+
+    /// Whether a text lies whole in the bounds.
+    fn inside(&self, s: &Shape) -> bool {
+        let b = self.bounds;
+        text_quad(s).is_none_or(|q| {
+            q.iter()
+                .all(|p| p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3])
+        })
+    }
+
+    fn cost(&self, s: &Shape) -> usize {
+        self.count_tests(s);
+        self.obstacles.cost(s)
+    }
+
+    /// Whether the texts lie in the bounds and touch nothing.
+    fn free(&self, texts: &[Shape]) -> bool {
+        self.count(1);
+        let inside = texts.iter().all(|s| self.inside(s));
+        if !inside && self.kept_in.get() {
+            return false;
+        }
+        texts.iter().for_each(|s| self.count_tests(s));
+        let clear = self.obstacles.free(texts);
+        self.kept_in.set(self.kept_in.get() || (clear && !inside));
+        clear && inside
+    }
+
+    /// The point of `poly` nearest to `c` where the label is free
+    /// ([`free_spot`]); `None` when there is none or the steps are used up.
+    fn spot<const N: usize>(
+        &self,
+        poly: &[[f64; 2]],
+        c: [f64; 2],
+        label: impl Fn([f64; 2]) -> [Shape; N],
+    ) -> Option<[f64; 2]> {
+        if inside_page(poly, c) && self.free(&label(c)) {
+            return Some(c);
+        }
+        let b = bbox(poly);
+        let grid = ((b[2] - b[0]) / 3.0 + 1.0) * ((b[3] - b[1]) / 3.0 + 1.0) * poly.len() as f64;
+        if !grid.is_finite() {
+            return None;
+        }
+        self.count(grid as u64);
+        if self.spent() {
+            return None;
+        }
+        let at = free_spot(poly, c, |at| self.spent() || self.free(&label(at)));
+        at.filter(|_| !self.spent())
+    }
+
+    /// `c`, moved as little as brings the label into the bounds: where a
+    /// label goes that has no free place.
+    fn moved_in<const N: usize>(
+        &self,
+        c: [f64; 2],
+        label: impl Fn([f64; 2]) -> [Shape; N],
+    ) -> [f64; 2] {
+        let quads: Vec<[f64; 2]> = (label(c).iter().filter_map(text_quad).flatten()).collect();
+        let (l, b) = (bbox(&quads), self.bounds);
+        let by = |lo: usize, hi: usize| {
+            // Of a label too wide the start stays in.
+            (b[lo] - l[lo]).max((b[hi] - l[hi]).min(0.0))
+        };
+        [c[0] + by(0, 2), c[1] + by(1, 3)]
+    }
 }
 
 /// The foot's rows by covering on a roof of tiles and another covering:
@@ -692,18 +987,19 @@ pub fn plan_sheet_named_of(
 /// rows add up to the sheet's "A =". The job's own name of the material
 /// wins, then the caller's (`names`, key `material.<number>`), then the
 /// English default MCP answers with (`PROD-007`). No row on a roof of one
-/// covering.
-pub(super) fn covering_rows(
+/// covering. The rows are wrapped to `width` in letters of `size`.
+fn covering_rows(
     project: &Project,
     covering: Option<&CoveringLines>,
     areas: &[(u8, f64)],
     names: &BTreeMap<String, String>,
     d: usize,
+    width: f64,
+    size: f64,
 ) -> Vec<String> {
     let Some(covering) = covering else {
         return Vec::new();
     };
-    let width = PAGE_W - 2.0 * MARGIN - 150.0;
     let name = |m: u8| -> String {
         let own = (project.material_names)
             .get(usize::from(m.saturating_sub(1)))
@@ -753,7 +1049,7 @@ pub(super) fn covering_rows(
         let mut first = true;
         for item in items {
             let longer = format!("{row}{}{item}", if first { " " } else { " · " });
-            if first || text_width(&ansi(&longer), 9.0, false) <= width {
+            if first || text_width(&ansi(&longer), size, false) <= width {
                 row = longer;
             } else {
                 rows.push(std::mem::replace(&mut row, item));
@@ -779,7 +1075,6 @@ pub(super) fn legend_rows(
     codes: &[(String, f64)],
     names: &BTreeMap<String, String>,
 ) -> Vec<String> {
-    let width = PAGE_W - 2.0 * MARGIN - 150.0;
     let mut rows: Vec<String> = Vec::new();
     for (code, _) in codes.iter().take(64) {
         let Some(name) = names.get(code) else {
@@ -793,7 +1088,7 @@ pub(super) fn legend_rows(
         let item = format!("{code} {name}");
         match rows.last_mut() {
             Some(last)
-                if text_width(&ansi(&format!("{last} · {item}")), LEGEND_SIZE, false) <= width =>
+                if text_width(&ansi(&format!("{last} · {item}")), LEGEND_SIZE, false) <= FOOT_W =>
             {
                 // SVG collapses runs of spaces: a middle dot keeps the items apart.
                 last.push_str(" · ");
@@ -844,6 +1139,14 @@ pub(super) fn centroid(poly: &[[f64; 2]]) -> Option<[f64; 2]> {
     Some([cx / (3.0 * a), cy / (3.0 * a)])
 }
 
+/// Where a label is tried first: the [`centroid`], or the point of the
+/// bounding box nearest to it (an outline that crosses itself can have its
+/// centroid far off, even off the page).
+fn middle(poly: &[[f64; 2]]) -> Option<[f64; 2]> {
+    let (c, b) = (centroid(poly)?, bbox(poly));
+    Some([c[0].max(b[0]).min(b[2]), c[1].max(b[1]).min(b[3])])
+}
+
 /// The bounding box `[x0, y0, x1, y1]` of some points.
 pub(super) fn bbox(pts: &[[f64; 2]]) -> [f64; 4] {
     pts.iter()
@@ -856,3 +1159,6 @@ pub(super) fn bbox(pts: &[[f64; 2]]) -> [f64; 4] {
             ]
         })
 }
+
+#[cfg(test)]
+mod tests;

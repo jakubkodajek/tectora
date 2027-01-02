@@ -135,6 +135,7 @@ const KNOWN = new Set([
   "not_a_file",
   "unsupported_type",
   "invalid_name",
+  "wrong_file_ending",
   "not_attachable",
   "too_many",
   "too_complex",
@@ -188,6 +189,12 @@ export function describeError(e: unknown, action?: Action): Described {
   const saveInside = action === "save" && (code === "internal" || code === "unknown");
   // A job file in another encoding is intact text, not a damaged file (store/fsio.rs `read_text`).
   const notText = code === "unreadable" && notUtf8(err.detail);
+  // A plan or picture under another ending (`jobcommands::save_png` answers it as `invalid_input`).
+  const wrongEnding = code === "invalid_input" && /: the file name must end in \.\w+( or \.\w+)*$/.test(err.detail ?? "");
+  // An export goes to any folder, not to the jobs folder.
+  const exportDenied = code === "permission_denied" && action === "export";
+  // A file to be written is not missing: its folder is.
+  const exportNoFolder = code === "file_not_found" && action === "export";
   // A report's own codes have their own texts (the queue, its size limit).
   const reportText = (action === "report" || action === "reportSave" || action === "reportDiscard") && KNOWN_ERRORS.includes(err.code);
   const title = t(action === "report" ? "err.ctx.report" : action === "reportDiscard" ? "err.ctx.reportDiscard" : action === "reportSave" ? "err.ctx.reportSave" : action === "reportShow" ? "err.ctx.reportShow" : action ? `err.action.${action}` : "err.title");
@@ -220,7 +227,7 @@ export function describeError(e: unknown, action?: Action): Described {
   return {
     code: err.code,
     title,
-    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : jobTooLarge ? t("err.job_too_large") : jobFileTooLarge ? t("err.job_file_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "" }),
+    message: settings ? t(`settings.err.${err.code}`) : reportText ? t(`report.err.${err.code}`) : wrongEnding ? t("err.wrong_file_ending") : exportDenied ? t("err.export_denied") : exportNoFolder ? t("err.export_no_folder") : jobTooLarge ? t("err.job_too_large") : jobFileTooLarge ? t("err.job_file_too_large") : unknownKeys ? t("err.unknown_keys") : notText ? t("err.unreadable_text") : dormerShaft ? t("err.dormer_in_tower") : offRoof ? t("err.object_off_roof") : saveInside ? t("err.save_internal") : t(`err.${code}`, { id: err.id ?? "" }),
     detail: err.detail,
   };
 }

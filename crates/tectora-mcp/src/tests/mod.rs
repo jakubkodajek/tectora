@@ -11,6 +11,7 @@ mod dormer_fronts;
 mod drawings;
 mod edit_fuzz;
 mod editor_tools;
+mod export_bound;
 mod export_lock;
 mod guide;
 mod hunt_whole_p1;

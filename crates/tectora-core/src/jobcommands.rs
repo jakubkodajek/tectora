@@ -281,6 +281,22 @@ fn write_part(mut file: std::fs::File, bytes: &[u8]) -> std::io::Result<()> {
     store::sync_file(&file)
 }
 
+impl From<crate::work::Refusal> for JobError {
+    fn from(r: crate::work::Refusal) -> Self {
+        let code = match r {
+            crate::work::Refusal::TooComplex => crate::work::CODE,
+            crate::work::Refusal::Failed(_) => "internal",
+        };
+        Self::new(code, r.to_string())
+    }
+}
+
+/// Why a file name that does not end in what is written to it (`endings`) is
+/// refused; the app tells it by these words (`errors.ts`, `wrongEnding`).
+fn wrong_ending(path: &Path, endings: &str) -> String {
+    format!("{}: the file name must end in {endings}", path.display())
+}
+
 /// Writes the plan sheet to `path` as PDF or SVG, by its extension.
 pub fn export_plan_file(
     project: &Project,
@@ -288,16 +304,29 @@ pub fn export_plan_file(
     path: &Path,
     line_names: &BTreeMap<String, String>,
 ) -> Answer<()> {
-    let bytes =
-        crate::export::checked_sheet_file_named(project, stamp, &extension(path), line_names)
-            .map_err(|d| JobError::new("out_of_range", d))?;
+    let format = crate::export::SheetFormat::of_ending(&extension(path))
+        .ok_or_else(|| JobError::new("wrong_file_ending", wrong_ending(path, ".pdf or .svg")))?;
+    crate::commands::check_input(project)?;
+    let bytes = crate::export::sheet_file_named(project, stamp, format, line_names)?;
     write(path, &bytes)
 }
 
+/// Largest picture [`save_png`] writes, bytes.
+const MAX_PNG: usize = 64 << 20;
+
 /// Writes the PNG the export dialog rendered to `path`; nothing else.
 pub fn save_png(path: &Path, bytes: &[u8]) -> Answer<()> {
-    if extension(path) != "png" || !bytes.starts_with(b"\x89PNG") || bytes.len() > 64 << 20 {
+    if extension(path) != "png" {
+        return Err(JobError::new("invalid_input", wrong_ending(path, ".png")));
+    }
+    if !bytes.starts_with(b"\x89PNG") {
         return Err(JobError::new("invalid_input", "not a PNG image"));
+    }
+    if bytes.len() > MAX_PNG {
+        return Err(JobError::new(
+            "too_large",
+            format!("the picture is larger than {} MB", MAX_PNG >> 20),
+        ));
     }
     write(path, bytes)
 }
@@ -470,5 +499,228 @@ mod tests {
         assert_eq!(w[0].code, "inbox_not_allowed");
         assert_eq!(w[0].detail, root.display().to_string());
         assert!(warnings_of(&Settings::default(), None).is_empty());
+    }
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
+
+    /// An empty folder of the test `name`.
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tectora-plan-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut found: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn plan(project: &Project, path: &Path) -> Answer<()> {
+        export_plan_file(project, "s", path, &BTreeMap::new())
+    }
+
+    fn house() -> Project {
+        examples::find("gable").unwrap().project()
+    }
+
+    /// What the two commands of the Export dialog that write a file answer
+    /// for `<stem>.pdf` and `<stem>.png` in `dir`.
+    fn both(dir: &Path, stem: &str) -> [Answer<()>; 2] {
+        [
+            plan(&house(), &dir.join(format!("{stem}.pdf"))),
+            save_png(&dir.join(format!("{stem}.png")), PNG),
+        ]
+    }
+
+    #[test]
+    fn a_plan_and_a_picture_replace_the_file_that_was_there_whole() {
+        let dir = folder("over");
+        for name in ["a.pdf", "a.png"] {
+            std::fs::write(dir.join(name), vec![b'x'; 100_000]).unwrap();
+        }
+        assert_eq!(both(&dir, "a"), [Ok(()), Ok(())]);
+        let pdf = std::fs::read(dir.join("a.pdf")).unwrap();
+        assert!(pdf.starts_with(b"%PDF") && pdf.trim_ascii_end().ends_with(b"%%EOF"));
+        assert_eq!(std::fs::read(dir.join("a.png")).unwrap(), PNG);
+        assert_eq!(names(&dir), ["a.pdf", "a.png"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ERR-04: a save cut off part-way had left half a PDF where the offer's
+    /// was. The test runs itself again as a process that may write files of a
+    /// few hundred bytes only.
+    #[cfg(unix)]
+    #[test]
+    fn a_plan_whose_write_is_cut_off_leaves_the_old_file() {
+        const IN: &str = "TECTORA_TEST_CUT_OFF_IN";
+        const SELF: &str = "jobcommands::tests::a_plan_whose_write_is_cut_off_leaves_the_old_file";
+        if let Some(dir) = std::env::var_os(IN) {
+            let dir = std::path::PathBuf::from(dir);
+            let png = [PNG, &[0; 9000]].concat();
+            let failed = [
+                plan(&house(), &dir.join("offer.pdf")),
+                save_png(&dir.join("offer.png"), &png),
+                plan(&house(), &dir.join("new.pdf")),
+            ];
+            for r in failed {
+                assert_eq!(r.unwrap_err().code, "io");
+            }
+            return;
+        }
+        let dir = folder("cut");
+        let old = |name: &str| format!("the old {name}").into_bytes();
+        for name in ["offer.pdf", "offer.png"] {
+            std::fs::write(dir.join(name), old(name)).unwrap();
+        }
+        // The signal of a file over the limit is ignored, so the write fails.
+        let out = std::process::Command::new("sh")
+            .args(["-c", "trap '' XFSZ; ulimit -f 1; exec \"$0\" \"$@\""])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", SELF])
+            .env(IN, &dir)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        for name in ["offer.pdf", "offer.png"] {
+            let kept = std::fs::read(dir.join(name)).unwrap() == old(name);
+            assert!(kept, "{name} was destroyed");
+        }
+        assert_eq!(names(&dir), ["offer.pdf", "offer.png"], "nothing else");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same on every platform where the file is written and cannot be put
+    /// in its place: a folder stands there.
+    #[test]
+    fn a_plan_that_cannot_take_its_place_leaves_nothing_behind() {
+        let dir = folder("place");
+        for name in ["a.pdf", "a.png"] {
+            std::fs::create_dir(dir.join(name)).unwrap();
+            std::fs::write(dir.join(name).join("kept"), "x").unwrap();
+        }
+        for r in both(&dir, "a") {
+            assert!(r.is_err(), "{r:?}");
+        }
+        assert_eq!(names(&dir), ["a.pdf", "a.png"]);
+        for name in ["a.pdf", "a.png"] {
+            assert_eq!(names(&dir.join(name)), ["kept"]);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Windows does not move a file over one that is open in another program:
+    /// the old one stays and the answer names the lock.
+    #[cfg(windows)]
+    #[test]
+    fn a_plan_open_in_another_program_stays_and_is_told() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let dir = folder("open");
+        for name in ["a.pdf", "a.png"] {
+            std::fs::write(dir.join(name), "old").unwrap();
+        }
+        let open = ["a.pdf", "a.png"].map(|name| {
+            let mut o = std::fs::OpenOptions::new();
+            o.read(true).share_mode(FILE_SHARE_READ);
+            o.open(dir.join(name)).unwrap()
+        });
+        for r in both(&dir, "a") {
+            assert_eq!(r.unwrap_err().code, "permission_denied");
+        }
+        drop(open);
+        assert_eq!(names(&dir), ["a.pdf", "a.png"]);
+        for name in ["a.pdf", "a.png"] {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"old");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ERR-05: every failed write was `io`, "try again".
+    #[test]
+    fn a_plan_for_a_missing_folder_says_so() {
+        let dir = folder("missing");
+        for r in both(&dir.join("gone"), "a") {
+            let e = r.unwrap_err();
+            assert_eq!(e.code, "file_not_found", "{e:?}");
+            assert!(e.detail.contains("gone"), "{e:?}");
+        }
+        assert!(names(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plan_for_a_read_only_folder_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = folder("read-only");
+        let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o500);
+        // Root writes anyway: then there is nothing to test here.
+        let root = std::fs::write(dir.join("probe"), "x").is_ok();
+        let answers = (!root).then(|| both(&dir, "a"));
+        mode(0o700);
+        for r in answers.into_iter().flatten() {
+            assert_eq!(r.unwrap_err().code, "permission_denied");
+        }
+        if root {
+            eprintln!("skipped: this user writes into a read-only folder");
+        } else {
+            assert!(names(&dir).is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_picture_that_is_too_large_says_so() {
+        let dir = folder("large");
+        let mut png = PNG.to_vec();
+        png.resize(MAX_PNG + 1, 0);
+        let e = save_png(&dir.join("a.png"), &png).unwrap_err();
+        assert_eq!(e.code, "too_large", "{e:?}");
+        assert!(names(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ERR-06, PLAN-08: every refusal of the plan was `out_of_range`, "over
+    /// 100 km".
+    #[test]
+    fn a_refused_plan_says_why_and_writes_nothing() {
+        let dir = folder("refused");
+        let code = |p: &Project, name: &str| plan(p, &dir.join(name)).unwrap_err().code;
+        for name in ["strecha.txt", "strecha", "Novák 12.5", "a.pdf.png", ".pdf"] {
+            let e = plan(&house(), &dir.join(name)).unwrap_err();
+            assert_eq!(e.code, "wrong_file_ending", "{name}");
+            assert!(e.detail.contains(".pdf or .svg"), "{e:?}");
+        }
+        // The picture keeps its code, and says what is wrong with the name.
+        for name in ["strecha.jpg", "strecha", "Novák 12.5", "a.pdf", ".png"] {
+            let e = save_png(&dir.join(name), PNG).unwrap_err();
+            assert_eq!(e.code, "invalid_input", "{name}");
+            assert!(e.detail.ends_with("must end in .png"), "{e:?}");
+        }
+        let e = save_png(&dir.join("a.png"), b"no picture").unwrap_err();
+        assert_eq!(e.detail, "not a PNG image");
+        let mut far = house();
+        far.parts[0].edges[0].start.x = 1e9;
+        assert_eq!(code(&far, "a.pdf"), "out_of_range");
+        let mut many = house();
+        many.parts = vec![many.parts[0].clone(); 201];
+        assert_eq!(code(&many, "a.pdf"), "too_many");
+        for name in ["a.pdf", "a.svg"] {
+            let e = crate::work::with_limit(100, || code(&house(), name));
+            assert_eq!(e, crate::work::CODE, "{name}");
+        }
+        assert!(names(&dir).is_empty());
+        for name in ["a.PDF", "a.svg", "Novák 12.5.pdf"] {
+            assert_eq!(plan(&house(), &dir.join(name)), Ok(()), "{name}");
+        }
+        assert_eq!(names(&dir).len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

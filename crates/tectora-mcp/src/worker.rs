@@ -76,8 +76,10 @@ pub fn calculates(name: &str) -> bool {
 /// The calculating tools refused as a whole when the job is over the work
 /// bound. `get_project` bounds only its figures and still returns the walls
 /// of a job too complex to calculate, so it can be repaired (ARCH-103).
+/// `export_list` bounds its calculation and its writing each, as the app's
+/// export does (`INP-004`).
 pub fn bounds_whole_call(name: &str) -> bool {
-    calculates(name) && name != "get_project"
+    calculates(name) && !matches!(name, "get_project" | "export_list")
 }
 
 /// The tools that open a PDF (`list_drawings` only lists file names).

@@ -684,7 +684,7 @@ pub(crate) fn place_item_tool() -> Value {
     let id = id_prop();
     json!({
         "name": "place_item",
-        "description": "Put a dormer, chimney, roof window or roof opening at given distances on the roof face it stands on, as the editor's dimension fields (\"From eave\", \"From left\" / \"From right\"): `from_eave` is measured along the slope from the lowest edge of the face (the eave at the overhang, or a pitch break) to the object's lowest point; `from_left` or `from_right` level along the eave from the face's edge (verge, hip, valley) to the object, at the height of its lowest point, left and right as seen looking up the slope. An omitted `from_eave` keeps the distance from the eave; omitted side values keep the place along the eave (on a hip or valley face, whose sides slant, the side distances then change). The object must stay on the same face with each given value reached, else nothing is saved and the error says why (distances are 0 or more). The object keeps its height above the roof; a dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply). get_project lists each object's current `placement`.",
+        "description": "Put a dormer, chimney, roof window or roof opening at given distances on the roof face it stands on, as the editor's dimension fields (\"From eave\", \"From left\" / \"From right\"): `from_eave` is measured along the slope from the lowest edge of the face (the eave at the overhang, or a pitch break) to the object's lowest point; `from_left` or `from_right` level along the eave from the face's edge (verge, hip, valley) to the object, at the height of its lowest point, left and right as seen looking up the slope. An omitted `from_eave` keeps the distance from the eave; omitted side values keep the place along the eave (on a hip or valley face, whose sides slant, the side distances then change). The object must stay on the same face with each given value reached, else nothing is saved and the error says why (distances are 0 or more). The object keeps its height above the roof; a dormer takes the chimneys, windows and openings on its own roof along (`carried` in the reply). The reply's `placement` is where it stands now: `part`, `edge` (wall), `pitch_deg` and the distances (`on_dormer: true` for a chimney or opening on a dormer's own roof: `pitch_deg` is the dormer's, `edge` and the distances those of the building's face under it); get_project lists it for each object under `placements`.",
         "inputSchema": schema(json!({
             "id": id,
             "kind": { "type": "string", "enum": ["dormer", "chimney", "window", "roof_opening"] },
@@ -1535,8 +1535,8 @@ impl Server {
         let mut out = json!({
             "saved": r,
             "index": i,
-            "roof_area_m2": calc.as_ref().map(|c| round(c.roof_area(), 2)),
-            "wall_area_m2": calc.as_ref().map(|c| round(c.wall_area(), 2)),
+            "roof_area_m2": calc.as_ref().map(|c| tectora_core::quantities::round_area(c.roof_area())),
+            "wall_area_m2": calc.as_ref().map(|c| tectora_core::quantities::round_area(c.wall_area())),
             "top_height_m": calc.as_ref().map(|c| round(c.top_height, 3)),
         });
         if !unused.is_empty() {
