@@ -122,14 +122,14 @@ enum NoChain {
 /// A chain with what is needed to compare it with the others.
 struct Found {
     chain: DimensionChain,
-    /// Its dimension line, by its index.
-    line: usize,
     /// Distance of its line from the origin, mm.
     offset: f64,
     /// How many places are marked on the line.
     places: usize,
     /// Its marks, by their index.
     marks: Vec<usize>,
+    /// How far its line runs on past its outer marks, mm.
+    overhang: f64,
 }
 
 /// A polygon snapped to the drawing.
@@ -190,47 +190,42 @@ impl PageContent {
         let dashes = dashes(&lines, &ends);
         let sheet = Lines::new(&lines, &ends, &dashes);
 
+        let candidates: Vec<usize> = (0..in_region.min(lines.len()))
+            .filter(|&i| !dashes[i] && lines[i].length() >= MIN_DIM_LINE_MM)
+            .collect();
+        search.candidate_lines = candidates.len();
+        let mut read: Vec<Result<Found, NoChain>> = (candidates.iter())
+            .map(|&l| sheet.chain_on(l, &sheet.marks_on(l), None))
+            .collect();
+        // Extension lines that run on to another dimension cross a line that
+        // those of its own may end on, and they can be long.
+        let mut marked = vec![0usize; lines.len()];
+        for c in read.iter().flatten() {
+            c.marks.iter().for_each(|&m| marked[m] += 1);
+        }
+        let sheet = sheet.with_passing(&marked);
+        for (&l, was) in candidates.iter().zip(&mut read) {
+            let marks = sheet.marks_on(l);
+            if !marks.iter().any(|m| m.side == 0 && marked[m.line] > 0) {
+                continue;
+            }
+            let own = |m: usize| was.as_ref().is_ok_and(|c| c.marks.contains(&m));
+            let runs_on = |m: usize| marked[m] > usize::from(own(m));
+            if let Ok(c) = sheet.chain_on(l, &marks, Some(&runs_on)) {
+                *was = Ok(c);
+            }
+        }
         let mut chains: Vec<Found> = Vec::new();
         let mut unmarked: Vec<usize> = Vec::new();
-        let mut mixed: Vec<usize> = Vec::new();
-        let candidates = (0..in_region.min(lines.len()))
-            .filter(|&i| !dashes[i] && lines[i].length() >= MIN_DIM_LINE_MM);
-        for l in candidates {
-            search.candidate_lines += 1;
-            let marks = sheet.marks_on(l);
-            if has_both_kinds(&marks) {
-                mixed.push(l);
-            }
-            match sheet.chain_on(l, &marks, None) {
+        for (l, c) in candidates.into_iter().zip(read) {
+            match c {
                 Ok(c) => chains.push(c),
                 Err(NoChain::TooFewMarks) => unmarked.push(l),
                 Err(NoChain::Pattern) => search.pattern_lines += 1,
                 Err(NoChain::BoxSide) => search.box_sides += 1,
             }
         }
-        // An extension line that runs on to another dimension crosses this
-        // one, where the others may end.
-        if !mixed.is_empty() {
-            let mut marked = vec![0usize; lines.len()];
-            for c in &chains {
-                c.marks.iter().for_each(|&m| marked[m] += 1);
-            }
-            for l in mixed {
-                let at = chains.iter().position(|c| c.line == l);
-                let own = |m: usize| at.is_some_and(|k| chains[k].marks.contains(&m));
-                let runs_on = |m: usize| marked[m] > usize::from(own(m));
-                let Ok(c) = sheet.chain_on(l, &sheet.marks_on(l), Some(&runs_on)) else {
-                    continue;
-                };
-                match at {
-                    Some(k) => chains[k] = c,
-                    None => {
-                        unmarked.retain(|&u| u != l);
-                        chains.push(c);
-                    }
-                }
-            }
-        }
+        without_extension_lines(&mut chains);
         search.lines_without_marks = unmarked.len();
         // A doubled line (or a line drawn twice) gives the same chain twice:
         // keep the one with more marks. Chains that can be the side of a box
@@ -378,16 +373,47 @@ impl Mark {
     }
 }
 
-/// Whether extension lines cross the line and others end on it.
-fn has_both_kinds(marks: &[Mark]) -> bool {
-    let kind = |ends: bool| (marks.iter()).any(|m| m.is_extension() && m.ends_here() == ends);
-    kind(true) && kind(false)
+/// Takes the chains off that lie on an extension line: where it crosses
+/// stacked dimensions, their lines and slashes mark it as it marks them. But a
+/// dimension line ends at its outer marks, and an extension line runs on to
+/// the edge it starts from.
+fn without_extension_lines(chains: &mut Vec<Found>) {
+    let ends_at_marks = |c: &Found| c.overhang <= OVERRUN_MM;
+    let marks = |c: &Found| -> Vec<[f64; 2]> {
+        let dims = c.chain.dimensions.iter();
+        dims.flat_map(|d| [d.from, d.to]).collect()
+    };
+    let mut at: std::collections::HashMap<(i64, i64), Vec<([f64; 2], f64)>> = Default::default();
+    for c in chains.iter().filter(|c| ends_at_marks(c)) {
+        for p in marks(c) {
+            let here = at.entry(Ends::cell(p)).or_default();
+            here.push((p, c.chain.angle_deg));
+        }
+    }
+    let crossed = |p: [f64; 2], angle: f64| {
+        around(Ends::cell(p))
+            .filter_map(|cell| at.get(&cell))
+            .flatten()
+            .any(|&(q, a)| dist(p, q) < SAME_MARK_MM && angle_between(a, angle) >= MIN_MARK_DEG)
+    };
+    chains.retain(|c| {
+        ends_at_marks(c) || !marks(c).into_iter().all(|p| crossed(p, c.chain.angle_deg))
+    });
+}
+
+/// A cell and those next to it.
+fn around((x, y): (i64, i64)) -> impl Iterator<Item = (i64, i64)> {
+    let near = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j)));
+    near.map(move |(i, j)| (x.saturating_add(i), y.saturating_add(j)))
 }
 
 /// The lines looked at, with those that can be marks by where they lie.
 struct Lines<'a> {
     lines: &'a [Segment],
     ends: &'a Ends<'a>,
+    dashes: &'a [bool],
+    /// Long lines that are marks also where they run on.
+    passing: Vec<bool>,
     /// The line of each entry of `index`.
     marks: Vec<usize>,
     index: GridIndex,
@@ -395,14 +421,29 @@ struct Lines<'a> {
 
 impl<'a> Lines<'a> {
     /// `dashes` are no marks.
-    fn new(lines: &'a [Segment], ends: &'a Ends<'a>, dashes: &[bool]) -> Self {
+    fn new(lines: &'a [Segment], ends: &'a Ends<'a>, dashes: &'a [bool]) -> Self {
+        Self::build(lines, ends, dashes, vec![false; lines.len()])
+    }
+
+    /// The same with the long lines that mark one line already.
+    fn with_passing(&self, marked: &[usize]) -> Self {
+        let passing = marked.iter().map(|n| *n > 0).collect();
+        Self::build(self.lines, self.ends, self.dashes, passing)
+    }
+
+    fn build(
+        lines: &'a [Segment],
+        ends: &'a Ends<'a>,
+        dashes: &'a [bool],
+        passing: Vec<bool>,
+    ) -> Self {
         let (mut marks, mut parts) = (Vec::new(), Vec::new());
         for (i, s) in lines.iter().enumerate().filter(|(i, _)| !dashes[*i]) {
             let len = s.length();
             if len < MARK_MIN_MM {
                 continue;
             }
-            if len <= MARK_MAX_MM {
+            if len <= MARK_MAX_MM || passing[i] {
                 marks.push(i);
                 parts.push(*s);
                 continue;
@@ -418,6 +459,8 @@ impl<'a> Lines<'a> {
         Lines {
             lines,
             ends,
+            dashes,
+            passing,
             marks,
             index: GridIndex::new(&parts, CELL_MM),
         }
@@ -464,7 +507,7 @@ impl<'a> Lines<'a> {
             if t < -TOUCH_MM || t > len + TOUCH_MM {
                 continue;
             }
-            if m.length() > MARK_MAX_MM && nearer > OVERRUN_MM {
+            if m.length() > MARK_MAX_MM && nearer > OVERRUN_MM && !self.passing[line] {
                 continue;
             }
             out.push(Mark {
@@ -500,6 +543,18 @@ impl<'a> Lines<'a> {
         let same_reach = |a: &Mark, b: &Mark| {
             (0..2).any(|side| (a.reach[side] - b.reach[side]).abs() <= TOUCH_MM)
         };
+        // Of one pen, and ending at the line in the same way.
+        let ends_as = |m: &Mark, k: &Mark| {
+            let same_end = |s: usize| {
+                let short = m.reach[s] <= OVERRUN_MM && m.reach[s] <= m.reach[1 - s];
+                short && (m.reach[s] - k.reach[s]).abs() <= TOUCH_MM
+            };
+            k.square
+                && alike(m, k)
+                && m.ends_here() == k.ends_here()
+                && angle_between(m.angle, k.angle) <= 6.0
+                && (same_end(0) || same_end(1))
+        };
         // The marks of a chain are of one kind: extension lines from one
         // side, or slashes of one pen, slant and size that cross the line. Strokes
         // of the dimension's text touch the line from the other side, and
@@ -520,33 +575,34 @@ impl<'a> Lines<'a> {
         // Extension lines that run on to another dimension cross this line,
         // where those of its own may end.
         if let Some(runs_on) = runs_on {
-            for side in [-1, 1] {
+            for side in [-1, 0, 1] {
                 let mine = |m: &&Mark| {
-                    !is_long(m)
-                        && m.is_extension()
-                        && (m.side == side || m.side == 0 && runs_on(m.line))
+                    let passes = m.side == 0 && runs_on(m.line);
+                    m.is_extension() && (passes || m.side == side && !is_long(m))
                 };
                 let both: Vec<&Mark> = found.iter().filter(mine).collect();
-                let two_kinds =
-                    both.iter().any(|m| m.side == 0) && both.iter().any(|m| m.side != 0);
-                if two_kinds && places(&both).len() > places(&group).len() {
+                if places(&both).len() > places(&group).len() {
                     group = both;
+                }
+            }
+        }
+        // All long: they run over the line by one little piece, which walls
+        // do not, and the line ends at the outer ones.
+        if places(&group).len() < 2 {
+            let over = |m: &&Mark| m.square && m.side == 0;
+            for k in found.iter().filter(over) {
+                let like = found.iter().filter(over);
+                let like: Vec<&Mark> = like.filter(|m| ends_as(m, k)).collect();
+                let at = places(&like);
+                if at.len() >= 2 && at[0].max(on.length() - at[at.len() - 1]) <= OVERRUN_MM {
+                    group = like;
+                    break;
                 }
             }
         }
         // A longer line is a mark where short ones are marks already and it
         // ends at the line exactly as one of them, in the same pen.
         if places(&group).len() >= 2 {
-            let ends_as = |m: &Mark, k: &Mark| {
-                let same_end = |s: usize| {
-                    (m.reach[s] - k.reach[s]).abs() <= TOUCH_MM && m.reach[1 - s] > m.reach[s]
-                };
-                k.square
-                    && alike(m, k)
-                    && (m.side == 0) == (k.side == 0)
-                    && angle_between(m.angle, k.angle) <= 6.0
-                    && (same_end(0) || same_end(1))
-            };
             let long = found.iter().filter(|m| is_long(m) && m.square);
             let more: Vec<&Mark> = long
                 .filter(|m| group.iter().any(|k| ends_as(m, k)))
@@ -601,7 +657,7 @@ impl<'a> Lines<'a> {
         if let Some(opposite) = opposite
             && best.len() == 2
             && self.ends.is_wide(on)
-            && !(self.turns_off(opposite, true) && !self.turns_off(l, true))
+            && !(self.turns_off(opposite, group) && !self.turns_off(l, group))
         {
             return Err(NoChain::BoxSide);
         }
@@ -635,59 +691,46 @@ impl<'a> Lines<'a> {
                     .map(|&t| at(t).map(|v| round(v, 2)))
                     .collect(),
             },
-            line: l,
             offset: on.a[1] * dx - on.a[0] * dy,
             places: best.len(),
             marks: group.iter().map(|m| m.line).collect(),
+            overhang: first.max(len - last),
         })
     }
 
     /// Whether `l` is an edge that extension lines start from, not the line
-    /// they lead to: they only end on it, in another pen, and at its end the
-    /// outline goes on, round a corner in its own pen or straight on. A
-    /// dimension line ends free.
+    /// they lead to: they only end on it, and at its end the outline goes on,
+    /// straight in another pen, or round a corner in its own, which is not
+    /// that of the marks. A dimension line ends free.
     fn is_outline_edge(&self, l: usize, marks: &[&Mark]) -> bool {
         let on = &self.lines[l];
-        let starts = |m: &&Mark| m.ends_here() && !same_pen(self.lines[m.line].width, on.width);
-        if !marks.iter().all(starts) {
+        if !marks.iter().all(|m| m.ends_here()) {
             return false;
         }
+        let other_pen = |m: &&Mark| !same_pen(self.lines[m.line].width, on.width);
         let goes_on = |k: usize| {
             let s = &self.lines[k];
             angle_between(s.angle_deg(), on.angle_deg()) < 1.0 && s.length() >= MARK_MIN_MM
         };
-        self.turns_off(l, false)
+        marks.iter().all(other_pen) && self.turns_off(l, marks)
             || [on.a, on.b]
                 .iter()
                 .any(|&p| self.ends.at(p).any(|k| k != l && goes_on(k)))
     }
 
-    /// Whether a line of its own pen ends at an end of `l` in another
-    /// direction; with `but_a_box` one that closes no box with it.
-    fn turns_off(&self, l: usize, but_a_box: bool) -> bool {
+    /// Whether a line of its own pen that is none of `marks` ends at an end
+    /// of `l` in another direction.
+    fn turns_off(&self, l: usize, marks: &[&Mark]) -> bool {
         let on = &self.lines[l];
-        let from = |p: [f64; 2]| {
-            self.ends.at(p).filter(move |&k| k != l).map(move |k| {
-                let s = &self.lines[k];
-                (
-                    s,
-                    if dist(s.a, p) < dist(s.b, p) {
-                        s.b
-                    } else {
-                        s.a
-                    },
-                )
-            })
+        let turns = |k: usize| {
+            let s = &self.lines[k];
+            k != l
+                && s.length() >= MIN_DIM_LINE_MM
+                && same_pen(s.width, on.width)
+                && angle_between(s.angle_deg(), on.angle_deg()) >= MIN_MARK_DEG
+                && marks.iter().all(|m| m.line != k)
         };
-        [(on.a, on.b), (on.b, on.a)].iter().any(|&(p, q)| {
-            from(p).any(|(s, far)| {
-                s.length() >= MIN_DIM_LINE_MM
-                    && same_pen(s.width, on.width)
-                    && angle_between(s.angle_deg(), on.angle_deg()) >= MIN_MARK_DEG
-                    && !(but_a_box
-                        && from(q).any(|(_, end)| self.ends.joined(far, end, on).is_some()))
-            })
-        })
+        [on.a, on.b].iter().any(|&p| self.ends.at(p).any(turns))
     }
 }
 
@@ -867,9 +910,8 @@ impl<'a> Ends<'a> {
 
     /// The lines with an end at `p`.
     fn at(&self, p: [f64; 2]) -> impl Iterator<Item = usize> + '_ {
-        let (cx, cy) = Self::cell(p);
-        let near = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y)));
-        near.filter_map(move |(x, y)| self.map.get(&(cx.saturating_add(x), cy.saturating_add(y))))
+        around(Self::cell(p))
+            .filter_map(|cell| self.map.get(&cell))
             .flatten()
             .copied()
             .filter(move |&i| {

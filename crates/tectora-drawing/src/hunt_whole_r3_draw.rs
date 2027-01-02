@@ -2,7 +2,7 @@
 //! `2026-12-31-whole-mcp`.
 
 use super::*;
-use crate::r3_corpus::{Sheet, sheets, turned};
+use crate::r3_corpus::{Sheet, every_style, sheets, turned};
 
 /// The chains of a sheet, each from its smaller end as a text, sorted.
 fn sorted(chains: impl IntoIterator<Item = Vec<f64>>) -> Vec<Vec<f64>> {
@@ -55,11 +55,12 @@ fn misread(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
     want.extend(s.also.iter().cloned());
     let want = sorted(want);
     let got = read(c);
-    if got != want {
-        return Some(format!("{name}\n  drawn {want:?}\n  read  {got:?}"));
-    }
-    // Only what is no dimension of the sheet, or closes a box as an eave does
-    // with its own, is in doubt.
+    (got != want).then(|| format!("{name}\n  drawn {want:?}\n  read  {got:?}"))
+}
+
+/// Only what is no dimension of the sheet, or closes a box as an eave does
+/// with its own, is in doubt.
+fn doubted(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
     let found = c.dimensions(None);
     let in_doubt = |c: &&DimensionChain| c.possible_box_side || !c.possible_marks.is_empty();
     let boxes = usize::from(name.starts_with("slant"));
@@ -72,7 +73,10 @@ fn misread(name: &str, s: &Sheet, c: &PageContent) -> Option<String> {
 #[test]
 fn every_sheet_is_read_as_written() {
     let wrong: Vec<String> = (sheets().iter())
-        .filter_map(|(name, s)| misread(name, s, &s.content()))
+        .filter_map(|(name, s)| {
+            let c = s.content();
+            misread(name, s, &c).or_else(|| doubted(name, s, &c))
+        })
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -84,10 +88,20 @@ fn every_sheet_is_read_as_written_when_it_is_turned() {
     for (name, s) in sheets() {
         for (deg, mirrored) in [(90.0, false), (180.0, true), (30.0, false), (0.01, false)] {
             let c = turned_round(&s.content(), deg, mirrored);
-            wrong.extend(misread(&name, &s, &c).map(|w| format!("{deg} {mirrored} {w}")));
+            let bad = misread(&name, &s, &c).or_else(|| doubted(&name, &s, &c));
+            wrong.extend(bad.map(|w| format!("{deg} {mirrored} {w}")));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Pens, gaps and slashes say nothing about what is written.
+#[test]
+fn no_style_of_drawing_changes_what_is_read() {
+    let wrong: Vec<String> = (every_style().iter())
+        .filter_map(|(name, s)| misread(name, s, &s.content()))
+        .collect();
+    assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong.join("\n"));
 }
 
 fn line(a: [f64; 2], b: [f64; 2], width: f64) -> Segment {

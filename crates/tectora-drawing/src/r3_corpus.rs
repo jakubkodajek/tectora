@@ -743,3 +743,29 @@ pub(crate) fn sheets() -> Vec<(String, Sheet)> {
     }
     all
 }
+
+/// Houses with chains in every mix of pens, overrun, gap and slashes, and
+/// `stack` lines over one another.
+pub(crate) fn every_style() -> Vec<(String, Sheet)> {
+    let mut all = Vec::new();
+    for dim in [0.13, 0.18, 0.25, 0.35, 0.5] {
+        for ext in [0.13, 0.18, 0.25, 0.35] {
+            for (over, gap) in [(0.0, 0.0), (0.0, 1.0), (1.5, 0.0), (1.5, 1.0), (2.5, 0.2)] {
+                for (tick, stack) in [(false, 1), (false, 3), (true, 2)] {
+                    let s = Style {
+                        dim,
+                        ext,
+                        tick,
+                        over,
+                        gap,
+                        lines: true,
+                    };
+                    let name = format!("{dim}/{ext} over {over} gap {gap} {tick} {stack}");
+                    all.push((format!("walls {name}"), walls(s, stack)));
+                    all.push((format!("facade {name}"), facade(stack, 0.25, s)));
+                }
+            }
+        }
+    }
+    all
+}
