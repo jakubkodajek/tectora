@@ -283,14 +283,38 @@ pub(super) fn off_roof_objects(
     project: &crate::Project,
     geos: &[RoofGeometry],
 ) -> Vec<(usize, RoofWarning)> {
-    let sound = |g: &RoofGeometry| g.error.is_none();
-    if !geos.iter().any(|g| sound(g) && !g.faces.is_empty()) {
+    let sound = |k: usize| geos.get(k).is_some_and(|g| g.error.is_none());
+    if !geos
+        .iter()
+        .any(|g| g.error.is_none() && !g.faces.is_empty())
+    {
         return Vec::new();
     }
+    (objects_on_no_face(project, geos, &sound).into_iter())
+        .filter_map(|(kind, item, part)| {
+            let w = RoofWarning {
+                item: Some(item),
+                ..RoofWarning::new(kind, 0.0)
+            };
+            Some((part?, w))
+        })
+        .collect()
+}
+
+/// The windows, chimneys and openings that stand on no face of the buildings
+/// `sound` names as calculated, as (kind, index, building): the building
+/// nearest to it says so. `None` for one that stands over or nearest to a
+/// building without a roof, which has no finding of its own (`DEP-006`).
+pub(crate) fn objects_on_no_face(
+    project: &crate::Project,
+    geos: &[RoofGeometry],
+    sound: &dyn Fn(usize) -> bool,
+) -> Vec<(WarningKind, usize, Option<usize>)> {
     let plans: Vec<(Vec<Point2>, [f64; 4])> = geos
         .iter()
-        .filter(|g| sound(g))
-        .flat_map(|g| &g.faces)
+        .enumerate()
+        .filter(|(k, _)| sound(*k))
+        .flat_map(|(_, g)| &g.faces)
         .filter(|f| f.polygon.len() >= 3)
         .map(|f| (plan(f), plan_box(f.polygon.iter().map(|p| (p[0], p[1])))))
         .collect();
@@ -316,28 +340,23 @@ pub(super) fn off_roof_objects(
     let failing: Vec<Vec<Point2>> = project
         .parts
         .iter()
-        .zip(geos)
-        .filter(|(_, g)| !sound(g))
-        .map(|(p, _)| p.edges.iter().map(|e| e.start).collect())
+        .take(geos.len())
+        .enumerate()
+        .filter(|(k, _)| !sound(*k))
+        .map(|(_, p)| p.edges.iter().map(|e| e.start).collect())
         .collect();
     let in_failing = |q: Point2| failing.iter().any(|o| o.len() >= 3 && inside(o, q));
     let mut out = Vec::new();
     let mut report = |kind, item, at: Point2| {
-        if in_failing(at) {
-            return;
-        }
-        if let Some(part) = nearest_part(project, geos, at).filter(|&p| sound(&geos[p])) {
-            out.push((
-                part,
-                RoofWarning {
-                    item: Some(item),
-                    ..RoofWarning::new(kind, 0.0)
-                },
-            ));
-        }
+        let part = if in_failing(at) {
+            None
+        } else {
+            nearest_part(project, geos, at).filter(|&p| sound(p))
+        };
+        out.push((kind, item, part));
     };
     for (i, w) in project.windows.iter().enumerate() {
-        if crate::planar::window_face(geos, w).is_none() {
+        if crate::planar::window_face(geos, w).is_none_or(|(k, _)| !sound(k)) {
             report(WarningKind::WindowOffRoof, i, Point2::new(w.x, w.y));
         }
     }

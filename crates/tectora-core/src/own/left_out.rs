@@ -364,6 +364,18 @@ fn addable(ids: &[usize], ok: &dyn Fn(&[usize]) -> bool) -> Vec<usize> {
     kept
 }
 
+/// The dormers of `project` that belong to a building `roofless` names: they
+/// are left out with it and have no finding of their own (`DEP-006`). Counted in
+/// the work bound of a running calculation (`INP-004`).
+pub(crate) fn dormers_of(project: &Project, roofless: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    tectora_roof::work::metered(crate::work::charge, || {
+        (project.dormers.iter().enumerate())
+            .filter(|(_, d)| building_of(project, d).is_some_and(roofless))
+            .map(|(i, _)| i)
+            .collect()
+    })
+}
+
 /// The building the dormer `d` belongs to (`DEP-006`): the one whose wall it
 /// names, else the one whose wall outline has the point its host is looked
 /// for at, just behind the middle of its front (`MODEL-020`); of several, or
