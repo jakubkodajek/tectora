@@ -338,9 +338,11 @@ impl PageContent {
         // Extension lines that run on to another dimension cross a line that
         // those of its own may end on, and they can be long. Each look finds
         // the marks of one more line of a stack.
-        let mut known = vec![false; lines.len()];
+        // Which lines each marked at the last look, as a sum of theirs.
+        let mut known = vec![0usize; lines.len()];
         for _ in 0..MAX_ROUNDS {
             let mut marked = vec![0usize; lines.len()];
+            let mut of = vec![0usize; lines.len()];
             // The sides of a frame, such as rafters between two purlins, tell
             // nothing of the lines that run on past them.
             let stacks = Stacks::new(&lines, &read);
@@ -350,16 +352,19 @@ impl PageContent {
                 !c.is_none() && (!frame || stacked())
             };
             for c in read.iter().flatten().filter(sure) {
-                c.marks.iter().for_each(|&m| marked[m] += 1);
+                for &m in &c.marks {
+                    marked[m] += 1;
+                    of[m] += c.line + 1;
+                }
             }
             let new: Vec<usize> = (0..lines.len())
-                .filter(|&i| marked[i] > 0 && !known[i])
+                .filter(|&i| of[i] > 0 && of[i] != known[i])
                 .collect();
             let of_chains: Vec<Segment> = new.iter().map(|&i| lines[i]).collect();
             if of_chains.is_empty() {
                 break;
             }
-            (known.iter_mut().zip(&marked)).for_each(|(k, n)| *k |= *n > 0);
+            known = of;
             let index = GridIndex::new(&of_chains, CELL_MM);
             sheet = sheet.with_passing(&marked);
             let mut again: Vec<usize> = (0..candidates.len())
@@ -461,6 +466,39 @@ impl PageContent {
         out.truncate(MAX_CHAINS);
         search.chains = out;
         search
+    }
+
+    /// Every chain of the plainest reading: each line with its marks, nothing
+    /// taken for a dash, and whether [`PageContent::find_dimensions`] may
+    /// leave it out: a pattern of spans under 5 mm, a wall in section, a line
+    /// that only dashed lines cross and that does not end at them, a dash, or
+    /// an extension line that stacked dimension lines cross.
+    #[cfg(test)]
+    pub(crate) fn plain_chains(&self) -> Vec<(DimensionChain, bool)> {
+        let lines = merge_collinear(self.segments.clone());
+        let ends = Ends::new(&lines);
+        let strokes = dashes(&lines, &ends);
+        let sheet = Lines::new(&lines, &ends, &strokes);
+        let long = (0..lines.len()).filter(|&l| lines[l].length() >= MIN_DIM_LINE_MM);
+        let mut all: Vec<Found> = long
+            .filter_map(|l| {
+                let marks = sheet.marks_on(l);
+                let mut c = sheet.chain_on(l, &marks.iter().collect::<Vec<_>>(), None)?;
+                let crossed = c.marks.iter().all(|&m| strokes[m].is_some());
+                c.dashes = (crossed || strokes[l].is_some()) && c.overhang > TOUCH_MM;
+                Some(c)
+            })
+            .collect();
+        let place = |c: &Found| (c.line, c.chain.from);
+        let before: Vec<_> = all
+            .iter()
+            .map(|c| (c.chain.clone(), place(c), c.is_none()))
+            .collect();
+        without_extension_lines(&mut all);
+        let kept: Vec<_> = all.iter().map(place).collect();
+        let out = before.into_iter();
+        out.map(|(c, at, none)| (c, none || !kept.contains(&at)))
+            .collect()
     }
 
     /// Snaps each of `points` (sheet mm) to the drawing within `snap_mm` and

@@ -3,7 +3,7 @@
 //! of the dimension reader has to read all of them
 //! (`hunt_whole_r3_draw::every_sheet_is_read_as_written`).
 
-use crate::{PageContent, Segment};
+use crate::{PageContent, Segment, TextItem};
 
 type P = [f64; 2];
 
@@ -17,6 +17,8 @@ pub(crate) struct Sheet {
     pub(crate) also: Vec<Vec<f64>>,
     /// Of `written`, what is not read: a mark lies under a wall.
     pub(crate) hidden: Vec<Vec<f64>>,
+    /// The numbers of the text layer.
+    pub(crate) texts: Vec<TextItem>,
     /// How many chains besides those of `also` say that they are in doubt.
     pub(crate) doubts: usize,
 }
@@ -59,6 +61,7 @@ impl Sheet {
     pub(crate) fn content(&self) -> PageContent {
         PageContent {
             segments: self.lines.clone(),
+            texts: self.texts.clone(),
             ..Default::default()
         }
     }
@@ -118,6 +121,34 @@ impl Sheet {
             }
         }
         self.write(marks);
+    }
+
+    /// Writes the numbers of a chain 1:100 over its line, 2.5 mm high.
+    fn number(&mut self, marks: &[f64], at: f64, upright: bool) {
+        for w in marks.windows(2) {
+            let text = format!("{:.0}", (w[1] - w[0]) * 100.0);
+            let (size, mid) = (2.5, (w[0] + w[1]) / 2.0);
+            let run = 0.8 * size * (text.len() - 1) as f64;
+            let half = (run + 0.8 * size) / 2.0;
+            let (from, to, angle_deg) = if upright {
+                ([at - 1.0, mid + half], [at - 1.0, mid + half - run], -90.0)
+            } else {
+                ([mid - half, at - 1.0], [mid - half + run, at - 1.0], 0.0)
+            };
+            self.texts.push(TextItem {
+                text,
+                at: from,
+                size,
+                angle_deg,
+                end: to,
+            });
+        }
+    }
+
+    /// [`Sheet::chain`] with its numbers.
+    fn numbered(&mut self, marks: &[f64], at: f64, upright: bool, base: f64, s: Style) {
+        self.chain(marks, at, upright, base, s);
+        self.number(marks, at, upright);
     }
 
     fn write(&mut self, marks: &[f64]) {
@@ -611,6 +642,255 @@ fn roof_plan() -> Sheet {
     d.chain(&[60.0, 210.0], 62.0, false, 70.0, s);
     d.chain(&[70.0, 160.0], 52.0, true, 60.0, s);
     d
+}
+
+/// The sheets of the verifiers of round 3, all with numbers.
+fn verified() -> Vec<(String, Sheet)> {
+    let mut all: Vec<(String, Sheet)> = Vec::new();
+    let mut add = |name: String, s: Sheet| all.push((name, s));
+    let tick = Style {
+        tick: true,
+        ..PLAIN
+    };
+    // Equal dimensions in a row, each with its own line.
+    for (n, wide, other, gap) in [
+        (4, 20.0, 20.0, 2.0),
+        (5, 20.0, 20.0, 2.0),
+        (5, 20.0, 20.0, 3.0),
+        (5, 20.0, 20.0, 3.1),
+        (5, 24.9, 24.9, 2.0),
+        (5, 25.1, 25.1, 2.0),
+        (6, 12.0, 12.0, 2.5),
+        (6, 15.0, 9.0, 2.0),
+        (7, 20.0, 20.0, 2.0),
+    ] {
+        for (end, s, upright) in [
+            ("arrow", PLAIN, false),
+            ("tick", tick, false),
+            ("upright", PLAIN, true),
+        ] {
+            let mut d = Sheet::default();
+            let mut from = 50.0;
+            for i in 0..n {
+                let to = from + if i % 2 == 0 { wide } else { other };
+                // A slash stands on the end of its line here.
+                let on = if upright { [90.0, from] } else { [from, 90.0] };
+                d.numbered(&[from, to], 90.0, upright, 100.0, s);
+                if s.tick {
+                    let line = d.lines.iter_mut().rev().nth(4).expect("the line");
+                    assert_eq!(line.a, [on[0] - 1.5, on[1]]);
+                    (line.a, line.b) = (on, [to, 90.0]);
+                }
+                from = to + gap;
+            }
+            let (a, b) = if upright {
+                ([100.0, 46.0], [100.0, from + 4.0])
+            } else {
+                ([46.0, 100.0], [from + 4.0, 100.0])
+            };
+            d.line(a, b, 0.5);
+            d.numbered(&[46.0, from + 4.0], 80.0, upright, 100.0, s);
+            add(format!("e_n{n}_w{wide}_{other}_g{gap}_{end}"), d);
+        }
+    }
+    // An eave drawn dash by dash, and dimensions from it.
+    for (on, gap, ext) in [
+        (4.0, 1.0, 1.0),
+        (3.0, 1.0, 1.0),
+        (6.0, 1.0, 1.0),
+        (4.0, 2.0, 2.0),
+        (4.0, 1.0, 0.9),
+        (4.0, 1.0, 1.1),
+        (4.0, 1.5, 1.0),
+        (3.0, 1.5, 1.5),
+        (12.0, 1.0, 1.0),
+        (12.0, 2.0, 2.0),
+    ] {
+        for over in [0.0, 1.5] {
+            let mut d = Sheet::default();
+            d.rect(106.0, 106.0, 108.0, 58.0, 0.5);
+            let (a, b, c, e) = (100.0, 219.0, 100.0, 169.0);
+            for (p, q) in [
+                ([a, c], [b, c]),
+                ([a, e], [b, e]),
+                ([a, c], [a, e]),
+                ([b, c], [b, e]),
+            ] {
+                d.dashes(p, q, 0.18, [on, gap, 0.0]);
+            }
+            let s = Style {
+                gap: ext,
+                over,
+                ..PLAIN
+            };
+            d.numbered(&[a, 106.0, 150.0, b], c - 10.0, false, c, s);
+            d.numbered(&[a, 160.0, b], e + 10.0, false, e, s);
+            d.numbered(&[c, 130.0, e], a - 10.0, true, a, s);
+            d.numbered(&[c, e], b + 10.0, true, b, s);
+            add(format!("o_on{on}_g{gap}_ext{ext}_over{over}"), d);
+        }
+    }
+    // Six equal panes between posts in one row with the extension lines.
+    for (post, corner, gap) in [(2.0, 1.0, 1.0), (1.5, 2.0, 1.0), (1.0, 0.5, 0.6)] {
+        let mut d = Sheet::default();
+        let deep = 2.0 * corner + 60.0 + 5.0 * post;
+        for y in [100.0, 100.0 + deep] {
+            d.line([100.0, y], [210.0, y], 0.5);
+        }
+        for x in [100.0, 210.0] {
+            let mut y = 100.0 + corner;
+            d.line([x, 100.0], [x, y], 0.5);
+            for i in 0..6 {
+                let end = y + 10.0 + if i < 5 { post } else { corner };
+                d.line([x, y], [x, y + 10.0], 0.18);
+                d.line([x, y + 10.0], [x, end], 0.5);
+                y = end;
+            }
+        }
+        let s = Style { gap, ..PLAIN };
+        d.numbered(&[100.0, 140.0, 210.0], 88.0, false, 100.0, s);
+        d.numbered(&[100.0, 160.0, 210.0], 112.0 + deep, false, 100.0 + deep, s);
+        if corner == 2.0 {
+            d.also.extend([vec![110.0], vec![110.0]]);
+        }
+        add(format!("p_glazed_{post}_{corner}"), d);
+    }
+    // Rafters between two purlins that run on past the last.
+    for over in [0.0, 0.5, 1.0, 2.0, 5.0] {
+        let mut d = Sheet::default();
+        for y in [100.0, 160.0] {
+            d.line([100.0 - over, y], [220.0 + over, y], 0.25);
+        }
+        for i in 0..9 {
+            let x = 100.0 + 15.0 * i as f64;
+            d.line([x, 100.0], [x, 160.0], 0.25);
+        }
+        d.numbered(&[100.0, 220.0], 80.0, false, 97.0, tick);
+        d.numbered(&[100.0, 160.0], 240.0, true, 222.0 + over, tick);
+        if (0.5..3.0).contains(&over) {
+            d.also.extend([vec![60.0], vec![60.0]]);
+        }
+        add(format!("k_over{over}"), d);
+    }
+    // A row of garages: their walls are as long as a dimension line between
+    // two marks, and the dimensions in them have no extension lines.
+    for (pitch, wall) in [(16.0, 1.0), (20.0, 1.5)] {
+        let mut d = Sheet::default();
+        for y in [100.0, 130.0] {
+            d.line([40.0 - wall, y], [40.0 + 6.0 * pitch, y], 0.5);
+        }
+        for i in 0..7 {
+            let x = 40.0 + pitch * i as f64;
+            for x in [x - wall, x] {
+                d.line([x, 100.0], [x, 130.0], 0.5);
+            }
+        }
+        for i in 0..6 {
+            let (from, to) = (
+                40.0 + pitch * i as f64,
+                40.0 + pitch * (i + 1) as f64 - wall,
+            );
+            d.line([from, 118.0], [to, 118.0], 0.18);
+            d.number(&[from, to], 118.0, false);
+        }
+        d.also.extend([vec![30.0], vec![30.0]]);
+        add(format!("d_garages{pitch}_{wall}"), d);
+    }
+    // Three and four stacked chains, all from the edge.
+    for n in [3, 4] {
+        for step in [5.0, 7.0, 8.0] {
+            for over in [0.0, 1.5] {
+                let mut d = Sheet::default();
+                d.rect(100.0, 100.0, 120.0, 70.0, 0.5);
+                let s = Style {
+                    ext: 0.25,
+                    over,
+                    ..PLAIN
+                };
+                let marks: [&[f64]; 4] = [
+                    &[
+                        100.0, 115.0, 130.0, 145.0, 160.0, 175.0, 190.0, 205.0, 220.0,
+                    ],
+                    &[100.0, 130.0, 160.0, 190.0, 220.0],
+                    &[100.0, 160.0, 220.0],
+                    &[100.0, 220.0],
+                ];
+                for (i, marks) in marks[4 - n..].iter().enumerate() {
+                    d.numbered(marks, 90.0 - step * i as f64, false, 100.0, s);
+                }
+                add(format!("v03b_n{n}_step{step}_ov{over}"), d);
+            }
+        }
+    }
+    // Axes in the line types of CAD programs, wherever their dashes lie.
+    for (on, gap, dot) in [
+        (19.05, 3.175, 3.175),
+        (15.9, 3.175, 3.175),
+        (6.35, 3.175, 0.0),
+        (12.0, 3.5, 1.0),
+        (12.0, 3.0, 1.0),
+        (12.0, 2.9, 1.0),
+        (31.75, 6.35, 6.35),
+        (12.7, 6.35, 0.0),
+    ] {
+        for shift in 0..5 {
+            let mut d = Sheet::default();
+            d.rect(100.0, 100.0, 120.0, 70.0, 0.5);
+            let from = 40.0 + 3.6 * shift as f64;
+            for x in [125.0, 185.0] {
+                d.dashes([x, from], [x, 210.0], 0.13, [on, gap, dot]);
+            }
+            for (i, marks) in [&[100.0, 150.0, 220.0][..], &[100.0, 220.0]]
+                .iter()
+                .enumerate()
+            {
+                let off = 8.0 * i as f64;
+                d.numbered(marks, 90.0 - off, false, 100.0, PLAIN);
+                d.numbered(marks, 180.0 + off, false, 170.0, PLAIN);
+            }
+            add(format!("ph_g{gap}_on{on}_{shift}"), d);
+        }
+    }
+    // A dimension divided evenly.
+    for (n, span) in [(7, 10.0), (8, 10.0), (10, 10.0), (20, 5.0), (30, 8.0)] {
+        let mut d = Sheet::default();
+        let marks: Vec<f64> = (0..=n).map(|i| 40.0 + span * i as f64).collect();
+        d.numbered(&marks, 60.0, false, 64.0, PLAIN);
+        d.numbered(&[100.0, 140.0, 200.0], 180.0, false, 184.5, PLAIN);
+        add(format!("bay{n}x{span}"), d);
+    }
+    // A dimension in the wide pen of its edge on a sheet with thin lines.
+    for pen in [0.35, 0.45, 0.5, 0.7] {
+        let mut d = Sheet::default();
+        let s = Style {
+            over: 0.0,
+            gap: 0.0,
+            ..pens(pen, pen)
+        };
+        d.line([100.0, 150.0], [200.0, 150.0], pen);
+        d.numbered(&[100.0, 200.0], 135.0, false, 150.0, s);
+        d.line([300.0, 50.0], [300.0, 90.0], 0.18);
+        d.also.push(vec![100.0]);
+        add(format!("box_{pen}_thin"), d);
+    }
+    all
+}
+
+/// Those sheets, and the same with the numbers drawn as lines, as most CAD
+/// programs export them: nothing of them is known then.
+pub(crate) fn verified_sheets() -> Vec<(String, Sheet)> {
+    let plain = |(name, mut s): (String, Sheet)| {
+        s.texts.clear();
+        // Eight equal spans can be a pattern, and the dimension of an edge in
+        // its own pen the side of a box.
+        let even = |c: &Vec<f64>| c.len() >= 8;
+        s.doubts = s.written.iter().filter(|c| even(c)).count();
+        s.doubts += usize::from(name.starts_with("box"));
+        (format!("{name} without numbers"), s)
+    };
+    let all = verified();
+    let more: Vec<_> = all.iter().cloned().map(plain).collect();
+    all.into_iter().chain(more).collect()
 }
 
 /// Every sheet by its name; a finder's sheet has the finder's name.
